@@ -2872,7 +2872,7 @@ class WebSocketMockIntegration(
         web_socket_api.add_route("sendMessage",
             integration=WebSocketMockIntegration("DefaultIntegration",
                 request_templates={"application/json": JSON.stringify({"status_code": 200})},
-                template_selection_expression="\\$default"
+                template_selection_expression="\\\\$default"
             ),
             return_response=True
         )
@@ -2956,7 +2956,7 @@ class WebSocketMockIntegrationProps:
             web_socket_api.add_route("sendMessage",
                 integration=WebSocketMockIntegration("DefaultIntegration",
                     request_templates={"application/json": JSON.stringify({"status_code": 200})},
-                    template_selection_expression="\\$default"
+                    template_selection_expression="\\\\$default"
                 ),
                 return_response=True
             )

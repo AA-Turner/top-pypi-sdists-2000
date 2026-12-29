@@ -45,12 +45,16 @@ def main(argv=None, host=None):
         host.print(__version__)
         return 0
 
-    if args.cmd:
-        inp = args.cmd
-    elif args.file == '-':
-        inp = host.stdin.read()
-    else:
-        inp = host.read_text_file(args.file)
+    try:
+        if args.cmd is not None:
+            inp = args.cmd
+        elif args.file == '-':
+            inp = host.stdin.read()
+        else:
+            inp = host.read_text_file(args.file)
+    except (OSError, UnicodeDecodeError) as error:
+        host.print(str(error), file=host.stderr)
+        return 1
 
     if args.indent == 'None':
         args.indent = None
@@ -60,19 +64,24 @@ def main(argv=None, host=None):
         except ValueError:
             pass
 
-    if args.as_json:
-        args.quote_keys = True
-        args.trailing_commas = False
-        args.quote_style = json5.QuoteStyle.ALWAYS_DOUBLE.value
+    try:
+        obj = json5.loads(inp, strict=args.strict)
+    except ValueError as error:
+        host.print(str(error), file=host.stderr)
+        return 1
 
-    obj = json5.loads(inp, strict=args.strict)
-    s = json5.dumps(
-        obj,
-        indent=args.indent,
-        quote_keys=args.quote_keys,
-        trailing_commas=args.trailing_commas,
-        quote_style=QUOTE_STYLES[args.quote_style],
-    )
+    try:
+        s = json5.dumps(
+            obj,
+            indent=args.indent,
+            quote_keys=args.quote_keys,
+            trailing_commas=args.trailing_commas,
+            quote_style=QUOTE_STYLES.get(args.quote_style),
+            as_json=args.as_json,
+        )
+    except ValueError as error:
+        host.print(str(error), file=host.stderr)
+        return 1
     host.print(s)
     return 0
 
@@ -126,7 +135,7 @@ def _parse_args(host, argv):
         action='store_const',
         const=True,
         default=False,
-        help='output as JSON (same as --quote-keys --no-trailing-commas)',
+        help='output as JSON (reject non-finite numbers)',
     )
     parser.add_argument(
         '--indent',
@@ -137,7 +146,7 @@ def _parse_args(host, argv):
     parser.add_argument(
         '--quote-keys',
         action='store_true',
-        default=False,
+        default=None,
         help='quote all object keys',
     )
     parser.add_argument(
@@ -150,7 +159,7 @@ def _parse_args(host, argv):
     parser.add_argument(
         '--trailing-commas',
         action='store_true',
-        default=True,
+        default=None,
         help='add commas after the last item in multi-line '
         'objects and arrays (this is the default)',
     )
@@ -177,7 +186,6 @@ def _parse_args(host, argv):
     parser.add_argument(
         '--quote-style',
         action='store',
-        default='always_double',
         choices=QUOTE_STYLES.keys(),
         help='Controls how strings are encoded. By default they are always '
         'double-quoted ("always_double")',

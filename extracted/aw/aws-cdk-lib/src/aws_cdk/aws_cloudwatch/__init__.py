@@ -748,6 +748,209 @@ alarm_mute_rule.add_alarm(alarm2)
 
 For more information on alarm mute rules, see the [AWS documentation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-mute-rules.html).
 
+## Log Alarms
+
+Log alarms evaluate a scheduled CloudWatch Logs query against one or more log
+groups and alarm on the aggregated results. Instead of a metric, a `LogAlarm`
+runs a query on a schedule and compares an aggregation of the results (for
+example `count(*)`) against a threshold using an M-out-of-N evaluation.
+
+### How Log Alarms Differ from Standard CloudWatch Alarms
+
+The standard `Alarm` construct is built around a metric, a comparison operator,
+a threshold, and evaluation periods. Log alarms have a different model:
+
+* Instead of a metric, a log alarm runs a scheduled query (`queryString`) against log groups.
+* Instead of `evaluationPeriods` and `datapointsToAlarm`, log alarms use `queryResultsToEvaluate` (N) and `queryResultsToAlarm` (M).
+* The alarm can optionally include matching log lines in its notifications via `actionLogLines`.
+
+### Creating a Log Alarm
+
+```python
+import aws_cdk.aws_logs as logs
+
+# log_group: logs.LogGroup
+
+
+cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+    threshold=5,
+    comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+    query_results_to_evaluate=3,
+    query_results_to_alarm=2,
+    query_string="fields @message | filter @message like /ERROR/",
+    aggregation_expression="count(*)",
+    log_groups=[log_group],
+    schedule_rate=Duration.minutes(5)
+)
+```
+
+Each run queries the window that ends at the run's scheduled time and starts `scheduleRate` before it, so consecutive runs cover adjacent windows. Set `scheduleStartTimeOffset` and `scheduleEndTimeOffset` to query a different window, for example to wait for late-arriving logs.
+
+The construct creates the scheduled query role and grants it query access to `logGroups`. Pass `scheduledQueryRole` to supply your own role instead. That role must trust `logs.amazonaws.com`.
+
+### Selecting Log Groups in the Query
+
+Omit `logGroups` when the query selects its own log groups with a `SOURCE` command. The construct cannot know those log groups at synthesis time, so it grants query access to every log group in the alarm's account and region. It emits a synthesis-time warning about that grant.
+
+```python
+cloudwatch.LogAlarm(self, "SourceQueryAlarm",
+    threshold=5,
+    comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+    query_results_to_evaluate=3,
+    query_results_to_alarm=2,
+    query_string="SOURCE logGroups(namePrefix: ['/aws/lambda/']) | fields @message | filter @message like /ERROR/",
+    aggregation_expression="count(*)",
+    schedule_rate=Duration.minutes(5)
+)
+```
+
+### Querying Encrypted Log Groups
+
+A log group encrypted with a KMS key can only be queried with `kms:Decrypt` on that key.
+The construct does not grant it.
+Grant it to the scheduled query role yourself:
+
+```python
+# log_group_key: kms.IKey
+# log_alarm: cloudwatch.LogAlarm
+
+
+log_group_key.grant_decrypt(log_alarm.scheduled_query_role)
+```
+
+### Including Log Lines in Notifications
+
+Set `actionLogLines` to include matching log lines in alarm notifications.
+A role that lets CloudWatch read the log lines is auto-created.
+Pass `role` to supply your own instead.
+Set `alarmName` to a literal name to scope the auto-created role's trust policy to this alarm.
+With a generated name, that trust policy matches any alarm in the account and region.
+
+The log lines are delivered verbatim to the alarm action targets.
+Those targets may reach a wider audience than the source log group.
+Shape the output with `fields` in the query.
+Mask sensitive data with CloudWatch Logs data protection.
+Restrict and encrypt the targets.
+
+```python
+import aws_cdk.aws_logs as logs
+
+# log_group: logs.LogGroup
+
+
+cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+    threshold=5,
+    comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+    query_results_to_evaluate=3,
+    query_results_to_alarm=2,
+    action_log_lines=cloudwatch.LogAlarmActionLogLines(
+        count=10
+    ),
+    query_string="fields @message | filter @message like /ERROR/",
+    aggregation_expression="count(*)",
+    log_groups=[log_group],
+    schedule_rate=Duration.minutes(5)
+)
+```
+
+### Adding Actions
+
+`LogAlarm` extends `AlarmBase`, so you can add alarm, OK, and insufficient-data
+actions the same way as standard alarms:
+
+```python
+import aws_cdk.aws_cloudwatch_actions as cw_actions
+
+# log_alarm: cloudwatch.LogAlarm
+# topic: sns.Topic
+
+
+log_alarm.add_alarm_action(cw_actions.SnsAction(topic))
+```
+
+Log alarms dispatch a narrower set of action types than metric alarms.
+Each action list accepts at most 5 actions.
+See [PutLogAlarm](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutLogAlarm.html) for the action types each alarm state supports.
+Adding an action of a type log alarms do not dispatch emits a synthesis-time warning.
+The type is only checked when the action ARN is known at synthesis time.
+
+The warning's context carries the action ARN's `service` and `resource` type, and the alarm `state` that triggers the action.
+Acknowledge it with a `where` filter on those keys to suppress it only for matching actions:
+
+```python
+from aws_cdk import Validations
+
+# log_alarm: cloudwatch.LogAlarm
+
+
+Validations.of(log_alarm).acknowledge(
+    id="aws-cdk-lib/aws-cloudwatch:logAlarmUnsupportedAction",
+    reason="this OpsItem action is attached to the OK state intentionally",
+    where={"service": "ssm", "resource": "opsitem", "state": cloudwatch.AlarmState.OK}
+)
+```
+
+### Delaying Evaluation with a Warm-Up Period
+
+Set `warmUp` to hold the alarm in `INSUFFICIENT_DATA` for a period after
+it is created or updated. This reduces alarm noise while a new resource starts
+publishing data. Alarm actions are not performed during the warm-up period.
+
+```python
+import aws_cdk.aws_logs as logs
+
+# log_group: logs.LogGroup
+
+
+cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+    threshold=5,
+    query_results_to_evaluate=1,
+    query_string="fields @message | filter @message like /ERROR/",
+    aggregation_expression="count(*)",
+    log_groups=[log_group],
+    schedule_rate=Duration.minutes(5),
+    warm_up=cloudwatch.LogAlarmWarmUp(
+        warm_up_period=Duration.minutes(30)
+    )
+)
+```
+
+By default the alarm ends the warm-up period early once it has enough data to fill its
+evaluation window. Set `onlyStartEvaluatingAfterWarmUpPeriodEnds` to make it wait for
+the whole period.
+
+### Tagging a Log Alarm
+
+`tags` applies to the alarm.
+The scheduled query that backs the alarm is a separate CloudWatch Logs resource.
+Tag it through `scheduledQueryTags`:
+
+```python
+import aws_cdk.aws_logs as logs
+
+# log_group: logs.LogGroup
+
+
+cloudwatch.LogAlarm(self, "TaggedAlarm",
+    threshold=5,
+    query_results_to_evaluate=1,
+    query_string="fields @message | filter @message like /ERROR/",
+    aggregation_expression="count(*)",
+    log_groups=[log_group],
+    schedule_rate=Duration.minutes(5),
+    tags={"team": "payments"},
+    scheduled_query_tags={"team": "payments"}
+)
+```
+
+### Importing an Existing Log Alarm
+
+```python
+imported_by_arn = cloudwatch.LogAlarm.from_log_alarm_arn(self, "ImportedAlarm", "arn:aws:cloudwatch:us-east-1:123456789012:alarm:MyLogAlarm")
+
+imported_by_name = cloudwatch.LogAlarm.from_log_alarm_name(self, "ImportedByName", "MyLogAlarm")
+```
+
 ## Dashboards
 
 Dashboards are set of Widgets stored server-side which can be accessed quickly
@@ -1366,8 +1569,8 @@ dashboard.add_widgets(cloudwatch.LogQueryWidget(
 
 [CloudWatch Omni](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-omni.html) is an observability
 experience for applications and AI agents that users reach through a sign-in URL, with identities they already have in IAM
-or IAM Identity Center. Its resources form a tree: a domain configures sign-in, and the spaces under a domain give access to
-the telemetry of one account and Region.
+or IAM Identity Center. Its resources form a tree: a domain configures sign-in, the spaces under a domain give access to
+the telemetry of one account and Region, and a space holds content such as dashboards.
 
 ### Domains
 
@@ -1399,6 +1602,10 @@ cloudwatch.Domain(self, "Domain",
 ```
 
 `IdentityProvider.of()` names a provider that has no static member yet.
+
+`identityProviders` that include `IdentityProvider.IDC` require `identityCenterInstance`, and a domain without one fails
+synthesis. Without `IdentityProvider.IDC`, users cannot sign in through an `identityCenterInstance`, and synthesis
+adds a warning.
 
 By default the domain is retained when it is removed from the stack. Set `removalPolicy: RemovalPolicy.DESTROY` to delete it
 with the stack.
@@ -1432,7 +1639,8 @@ space = cloudwatch.Space(self, "Space",
 
 In a member account of an organization, the space belongs to the organization domain that the management account created.
 That domain is defined in another app, so use its ID. `DomainIdentifier.fromDomainForOrganization()` takes an organization
-domain defined in the same app, such as a `CfnDomainForOrganization`. The management account itself cannot create a space
+domain defined in the same app or referenced, such as a `DomainForOrganization` (see
+[Organization domains](#organization-domains)). The management account itself cannot create a space
 in its organization domain.
 
 ```python
@@ -1530,6 +1738,502 @@ with_domain = cloudwatch.Space.from_space_attributes(self, "WithDomain",
     domain_id="d-abc456"
 )
 ```
+
+### Omni dashboards
+
+A CloudWatch Omni dashboard is a saved arrangement of panels in a space. Its body is one JSON document in the format that
+CloudWatch Omni defines. `OmniDashboardBody` produces the body from an object, a string or a file:
+
+```python
+# space: cloudwatch.Space
+
+
+cloudwatch.OmniDashboard(self, "ServiceHealth",
+    space=space,
+    omni_dashboard_name="service-health",
+    description="Service health for OrderProcessor",
+    body=cloudwatch.OmniDashboardBody.from_object({
+        "panels": [{
+            "type": "markdown",
+            "title": "Overview",
+            "layout": {"x": 0, "y": 0, "w": 60, "h": 120},
+            "config": {"content": "Service health for OrderProcessor."}
+        }, {
+            "type": "explore",
+            "title": "Lambda errors",
+            "layout": {"x": 0, "y": 120, "w": 60, "h": 400},
+            "config": {
+                "queries": [{
+                    "query_id": "A",
+                    "query_language": "promql",
+                    "query_string": "sum(rate(aws_lambda_errors_sum{function_name=\"OrderProcessor\"}[5m]))"
+                }],
+                "visualization": "line"
+            }
+        }
+        ]
+    })
+)
+```
+
+`OmniDashboardBody.fromString()` takes the JSON as a string. `OmniDashboardBody.fromFile()` reads it from a file when the
+dashboard is defined; build the path from `__dirname` so that it does not depend on the directory the app runs in:
+
+```python
+# space: cloudwatch.Space
+
+
+cloudwatch.OmniDashboard(self, "FromFile",
+    space=space,
+    omni_dashboard_name="from-file",
+    body=cloudwatch.OmniDashboardBody.from_file(path.join(__dirname, "dashboard.json"))
+)
+```
+
+The construct passes the body through without checking it: CloudFormation and the service reject a body they cannot read
+when the stack is deployed.
+
+A space, including one referenced with `Space.fromSpaceArn()` or `Space.fromSpaceAttributes()`, can also add the
+dashboard itself, with `addOmniDashboard()`:
+
+```python
+# space: cloudwatch.ISpace
+
+
+space.add_omni_dashboard("Overview",
+    omni_dashboard_name="overview",
+    body=cloudwatch.OmniDashboardBody.from_string("{\"panels\":[]}")
+)
+```
+
+The dashboard's `space` is create-only, so moving a dashboard to another space replaces it. Its name, body, description
+and tags update in place. Removing `description` leaves the previous description on the dashboard. Who can see and edit a
+dashboard is set by the space's access grants, in addition to the IAM permissions that let a principal reach CloudWatch
+Omni.
+
+To reference an existing dashboard, use `OmniDashboard.fromOmniDashboardAttributes()` with its space and ID. A dashboard
+referenced with `OmniDashboard.fromOmniDashboardArn()` has no known space, because the ARN does not carry it, so reading its
+`omniDashboardRef` throws.
+
+```python
+# space: cloudwatch.ISpace
+
+
+dashboard = cloudwatch.OmniDashboard.from_omni_dashboard_attributes(self, "Existing",
+    space=space,
+    omni_dashboard_id="c3d4e5f6-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+)
+```
+
+`OmniDashboard` and the [`Dashboard`](#dashboards) construct are separate resources. `Dashboard` creates a classic
+CloudWatch dashboard (`AWS::CloudWatch::Dashboard`) from widgets and metrics, and `OmniDashboard` creates a CloudWatch Omni
+dashboard (`AWS::CloudWatch::OmniDashboard`) in a space. They share no widget or metric classes.
+
+### Access grants
+
+An access grant gives a principal a permission in a space. The principal is who gets access, such as an IAM role or an
+IAM Identity Center group, and the permission is either a built-in level that covers the whole space or a list of
+specific actions (see [Scoped actions and custom permissions](#scoped-actions-and-custom-permissions)). The built-in
+levels are:
+
+* `AccessGrantPermission.READ` (Viewer): read-only access to the whole space, including queries and the Omni agent.
+* `AccessGrantPermission.READ_WRITE_DELETE` (Editor): everything a Viewer can do, plus creating, changing and deleting
+  resources other than integrations, and managing datasets.
+* `AccessGrantPermission.SPACE_ADMIN` (Space Admin): full access, including managing members and their permissions, and
+  connecting, changing and removing integrations.
+
+```python
+# space: cloudwatch.Space
+# operators: iam.IRole
+
+
+cloudwatch.AccessGrant(self, "OperatorsView",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(operators),
+    permission=cloudwatch.AccessGrantPermission.READ
+)
+cloudwatch.AccessGrant(self, "SreEditors",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.identity_center_group("a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6"),
+    permission=cloudwatch.AccessGrantPermission.READ_WRITE_DELETE
+)
+```
+
+`space.addAccessGrant()` defines the grant as a child of the space, with the space filled in:
+
+```python
+# space: cloudwatch.Space
+# operators: iam.IRole
+
+
+space.add_access_grant("OperatorsAdmin",
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(operators),
+    permission=cloudwatch.AccessGrantPermission.SPACE_ADMIN
+)
+```
+
+`AccessGrantPrincipal` sends the identifier that the service expects:
+
+| Factory | Principal type | Principal ID |
+| --- | --- | --- |
+| `iamRole(role)` | `IAM_ROLE` | The role ARN |
+| `iamUser(user)` | `IAM_USER` | The user ARN |
+| `accountRoot()` | `IAM_ROOT` | `arn:<partition>:iam::<account>:root` of the account the grant is deployed in |
+| `identityCenterUser(options)` | `IDC_USER` | The Identity Store user ID, and optionally user attributes |
+| `identityCenterGroup(groupId)` | `IDC_GROUP` | The Identity Store group ID |
+| `accessProfile(profile)` | `ACCESS_PROFILE` | The access profile ID |
+| `allAlerts()` | `ALERT` | `ALL`, every alert in the space |
+| `of(principalType, principalId)` | as given | as given |
+
+An IAM principal must be in the space's account. An
+access profile cannot get `SPACE_ADMIN`.
+
+An Identity Center user is selected by user ID, by user attributes, or both. With attributes and no user ID, the grant
+applies to every Identity Center user who matches all the attributes, including users added later. With both, it applies
+to that user while the user matches the attributes. The attribute keys are `userName`, `active`, `userStatus`,
+`displayName`, `email`, `name.givenName`, `name.familyName`, `enterprise.department`, `enterprise.division`,
+`enterprise.organization`, `enterprise.costCenter` and `enterprise.employeeNumber`, and the value of `active` is `true` or
+`false`.
+
+```python
+# space: cloudwatch.Space
+
+
+# Every active Identity Center user in the SRE department gets Viewer access
+cloudwatch.AccessGrant(self, "SreDepartmentView",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.identity_center_user(
+        attributes={"enterprise.department": "sre", "active": "true"}
+    ),
+    permission=cloudwatch.AccessGrantPermission.READ
+)
+```
+
+#### Scoped actions and custom permissions
+
+`AccessGrantPermission.custom()` gives exactly the listed actions, optionally limited to resources, and nothing else. Each
+`ScopedAction` lists actions in `service:Action` form, and each `ResourceScope` limits them to one `ScopedResourceType`, to
+specific resource ARNs, or to resources with given tags. A grant has at most 20 scoped actions. See
+[Custom grant actions](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-custom-grant-actions.html) for
+the actions and what each one needs; for example, viewing a dashboard also needs the query actions.
+
+```python
+# space: cloudwatch.Space
+# sre: iam.IRole
+
+
+# Lists and opens only the dashboards tagged Team=sre
+cloudwatch.AccessGrant(self, "SreDashboards",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(sre),
+    permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+        actions=["cloudwatch:ListOmniDashboards", "cloudwatch:GetOmniDashboard"],
+        resources=[cloudwatch.ResourceScope(resource_type=cloudwatch.ScopedResourceType.OMNI_DASHBOARD, tags={"Team": "sre"})]
+    )])
+)
+```
+
+`contextConditions` limits which integration target a `cloudwatch:InvokeIntegration` request can name: `channelNames`
+for Slack channels and `serviceIds` for PagerDuty services. Use one key per scoped action, and put Slack and PagerDuty in
+separate scoped actions.
+
+```python
+# space: cloudwatch.Space
+# responders: iam.IRole
+
+
+# Posts only to the Slack channels oncall-alerts and sre
+cloudwatch.AccessGrant(self, "SlackResponders",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(responders),
+    permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+        actions=["cloudwatch:InvokeIntegration"],
+        context_conditions={"channel_names": ["oncall-alerts", "sre"]}
+    )])
+)
+```
+
+`withActionScopes()` narrows a built-in level: each scoped action limits only the actions it names, which must belong to
+the level, and the principal keeps the rest of the level. To allow only the listed actions, use `custom()`, which lists
+every scoped action of a custom permission; `withActionScopes()` throws on a custom permission.
+
+On `ScopedResourceType.DATASET`, a `dataScope` limits which rows of telemetry the principal can read. A row matches when
+it matches every condition of any one `RowScopeGroup`, and a condition matches when the field equals one of its values.
+The conditions filter only the signal types in `signalTypes`: the principal reads every row of a signal type the list
+does not name. Dataset scopes allow the actions `GetRecords`, `GetMetricData` and `ListMetrics`.
+
+A data scope filters log and trace rows at read time; it is not a containment boundary. It does not filter metrics, and it
+does not apply to dataset creation and export, AI-assisted summaries or prompt playground runs, so a principal that can
+build a dataset can still reach the filtered rows. Scope or leave out those actions as well. See
+[Control access to your space](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-control-access-to-your-space.html).
+
+```python
+# space: cloudwatch.Space
+# checkout_team: iam.IRole
+
+
+# Viewer access, with log and trace queries filtered to rows where
+# (service.name = checkout AND environment = prod) OR (service.name = payments)
+cloudwatch.AccessGrant(self, "CheckoutView",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(checkout_team),
+    permission=cloudwatch.AccessGrantPermission.READ.with_action_scopes([cloudwatch.ScopedAction(
+        actions=["cloudwatch:GetRecords", "cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
+        resources=[cloudwatch.ResourceScope(
+            resource_type=cloudwatch.ScopedResourceType.DATASET,
+            data_scope=cloudwatch.DataScope(
+                signal_types=[cloudwatch.SignalType.LOGS, cloudwatch.SignalType.TRACES],
+                row_scope_groups=[cloudwatch.RowScopeGroup(
+                    conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["checkout"]), cloudwatch.RowScope(field="resource['attributes']['deployment.environment.name']", values=["prod"])
+                    ]
+                ), cloudwatch.RowScopeGroup(conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["payments"])])
+                ]
+            )
+        )]
+    )])
+)
+```
+
+A principal with several grants gets the union of what they allow, so a grant without a row scope gives the full view
+whatever the others limit.
+
+`AccessGrantPermission.assumeAccessProfile()` lets a principal run as an access profile. It renders a custom permission
+with the action `cloudwatch:AssumeAccessProfile` on the profile's ARN. `AccessGrantPrincipal.allAlerts()` names every
+alert in the space and accepts only this permission:
+
+```python
+# space: cloudwatch.Space
+# profile: cloudwatch.AccessProfile
+
+
+cloudwatch.AccessGrant(self, "AlertsAssumeProfile",
+    space=space,
+    principal=cloudwatch.AccessGrantPrincipal.all_alerts(),
+    permission=cloudwatch.AccessGrantPermission.assume_access_profile(profile)
+)
+```
+
+`ScopedResourceType.of()` and `SignalType.of()` name values that have no static member yet.
+
+#### Domain ID and replacement
+
+An access grant needs the ID of its space's domain. A `Space` or `CfnSpace` of the app carries it, and so does a space
+referenced with `Space.fromSpaceAttributes({ spaceArn, domainId })`. For a space that does not carry it, such as one
+referenced with `Space.fromSpaceArn()`, pass `domain`; without it, the grant throws at synthesis. When the space carries
+a domain ID, `domain` is not used.
+
+```python
+# sre: iam.IRole
+
+
+space = cloudwatch.Space.from_space_arn(self, "Space", "arn:aws:cloudwatch:us-east-1:123456789012:space/abcd1234-5678-90ab-cdef-1234567890ab")
+space.add_access_grant("SreView",
+    domain=cloudwatch.DomainIdentifier.from_domain_id("d-abc456"),
+    principal=cloudwatch.AccessGrantPrincipal.iam_role(sre),
+    permission=cloudwatch.AccessGrantPermission.READ
+)
+```
+
+Every property of an access grant is create-only, so any change to a grant replaces it. Unlike the CloudFormation default,
+the `AWS::CloudWatch::AccessGrant` resource type declares the replacement strategy `delete_then_create`: CloudFormation
+deletes the old grant before it creates the new one, and the principal has no access in between. This includes tags, and
+tags added with `Tags.of()` to a scope that contains the grant, so a tag change on a stack replaces every grant in it. When
+`accessGrantName` is omitted, the construct generates a name from the construct path.
+
+The service does not delete the last grant that gives Space Admin access in a space, so replacing or removing that grant
+fails. Before you change or remove it, add another Space Admin grant. The identity that creates a space gets a
+service-managed Space Admin grant, so a grant defined in the app is usually not the last one. See
+[Manage space members and permissions](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-manage-space-members-and-permissions.html).
+
+To reference an existing access grant, use `AccessGrant.fromAccessGrantArn()`:
+
+```python
+grant = cloudwatch.AccessGrant.from_access_grant_arn(self, "Grant", "arn:aws:cloudwatch:us-east-1:123456789012:access-grant/0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d")
+```
+
+### Access profiles
+
+An access profile is an identity in a space for work that runs when no one is signed in, such as an alert that evaluates
+its query on a schedule. A profile has no access of its own: access grants whose principal is the profile decide what it
+can read, and grants with `AccessGrantPermission.assumeAccessProfile()` decide who can run as it. `space` takes any
+`ISpaceRef`, so a `Space`, a `CfnSpace` or a referenced space works.
+
+```python
+# space: cloudwatch.Space
+
+
+profile = cloudwatch.AccessProfile(self, "ReadersProfile",
+    space=space,
+    access_profile_name="readers",
+    description="Read-only access profile for the service space."
+)
+```
+
+`accessProfileName`, `description` and `tags` update in place, and a change to `space` replaces the profile. Removing
+`description` leaves the previous description on the profile. An update to the profile also replaces every access grant
+in the stack that refers to it, both the grants to the profile and the `assumeAccessProfile()` grants, because every
+property of an access grant is create-only. A replaced grant is deleted before its replacement is created, so the
+access it gives stops until the new grant exists.
+
+`profile.addAccessGrant()` defines an access grant in the profile's space whose principal is the profile, as a child of
+the profile. It takes the same options as `space.addAccessGrant()` without `principal`, and the service rejects
+`AccessGrantPermission.SPACE_ADMIN` for a profile. The two grants below give the profile the same permission; they differ
+only in their construct path, and so in their generated `accessGrantName`:
+
+```python
+# profile: cloudwatch.AccessProfile
+
+
+profile.add_access_grant("View", permission=cloudwatch.AccessGrantPermission.READ)
+
+cloudwatch.AccessGrant(self, "ProfileView",
+    space=profile.space,
+    principal=cloudwatch.AccessGrantPrincipal.access_profile(profile),
+    permission=cloudwatch.AccessGrantPermission.READ
+)
+```
+
+To reference an existing access profile, use `AccessProfile.fromAccessProfileAttributes()` with its space and ID. The
+profile's ARN does not carry the ID of its space, so there is no method that takes only the ARN. A referenced profile
+also has `addAccessGrant()`:
+
+```python
+# space: cloudwatch.ISpace
+
+
+profile = cloudwatch.AccessProfile.from_access_profile_attributes(self, "Profile",
+    space=space,
+    access_profile_id="cw-ap-123456789012-use1-readers-a1b2c3d4"
+)
+profile.add_access_grant("View", permission=cloudwatch.AccessGrantPermission.READ)
+```
+
+### Organization domains
+
+An organization in AWS Organizations that uses CloudWatch Omni in many accounts can configure sign-in once, with an
+organization domain, instead of a domain in each account. The organization domain is defined in the management account,
+the spaces of the member accounts belong to it, and organization access grants give principals administrative access to
+it. Before you create an organization domain, enable trusted access for CloudWatch in AWS Organizations. See
+[Set up CloudWatch Omni for your organization](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/omni-set-up-omni-for-your-organization.html).
+
+Deploy this stack to the management account:
+
+```python
+org_domain = cloudwatch.DomainForOrganization(self, "OrgDomain",
+    domain_name="org-observability",
+    identity_providers=[cloudwatch.IdentityProvider.IDC],
+    identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+)
+
+org_domain.add_access_grant("PlatformAdmins",
+    access_grant_name="platform-admins",
+    principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.identity_center_group("a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6")
+)
+```
+
+When the organization domain uses IAM Identity Center, deploy it in the primary Region of the Identity Center instance.
+The Region of an organization domain cannot change after it is created. As with an account domain, `IdentityProvider.IDC`
+requires `identityCenterInstance`, and an `identityCenterInstance` without `IdentityProvider.IDC` produces a warning.
+
+A member account creates its spaces in its own stacks and names the organization domain by ID (see [Spaces](#spaces)).
+`DomainForOrganization.fromDomainForOrganizationId()` and `DomainForOrganization.fromDomainForOrganizationArn()` reference
+an existing organization domain:
+
+```python
+org_domain = cloudwatch.DomainForOrganization.from_domain_for_organization_id(self, "OrgDomain", "d-abc456")
+
+cloudwatch.Space(self, "Space",
+    domain=cloudwatch.DomainIdentifier.from_domain_for_organization(org_domain),
+    space_name="payments"
+)
+```
+
+An organization domain referenced by ID has no known ARN, and reading its `domainForOrganizationArn` throws.
+
+Creating an organization access grant requires a domain admin: a principal with an `ADMIN` organization access grant on
+the domain. When the stack creates the organization domain, the service gives the deployment role that grant. For a
+referenced organization domain that was created elsewhere, such as on the CloudWatch Omni setup page, a domain admin in
+the management account must first add an `ADMIN` organization access grant for the stack's CloudFormation execution role
+before `addAccessGrant()` or `DomainAccessGrantForOrganization` can deploy.
+
+#### Organization domain rules
+
+* An organization has at most one organization domain. It is created, updated and deleted from the management account.
+* The management account cannot create an organization domain while it has an account `Domain`, and an account cannot
+  create its own `Domain` while an organization domain governs it. The management account cannot create a space in the
+  organization domain.
+* The service gives an `ADMIN` grant to the identity that creates the organization domain. Under CloudFormation that is
+  the deployment role, not a person, so add organization access grants for the people who administer the domain.
+* By default the organization domain, and the domain access role the construct creates for it, are retained when they are
+  removed from the stack. Set `removalPolicy: RemovalPolicy.DESTROY` to delete both with the stack.
+* `domainAccessRole` is create-only. CloudFormation replaces a resource by creating the new one before it deletes the old
+  one, and an organization has at most one organization domain, so a change to the role, including between the default
+  role and a supplied one, fails the deployment. To change the role, delete the organization domain and create it again:
+  deploy `removalPolicy: RemovalPolicy.DESTROY` first, then remove the domain in one deployment and add it back with the
+  new role in the next.
+
+#### Domain access role
+
+CloudWatch Omni assumes the domain access role to manage the organization domain. When `domainAccessRole` is omitted, the
+construct creates a role that trusts `cloudwatch.amazonaws.com` for `sts:AssumeRole`, `sts:TagSession` and
+`sts:SetContext`, on the conditions that `aws:SourceAccount` is the stack's account and `aws:SourceArn` matches
+`arn:<partition>:cloudwatch:*:<account>:organization-domain/*`, and attaches the AWS managed policy
+`CloudWatchOmniDomainAccessPolicy`. The source ARN is a pattern because the ID of the organization domain is not known
+when the role is created. A role you supply needs the same trust and permissions: the service checks that it can assume
+the role when it creates the organization domain, and the deployment fails if it cannot. The role is available as
+`orgDomain.domainAccessRole`.
+
+```python
+cloudwatch.DomainForOrganization(self, "OrgDomain",
+    domain_name="org-observability",
+    identity_providers=[cloudwatch.IdentityProvider.IAM],
+    domain_access_role=iam.Role.from_role_arn(self, "DomainAccessRole", "arn:aws:iam::123456789012:role/MyOmniDomainAccessRole")
+)
+```
+
+The identity that deploys the stack passes the domain access role to the service, so it needs `iam:PassRole` on the
+role, with `iam:PassedToService` equal to `cloudwatch.amazonaws.com`. The default CDK bootstrap execution role already
+allows this.
+
+#### Organization access grants
+
+An organization access grant gives a principal administrative access to the organization domain. It always confers the
+`ADMIN` permission, so it has no `permission` property. `DomainAccessGrantForOrganizationPrincipal` sends the identifier
+that the service expects:
+
+| Factory | Principal type | Principal ID |
+| --- | --- | --- |
+| `iamRole(role)` | `IAM_ROLE` | The role ARN |
+| `iamUser(user)` | `IAM_USER` | The user ARN |
+| `accountRoot()` | `IAM_ROOT` | `arn:<partition>:iam::<account>:root` of the account the grant is deployed in |
+| `identityCenterUser(options)` | `IDC_USER` | The Identity Store user ID, and optionally user attributes |
+| `identityCenterGroup(groupId)` | `IDC_GROUP` | The Identity Store group ID |
+| `of(principalType, principalId)` | as given | as given |
+
+An IAM principal must be in the management account or a delegated administrator account. An Identity Center user is
+selected as for an access grant (see [Access grants](#access-grants)).
+
+```python
+# org_domain: cloudwatch.DomainForOrganization
+# platform_admins: iam.IRole
+
+
+cloudwatch.DomainAccessGrantForOrganization(self, "PlatformAdmins",
+    domain=org_domain,
+    principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.iam_role(platform_admins)
+)
+```
+
+Every property of an organization access grant is create-only, and the resource type declares the replacement strategy
+`delete_then_create`, so any change replaces the grant and the principal has no access in between. This includes tags,
+and tags added with `Tags.of()` to a scope that contains the grant. When `accessGrantName` is omitted, the construct
+generates a name from the construct path.
+
+To reference an existing organization access grant, use `DomainAccessGrantForOrganization.fromDomainAccessGrantForOrganizationArn()`:
+
+```python
+grant = cloudwatch.DomainAccessGrantForOrganization.from_domain_access_grant_for_organization_arn(self, "Grant", "arn:aws:cloudwatch:us-east-1:123456789012:organization-access-grant/0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d")
+```
 '''
 from __future__ import annotations
 
@@ -1570,6 +2274,7 @@ if typing.TYPE_CHECKING:
     import aws_cdk.interfaces.aws_iam as _aws_iam_632e20f6
     import aws_cdk.interfaces.aws_kinesisfirehose as _aws_kinesisfirehose_0487cfc9
     import aws_cdk.interfaces.aws_kms as _aws_kms_18db7412
+    import aws_cdk.interfaces.aws_logs as _aws_logs_8e99d4be
     import aws_cdk.interfaces.aws_sns as _aws_sns_c06cc191
     import aws_cdk.interfaces.aws_sso as _aws_sso_f1373af7
     import constructs as _constructs_77d1e7e8
@@ -1582,9 +2287,978 @@ else:
     _aws_iam_632e20f6 = _LazyImport("aws_cdk.interfaces.aws_iam")
     _aws_kinesisfirehose_0487cfc9 = _LazyImport("aws_cdk.interfaces.aws_kinesisfirehose")
     _aws_kms_18db7412 = _LazyImport("aws_cdk.interfaces.aws_kms")
+    _aws_logs_8e99d4be = _LazyImport("aws_cdk.interfaces.aws_logs")
     _aws_sns_c06cc191 = _LazyImport("aws_cdk.interfaces.aws_sns")
     _aws_sso_f1373af7 = _LazyImport("aws_cdk.interfaces.aws_sso")
     _constructs_77d1e7e8 = _LazyImport("constructs")
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrantCommonOptions",
+    jsii_struct_bases=[],
+    name_mapping={
+        "permission": "permission",
+        "access_grant_name": "accessGrantName",
+        "domain": "domain",
+        "tags": "tags",
+    },
+)
+class AccessGrantCommonOptions:
+    def __init__(
+        self,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Access grant properties other than the space and principal.
+
+        Has no ``principal`` because ``AccessProfile.addAccessGrant()`` sets the profile as the principal.
+
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            # access_grant_permission: cloudwatch.AccessGrantPermission
+            # domain_identifier: cloudwatch.DomainIdentifier
+            
+            access_grant_common_options = cloudwatch.AccessGrantCommonOptions(
+                permission=access_grant_permission,
+            
+                # the properties below are optional
+                access_grant_name="accessGrantName",
+                domain=domain_identifier,
+                tags={
+                    "tags_key": "tags"
+                }
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0def2d35d4f0e2347552ecb87941d03be2a7d37d192745a8f3e4d9a6e6a39005)
+            check_type(argname="argument permission", value=permission, expected_type=type_hints["permission"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "permission": permission,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if domain is not None:
+            self._values["domain"] = domain
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def permission(self) -> "AccessGrantPermission":
+        '''What the principal can do in the space.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("permission")
+        assert result is not None, "Required property 'permission' is missing"
+        return typing.cast("AccessGrantPermission", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def domain(self) -> typing.Optional["DomainIdentifier"]:
+        '''The domain of the space.
+
+        Needed only when the space does not carry its domain ID, for example a space from
+        ``Space.fromSpaceArn()``. When the space carries one, that ID is used.
+
+        :default: - the domain ID of the space
+        '''
+        result = self._values.get("domain")
+        return typing.cast(typing.Optional["DomainIdentifier"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessGrantCommonOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrantOptions",
+    jsii_struct_bases=[AccessGrantCommonOptions],
+    name_mapping={
+        "permission": "permission",
+        "access_grant_name": "accessGrantName",
+        "domain": "domain",
+        "tags": "tags",
+        "principal": "principal",
+    },
+)
+class AccessGrantOptions(AccessGrantCommonOptions):
+    def __init__(
+        self,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        principal: "AccessGrantPrincipal",
+    ) -> None:
+        '''Options for ``Space.addAccessGrant()``: the common options plus the principal.
+
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            # operators: iam.IRole
+            
+            
+            space.add_access_grant("OperatorsAdmin",
+                principal=cloudwatch.AccessGrantPrincipal.iam_role(operators),
+                permission=cloudwatch.AccessGrantPermission.SPACE_ADMIN
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1dc7ab0a624754056a4ac9729450dfc3fcd9fffa5fd0976da90c6d734935180f)
+            check_type(argname="argument permission", value=permission, expected_type=type_hints["permission"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument principal", value=principal, expected_type=type_hints["principal"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "permission": permission,
+            "principal": principal,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if domain is not None:
+            self._values["domain"] = domain
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def permission(self) -> "AccessGrantPermission":
+        '''What the principal can do in the space.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("permission")
+        assert result is not None, "Required property 'permission' is missing"
+        return typing.cast("AccessGrantPermission", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def domain(self) -> typing.Optional["DomainIdentifier"]:
+        '''The domain of the space.
+
+        Needed only when the space does not carry its domain ID, for example a space from
+        ``Space.fromSpaceArn()``. When the space carries one, that ID is used.
+
+        :default: - the domain ID of the space
+        '''
+        result = self._values.get("domain")
+        return typing.cast(typing.Optional["DomainIdentifier"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def principal(self) -> "AccessGrantPrincipal":
+        '''Who receives access.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("principal")
+        assert result is not None, "Required property 'principal' is missing"
+        return typing.cast("AccessGrantPrincipal", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessGrantOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+class AccessGrantPermission(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrantPermission",
+):
+    '''What a principal can do in a CloudWatch Omni space.
+
+    Renders an access grant's ``Permission`` and ``ScopedActions``.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        # responders: iam.IRole
+        
+        
+        # Posts only to the Slack channels oncall-alerts and sre
+        cloudwatch.AccessGrant(self, "SlackResponders",
+            space=space,
+            principal=cloudwatch.AccessGrantPrincipal.iam_role(responders),
+            permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+                actions=["cloudwatch:InvokeIntegration"],
+                context_conditions={"channel_names": ["oncall-alerts", "sre"]}
+            )])
+        )
+    '''
+
+    @jsii.member(jsii_name="assumeAccessProfile")
+    @builtins.classmethod
+    def assume_access_profile(
+        cls,
+        profile: "_aws_cloudwatch_70717108.IAccessProfileRef",
+    ) -> "AccessGrantPermission":
+        '''Lets the principal run as the given access profile.
+
+        Renders ``CUSTOM`` with the action ``cloudwatch:AssumeAccessProfile`` on resource type
+        ``AccessProfile``, limited to the profile's ARN. The only permission that
+        ``AccessGrantPrincipal.allAlerts()`` accepts.
+
+        :param profile: the access profile.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__39d3d3579ffc36642ec6a01841ea6a9260fd9977ce7fff71b9575ce94839fdf9)
+            check_type(argname="argument profile", value=profile, expected_type=type_hints["profile"])
+        return typing.cast("AccessGrantPermission", jsii.sinvoke(cls, "assumeAccessProfile", [profile]))
+
+    @jsii.member(jsii_name="custom")
+    @builtins.classmethod
+    def custom(
+        cls,
+        scoped_actions: typing.Sequence[typing.Union["ScopedAction", typing.Dict[builtins.str, typing.Any]]],
+    ) -> "AccessGrantPermission":
+        '''Exactly the given actions, and nothing else.
+
+        :param scoped_actions: 1 to 20 scoped actions.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__08cfd837bf9175ffbb77574bec8332c243387cbccea19b15041390abb0d688ef)
+            check_type(argname="argument scoped_actions", value=scoped_actions, expected_type=type_hints["scoped_actions"])
+        return typing.cast("AccessGrantPermission", jsii.sinvoke(cls, "custom", [scoped_actions]))
+
+    @jsii.member(jsii_name="withActionScopes")
+    def with_action_scopes(
+        self,
+        scoped_actions: typing.Sequence[typing.Union["ScopedAction", typing.Dict[builtins.str, typing.Any]]],
+    ) -> "AccessGrantPermission":
+        '''The same built-in level, with the given actions limited to resources or context conditions.
+
+        Each scoped action narrows only the actions it names, and each action must belong to the
+        level; the principal keeps every other action of the level. To allow only the listed actions,
+        use ``AccessGrantPermission.custom()`` instead.
+
+        :param scoped_actions: the action scopes to add; a grant has at most 20 in total
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b3803f15c4f03522993dd1628bc29cd5afe3e24a5358443c8d51cc4ca9dea490)
+            check_type(argname="argument scoped_actions", value=scoped_actions, expected_type=type_hints["scoped_actions"])
+        return typing.cast("AccessGrantPermission", jsii.invoke(self, "withActionScopes", [scoped_actions]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="READ")
+    @builtins.classmethod
+    def READ(cls) -> "AccessGrantPermission":
+        '''Viewer: read-only access to the whole space, including queries and the Omni agent.'''
+        return typing.cast("AccessGrantPermission", jsii.sget(cls, "READ"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="READ_WRITE_DELETE")
+    @builtins.classmethod
+    def READ_WRITE_DELETE(cls) -> "AccessGrantPermission":
+        '''Editor: everything a Viewer can do, plus creating, changing and deleting resources other than integrations, and managing datasets.'''
+        return typing.cast("AccessGrantPermission", jsii.sget(cls, "READ_WRITE_DELETE"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="SPACE_ADMIN")
+    @builtins.classmethod
+    def SPACE_ADMIN(cls) -> "AccessGrantPermission":
+        '''Space Admin: full access, including managing members and their permissions, and connecting, changing and removing integrations.'''
+        return typing.cast("AccessGrantPermission", jsii.sget(cls, "SPACE_ADMIN"))
+
+    @builtins.property
+    @jsii.member(jsii_name="permission")
+    def permission(self) -> builtins.str:
+        '''The CloudFormation ``Permission`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "permission"))
+
+    @builtins.property
+    @jsii.member(jsii_name="scopedActions")
+    def scoped_actions(self) -> typing.Optional[typing.List["ScopedAction"]]:
+        '''The scoped actions that the CloudFormation ``ScopedActions`` value is rendered from.'''
+        return typing.cast(typing.Optional[typing.List["ScopedAction"]], jsii.get(self, "scopedActions"))
+
+
+class AccessGrantPrincipal(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrantPrincipal",
+):
+    '''Who receives access through a CloudWatch Omni access grant.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        # responders: iam.IRole
+        
+        
+        # Posts only to the Slack channels oncall-alerts and sre
+        cloudwatch.AccessGrant(self, "SlackResponders",
+            space=space,
+            principal=cloudwatch.AccessGrantPrincipal.iam_role(responders),
+            permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+                actions=["cloudwatch:InvokeIntegration"],
+                context_conditions={"channel_names": ["oncall-alerts", "sre"]}
+            )])
+        )
+    '''
+
+    @jsii.member(jsii_name="accessProfile")
+    @builtins.classmethod
+    def access_profile(
+        cls,
+        profile: "_aws_cloudwatch_70717108.IAccessProfileRef",
+    ) -> "AccessGrantPrincipal":
+        '''An access profile in the same space. Sends the profile ID.
+
+        An access profile cannot receive ``AccessGrantPermission.SPACE_ADMIN``.
+
+        :param profile: the access profile.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7ec653421cb588da97c4d745f239060f576470ffcd2f7889a3ffd691d7c38a81)
+            check_type(argname="argument profile", value=profile, expected_type=type_hints["profile"])
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "accessProfile", [profile]))
+
+    @jsii.member(jsii_name="accountRoot")
+    @builtins.classmethod
+    def account_root(cls) -> "AccessGrantPrincipal":
+        '''The root of the account that the grant is deployed in, which is the space's account.
+
+        Sends the root ARN.
+        '''
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "accountRoot", []))
+
+    @jsii.member(jsii_name="allAlerts")
+    @builtins.classmethod
+    def all_alerts(cls) -> "AccessGrantPrincipal":
+        '''Every alert in the space. Sends ``PrincipalType`` ``ALERT`` and ``PrincipalId`` ``ALL``.
+
+        Accepts only ``AccessGrantPermission.assumeAccessProfile()``.
+        '''
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "allAlerts", []))
+
+    @jsii.member(jsii_name="iamRole")
+    @builtins.classmethod
+    def iam_role(cls, role: "_aws_iam_632e20f6.IRoleRef") -> "AccessGrantPrincipal":
+        '''An IAM role in the space's account.
+
+        Sends the role ARN.
+
+        :param role: the role.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e0c3e8a0969f77e80022eef09a56e777159243d2074413263dca8750a0214435)
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "iamRole", [role]))
+
+    @jsii.member(jsii_name="iamUser")
+    @builtins.classmethod
+    def iam_user(cls, user: "_aws_iam_632e20f6.IUserRef") -> "AccessGrantPrincipal":
+        '''An IAM user in the space's account.
+
+        Sends the user ARN.
+
+        :param user: the user.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9531f38d9de040dc5fcf427518792db0fcba30318602a863ccf1b48d6b499113)
+            check_type(argname="argument user", value=user, expected_type=type_hints["user"])
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "iamUser", [user]))
+
+    @jsii.member(jsii_name="identityCenterGroup")
+    @builtins.classmethod
+    def identity_center_group(cls, group_id: builtins.str) -> "AccessGrantPrincipal":
+        '''An IAM Identity Center group, by its Identity Store group ID.
+
+        :param group_id: the Identity Store ID of the group, a UUID.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6d382aec5e3cb9c292ce55afa2137a6f721440953e7b4634166b82e32a2b7416)
+            check_type(argname="argument group_id", value=group_id, expected_type=type_hints["group_id"])
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "identityCenterGroup", [group_id]))
+
+    @jsii.member(jsii_name="identityCenterUser")
+    @builtins.classmethod
+    def identity_center_user(
+        cls,
+        *,
+        attributes: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        user_id: typing.Optional[builtins.str] = None,
+    ) -> "AccessGrantPrincipal":
+        '''An IAM Identity Center user, by user ID, by user attributes, or both.
+
+        With attributes and no user ID, the grant applies to every Identity Center user who matches all
+        the attributes, including users added later. With both, it applies to that user while the user
+        matches the attributes.
+
+        :param attributes: Up to 10 user attributes that a user must all match, for example ``{ email: 'jane@example.com' }``. The keys are ``userName``, ``active``, ``userStatus``, ``displayName``, ``email``, ``name.givenName``, ``name.familyName``, ``enterprise.department``, ``enterprise.division``, ``enterprise.organization``, ``enterprise.costCenter`` and ``enterprise.employeeNumber``. The value of ``active`` is ``true`` or ``false``. Default: - the user is selected by ID only
+        :param user_id: The Identity Store ID of the user, a UUID. Default: - the user is selected by attributes only
+        '''
+        options = IdentityCenterUserPrincipalOptions(
+            attributes=attributes, user_id=user_id
+        )
+
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "identityCenterUser", [options]))
+
+    @jsii.member(jsii_name="of")
+    @builtins.classmethod
+    def of(
+        cls,
+        principal_type: builtins.str,
+        principal_id: builtins.str,
+    ) -> "AccessGrantPrincipal":
+        '''Any principal type the service accepts, for principals without a dedicated factory, such as a single alert (``ALERT`` with the alert's name).
+
+        :param principal_type: the CloudFormation ``PrincipalType`` value.
+        :param principal_id: the CloudFormation ``PrincipalId`` value.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aca8a50e52ed83bd4119eb80d23c0a52489d16353eb8a4b8e9d672b54a37a6e7)
+            check_type(argname="argument principal_type", value=principal_type, expected_type=type_hints["principal_type"])
+            check_type(argname="argument principal_id", value=principal_id, expected_type=type_hints["principal_id"])
+        return typing.cast("AccessGrantPrincipal", jsii.sinvoke(cls, "of", [principal_type, principal_id]))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalType")
+    def principal_type(self) -> builtins.str:
+        '''The CloudFormation ``PrincipalType`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "principalType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalAttributes")
+    def principal_attributes(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''The attributes that the CloudFormation ``PrincipalAttributes`` value is rendered from.
+
+        Only set for an Identity Center user.
+        '''
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], jsii.get(self, "principalAttributes"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalId")
+    def principal_id(self) -> typing.Optional[builtins.str]:
+        '''The CloudFormation ``PrincipalId`` value.
+
+        Undefined for an Identity Center user selected by attributes only.
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "principalId"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrantProps",
+    jsii_struct_bases=[AccessGrantOptions],
+    name_mapping={
+        "permission": "permission",
+        "access_grant_name": "accessGrantName",
+        "domain": "domain",
+        "tags": "tags",
+        "principal": "principal",
+        "space": "space",
+    },
+)
+class AccessGrantProps(AccessGrantOptions):
+    def __init__(
+        self,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        principal: "AccessGrantPrincipal",
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> None:
+        '''Properties for a CloudWatch Omni access grant.
+
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+        :param space: The space that the grant gives access to. The grant needs the ID of the space's domain, which a ``Space`` or ``CfnSpace`` of the app and a space referenced with ``Space.fromSpaceAttributes({ domainId })`` carry. A space referenced with ``Space.fromSpaceArn()`` does not. Create-only. A change to it replaces the grant.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            # sre: iam.IRole
+            
+            
+            # Lists and opens only the dashboards tagged Team=sre
+            cloudwatch.AccessGrant(self, "SreDashboards",
+                space=space,
+                principal=cloudwatch.AccessGrantPrincipal.iam_role(sre),
+                permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+                    actions=["cloudwatch:ListOmniDashboards", "cloudwatch:GetOmniDashboard"],
+                    resources=[cloudwatch.ResourceScope(resource_type=cloudwatch.ScopedResourceType.OMNI_DASHBOARD, tags={"Team": "sre"})]
+                )])
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bc8b697d5e182853cdbb4e3e2b10db790b1387f341251bb7221a0e0a710ced8c)
+            check_type(argname="argument permission", value=permission, expected_type=type_hints["permission"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument principal", value=principal, expected_type=type_hints["principal"])
+            check_type(argname="argument space", value=space, expected_type=type_hints["space"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "permission": permission,
+            "principal": principal,
+            "space": space,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if domain is not None:
+            self._values["domain"] = domain
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def permission(self) -> "AccessGrantPermission":
+        '''What the principal can do in the space.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("permission")
+        assert result is not None, "Required property 'permission' is missing"
+        return typing.cast("AccessGrantPermission", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def domain(self) -> typing.Optional["DomainIdentifier"]:
+        '''The domain of the space.
+
+        Needed only when the space does not carry its domain ID, for example a space from
+        ``Space.fromSpaceArn()``. When the space carries one, that ID is used.
+
+        :default: - the domain ID of the space
+        '''
+        result = self._values.get("domain")
+        return typing.cast(typing.Optional["DomainIdentifier"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def principal(self) -> "AccessGrantPrincipal":
+        '''Who receives access.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("principal")
+        assert result is not None, "Required property 'principal' is missing"
+        return typing.cast("AccessGrantPrincipal", result)
+
+    @builtins.property
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the grant gives access to.
+
+        The grant needs the ID of the space's domain, which a ``Space`` or ``CfnSpace`` of the app and a
+        space referenced with ``Space.fromSpaceAttributes({ domainId })`` carry. A space referenced with
+        ``Space.fromSpaceArn()`` does not.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("space")
+        assert result is not None, "Required property 'space' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessGrantProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessProfileAttributes",
+    jsii_struct_bases=[],
+    name_mapping={"access_profile_id": "accessProfileId", "space": "space"},
+)
+class AccessProfileAttributes:
+    def __init__(
+        self,
+        *,
+        access_profile_id: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> None:
+        '''Attributes for referencing an existing access profile.
+
+        :param access_profile_id: The ID of the access profile.
+        :param space: The space that the access profile belongs to.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.ISpace
+            
+            
+            profile = cloudwatch.AccessProfile.from_access_profile_attributes(self, "Profile",
+                space=space,
+                access_profile_id="cw-ap-123456789012-use1-readers-a1b2c3d4"
+            )
+            profile.add_access_grant("View", permission=cloudwatch.AccessGrantPermission.READ)
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e5803a6e4537bd847fea600fc516563a7c8c1a8bf5b46c3d3d2d84112b7056fe)
+            check_type(argname="argument access_profile_id", value=access_profile_id, expected_type=type_hints["access_profile_id"])
+            check_type(argname="argument space", value=space, expected_type=type_hints["space"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "access_profile_id": access_profile_id,
+            "space": space,
+        }
+
+    @builtins.property
+    def access_profile_id(self) -> builtins.str:
+        '''The ID of the access profile.'''
+        result = self._values.get("access_profile_id")
+        assert result is not None, "Required property 'access_profile_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the access profile belongs to.'''
+        result = self._values.get("space")
+        assert result is not None, "Required property 'space' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessProfileAttributes(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessProfileGrantOptions",
+    jsii_struct_bases=[AccessGrantCommonOptions],
+    name_mapping={
+        "permission": "permission",
+        "access_grant_name": "accessGrantName",
+        "domain": "domain",
+        "tags": "tags",
+    },
+)
+class AccessProfileGrantOptions(AccessGrantCommonOptions):
+    def __init__(
+        self,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Options for an access grant whose principal is an access profile, for ``IAccessProfile.addAccessGrant()``.
+
+        The same as ``AccessGrantOptions`` without ``principal``, which is the profile. The service rejects
+        ``AccessGrantPermission.SPACE_ADMIN`` for an access profile.
+
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # profile: cloudwatch.AccessProfile
+            
+            
+            profile.add_access_grant("View", permission=cloudwatch.AccessGrantPermission.READ)
+            
+            cloudwatch.AccessGrant(self, "ProfileView",
+                space=profile.space,
+                principal=cloudwatch.AccessGrantPrincipal.access_profile(profile),
+                permission=cloudwatch.AccessGrantPermission.READ
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__dfb91937667d16896470d0fd98d89eed1021f53b8b2a59ee5599093116a0ed79)
+            check_type(argname="argument permission", value=permission, expected_type=type_hints["permission"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "permission": permission,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if domain is not None:
+            self._values["domain"] = domain
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def permission(self) -> "AccessGrantPermission":
+        '''What the principal can do in the space.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("permission")
+        assert result is not None, "Required property 'permission' is missing"
+        return typing.cast("AccessGrantPermission", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def domain(self) -> typing.Optional["DomainIdentifier"]:
+        '''The domain of the space.
+
+        Needed only when the space does not carry its domain ID, for example a space from
+        ``Space.fromSpaceArn()``. When the space carries one, that ID is used.
+
+        :default: - the domain ID of the space
+        '''
+        result = self._values.get("domain")
+        return typing.cast(typing.Optional["DomainIdentifier"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessProfileGrantOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessProfileProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "access_profile_name": "accessProfileName",
+        "space": "space",
+        "description": "description",
+        "tags": "tags",
+    },
+)
+class AccessProfileProps:
+    def __init__(
+        self,
+        *,
+        access_profile_name: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Properties for a CloudWatch Omni access profile.
+
+        :param access_profile_name: The name of the access profile, 1 to 256 letters, digits, spaces and the characters ``_.:/=+@-``. Updatable in place.
+        :param space: The space that the access profile belongs to. Create-only. A change to it replaces the profile.
+        :param description: A description of the access profile, up to 1,024 characters. Updatable in place. Removing it leaves the previous description on the profile. Default: - no description
+        :param tags: Up to 50 tags for the access profile. Updatable in place. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            
+            
+            profile = cloudwatch.AccessProfile(self, "ReadersProfile",
+                space=space,
+                access_profile_name="readers",
+                description="Read-only access profile for the service space."
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__55b7a3856e06e0c3fba74e154f0b16919b0a860f927d36d69413cab880912cd3)
+            check_type(argname="argument access_profile_name", value=access_profile_name, expected_type=type_hints["access_profile_name"])
+            check_type(argname="argument space", value=space, expected_type=type_hints["space"])
+            check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "access_profile_name": access_profile_name,
+            "space": space,
+        }
+        if description is not None:
+            self._values["description"] = description
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def access_profile_name(self) -> builtins.str:
+        '''The name of the access profile, 1 to 256 letters, digits, spaces and the characters ``_.:/=+@-``.
+
+        Updatable in place.
+        '''
+        result = self._values.get("access_profile_name")
+        assert result is not None, "Required property 'access_profile_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the access profile belongs to.
+
+        Create-only. A change to it replaces the profile.
+        '''
+        result = self._values.get("space")
+        assert result is not None, "Required property 'space' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", result)
+
+    @builtins.property
+    def description(self) -> typing.Optional[builtins.str]:
+        '''A description of the access profile, up to 1,024 characters.
+
+        Updatable in place. Removing it leaves the previous description on the profile.
+
+        :default: - no description
+        '''
+        result = self._values.get("description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the access profile.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "AccessProfileProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 @jsii.data_type(
@@ -2509,7 +4183,7 @@ class AnomalyDetectionAlarmProps:
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison operator to use to check if metric is breaching. Must be one of the anomaly detection operators: - LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD - GREATER_THAN_UPPER_THRESHOLD - LESS_THAN_LOWER_THRESHOLD Default: LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param period: (deprecated) The period over which the specified statistic is applied. Cannot be used with ``MathExpression`` objects. Default: - The period from the metric
@@ -2657,7 +4331,7 @@ class AnomalyDetectionAlarmProps:
         out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon
         CloudWatch User Guide.
 
-        :default: ``evaluationPeriods``
+        :default: - the value of ``evaluationPeriods``
 
         :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html#alarm-evaluation
         '''
@@ -4644,7 +6318,7 @@ class CfnAlarm(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
-        :param action_configuration: 
+        :param action_configuration: Settings that change the content of the notifications and events that the alarm sends when its state changes.
         :param actions_enabled: Indicates whether actions should be executed during any changes to the alarm state. The default is TRUE. Default: - true
         :param alarm_actions: The list of actions to execute when this alarm transitions into an ALARM state from any other state. Specify each action as an Amazon Resource Name (ARN). For more information about creating alarms and the actions that you can specify, see `PutMetricAlarm <https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html>`_ in the *Amazon CloudWatch API Reference* .
         :param alarm_description: The description of the alarm.
@@ -4843,6 +6517,7 @@ class CfnAlarm(
     def action_configuration(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlarm.ActionConfigurationProperty"]]:
+        '''Settings that change the content of the notifications and events that the alarm sends when its state changes.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlarm.ActionConfigurationProperty"]], jsii.get(self, "actionConfiguration"))
 
     @action_configuration.setter
@@ -5249,8 +6924,9 @@ class CfnAlarm(
             *,
             alarm_tags_propagation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnAlarm.AlarmTagsPropagationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
-            '''
-            :param alarm_tags_propagation: 
+            '''Settings that change the content of the notifications and events that the alarm sends when its state changes.
+
+            :param alarm_tags_propagation: Includes the alarm's tags in the notifications that the alarm sends to SNS topics and LAMlong functions. The tags are also included in the alarm's state-change events in EVlong. Other types of alarm actions don't receive the tags. By default, the alarm's tags aren't included. Use this to route or filter notifications and events by tag, such as by team or environment. You can also use it to read the alarm's tags without looking them up separately. To limit which tags are included, specify either ``IncludedTagKeys`` or ``ExcludedTagKeys``. You can't specify both. If you specify neither, all of the alarm's tags are included. This includes tags that you add to the alarm later.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-actionconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -5282,7 +6958,13 @@ class CfnAlarm(
         def alarm_tags_propagation(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlarm.AlarmTagsPropagationProperty"]]:
-            '''
+            '''Includes the alarm's tags in the notifications that the alarm sends to SNS topics and LAMlong functions.
+
+            The tags are also included in the alarm's state-change events in EVlong. Other types of alarm actions don't receive the tags.
+            By default, the alarm's tags aren't included.
+            Use this to route or filter notifications and events by tag, such as by team or environment. You can also use it to read the alarm's tags without looking them up separately.
+            To limit which tags are included, specify either ``IncludedTagKeys`` or ``ExcludedTagKeys``. You can't specify both. If you specify neither, all of the alarm's tags are included. This includes tags that you add to the alarm later.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-actionconfiguration.html#cfn-cloudwatch-alarm-actionconfiguration-alarmtagspropagation
             '''
             result = self._values.get("alarm_tags_propagation")
@@ -5407,10 +7089,16 @@ class CfnAlarm(
             excluded_tag_keys: typing.Optional[typing.Sequence[builtins.str]] = None,
             included_tag_keys: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
-            '''
-            :param enabled: Whether the alarm's tags are included in its action notifications and state-change events.
-            :param excluded_tag_keys: The tag keys to leave out. Cannot be specified together with IncludedTagKeys.
-            :param included_tag_keys: The only tag keys to include. Cannot be specified together with ExcludedTagKeys.
+            '''Includes the alarm's tags in the notifications that the alarm sends to SNS topics and LAMlong functions.
+
+            The tags are also included in the alarm's state-change events in EVlong. Other types of alarm actions don't receive the tags.
+            By default, the alarm's tags aren't included.
+            Use this to route or filter notifications and events by tag, such as by team or environment. You can also use it to read the alarm's tags without looking them up separately.
+            To limit which tags are included, specify either ``IncludedTagKeys`` or ``ExcludedTagKeys``. You can't specify both. If you specify neither, all of the alarm's tags are included. This includes tags that you add to the alarm later.
+
+            :param enabled: Set to ``true`` to include the alarm's tags. Set to ``false`` to stop including them. When this is ``true``, you must have the ``cloudwatch:ListTagsForResource`` permission on the alarm to create or update it.
+            :param excluded_tag_keys: The tag keys to exclude. All of the alarm's tags except those with these keys are included. You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long. You can't specify both ``IncludedTagKeys`` and ``ExcludedTagKeys``.
+            :param included_tag_keys: The tag keys to include. Only the alarm's tags with these keys are included. You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long. You can't specify both ``IncludedTagKeys`` and ``ExcludedTagKeys``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-alarmtagspropagation.html
             :exampleMetadata: fixture=_generated
@@ -5446,7 +7134,10 @@ class CfnAlarm(
         def enabled(
             self,
         ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
-            '''Whether the alarm's tags are included in its action notifications and state-change events.
+            '''Set to ``true`` to include the alarm's tags.
+
+            Set to ``false`` to stop including them.
+            When this is ``true``, you must have the ``cloudwatch:ListTagsForResource`` permission on the alarm to create or update it.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-alarmtagspropagation.html#cfn-cloudwatch-alarm-alarmtagspropagation-enabled
             '''
@@ -5456,9 +7147,11 @@ class CfnAlarm(
 
         @builtins.property
         def excluded_tag_keys(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''The tag keys to leave out.
+            '''The tag keys to exclude.
 
-            Cannot be specified together with IncludedTagKeys.
+            All of the alarm's tags except those with these keys are included.
+            You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long.
+            You can't specify both ``IncludedTagKeys`` and ``ExcludedTagKeys``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-alarmtagspropagation.html#cfn-cloudwatch-alarm-alarmtagspropagation-excludedtagkeys
             '''
@@ -5467,9 +7160,11 @@ class CfnAlarm(
 
         @builtins.property
         def included_tag_keys(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''The only tag keys to include.
+            '''The tag keys to include.
 
-            Cannot be specified together with ExcludedTagKeys.
+            Only the alarm's tags with these keys are included.
+            You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long.
+            You can't specify both ``IncludedTagKeys`` and ``ExcludedTagKeys``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudwatch-alarm-alarmtagspropagation.html#cfn-cloudwatch-alarm-alarmtagspropagation-includedtagkeys
             '''
@@ -7027,7 +8722,7 @@ class CfnAlarmProps:
     ) -> None:
         '''Properties for defining a ``CfnAlarm``.
 
-        :param action_configuration: 
+        :param action_configuration: Settings that change the content of the notifications and events that the alarm sends when its state changes.
         :param actions_enabled: Indicates whether actions should be executed during any changes to the alarm state. The default is TRUE. Default: - true
         :param alarm_actions: The list of actions to execute when this alarm transitions into an ALARM state from any other state. Specify each action as an Amazon Resource Name (ARN). For more information about creating alarms and the actions that you can specify, see `PutMetricAlarm <https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutMetricAlarm.html>`_ in the *Amazon CloudWatch API Reference* .
         :param alarm_description: The description of the alarm.
@@ -7238,7 +8933,8 @@ class CfnAlarmProps:
     def action_configuration(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnAlarm.ActionConfigurationProperty"]]:
-        '''
+        '''Settings that change the content of the notifications and events that the alarm sends when its state changes.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-alarm.html#cfn-cloudwatch-alarm-actionconfiguration
         '''
         result = self._values.get("action_configuration")
@@ -18686,6 +20382,7 @@ class CfnOTelEnrichment(
         from aws_cdk import aws_cloudwatch as cloudwatch
         
         cfn_o_tel_enrichment = cloudwatch.CfnOTelEnrichment(self, "MyCfnOTelEnrichment",
+            enable_tag_enrichment=False,
             exclude_filters=[cloudwatch.CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty(
                 namespace="namespace",
         
@@ -18706,6 +20403,7 @@ class CfnOTelEnrichment(
         scope: "_constructs_77d1e7e8.Construct",
         id: builtins.str,
         *,
+        enable_tag_enrichment: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         exclude_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         include_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
     ) -> None:
@@ -18713,6 +20411,7 @@ class CfnOTelEnrichment(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
+        :param enable_tag_enrichment: Specifies whether enriched metrics include resource tag labels. If true, enriched metrics include resource ARN and resource tag labels. If false, they include resource ARN labels but no resource tag labels. If you omit this property when you create the resource, the default is true. Removing this property from the template does not change the stored value; to change it, set it to true or false.
         :param exclude_filters: Removes metrics from the include set. Absent or empty means nothing is removed. Evaluated after IncludeFilters, so ExcludeFilters always wins.
         :param include_filters: Scopes enrichment to a subset of the account's telemetry. Absent or empty means all namespaces are in scope. Present means only these are. The service enforces a combined cap of 100 selectors across IncludeFilters and ExcludeFilters, and rejects more than one selector for the same namespace within a direction.
         '''
@@ -18721,7 +20420,9 @@ class CfnOTelEnrichment(
             check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnOTelEnrichmentProps(
-            exclude_filters=exclude_filters, include_filters=include_filters
+            enable_tag_enrichment=enable_tag_enrichment,
+            exclude_filters=exclude_filters,
+            include_filters=include_filters,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -18806,6 +20507,24 @@ class CfnOTelEnrichment(
     ) -> "_aws_cloudwatch_70717108.OTelEnrichmentReference":
         '''A reference to a OTelEnrichment resource.'''
         return typing.cast("_aws_cloudwatch_70717108.OTelEnrichmentReference", jsii.get(self, "oTelEnrichmentRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="enableTagEnrichment")
+    def enable_tag_enrichment(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Specifies whether enriched metrics include resource tag labels.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "enableTagEnrichment"))
+
+    @enable_tag_enrichment.setter
+    def enable_tag_enrichment(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9b4aa45644a0be2667db1ecfda831d70e826648085ff87411a77a76f74b43c85)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "enableTagEnrichment", value)
 
     @builtins.property
     @jsii.member(jsii_name="excludeFilters")
@@ -18925,6 +20644,7 @@ class CfnOTelEnrichment(
     jsii_type="aws-cdk-lib.aws_cloudwatch.CfnOTelEnrichmentProps",
     jsii_struct_bases=[],
     name_mapping={
+        "enable_tag_enrichment": "enableTagEnrichment",
         "exclude_filters": "excludeFilters",
         "include_filters": "includeFilters",
     },
@@ -18933,11 +20653,13 @@ class CfnOTelEnrichmentProps:
     def __init__(
         self,
         *,
+        enable_tag_enrichment: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         exclude_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         include_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnOTelEnrichment``.
 
+        :param enable_tag_enrichment: Specifies whether enriched metrics include resource tag labels. If true, enriched metrics include resource ARN and resource tag labels. If false, they include resource ARN labels but no resource tag labels. If you omit this property when you create the resource, the default is true. Removing this property from the template does not change the stored value; to change it, set it to true or false.
         :param exclude_filters: Removes metrics from the include set. Absent or empty means nothing is removed. Evaluated after IncludeFilters, so ExcludeFilters always wins.
         :param include_filters: Scopes enrichment to a subset of the account's telemetry. Absent or empty means all namespaces are in scope. Present means only these are. The service enforces a combined cap of 100 selectors across IncludeFilters and ExcludeFilters, and rejects more than one selector for the same namespace within a direction.
 
@@ -18951,6 +20673,7 @@ class CfnOTelEnrichmentProps:
             from aws_cdk import aws_cloudwatch as cloudwatch
             
             cfn_o_tel_enrichment_props = cloudwatch.CfnOTelEnrichmentProps(
+                enable_tag_enrichment=False,
                 exclude_filters=[cloudwatch.CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty(
                     namespace="namespace",
             
@@ -18967,13 +20690,29 @@ class CfnOTelEnrichmentProps:
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__3a40f7e692baf052d4c6a917734ab6c697e5a650efc5dd4c30282b6460ea75ae)
+            check_type(argname="argument enable_tag_enrichment", value=enable_tag_enrichment, expected_type=type_hints["enable_tag_enrichment"])
             check_type(argname="argument exclude_filters", value=exclude_filters, expected_type=type_hints["exclude_filters"])
             check_type(argname="argument include_filters", value=include_filters, expected_type=type_hints["include_filters"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if enable_tag_enrichment is not None:
+            self._values["enable_tag_enrichment"] = enable_tag_enrichment
         if exclude_filters is not None:
             self._values["exclude_filters"] = exclude_filters
         if include_filters is not None:
             self._values["include_filters"] = include_filters
+
+    @builtins.property
+    def enable_tag_enrichment(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''Specifies whether enriched metrics include resource tag labels.
+
+        If true, enriched metrics include resource ARN and resource tag labels. If false, they include resource ARN labels but no resource tag labels. If you omit this property when you create the resource, the default is true. Removing this property from the template does not change the stored value; to change it, set it to true or false.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudwatch-otelenrichment.html#cfn-cloudwatch-otelenrichment-enabletagenrichment
+        '''
+        result = self._values.get("enable_tag_enrichment")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
     @builtins.property
     def exclude_filters(
@@ -21204,7 +22943,7 @@ class CreateAlarmOptions:
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
@@ -21332,7 +23071,7 @@ class CreateAlarmOptions:
         out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon
         CloudWatch User Guide.
 
-        :default: ``evaluationPeriods``
+        :default: - the value of ``evaluationPeriods``
 
         :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html#alarm-evaluation
         '''
@@ -21752,7 +23491,7 @@ class Dashboard(
         :param default_interval: Interval duration for metrics. You can specify defaultInterval with the relative time (e.g. cdk.Duration.days(7)). Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the defaultInterval time will be the default time range.
         :param end: The end of the time range to use for each widget on the dashboard when the dashboard loads. If you specify a value for end, you must also specify a value for start. Specify an absolute time in the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the end date will be the current time.
         :param period_override: Use this field to specify the period for the graphs when the dashboard loads. Specifying ``Auto`` causes the period of all graphs on the dashboard to automatically adapt to the time range of the dashboard. Specifying ``Inherit`` ensures that the period set for each graph is always obeyed. Default: Auto
-        :param start: The start of the time range to use for each widget on the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget on the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the start time will be the default time range.
         :param variables: A list of dashboard variables. Default: - No variables
         :param widgets: Initial set of widgets on the dashboard. One array represents a row of widgets. Default: - No widgets
         '''
@@ -21864,7 +23603,7 @@ class DashboardProps:
         :param default_interval: Interval duration for metrics. You can specify defaultInterval with the relative time (e.g. cdk.Duration.days(7)). Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the defaultInterval time will be the default time range.
         :param end: The end of the time range to use for each widget on the dashboard when the dashboard loads. If you specify a value for end, you must also specify a value for start. Specify an absolute time in the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the end date will be the current time.
         :param period_override: Use this field to specify the period for the graphs when the dashboard loads. Specifying ``Auto`` causes the period of all graphs on the dashboard to automatically adapt to the time range of the dashboard. Specifying ``Inherit`` ensures that the period set for each graph is always obeyed. Default: Auto
-        :param start: The start of the time range to use for each widget on the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget on the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Both properties ``defaultInterval`` and ``start`` cannot be set at once. Default: When the dashboard loads, the start time will be the default time range.
         :param variables: A list of dashboard variables. Default: - No variables
         :param widgets: Initial set of widgets on the dashboard. One array represents a row of widgets. Default: - No widgets
 
@@ -21964,7 +23703,8 @@ class DashboardProps:
         '''The start of the time range to use for each widget on the dashboard.
 
         You can specify start without specifying end to specify a relative time range that ends with the current time.
-        In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for
+        In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months.
+        You can then use M, H, D, W and M as abbreviations for
         minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months.
         You can also use start along with an end field, to specify an absolute time range.
         When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z.
@@ -22063,7 +23803,7 @@ class DashboardVariableOptions:
                     label="Function",
                     input_type=cw.VariableInputType.RADIO,
                     value="originalFuncNameInDashboard",
-                    # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                    # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                     values=cw.Values.from_search_components(
                         namespace="AWS/Lambda",
                         dimensions=["FunctionName"],
@@ -22176,6 +23916,96 @@ class DashboardVariableOptions:
         )
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DataScope",
+    jsii_struct_bases=[],
+    name_mapping={"row_scope_groups": "rowScopeGroups", "signal_types": "signalTypes"},
+)
+class DataScope:
+    def __init__(
+        self,
+        *,
+        row_scope_groups: typing.Sequence[typing.Union["RowScopeGroup", typing.Dict[builtins.str, typing.Any]]],
+        signal_types: typing.Sequence["SignalType"],
+    ) -> None:
+        '''Filters the log and trace rows that a principal reads, at read time.
+
+        Not a containment boundary: it does not filter metrics, dataset creation and export,
+        AI-assisted summaries or prompt playground runs.
+
+        :param row_scope_groups: 1 to 20 groups of row conditions. A row matches when it matches every condition of any one group.
+        :param signal_types: 1 to 3 signal types that the row conditions apply to. The principal reads every row of a signal type this list does not name.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            # checkout_team: iam.IRole
+            
+            
+            # Viewer access, with log and trace queries filtered to rows where
+            # (service.name = checkout AND environment = prod) OR (service.name = payments)
+            cloudwatch.AccessGrant(self, "CheckoutView",
+                space=space,
+                principal=cloudwatch.AccessGrantPrincipal.iam_role(checkout_team),
+                permission=cloudwatch.AccessGrantPermission.READ.with_action_scopes([cloudwatch.ScopedAction(
+                    actions=["cloudwatch:GetRecords", "cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
+                    resources=[cloudwatch.ResourceScope(
+                        resource_type=cloudwatch.ScopedResourceType.DATASET,
+                        data_scope=cloudwatch.DataScope(
+                            signal_types=[cloudwatch.SignalType.LOGS, cloudwatch.SignalType.TRACES],
+                            row_scope_groups=[cloudwatch.RowScopeGroup(
+                                conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["checkout"]), cloudwatch.RowScope(field="resource['attributes']['deployment.environment.name']", values=["prod"])
+                                ]
+                            ), cloudwatch.RowScopeGroup(conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["payments"])])
+                            ]
+                        )
+                    )]
+                )])
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a191494812c5b7717d472e45d46cb2b7c2b3185fca638e6cc7fd67118bf29d08)
+            check_type(argname="argument row_scope_groups", value=row_scope_groups, expected_type=type_hints["row_scope_groups"])
+            check_type(argname="argument signal_types", value=signal_types, expected_type=type_hints["signal_types"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "row_scope_groups": row_scope_groups,
+            "signal_types": signal_types,
+        }
+
+    @builtins.property
+    def row_scope_groups(self) -> typing.List["RowScopeGroup"]:
+        '''1 to 20 groups of row conditions.
+
+        A row matches when it matches every condition of any one group.
+        '''
+        result = self._values.get("row_scope_groups")
+        assert result is not None, "Required property 'row_scope_groups' is missing"
+        return typing.cast(typing.List["RowScopeGroup"], result)
+
+    @builtins.property
+    def signal_types(self) -> typing.List["SignalType"]:
+        '''1 to 3 signal types that the row conditions apply to.
+
+        The principal reads every row of a signal type this list does not name.
+        '''
+        result = self._values.get("signal_types")
+        assert result is not None, "Required property 'signal_types' is missing"
+        return typing.cast(typing.List["SignalType"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DataScope(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 class DefaultValue(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_cloudwatch.DefaultValue",
@@ -22197,7 +24027,7 @@ class DefaultValue(
                 label="Function",
                 input_type=cw.VariableInputType.RADIO,
                 value="originalFuncNameInDashboard",
-                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                 values=cw.Values.from_search_components(
                     namespace="AWS/Lambda",
                     dimensions=["FunctionName"],
@@ -22298,6 +24128,510 @@ class Dimension:
         )
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainAccessGrantForOrganizationOptions",
+    jsii_struct_bases=[],
+    name_mapping={
+        "principal": "principal",
+        "access_grant_name": "accessGrantName",
+        "tags": "tags",
+    },
+)
+class DomainAccessGrantForOrganizationOptions:
+    def __init__(
+        self,
+        *,
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''The properties of a CloudWatch Omni organization access grant other than its domain, for ``DomainForOrganization.addAccessGrant()``.
+
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            org_domain = cloudwatch.DomainForOrganization(self, "OrgDomain",
+                domain_name="org-observability",
+                identity_providers=[cloudwatch.IdentityProvider.IDC],
+                identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+            )
+            
+            org_domain.add_access_grant("PlatformAdmins",
+                access_grant_name="platform-admins",
+                principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.identity_center_group("a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6")
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4fab1de8c07a411870ab4a55f2230bd80373c0fe0ecf4b38ad4465e698706244)
+            check_type(argname="argument principal", value=principal, expected_type=type_hints["principal"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "principal": principal,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def principal(self) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''Who receives administrative access to the organization domain.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("principal")
+        assert result is not None, "Required property 'principal' is missing"
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the organization access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DomainAccessGrantForOrganizationOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+class DomainAccessGrantForOrganizationPrincipal(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainAccessGrantForOrganizationPrincipal",
+):
+    '''Who receives administrative access to a CloudWatch Omni organization domain through an organization access grant.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        org_domain = cloudwatch.DomainForOrganization(self, "OrgDomain",
+            domain_name="org-observability",
+            identity_providers=[cloudwatch.IdentityProvider.IDC],
+            identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+        )
+        
+        org_domain.add_access_grant("PlatformAdmins",
+            access_grant_name="platform-admins",
+            principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.identity_center_group("a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6")
+        )
+    '''
+
+    @jsii.member(jsii_name="accountRoot")
+    @builtins.classmethod
+    def account_root(cls) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''The root of the account that the grant is deployed in, which is the management account.
+
+        Sends the root ARN.
+        '''
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "accountRoot", []))
+
+    @jsii.member(jsii_name="iamRole")
+    @builtins.classmethod
+    def iam_role(
+        cls,
+        role: "_aws_iam_632e20f6.IRoleRef",
+    ) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''An IAM role in the management account or a delegated administrator account.
+
+        Sends the role ARN.
+
+        :param role: the role.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c031b0940c871be76837c120ab20c3bbb2718a4e81ccab8acce66799fe9aad87)
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "iamRole", [role]))
+
+    @jsii.member(jsii_name="iamUser")
+    @builtins.classmethod
+    def iam_user(
+        cls,
+        user: "_aws_iam_632e20f6.IUserRef",
+    ) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''An IAM user in the management account or a delegated administrator account.
+
+        Sends the user ARN.
+
+        :param user: the user.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0a15af038ba0fed48d6c77457f769b26f267b3de5137c6004cfd59cc46939e55)
+            check_type(argname="argument user", value=user, expected_type=type_hints["user"])
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "iamUser", [user]))
+
+    @jsii.member(jsii_name="identityCenterGroup")
+    @builtins.classmethod
+    def identity_center_group(
+        cls,
+        group_id: builtins.str,
+    ) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''An IAM Identity Center group, by its Identity Store group ID.
+
+        :param group_id: the Identity Store ID of the group, a UUID.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b0728326807d4af36918692e4bfa9589d70485bd4cfffaeeea026d508939759c)
+            check_type(argname="argument group_id", value=group_id, expected_type=type_hints["group_id"])
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "identityCenterGroup", [group_id]))
+
+    @jsii.member(jsii_name="identityCenterUser")
+    @builtins.classmethod
+    def identity_center_user(
+        cls,
+        *,
+        attributes: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        user_id: typing.Optional[builtins.str] = None,
+    ) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''An IAM Identity Center user, by user ID, by user attributes, or both.
+
+        With attributes and no user ID, the grant applies to every Identity Center user who matches all
+        the attributes, including users added later. With both, it applies to that user while the user
+        matches the attributes.
+
+        :param attributes: Up to 10 user attributes that a user must all match, for example ``{ email: 'jane@example.com' }``. The keys are ``userName``, ``active``, ``userStatus``, ``displayName``, ``email``, ``name.givenName``, ``name.familyName``, ``enterprise.department``, ``enterprise.division``, ``enterprise.organization``, ``enterprise.costCenter`` and ``enterprise.employeeNumber``. The value of ``active`` is ``true`` or ``false``. Default: - the user is selected by ID only
+        :param user_id: The Identity Store ID of the user, a UUID. Default: - the user is selected by attributes only
+        '''
+        options = IdentityCenterUserPrincipalOptions(
+            attributes=attributes, user_id=user_id
+        )
+
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "identityCenterUser", [options]))
+
+    @jsii.member(jsii_name="of")
+    @builtins.classmethod
+    def of(
+        cls,
+        principal_type: builtins.str,
+        principal_id: builtins.str,
+    ) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''A principal type without a dedicated factory, for types the service adds later.
+
+        :param principal_type: the CloudFormation ``PrincipalType`` value.
+        :param principal_id: the CloudFormation ``PrincipalId`` value.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0d1b6bbe0070d5b4035dc4a6ea28371114db20229c65e6bb1a3a8e75ddcc6805)
+            check_type(argname="argument principal_type", value=principal_type, expected_type=type_hints["principal_type"])
+            check_type(argname="argument principal_id", value=principal_id, expected_type=type_hints["principal_id"])
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.sinvoke(cls, "of", [principal_type, principal_id]))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalType")
+    def principal_type(self) -> builtins.str:
+        '''The CloudFormation ``PrincipalType`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "principalType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalAttributes")
+    def principal_attributes(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''The attributes that the CloudFormation ``PrincipalAttributes`` value is rendered from.
+
+        Only set for an Identity Center user.
+        '''
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], jsii.get(self, "principalAttributes"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principalId")
+    def principal_id(self) -> typing.Optional[builtins.str]:
+        '''The CloudFormation ``PrincipalId`` value.
+
+        Undefined for an Identity Center user selected by attributes only.
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "principalId"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainAccessGrantForOrganizationProps",
+    jsii_struct_bases=[DomainAccessGrantForOrganizationOptions],
+    name_mapping={
+        "principal": "principal",
+        "access_grant_name": "accessGrantName",
+        "tags": "tags",
+        "domain": "domain",
+    },
+)
+class DomainAccessGrantForOrganizationProps(DomainAccessGrantForOrganizationOptions):
+    def __init__(
+        self,
+        *,
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        domain: "_aws_cloudwatch_70717108.IDomainForOrganizationRef",
+    ) -> None:
+        '''Properties for a CloudWatch Omni organization access grant.
+
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        :param domain: The organization domain that the grant gives administrative access to. Create-only. A change to it replaces the grant.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # org_domain: cloudwatch.DomainForOrganization
+            # platform_admins: iam.IRole
+            
+            
+            cloudwatch.DomainAccessGrantForOrganization(self, "PlatformAdmins",
+                domain=org_domain,
+                principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.iam_role(platform_admins)
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__439f915f316c81ae1fec823e7d9dfcf71e3d74d1351eeacd683e42374fc1ff2e)
+            check_type(argname="argument principal", value=principal, expected_type=type_hints["principal"])
+            check_type(argname="argument access_grant_name", value=access_grant_name, expected_type=type_hints["access_grant_name"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument domain", value=domain, expected_type=type_hints["domain"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "principal": principal,
+            "domain": domain,
+        }
+        if access_grant_name is not None:
+            self._values["access_grant_name"] = access_grant_name
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def principal(self) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''Who receives administrative access to the organization domain.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("principal")
+        assert result is not None, "Required property 'principal' is missing"
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", result)
+
+    @builtins.property
+    def access_grant_name(self) -> typing.Optional[builtins.str]:
+        '''The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``.
+
+        Create-only. A change to it replaces the grant.
+
+        :default: - a name generated from the construct path
+        '''
+        result = self._values.get("access_grant_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 50 tags for the organization access grant.
+
+        Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def domain(self) -> "_aws_cloudwatch_70717108.IDomainForOrganizationRef":
+        '''The organization domain that the grant gives administrative access to.
+
+        Create-only. A change to it replaces the grant.
+        '''
+        result = self._values.get("domain")
+        assert result is not None, "Required property 'domain' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.IDomainForOrganizationRef", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DomainAccessGrantForOrganizationProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainForOrganizationProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "domain_name": "domainName",
+        "identity_providers": "identityProviders",
+        "domain_access_role": "domainAccessRole",
+        "identity_center_instance": "identityCenterInstance",
+        "removal_policy": "removalPolicy",
+        "tags": "tags",
+    },
+)
+class DomainForOrganizationProps:
+    def __init__(
+        self,
+        *,
+        domain_name: builtins.str,
+        identity_providers: typing.Sequence["IdentityProvider"],
+        domain_access_role: typing.Optional["_aws_iam_632e20f6.IRoleRef"] = None,
+        identity_center_instance: typing.Optional["IdentityCenterInstance"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Properties for a CloudWatch Omni organization domain.
+
+        :param domain_name: The name of the organization domain, 3 to 63 lowercase letters, digits and single hyphens. The name must be unique across all CloudWatch domains. Names that start with ``aws-``, ``amazon-``, ``cloudwatch-`` or ``omni-`` are reserved. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
+        :param identity_providers: How users sign in to the organization domain. One or two providers. A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
+        :param domain_access_role: The role that CloudWatch Omni assumes to manage the organization domain. Create-only. A change to it, including between the default role and a supplied one, fails the deployment, because the replacement domain is created before the old one is deleted and an organization has at most one organization domain. Default: - a role that trusts ``cloudwatch.amazonaws.com`` for this account's organization domains, with the AWS managed policy ``CloudWatchOmniDomainAccessPolicy``. The role has the removal policy of the organization domain.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users cannot sign in through the instance, and synthesis adds a warning. Default: - no Identity Center instance
+        :param removal_policy: What happens to the organization domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the organization domain. Updatable in place. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            org_domain = cloudwatch.DomainForOrganization(self, "OrgDomain",
+                domain_name="org-observability",
+                identity_providers=[cloudwatch.IdentityProvider.IDC],
+                identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
+            )
+            
+            org_domain.add_access_grant("PlatformAdmins",
+                access_grant_name="platform-admins",
+                principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.identity_center_group("a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6")
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e7d2e9e3c32890dbf02acb7c2dec603e26640e35a4f3c10fa0e57a276d764466)
+            check_type(argname="argument domain_name", value=domain_name, expected_type=type_hints["domain_name"])
+            check_type(argname="argument identity_providers", value=identity_providers, expected_type=type_hints["identity_providers"])
+            check_type(argname="argument domain_access_role", value=domain_access_role, expected_type=type_hints["domain_access_role"])
+            check_type(argname="argument identity_center_instance", value=identity_center_instance, expected_type=type_hints["identity_center_instance"])
+            check_type(argname="argument removal_policy", value=removal_policy, expected_type=type_hints["removal_policy"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain_name": domain_name,
+            "identity_providers": identity_providers,
+        }
+        if domain_access_role is not None:
+            self._values["domain_access_role"] = domain_access_role
+        if identity_center_instance is not None:
+            self._values["identity_center_instance"] = identity_center_instance
+        if removal_policy is not None:
+            self._values["removal_policy"] = removal_policy
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def domain_name(self) -> builtins.str:
+        '''The name of the organization domain, 3 to 63 lowercase letters, digits and single hyphens.
+
+        The name must be unique across all CloudWatch domains. Names that start with ``aws-``, ``amazon-``,
+        ``cloudwatch-`` or ``omni-`` are reserved.
+
+        Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``.
+        Updatable in place.
+        '''
+        result = self._values.get("domain_name")
+        assert result is not None, "Required property 'domain_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def identity_providers(self) -> typing.List["IdentityProvider"]:
+        '''How users sign in to the organization domain. One or two providers.
+
+        A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
+        '''
+        result = self._values.get("identity_providers")
+        assert result is not None, "Required property 'identity_providers' is missing"
+        return typing.cast(typing.List["IdentityProvider"], result)
+
+    @builtins.property
+    def domain_access_role(self) -> typing.Optional["_aws_iam_632e20f6.IRoleRef"]:
+        '''The role that CloudWatch Omni assumes to manage the organization domain.
+
+        Create-only. A change to it, including between the default role and a supplied one, fails the
+        deployment, because the replacement domain is created before the old one is deleted and an
+        organization has at most one organization domain.
+
+        :default:
+
+        - a role that trusts ``cloudwatch.amazonaws.com`` for this account's organization domains,
+        with the AWS managed policy ``CloudWatchOmniDomainAccessPolicy``. The role has the removal policy
+        of the organization domain.
+        '''
+        result = self._values.get("domain_access_role")
+        return typing.cast(typing.Optional["_aws_iam_632e20f6.IRoleRef"], result)
+
+    @builtins.property
+    def identity_center_instance(self) -> typing.Optional["IdentityCenterInstance"]:
+        '''The IAM Identity Center instance users sign in through.
+
+        Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users
+        cannot sign in through the instance, and synthesis adds a warning.
+
+        :default: - no Identity Center instance
+        '''
+        result = self._values.get("identity_center_instance")
+        return typing.cast(typing.Optional["IdentityCenterInstance"], result)
+
+    @builtins.property
+    def removal_policy(self) -> typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"]:
+        '''What happens to the organization domain when it is removed from the stack or replaced.
+
+        :default: RemovalPolicy.RETAIN
+        '''
+        result = self._values.get("removal_policy")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the organization domain.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "DomainForOrganizationProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 class DomainIdentifier(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_cloudwatch.DomainIdentifier",
@@ -22311,10 +24645,10 @@ class DomainIdentifier(
         # domain: cloudwatch.Domain
         
         
-        space = cloudwatch.Space(self, "Space",
+        cloudwatch.Space(self, "Space",
             domain=cloudwatch.DomainIdentifier.from_domain(domain),
             space_name="observability",
-            tags={"Team": "observability"}
+            data_access_role=iam.Role.from_role_arn(self, "DataAccessRole", "arn:aws:iam::123456789012:role/MySpaceDataAccessRole")
         )
     '''
 
@@ -22339,7 +24673,7 @@ class DomainIdentifier(
         cls,
         domain: "_aws_cloudwatch_70717108.IDomainForOrganizationRef",
     ) -> "DomainIdentifier":
-        '''An organization domain: a ``CfnDomainForOrganization`` or another organization domain reference.
+        '''An organization domain: a ``DomainForOrganization``, a ``CfnDomainForOrganization``, or a referenced organization domain.
 
         :param domain: the organization domain.
         '''
@@ -22391,8 +24725,8 @@ class DomainProps:
         '''Properties for a CloudWatch Omni domain.
 
         :param domain_name: The name of the domain, 3 to 63 lowercase letters, digits and single hyphens. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
-        :param identity_providers: How users sign in to the domain. One or two providers.
-        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Default: - no Identity Center instance
+        :param identity_providers: How users sign in to the domain. One or two providers. A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users cannot sign in through the instance, and synthesis adds a warning. Default: - no Identity Center instance
         :param removal_policy: What happens to the domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
         :param tags: Tags for the domain. Updatable in place. Default: - no tags
 
@@ -22440,9 +24774,9 @@ class DomainProps:
 
     @builtins.property
     def identity_providers(self) -> typing.List["IdentityProvider"]:
-        '''How users sign in to the domain.
+        '''How users sign in to the domain. One or two providers.
 
-        One or two providers.
+        A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
         '''
         result = self._values.get("identity_providers")
         assert result is not None, "Required property 'identity_providers' is missing"
@@ -22452,7 +24786,8 @@ class DomainProps:
     def identity_center_instance(self) -> typing.Optional["IdentityCenterInstance"]:
         '''The IAM Identity Center instance users sign in through.
 
-        Required when ``identityProviders`` includes ``IdentityProvider.IDC``.
+        Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users
+        cannot sign in through the instance, and synthesis adds a warning.
 
         :default: - no Identity Center instance
         '''
@@ -22701,6 +25036,380 @@ class HorizontalAnnotation:
         )
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IAccessGrant")
+class IAccessGrant(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IAccessGrantRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni access grant.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantAccountId")
+    def access_grant_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantArn")
+    def access_grant_arn(self) -> builtins.str:
+        '''The ARN of the access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedAt")
+    def access_grant_created_at(self) -> builtins.str:
+        '''The time the access grant was created.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedBy")
+    def access_grant_created_by(self) -> builtins.str:
+        '''The principal that created the access grant.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantId")
+    def access_grant_id(self) -> builtins.str:
+        '''The ID of the access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantType")
+    def access_grant_type(self) -> builtins.str:
+        '''Who manages the access grant: ``CUSTOMER_MANAGED`` for a grant defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantUpdatedAt")
+    def access_grant_updated_at(self) -> builtins.str:
+        '''The time the access grant was last updated.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        ...
+
+
+class _IAccessGrantProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IAccessGrantRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni access grant.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IAccessGrant"
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantAccountId")
+    def access_grant_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantArn")
+    def access_grant_arn(self) -> builtins.str:
+        '''The ARN of the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedAt")
+    def access_grant_created_at(self) -> builtins.str:
+        '''The time the access grant was created.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedBy")
+    def access_grant_created_by(self) -> builtins.str:
+        '''The principal that created the access grant.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantId")
+    def access_grant_id(self) -> builtins.str:
+        '''The ID of the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantType")
+    def access_grant_type(self) -> builtins.str:
+        '''Who manages the access grant: ``CUSTOMER_MANAGED`` for a grant defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantUpdatedAt")
+    def access_grant_updated_at(self) -> builtins.str:
+        '''The time the access grant was last updated.
+
+        Throws for a referenced access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantUpdatedAt"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IAccessGrant).__jsii_proxy_class__ = lambda : _IAccessGrantProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IAccessProfile")
+class IAccessProfile(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IAccessProfileRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni access profile.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileArn")
+    def access_profile_arn(self) -> builtins.str:
+        '''The ARN of the access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileAssumeStatus")
+    def access_profile_assume_status(self) -> builtins.str:
+        '''Whether the identity that CloudFormation reads the access profile with can assume it: ``ALLOWED`` or ``DENIED``.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileCreatedAt")
+    def access_profile_created_at(self) -> builtins.str:
+        '''The time the access profile was created.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileId")
+    def access_profile_id(self) -> builtins.str:
+        '''The ID of the access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileType")
+    def access_profile_type(self) -> builtins.str:
+        '''Who manages the access profile: ``CUSTOMER_MANAGED`` for a profile defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileUpdatedAt")
+    def access_profile_updated_at(self) -> builtins.str:
+        '''The time the access profile was last updated.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the access profile belongs to.'''
+        ...
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Give this access profile a permission in its space.
+
+        Defines an ``AccessGrant`` whose principal is this profile, as a child of this construct.
+
+        :param id: The construct ID of the access grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        ...
+
+
+class _IAccessProfileProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IAccessProfileRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni access profile.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IAccessProfile"
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileArn")
+    def access_profile_arn(self) -> builtins.str:
+        '''The ARN of the access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileAssumeStatus")
+    def access_profile_assume_status(self) -> builtins.str:
+        '''Whether the identity that CloudFormation reads the access profile with can assume it: ``ALLOWED`` or ``DENIED``.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileAssumeStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileCreatedAt")
+    def access_profile_created_at(self) -> builtins.str:
+        '''The time the access profile was created.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileId")
+    def access_profile_id(self) -> builtins.str:
+        '''The ID of the access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileType")
+    def access_profile_type(self) -> builtins.str:
+        '''Who manages the access profile: ``CUSTOMER_MANAGED`` for a profile defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileUpdatedAt")
+    def access_profile_updated_at(self) -> builtins.str:
+        '''The time the access profile was last updated.
+
+        Throws for a referenced access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the access profile belongs to.'''
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", jsii.get(self, "space"))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Give this access profile a permission in its space.
+
+        Defines an ``AccessGrant`` whose principal is this profile, as a child of this construct.
+
+        :param id: The construct ID of the access grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3495a5e72896d2eafb4b21667f2262743e68ee6c34964227895de074b77a4253)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = AccessProfileGrantOptions(
+            permission=permission,
+            access_grant_name=access_grant_name,
+            domain=domain,
+            tags=tags,
+        )
+
+        return typing.cast("AccessGrant", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IAccessProfile).__jsii_proxy_class__ = lambda : _IAccessProfileProxy
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IAlarmAction")
 class IAlarmAction(typing_extensions.Protocol):
     '''Interface for objects that can be the targets of CloudWatch alarm actions.'''
@@ -22909,6 +25618,475 @@ class _IDomainProxy(
 typing.cast(typing.Any, IDomain).__jsii_proxy_class__ = lambda : _IDomainProxy
 
 
+@jsii.interface(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.IDomainAccessGrantForOrganization"
+)
+class IDomainAccessGrantForOrganization(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IDomainAccessGrantForOrganizationRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni organization access grant.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationArn")
+    def domain_access_grant_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedAt")
+    def domain_access_grant_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization access grant was created.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedBy")
+    def domain_access_grant_for_organization_created_by(self) -> builtins.str:
+        '''The principal that created the organization access grant.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationId")
+    def domain_access_grant_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationType")
+    def domain_access_grant_for_organization_type(self) -> builtins.str:
+        '''Who manages the organization access grant: ``CUSTOMER_MANAGED`` for a grant defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationUpdatedAt")
+    def domain_access_grant_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization access grant was last updated.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        ...
+
+
+class _IDomainAccessGrantForOrganizationProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IDomainAccessGrantForOrganizationRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni organization access grant.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IDomainAccessGrantForOrganization"
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationArn")
+    def domain_access_grant_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedAt")
+    def domain_access_grant_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization access grant was created.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedBy")
+    def domain_access_grant_for_organization_created_by(self) -> builtins.str:
+        '''The principal that created the organization access grant.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationId")
+    def domain_access_grant_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationType")
+    def domain_access_grant_for_organization_type(self) -> builtins.str:
+        '''Who manages the organization access grant: ``CUSTOMER_MANAGED`` for a grant defined in a template, ``SERVICE_MANAGED`` for one the service created.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationUpdatedAt")
+    def domain_access_grant_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization access grant was last updated.
+
+        Throws for a referenced organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationUpdatedAt"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IDomainAccessGrantForOrganization).__jsii_proxy_class__ = lambda : _IDomainAccessGrantForOrganizationProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IDomainForOrganization")
+class IDomainForOrganization(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IDomainForOrganizationRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni organization domain.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationArn")
+    def domain_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization domain.
+
+        Throws for an organization domain referenced by ID alone, whose ARN is not known.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCreatedAt")
+    def domain_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization domain was created.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCustomEndpointUrls")
+    def domain_for_organization_custom_endpoint_urls(self) -> typing.List[builtins.str]:
+        '''The URLs of the organization domain based on its name.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationId")
+    def domain_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization domain, for example ``d-abc456``.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationIdentityCenterApplicationArn")
+    def domain_for_organization_identity_center_application_arn(self) -> builtins.str:
+        '''The ARN of the IAM Identity Center application of the organization domain.
+
+        Only an organization domain that uses ``IdentityProvider.IDC`` has one. Throws for a referenced
+        organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOrganizationId")
+    def domain_for_organization_organization_id(self) -> builtins.str:
+        '''The ID of the organization that owns the organization domain.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOwnerAccountId")
+    def domain_for_organization_owner_account_id(self) -> builtins.str:
+        '''The ID of the management account that owns the organization domain.
+
+        Throws for an organization domain referenced by ID alone.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationRegion")
+    def domain_for_organization_region(self) -> builtins.str:
+        '''The Region the organization domain was created in.
+
+        Throws for an organization domain referenced by ID alone.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationStatus")
+    def domain_for_organization_status(self) -> builtins.str:
+        '''The status of the organization domain, for example ``ACTIVE``.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationUpdatedAt")
+    def domain_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization domain was last updated.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessRole")
+    def domain_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes to manage the organization domain.
+
+        Undefined for a referenced organization domain.
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationEndpointUrl")
+    def domain_for_organization_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the organization domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Undefined for a referenced organization domain.
+
+        :attribute: true
+        '''
+        ...
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "DomainAccessGrantForOrganization":
+        '''Gives a principal administrative access to this organization domain, with an organization access grant defined as a child of the domain.
+
+        :param id: The construct ID of the organization access grant.
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        ...
+
+
+class _IDomainForOrganizationProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IDomainForOrganizationRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni organization domain.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IDomainForOrganization"
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationArn")
+    def domain_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization domain.
+
+        Throws for an organization domain referenced by ID alone, whose ARN is not known.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCreatedAt")
+    def domain_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization domain was created.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCustomEndpointUrls")
+    def domain_for_organization_custom_endpoint_urls(self) -> typing.List[builtins.str]:
+        '''The URLs of the organization domain based on its name.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "domainForOrganizationCustomEndpointUrls"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationId")
+    def domain_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization domain, for example ``d-abc456``.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationIdentityCenterApplicationArn")
+    def domain_for_organization_identity_center_application_arn(self) -> builtins.str:
+        '''The ARN of the IAM Identity Center application of the organization domain.
+
+        Only an organization domain that uses ``IdentityProvider.IDC`` has one. Throws for a referenced
+        organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationIdentityCenterApplicationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOrganizationId")
+    def domain_for_organization_organization_id(self) -> builtins.str:
+        '''The ID of the organization that owns the organization domain.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOwnerAccountId")
+    def domain_for_organization_owner_account_id(self) -> builtins.str:
+        '''The ID of the management account that owns the organization domain.
+
+        Throws for an organization domain referenced by ID alone.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationRegion")
+    def domain_for_organization_region(self) -> builtins.str:
+        '''The Region the organization domain was created in.
+
+        Throws for an organization domain referenced by ID alone.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationRegion"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationStatus")
+    def domain_for_organization_status(self) -> builtins.str:
+        '''The status of the organization domain, for example ``ACTIVE``.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationUpdatedAt")
+    def domain_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization domain was last updated.
+
+        Throws for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessRole")
+    def domain_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes to manage the organization domain.
+
+        Undefined for a referenced organization domain.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], jsii.get(self, "domainAccessRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationEndpointUrl")
+    def domain_for_organization_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the organization domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Undefined for a referenced organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainForOrganizationEndpointUrl"))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "DomainAccessGrantForOrganization":
+        '''Gives a principal administrative access to this organization domain, with an organization access grant defined as a child of the domain.
+
+        :param id: The construct ID of the organization access grant.
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a2c985535594ab9b06fb3d550feb96f82c007c37020e8bfca70740425dbc9391)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = DomainAccessGrantForOrganizationOptions(
+            principal=principal, access_grant_name=access_grant_name, tags=tags
+        )
+
+        return typing.cast("DomainAccessGrantForOrganization", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IDomainForOrganization).__jsii_proxy_class__ = lambda : _IDomainForOrganizationProxy
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IMetric")
 class IMetric(typing_extensions.Protocol):
     '''Interface for metrics.'''
@@ -22987,6 +26165,147 @@ class _IMetricProxy:
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IMetric).__jsii_proxy_class__ = lambda : _IMetricProxy
+
+
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.IOmniDashboard")
+class IOmniDashboard(
+    _aws_cdk_0cae9daa.IResource,
+    _aws_cloudwatch_70717108.IOmniDashboardRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch Omni dashboard.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardArn")
+    def omni_dashboard_arn(self) -> builtins.str:
+        '''The ARN of the dashboard.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedAt")
+    def omni_dashboard_created_at(self) -> builtins.str:
+        '''The time the dashboard was created.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedBy")
+    def omni_dashboard_created_by(self) -> builtins.str:
+        '''The principal that created the dashboard.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardId")
+    def omni_dashboard_id(self) -> builtins.str:
+        '''The ID of the dashboard.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardUpdatedAt")
+    def omni_dashboard_updated_at(self) -> builtins.str:
+        '''The time the dashboard was last updated.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        ...
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> typing.Optional["_aws_cloudwatch_70717108.ISpaceRef"]:
+        '''The space that contains the dashboard.
+
+        Undefined for a dashboard referenced by ARN.
+        '''
+        ...
+
+
+class _IOmniDashboardProxy(
+    jsii.proxy_for(_aws_cdk_0cae9daa.IResource), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.IOmniDashboardRef), # type: ignore[misc]
+):
+    '''A CloudWatch Omni dashboard.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.IOmniDashboard"
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardArn")
+    def omni_dashboard_arn(self) -> builtins.str:
+        '''The ARN of the dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedAt")
+    def omni_dashboard_created_at(self) -> builtins.str:
+        '''The time the dashboard was created.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedBy")
+    def omni_dashboard_created_by(self) -> builtins.str:
+        '''The principal that created the dashboard.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardId")
+    def omni_dashboard_id(self) -> builtins.str:
+        '''The ID of the dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardUpdatedAt")
+    def omni_dashboard_updated_at(self) -> builtins.str:
+        '''The time the dashboard was last updated.
+
+        Throws for a referenced dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> typing.Optional["_aws_cloudwatch_70717108.ISpaceRef"]:
+        '''The space that contains the dashboard.
+
+        Undefined for a dashboard referenced by ARN.
+        '''
+        return typing.cast(typing.Optional["_aws_cloudwatch_70717108.ISpaceRef"], jsii.get(self, "space"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IOmniDashboard).__jsii_proxy_class__ = lambda : _IOmniDashboardProxy
 
 
 @jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.ISpace")
@@ -23090,6 +26409,51 @@ class ISpace(
         '''The customer managed key of the space.
 
         Undefined for an AWS owned key, or when it is not given on a referenced space.
+        '''
+        ...
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "AccessGrantPrincipal",
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Gives a principal a permission in this space, with an access grant defined as a child of the space.
+
+        Throws when the domain ID of the space is not known, as for a space referenced with ``Space.fromSpaceArn()``,
+        unless ``options.domain`` gives it.
+
+        :param id: The construct ID of the access grant.
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        ...
+
+    @jsii.member(jsii_name="addOmniDashboard")
+    def add_omni_dashboard(
+        self,
+        id: builtins.str,
+        *,
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "OmniDashboard":
+        '''Add a dashboard to this space.
+
+        :param id: The construct ID of the dashboard.
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
         '''
         ...
 
@@ -23197,6 +26561,72 @@ class _ISpaceProxy(
         Undefined for an AWS owned key, or when it is not given on a referenced space.
         '''
         return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], jsii.get(self, "encryptionKey"))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "AccessGrantPrincipal",
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Gives a principal a permission in this space, with an access grant defined as a child of the space.
+
+        Throws when the domain ID of the space is not known, as for a space referenced with ``Space.fromSpaceArn()``,
+        unless ``options.domain`` gives it.
+
+        :param id: The construct ID of the access grant.
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__253826480ca55032bec714122d1bd4f945d7a59d1eeda0f805490abab5f76f01)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = AccessGrantOptions(
+            principal=principal,
+            permission=permission,
+            access_grant_name=access_grant_name,
+            domain=domain,
+            tags=tags,
+        )
+
+        return typing.cast("AccessGrant", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+    @jsii.member(jsii_name="addOmniDashboard")
+    def add_omni_dashboard(
+        self,
+        id: builtins.str,
+        *,
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "OmniDashboard":
+        '''Add a dashboard to this space.
+
+        :param id: The construct ID of the dashboard.
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0dc0a14eef0292cd3a833b3462299dd30d964fdc3038216734d150b5431f8f56)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = OmniDashboardOptions(
+            body=body,
+            omni_dashboard_name=omni_dashboard_name,
+            description=description,
+            tags=tags,
+        )
+
+        return typing.cast("OmniDashboard", jsii.invoke(self, "addOmniDashboard", [id, options]))
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, ISpace).__jsii_proxy_class__ = lambda : _ISpaceProxy
@@ -23400,6 +26830,85 @@ class _IdentityCenterInstanceProxy(IdentityCenterInstance):
 typing.cast(typing.Any, IdentityCenterInstance).__jsii_proxy_class__ = lambda : _IdentityCenterInstanceProxy
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.IdentityCenterUserPrincipalOptions",
+    jsii_struct_bases=[],
+    name_mapping={"attributes": "attributes", "user_id": "userId"},
+)
+class IdentityCenterUserPrincipalOptions:
+    def __init__(
+        self,
+        *,
+        attributes: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        user_id: typing.Optional[builtins.str] = None,
+    ) -> None:
+        '''Options for an IAM Identity Center user principal.
+
+        Give a user ID, attributes, or both.
+
+        :param attributes: Up to 10 user attributes that a user must all match, for example ``{ email: 'jane@example.com' }``. The keys are ``userName``, ``active``, ``userStatus``, ``displayName``, ``email``, ``name.givenName``, ``name.familyName``, ``enterprise.department``, ``enterprise.division``, ``enterprise.organization``, ``enterprise.costCenter`` and ``enterprise.employeeNumber``. The value of ``active`` is ``true`` or ``false``. Default: - the user is selected by ID only
+        :param user_id: The Identity Store ID of the user, a UUID. Default: - the user is selected by attributes only
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            
+            
+            # Every active Identity Center user in the SRE department gets Viewer access
+            cloudwatch.AccessGrant(self, "SreDepartmentView",
+                space=space,
+                principal=cloudwatch.AccessGrantPrincipal.identity_center_user(
+                    attributes={"enterprise.department": "sre", "active": "true"}
+                ),
+                permission=cloudwatch.AccessGrantPermission.READ
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__de8bbbaa87074b79a55cd3c5b8d9eb5fcfd69581bb4c83b54e852b2092f7c5d1)
+            check_type(argname="argument attributes", value=attributes, expected_type=type_hints["attributes"])
+            check_type(argname="argument user_id", value=user_id, expected_type=type_hints["user_id"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {}
+        if attributes is not None:
+            self._values["attributes"] = attributes
+        if user_id is not None:
+            self._values["user_id"] = user_id
+
+    @builtins.property
+    def attributes(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 10 user attributes that a user must all match, for example ``{ email: 'jane@example.com' }``.
+
+        The keys are ``userName``, ``active``, ``userStatus``, ``displayName``, ``email``, ``name.givenName``,
+        ``name.familyName``, ``enterprise.department``, ``enterprise.division``, ``enterprise.organization``,
+        ``enterprise.costCenter`` and ``enterprise.employeeNumber``. The value of ``active`` is ``true`` or ``false``.
+
+        :default: - the user is selected by ID only
+        '''
+        result = self._values.get("attributes")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def user_id(self) -> typing.Optional[builtins.str]:
+        '''The Identity Store ID of the user, a UUID.
+
+        :default: - the user is selected by attributes only
+        '''
+        result = self._values.get("user_id")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "IdentityCenterUserPrincipalOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 class IdentityProvider(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_cloudwatch.IdentityProvider",
@@ -23410,14 +26919,11 @@ class IdentityProvider(
 
     Example::
 
-        domain = cloudwatch.Domain(self, "Domain",
+        cloudwatch.Domain(self, "Domain",
             domain_name="observability",
-            identity_providers=[cloudwatch.IdentityProvider.IAM],
-            tags={"Team": "observability"}
+            identity_providers=[cloudwatch.IdentityProvider.IDC, cloudwatch.IdentityProvider.IAM],
+            identity_center_instance=cloudwatch.IdentityCenterInstance.from_instance_arn("arn:aws:sso:::instance/ssoins-1a2b3c4d5e6f7a8b")
         )
-        
-        # The ID-based URL of the domain
-        CfnOutput(self, "DomainUrl", value=domain.domain_endpoint_url)
     '''
 
     @jsii.member(jsii_name="of")
@@ -23482,6 +26988,633 @@ class LegendPosition(enum.Enum):
     '''Add shading below the annotation.'''
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.LogAlarmActionLogLines",
+    jsii_struct_bases=[],
+    name_mapping={"count": "count", "role": "role"},
+)
+class LogAlarmActionLogLines:
+    def __init__(
+        self,
+        *,
+        count: jsii.Number,
+        role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
+    ) -> None:
+        '''Matching log lines to include in the notifications of a log alarm.
+
+        :param count: The number of matching log lines to include in alarm notifications. Must be between 1 and 50. The included log lines are delivered verbatim to the alarm action targets (e.g. an SNS topic or Lambda), which may reach a wider audience than the source log group. Shape the output with ``fields``, apply CloudWatch Logs data protection / masking for sensitive data, and restrict and encrypt the targets.
+        :param role: The IAM role that CloudWatch (``cloudwatch.amazonaws.com``) assumes to read the log lines included in notifications. Condition its trust policy on ``aws:SourceAccount`` and ``aws:SourceArn``, as the automatically created role does, to prevent confused-deputy access. The construct adds the log-line read permission to this role, so it must be mutable. A role imported with ``Role.fromRoleArn(..., { mutable: false })`` discards that addition silently. Typed as ``IRole`` rather than ``IRoleRef & IGrantable`` because the role, including the one this construct creates, is exposed as a public property that callers extend, for example with ``addManagedPolicy()`` or a grant. jsii allows intersection types only as inputs, so exposing it requires the full ``IRole``. [disable-awslint:prefer-ref-interface] Default: - a role that CloudWatch can assume to read the log lines is created automatically
+
+        :exampleMetadata: infused
+
+        Example::
+
+            import aws_cdk.aws_logs as logs
+            
+            # log_group: logs.LogGroup
+            
+            
+            cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+                threshold=5,
+                comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+                query_results_to_evaluate=3,
+                query_results_to_alarm=2,
+                action_log_lines=cloudwatch.LogAlarmActionLogLines(
+                    count=10
+                ),
+                query_string="fields @message | filter @message like /ERROR/",
+                aggregation_expression="count(*)",
+                log_groups=[log_group],
+                schedule_rate=Duration.minutes(5)
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__861b82cc4ee69a7f29f8efa5705ddb5954660e7759e9398cbc3fdec0a135b5ba)
+            check_type(argname="argument count", value=count, expected_type=type_hints["count"])
+            check_type(argname="argument role", value=role, expected_type=type_hints["role"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "count": count,
+        }
+        if role is not None:
+            self._values["role"] = role
+
+    @builtins.property
+    def count(self) -> jsii.Number:
+        '''The number of matching log lines to include in alarm notifications.
+
+        Must be between 1 and 50.
+
+        The included log lines are delivered verbatim to the alarm action targets
+        (e.g. an SNS topic or Lambda), which may reach a wider audience than the
+        source log group. Shape the output with ``fields``, apply CloudWatch Logs data
+        protection / masking for sensitive data, and restrict and encrypt the targets.
+        '''
+        result = self._values.get("count")
+        assert result is not None, "Required property 'count' is missing"
+        return typing.cast(jsii.Number, result)
+
+    @builtins.property
+    def role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that CloudWatch (``cloudwatch.amazonaws.com``) assumes to read the log lines included in notifications.
+
+        Condition its trust policy on ``aws:SourceAccount`` and ``aws:SourceArn``, as the
+        automatically created role does, to prevent confused-deputy access.
+
+        The construct adds the log-line read permission to this role, so it must be
+        mutable. A role imported with ``Role.fromRoleArn(..., { mutable: false })``
+        discards that addition silently.
+
+        Typed as ``IRole`` rather than ``IRoleRef & IGrantable`` because the role, including the
+        one this construct creates, is exposed as a public property that callers extend, for
+        example with ``addManagedPolicy()`` or a grant. jsii allows intersection types only as
+        inputs, so exposing it requires the full ``IRole``.
+
+        [disable-awslint:prefer-ref-interface]
+
+        :default: - a role that CloudWatch can assume to read the log lines is created automatically
+        '''
+        result = self._values.get("role")
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "LogAlarmActionLogLines(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.LogAlarmProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "aggregation_expression": "aggregationExpression",
+        "query_results_to_evaluate": "queryResultsToEvaluate",
+        "query_string": "queryString",
+        "schedule_rate": "scheduleRate",
+        "threshold": "threshold",
+        "action_log_lines": "actionLogLines",
+        "actions_enabled": "actionsEnabled",
+        "alarm_description": "alarmDescription",
+        "alarm_name": "alarmName",
+        "comparison_operator": "comparisonOperator",
+        "log_groups": "logGroups",
+        "query_results_to_alarm": "queryResultsToAlarm",
+        "scheduled_query_role": "scheduledQueryRole",
+        "scheduled_query_tags": "scheduledQueryTags",
+        "schedule_end_time_offset": "scheduleEndTimeOffset",
+        "schedule_start_time_offset": "scheduleStartTimeOffset",
+        "tags": "tags",
+        "treat_missing_data": "treatMissingData",
+        "warm_up": "warmUp",
+    },
+)
+class LogAlarmProps:
+    def __init__(
+        self,
+        *,
+        aggregation_expression: builtins.str,
+        query_results_to_evaluate: jsii.Number,
+        query_string: builtins.str,
+        schedule_rate: "_aws_cdk_0cae9daa.Duration",
+        threshold: jsii.Number,
+        action_log_lines: typing.Optional[typing.Union["LogAlarmActionLogLines", typing.Dict[builtins.str, typing.Any]]] = None,
+        actions_enabled: typing.Optional[builtins.bool] = None,
+        alarm_description: typing.Optional[builtins.str] = None,
+        alarm_name: typing.Optional[builtins.str] = None,
+        comparison_operator: typing.Optional["ComparisonOperator"] = None,
+        log_groups: typing.Optional[typing.Sequence["_aws_logs_8e99d4be.ILogGroupRef"]] = None,
+        query_results_to_alarm: typing.Optional[jsii.Number] = None,
+        scheduled_query_role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
+        scheduled_query_tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        schedule_end_time_offset: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
+        schedule_start_time_offset: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up: typing.Optional[typing.Union["LogAlarmWarmUp", typing.Dict[builtins.str, typing.Any]]] = None,
+    ) -> None:
+        '''Properties for creating a log alarm.
+
+        :param aggregation_expression: The aggregation expression applied to the query results. For example ``count(*)`` or ``avg(latency) by host``. Between 1 and 2048 characters.
+        :param query_results_to_evaluate: The number of most recent query results to evaluate. This is the "N" of the M-out-of-N evaluation and must be between 1 and 100.
+        :param query_string: The query to run against the log groups. Between 1 and 10000 characters.
+        :param schedule_rate: How often the scheduled query runs. Must be a whole number of minutes, and at least 1 minute. It is rendered to a ``rate(...)`` schedule expression in the largest unit that divides it evenly: days, hours, or minutes. The rate must be known at synthesis time. To use a rate that is only known at deploy time, pass a literal rate here and override ``ScheduledQueryConfiguration.ScheduleConfiguration.ScheduleExpression`` on the underlying ``CfnLogAlarm``.
+        :param threshold: The value against which the aggregated query result is compared.
+        :param action_log_lines: Matching log lines to include in alarm notifications. Default: - no log lines are included in notifications
+        :param actions_enabled: Whether the actions for this alarm are enabled. Default: true
+        :param alarm_description: Description for the alarm. Default: - No description
+        :param alarm_name: Name of the alarm. Must be between 1 and 255 characters. Changing the name of an existing alarm replaces it, because the name is the alarm's physical identifier. A literal name also scopes the trust policy of the automatically created log line role to this alarm. With a generated name, that trust policy matches any alarm in the account and region. Default: - Automatically generated name
+        :param comparison_operator: The comparison used to test the aggregated query result against the threshold. Must be one of the static-threshold operators: - GREATER_THAN_OR_EQUAL_TO_THRESHOLD - GREATER_THAN_THRESHOLD - LESS_THAN_THRESHOLD - LESS_THAN_OR_EQUAL_TO_THRESHOLD Default: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD
+        :param log_groups: The log groups that the query runs against. Between 1 and 50 log groups. Omit this only when ``queryString`` selects the log groups itself; the service rejects a query at deploy time if neither names them. The query permissions granted to ``scheduledQueryRole`` follow this property. They are scoped to these log groups when it is set, and to every log group in the account and region when it is not, because a query that selects its own log groups resolves them each time it runs. A query that selects log groups outside this list fails at run time with an access-denied error. The permissions only cover the log groups named here. The permissions are granted on each log group's ``logGroupArn``, which must end with ``:*``, as the ARNs of ``LogGroup`` and its imports do. Log groups defined outside the current app can be referenced with ``LogGroup.fromLogGroupName()`` or ``LogGroup.fromLogGroupArn()``. A log group in another account must be referenced by ARN, because only an ARN carries the account. Set up cross-account observability between the monitoring account and the source account before querying across accounts. Default: - no log groups; the query must select its own
+        :param query_results_to_alarm: The number of breaching query results within the evaluation window that put the alarm into ALARM state. This is the "M" of the M-out-of-N evaluation and must not exceed ``queryResultsToEvaluate``. Default: - ``queryResultsToEvaluate``, so every evaluated result must breach
+        :param scheduled_query_role: The IAM role that CloudWatch's scheduled-query service (``logs.amazonaws.com``) assumes to run the query. Condition its trust policy on ``aws:SourceAccount`` and ``aws:SourceArn``, as the automatically created role does, to prevent confused-deputy access. The construct adds the query permissions to this role, so it must be mutable. A role imported with ``Role.fromRoleArn(..., { mutable: false })`` discards those additions silently, and the query then fails at runtime; attach the permissions to such a role yourself. Typed as ``IRole`` rather than ``IRoleRef & IGrantable`` because the role, including the one this construct creates, is exposed as a public property that callers extend, for example with ``addManagedPolicy()`` or a grant. jsii allows intersection types only as inputs, so exposing it requires the full ``IRole``. [disable-awslint:prefer-ref-interface] Default: - a role that CloudWatch Logs can assume to run the query is created automatically
+        :param scheduled_query_tags: Tags to apply to the scheduled query that backs the alarm. The scheduled query is a separate CloudWatch Logs resource, so these are independent of the tags applied to the alarm itself through ``tags``. At most 50 tags. Default: - no tags
+        :param schedule_end_time_offset: How far into the past the query window ends, relative to each run. Must be between 0 seconds and 2592000 seconds (30 days), and less than ``scheduleStartTimeOffset``. An offset whose amount is only known at deploy time must be given as ``Duration.seconds()``. Default: - 0 seconds, so each window ends at the run's scheduled time
+        :param schedule_start_time_offset: How far into the past the query window starts, relative to each run. Must be between 1 second and 2592000 seconds (30 days). An offset whose amount is only known at deploy time must be given as ``Duration.seconds()``. Default: - ``scheduleRate``, so consecutive runs evaluate adjacent windows with no gaps or overlap
+        :param tags: Tags to apply to the alarm. These do not apply to the scheduled query that backs the alarm, which is tagged through ``scheduledQueryTags``. At most 50 tags. Default: - no tags
+        :param treat_missing_data: How the alarm treats missing query results. Default: TreatMissingData.MISSING
+        :param warm_up: Delays alarm evaluation after the alarm is created or updated. A warm-up period reduces alarm noise while a new resource or service starts publishing data. Default: - the alarm evaluates as soon as it has data
+
+        :exampleMetadata: infused
+
+        Example::
+
+            import aws_cdk.aws_logs as logs
+            
+            # log_group: logs.LogGroup
+            
+            
+            cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+                threshold=5,
+                query_results_to_evaluate=1,
+                query_string="fields @message | filter @message like /ERROR/",
+                aggregation_expression="count(*)",
+                log_groups=[log_group],
+                schedule_rate=Duration.minutes(5),
+                warm_up=cloudwatch.LogAlarmWarmUp(
+                    warm_up_period=Duration.minutes(30)
+                )
+            )
+        '''
+        if isinstance(action_log_lines, dict):
+            action_log_lines = LogAlarmActionLogLines(**action_log_lines)
+        if isinstance(warm_up, dict):
+            warm_up = LogAlarmWarmUp(**warm_up)
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__55f3f317bb072661f4adb9e6a3b5b05c30c0775e02d0c00f7d1a630752f1baa2)
+            check_type(argname="argument aggregation_expression", value=aggregation_expression, expected_type=type_hints["aggregation_expression"])
+            check_type(argname="argument query_results_to_evaluate", value=query_results_to_evaluate, expected_type=type_hints["query_results_to_evaluate"])
+            check_type(argname="argument query_string", value=query_string, expected_type=type_hints["query_string"])
+            check_type(argname="argument schedule_rate", value=schedule_rate, expected_type=type_hints["schedule_rate"])
+            check_type(argname="argument threshold", value=threshold, expected_type=type_hints["threshold"])
+            check_type(argname="argument action_log_lines", value=action_log_lines, expected_type=type_hints["action_log_lines"])
+            check_type(argname="argument actions_enabled", value=actions_enabled, expected_type=type_hints["actions_enabled"])
+            check_type(argname="argument alarm_description", value=alarm_description, expected_type=type_hints["alarm_description"])
+            check_type(argname="argument alarm_name", value=alarm_name, expected_type=type_hints["alarm_name"])
+            check_type(argname="argument comparison_operator", value=comparison_operator, expected_type=type_hints["comparison_operator"])
+            check_type(argname="argument log_groups", value=log_groups, expected_type=type_hints["log_groups"])
+            check_type(argname="argument query_results_to_alarm", value=query_results_to_alarm, expected_type=type_hints["query_results_to_alarm"])
+            check_type(argname="argument scheduled_query_role", value=scheduled_query_role, expected_type=type_hints["scheduled_query_role"])
+            check_type(argname="argument scheduled_query_tags", value=scheduled_query_tags, expected_type=type_hints["scheduled_query_tags"])
+            check_type(argname="argument schedule_end_time_offset", value=schedule_end_time_offset, expected_type=type_hints["schedule_end_time_offset"])
+            check_type(argname="argument schedule_start_time_offset", value=schedule_start_time_offset, expected_type=type_hints["schedule_start_time_offset"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument treat_missing_data", value=treat_missing_data, expected_type=type_hints["treat_missing_data"])
+            check_type(argname="argument warm_up", value=warm_up, expected_type=type_hints["warm_up"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "aggregation_expression": aggregation_expression,
+            "query_results_to_evaluate": query_results_to_evaluate,
+            "query_string": query_string,
+            "schedule_rate": schedule_rate,
+            "threshold": threshold,
+        }
+        if action_log_lines is not None:
+            self._values["action_log_lines"] = action_log_lines
+        if actions_enabled is not None:
+            self._values["actions_enabled"] = actions_enabled
+        if alarm_description is not None:
+            self._values["alarm_description"] = alarm_description
+        if alarm_name is not None:
+            self._values["alarm_name"] = alarm_name
+        if comparison_operator is not None:
+            self._values["comparison_operator"] = comparison_operator
+        if log_groups is not None:
+            self._values["log_groups"] = log_groups
+        if query_results_to_alarm is not None:
+            self._values["query_results_to_alarm"] = query_results_to_alarm
+        if scheduled_query_role is not None:
+            self._values["scheduled_query_role"] = scheduled_query_role
+        if scheduled_query_tags is not None:
+            self._values["scheduled_query_tags"] = scheduled_query_tags
+        if schedule_end_time_offset is not None:
+            self._values["schedule_end_time_offset"] = schedule_end_time_offset
+        if schedule_start_time_offset is not None:
+            self._values["schedule_start_time_offset"] = schedule_start_time_offset
+        if tags is not None:
+            self._values["tags"] = tags
+        if treat_missing_data is not None:
+            self._values["treat_missing_data"] = treat_missing_data
+        if warm_up is not None:
+            self._values["warm_up"] = warm_up
+
+    @builtins.property
+    def aggregation_expression(self) -> builtins.str:
+        '''The aggregation expression applied to the query results.
+
+        For example ``count(*)`` or ``avg(latency) by host``.
+
+        Between 1 and 2048 characters.
+        '''
+        result = self._values.get("aggregation_expression")
+        assert result is not None, "Required property 'aggregation_expression' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def query_results_to_evaluate(self) -> jsii.Number:
+        '''The number of most recent query results to evaluate.
+
+        This is the "N" of the M-out-of-N evaluation and must be between 1 and 100.
+        '''
+        result = self._values.get("query_results_to_evaluate")
+        assert result is not None, "Required property 'query_results_to_evaluate' is missing"
+        return typing.cast(jsii.Number, result)
+
+    @builtins.property
+    def query_string(self) -> builtins.str:
+        '''The query to run against the log groups.
+
+        Between 1 and 10000 characters.
+        '''
+        result = self._values.get("query_string")
+        assert result is not None, "Required property 'query_string' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def schedule_rate(self) -> "_aws_cdk_0cae9daa.Duration":
+        '''How often the scheduled query runs.
+
+        Must be a whole number of minutes, and at least 1 minute. It is rendered to a
+        ``rate(...)`` schedule expression in the largest unit that divides it evenly:
+        days, hours, or minutes.
+
+        The rate must be known at synthesis time. To use a rate that is only known at
+        deploy time, pass a literal rate here and override
+        ``ScheduledQueryConfiguration.ScheduleConfiguration.ScheduleExpression`` on the
+        underlying ``CfnLogAlarm``.
+        '''
+        result = self._values.get("schedule_rate")
+        assert result is not None, "Required property 'schedule_rate' is missing"
+        return typing.cast("_aws_cdk_0cae9daa.Duration", result)
+
+    @builtins.property
+    def threshold(self) -> jsii.Number:
+        '''The value against which the aggregated query result is compared.'''
+        result = self._values.get("threshold")
+        assert result is not None, "Required property 'threshold' is missing"
+        return typing.cast(jsii.Number, result)
+
+    @builtins.property
+    def action_log_lines(self) -> typing.Optional["LogAlarmActionLogLines"]:
+        '''Matching log lines to include in alarm notifications.
+
+        :default: - no log lines are included in notifications
+        '''
+        result = self._values.get("action_log_lines")
+        return typing.cast(typing.Optional["LogAlarmActionLogLines"], result)
+
+    @builtins.property
+    def actions_enabled(self) -> typing.Optional[builtins.bool]:
+        '''Whether the actions for this alarm are enabled.
+
+        :default: true
+        '''
+        result = self._values.get("actions_enabled")
+        return typing.cast(typing.Optional[builtins.bool], result)
+
+    @builtins.property
+    def alarm_description(self) -> typing.Optional[builtins.str]:
+        '''Description for the alarm.
+
+        :default: - No description
+        '''
+        result = self._values.get("alarm_description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def alarm_name(self) -> typing.Optional[builtins.str]:
+        '''Name of the alarm.
+
+        Must be between 1 and 255 characters. Changing the name of an existing
+        alarm replaces it, because the name is the alarm's physical identifier.
+
+        A literal name also scopes the trust policy of the automatically created log
+        line role to this alarm. With a generated name, that trust policy matches any
+        alarm in the account and region.
+
+        :default: - Automatically generated name
+        '''
+        result = self._values.get("alarm_name")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def comparison_operator(self) -> typing.Optional["ComparisonOperator"]:
+        '''The comparison used to test the aggregated query result against the threshold.
+
+        Must be one of the static-threshold operators:
+
+        - GREATER_THAN_OR_EQUAL_TO_THRESHOLD
+        - GREATER_THAN_THRESHOLD
+        - LESS_THAN_THRESHOLD
+        - LESS_THAN_OR_EQUAL_TO_THRESHOLD
+
+        :default: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD
+        '''
+        result = self._values.get("comparison_operator")
+        return typing.cast(typing.Optional["ComparisonOperator"], result)
+
+    @builtins.property
+    def log_groups(
+        self,
+    ) -> typing.Optional[typing.List["_aws_logs_8e99d4be.ILogGroupRef"]]:
+        '''The log groups that the query runs against.
+
+        Between 1 and 50 log groups. Omit this only when ``queryString`` selects the log
+        groups itself; the service rejects a query at deploy time if neither names them.
+
+        The query permissions granted to ``scheduledQueryRole`` follow this property. They
+        are scoped to these log groups when it is set, and to every log group in the
+        account and region when it is not, because a query that selects its own log
+        groups resolves them each time it runs.
+
+        A query that selects log groups outside this list fails at run time with an
+        access-denied error. The permissions only cover the log groups named here.
+
+        The permissions are granted on each log group's ``logGroupArn``, which must end with
+        ``:*``, as the ARNs of ``LogGroup`` and its imports do.
+
+        Log groups defined outside the current app can be referenced with
+        ``LogGroup.fromLogGroupName()`` or ``LogGroup.fromLogGroupArn()``. A log group in another
+        account must be referenced by ARN, because only an ARN carries the account. Set up
+        cross-account observability between the monitoring account and the source account
+        before querying across accounts.
+
+        :default: - no log groups; the query must select its own
+
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudwatch-logalarm.html
+        '''
+        result = self._values.get("log_groups")
+        return typing.cast(typing.Optional[typing.List["_aws_logs_8e99d4be.ILogGroupRef"]], result)
+
+    @builtins.property
+    def query_results_to_alarm(self) -> typing.Optional[jsii.Number]:
+        '''The number of breaching query results within the evaluation window that put the alarm into ALARM state.
+
+        This is the "M" of the M-out-of-N evaluation and must not exceed
+        ``queryResultsToEvaluate``.
+
+        :default: - ``queryResultsToEvaluate``, so every evaluated result must breach
+        '''
+        result = self._values.get("query_results_to_alarm")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def scheduled_query_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that CloudWatch's scheduled-query service (``logs.amazonaws.com``) assumes to run the query.
+
+        Condition its trust policy on ``aws:SourceAccount`` and ``aws:SourceArn``, as the
+        automatically created role does, to prevent confused-deputy access.
+
+        The construct adds the query permissions to this role, so it must be mutable.
+        A role imported with ``Role.fromRoleArn(..., { mutable: false })`` discards those
+        additions silently, and the query then fails at runtime; attach the permissions
+        to such a role yourself.
+
+        Typed as ``IRole`` rather than ``IRoleRef & IGrantable`` because the role, including the
+        one this construct creates, is exposed as a public property that callers extend, for
+        example with ``addManagedPolicy()`` or a grant. jsii allows intersection types only as
+        inputs, so exposing it requires the full ``IRole``.
+
+        [disable-awslint:prefer-ref-interface]
+
+        :default: - a role that CloudWatch Logs can assume to run the query is created automatically
+        '''
+        result = self._values.get("scheduled_query_role")
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
+
+    @builtins.property
+    def scheduled_query_tags(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags to apply to the scheduled query that backs the alarm.
+
+        The scheduled query is a separate CloudWatch Logs resource, so these are
+        independent of the tags applied to the alarm itself through ``tags``.
+        At most 50 tags.
+
+        :default: - no tags
+        '''
+        result = self._values.get("scheduled_query_tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def schedule_end_time_offset(self) -> typing.Optional["_aws_cdk_0cae9daa.Duration"]:
+        '''How far into the past the query window ends, relative to each run.
+
+        Must be between 0 seconds and 2592000 seconds (30 days), and less than
+        ``scheduleStartTimeOffset``.
+
+        An offset whose amount is only known at deploy time must be given as
+        ``Duration.seconds()``.
+
+        :default: - 0 seconds, so each window ends at the run's scheduled time
+        '''
+        result = self._values.get("schedule_end_time_offset")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Duration"], result)
+
+    @builtins.property
+    def schedule_start_time_offset(
+        self,
+    ) -> typing.Optional["_aws_cdk_0cae9daa.Duration"]:
+        '''How far into the past the query window starts, relative to each run.
+
+        Must be between 1 second and 2592000 seconds (30 days).
+
+        An offset whose amount is only known at deploy time must be given as
+        ``Duration.seconds()``.
+
+        :default:
+
+        - ``scheduleRate``, so consecutive runs evaluate adjacent windows with no gaps
+        or overlap
+        '''
+        result = self._values.get("schedule_start_time_offset")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Duration"], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags to apply to the alarm.
+
+        These do not apply to the scheduled query that backs the alarm, which is tagged
+        through ``scheduledQueryTags``. At most 50 tags.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def treat_missing_data(self) -> typing.Optional["TreatMissingData"]:
+        '''How the alarm treats missing query results.
+
+        :default: TreatMissingData.MISSING
+        '''
+        result = self._values.get("treat_missing_data")
+        return typing.cast(typing.Optional["TreatMissingData"], result)
+
+    @builtins.property
+    def warm_up(self) -> typing.Optional["LogAlarmWarmUp"]:
+        '''Delays alarm evaluation after the alarm is created or updated.
+
+        A warm-up period reduces alarm noise while a new resource or service starts
+        publishing data.
+
+        :default: - the alarm evaluates as soon as it has data
+        '''
+        result = self._values.get("warm_up")
+        return typing.cast(typing.Optional["LogAlarmWarmUp"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "LogAlarmProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.LogAlarmWarmUp",
+    jsii_struct_bases=[],
+    name_mapping={
+        "warm_up_period": "warmUpPeriod",
+        "only_start_evaluating_after_warm_up_period_ends": "onlyStartEvaluatingAfterWarmUpPeriodEnds",
+    },
+)
+class LogAlarmWarmUp:
+    def __init__(
+        self,
+        *,
+        warm_up_period: "_aws_cdk_0cae9daa.Duration",
+        only_start_evaluating_after_warm_up_period_ends: typing.Optional[builtins.bool] = None,
+    ) -> None:
+        '''Warm-up behavior for a log alarm.
+
+        During the warm-up period the alarm stays in ``INSUFFICIENT_DATA`` and does not
+        perform alarm actions.
+
+        :param warm_up_period: The length of the warm-up period. Between 1 minute and 2880 minutes, which is 48 hours. Changing this after the warm-up period has ended does not restart it. A period whose amount is only known at deploy time must be given as ``Duration.minutes()``, because a duration built from a token cannot be converted between units.
+        :param only_start_evaluating_after_warm_up_period_ends: Whether the alarm waits for the whole warm-up period before it starts evaluating. When true the alarm waits for the full period even if data arrives earlier. When false the alarm ends the warm-up period as soon as it has enough data to fill its evaluation window. Default: false
+
+        :exampleMetadata: infused
+
+        Example::
+
+            import aws_cdk.aws_logs as logs
+            
+            # log_group: logs.LogGroup
+            
+            
+            cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+                threshold=5,
+                query_results_to_evaluate=1,
+                query_string="fields @message | filter @message like /ERROR/",
+                aggregation_expression="count(*)",
+                log_groups=[log_group],
+                schedule_rate=Duration.minutes(5),
+                warm_up=cloudwatch.LogAlarmWarmUp(
+                    warm_up_period=Duration.minutes(30)
+                )
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6323089cb5785bbda4336555b85383db4b12fd29ccc1f03d901452eec12ff046)
+            check_type(argname="argument warm_up_period", value=warm_up_period, expected_type=type_hints["warm_up_period"])
+            check_type(argname="argument only_start_evaluating_after_warm_up_period_ends", value=only_start_evaluating_after_warm_up_period_ends, expected_type=type_hints["only_start_evaluating_after_warm_up_period_ends"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "warm_up_period": warm_up_period,
+        }
+        if only_start_evaluating_after_warm_up_period_ends is not None:
+            self._values["only_start_evaluating_after_warm_up_period_ends"] = only_start_evaluating_after_warm_up_period_ends
+
+    @builtins.property
+    def warm_up_period(self) -> "_aws_cdk_0cae9daa.Duration":
+        '''The length of the warm-up period.
+
+        Between 1 minute and 2880 minutes, which is 48 hours. Changing this after the
+        warm-up period has ended does not restart it.
+
+        A period whose amount is only known at deploy time must be given as
+        ``Duration.minutes()``, because a duration built from a token cannot be converted
+        between units.
+        '''
+        result = self._values.get("warm_up_period")
+        assert result is not None, "Required property 'warm_up_period' is missing"
+        return typing.cast("_aws_cdk_0cae9daa.Duration", result)
+
+    @builtins.property
+    def only_start_evaluating_after_warm_up_period_ends(
+        self,
+    ) -> typing.Optional[builtins.bool]:
+        '''Whether the alarm waits for the whole warm-up period before it starts evaluating.
+
+        When true the alarm waits for the full period even if data arrives earlier. When
+        false the alarm ends the warm-up period as soon as it has enough data to fill its
+        evaluation window.
+
+        :default: false
+        '''
+        result = self._values.get("only_start_evaluating_after_warm_up_period_ends")
+        return typing.cast(typing.Optional[builtins.bool], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "LogAlarmWarmUp(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.enum(jsii_type="aws-cdk-lib.aws_cloudwatch.LogQueryLanguage")
 class LogQueryLanguage(enum.Enum):
     '''Logs Query Language.
@@ -23523,7 +27656,7 @@ class LogQueryVisualizationType(enum.Enum):
         dashboard.add_widgets(cloudwatch.LogQueryWidget(
             log_group_names=["my-log-group"],
             view=cloudwatch.LogQueryVisualizationType.TABLE,
-            # The lines will be automatically combined using '\n|'.
+            # The lines will be automatically combined using '\\n|'.
             query_lines=["fields @message", "filter @message like /Error/"
             ]
         ))
@@ -23595,7 +27728,7 @@ class LogQueryWidgetProps:
             dashboard.add_widgets(cloudwatch.LogQueryWidget(
                 log_group_names=["my-log-group"],
                 view=cloudwatch.LogQueryVisualizationType.TABLE,
-                # The lines will be automatically combined using '\n|'.
+                # The lines will be automatically combined using '\\n|'.
                 query_lines=["fields @message", "filter @message like /Error/"
                 ]
             ))
@@ -23853,7 +27986,7 @@ class MathExpression(
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
@@ -23944,7 +28077,7 @@ class MathExpression(
     @builtins.property
     @jsii.member(jsii_name="usingMetrics")
     def using_metrics(self) -> typing.Mapping[builtins.str, "IMetric"]:
-        '''The metrics used in the expression as KeyValuePair <id, metric>.'''
+        '''The metrics used in the expression as KeyValuePair ``<id, metric>``.'''
         return typing.cast(typing.Mapping[builtins.str, "IMetric"], jsii.get(self, "usingMetrics"))
 
     @builtins.property
@@ -24592,7 +28725,7 @@ class Metric(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Metr
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
@@ -25964,6 +30097,648 @@ class MetricWidgetProps:
         )
 
 
+@jsii.implements(IOmniDashboard)
+class OmniDashboard(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboard",
+):
+    '''A CloudWatch Omni dashboard: a saved arrangement of panels in a space.
+
+    :resource: AWS::CloudWatch::OmniDashboard
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        
+        
+        cloudwatch.OmniDashboard(self, "FromFile",
+            space=space,
+            omni_dashboard_name="from-file",
+            body=cloudwatch.OmniDashboardBody.from_file(path.join(__dirname, "dashboard.json"))
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param space: The space that contains the dashboard. Create-only. A change to it replaces the dashboard.
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a5a9133458a158581101661a3b4d6c0afea2f1aac6efe72002e5720118811f56)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = OmniDashboardProps(
+            space=space,
+            body=body,
+            omni_dashboard_name=omni_dashboard_name,
+            description=description,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromOmniDashboardArn")
+    @builtins.classmethod
+    def from_omni_dashboard_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        omni_dashboard_arn: builtins.str,
+    ) -> "IOmniDashboard":
+        '''Reference an existing dashboard by its ARN.
+
+        The ARN does not carry the ID of the dashboard's space, so the space of a dashboard
+        referenced this way is not known, and reading its ``omniDashboardRef`` throws.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param omni_dashboard_arn: The ARN of the dashboard.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__23c377ba3b636abda00a133ff8a0c436f76a19f46e492b1b89bbc0acccde44f8)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument omni_dashboard_arn", value=omni_dashboard_arn, expected_type=type_hints["omni_dashboard_arn"])
+        return typing.cast("IOmniDashboard", jsii.sinvoke(cls, "fromOmniDashboardArn", [scope, id, omni_dashboard_arn]))
+
+    @jsii.member(jsii_name="fromOmniDashboardAttributes")
+    @builtins.classmethod
+    def from_omni_dashboard_attributes(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        omni_dashboard_id: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> "IOmniDashboard":
+        '''Reference an existing dashboard by its space and ID.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param omni_dashboard_id: The ID of the dashboard.
+        :param space: The space that contains the dashboard.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4b35d8d4a7e5dcf1a527870295e54d786a3691392c3b1cc65c942abd30383286)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        attrs = OmniDashboardAttributes(
+            omni_dashboard_id=omni_dashboard_id, space=space
+        )
+
+        return typing.cast("IOmniDashboard", jsii.sinvoke(cls, "fromOmniDashboardAttributes", [scope, id, attrs]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardArn")
+    def omni_dashboard_arn(self) -> builtins.str:
+        '''The ARN of the dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedAt")
+    def omni_dashboard_created_at(self) -> builtins.str:
+        '''The time the dashboard was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardCreatedBy")
+    def omni_dashboard_created_by(self) -> builtins.str:
+        '''The principal that created the dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardId")
+    def omni_dashboard_id(self) -> builtins.str:
+        '''The ID of the dashboard.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardRef")
+    def omni_dashboard_ref(self) -> "_aws_cloudwatch_70717108.OmniDashboardReference":
+        '''A reference to a OmniDashboard resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.OmniDashboardReference", jsii.get(self, "omniDashboardRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="omniDashboardUpdatedAt")
+    def omni_dashboard_updated_at(self) -> builtins.str:
+        '''The time the dashboard was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "omniDashboardUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> typing.Optional["_aws_cloudwatch_70717108.ISpaceRef"]:
+        '''The space that contains the dashboard.
+
+        Always set on a dashboard defined in the app.
+        '''
+        return typing.cast(typing.Optional["_aws_cloudwatch_70717108.ISpaceRef"], jsii.get(self, "space"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboardAttributes",
+    jsii_struct_bases=[],
+    name_mapping={"omni_dashboard_id": "omniDashboardId", "space": "space"},
+)
+class OmniDashboardAttributes:
+    def __init__(
+        self,
+        *,
+        omni_dashboard_id: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> None:
+        '''Attributes for referencing an existing dashboard.
+
+        :param omni_dashboard_id: The ID of the dashboard.
+        :param space: The space that contains the dashboard.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.ISpace
+            
+            
+            dashboard = cloudwatch.OmniDashboard.from_omni_dashboard_attributes(self, "Existing",
+                space=space,
+                omni_dashboard_id="c3d4e5f6-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ba9cd5f2a15a7c1a5628d72bc360da459f5d65e930f89b53f5f5f8371018a988)
+            check_type(argname="argument omni_dashboard_id", value=omni_dashboard_id, expected_type=type_hints["omni_dashboard_id"])
+            check_type(argname="argument space", value=space, expected_type=type_hints["space"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "omni_dashboard_id": omni_dashboard_id,
+            "space": space,
+        }
+
+    @builtins.property
+    def omni_dashboard_id(self) -> builtins.str:
+        '''The ID of the dashboard.'''
+        result = self._values.get("omni_dashboard_id")
+        assert result is not None, "Required property 'omni_dashboard_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that contains the dashboard.'''
+        result = self._values.get("space")
+        assert result is not None, "Required property 'space' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "OmniDashboardAttributes(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+class OmniDashboardBody(
+    metaclass=jsii.JSIIAbstractClass,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboardBody",
+):
+    '''The body of an ``OmniDashboard``: a JSON document that CloudWatch Omni interprets.
+
+    The body format is defined by the service. The construct passes the JSON through as given, so
+    any panel the service accepts can be used.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        
+        
+        cloudwatch.OmniDashboard(self, "FromFile",
+            space=space,
+            omni_dashboard_name="from-file",
+            body=cloudwatch.OmniDashboardBody.from_file(path.join(__dirname, "dashboard.json"))
+        )
+    '''
+
+    def __init__(self) -> None:
+        jsii.create(self.__class__, self, [])
+
+    @jsii.member(jsii_name="fromFile")
+    @builtins.classmethod
+    def from_file(cls, file_path: builtins.str) -> "OmniDashboardBody":
+        '''A body read from a JSON file when the dashboard is defined.
+
+        :param file_path: The path of the file. A relative path is resolved from the current working directory, so build it from ``__dirname`` to make it independent of where the app runs.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a744bc16c4e37cd50a2e2e4a6f2e0749c587c438b4f0a62ca2f575e58e2e09b5)
+            check_type(argname="argument file_path", value=file_path, expected_type=type_hints["file_path"])
+        return typing.cast("OmniDashboardBody", jsii.sinvoke(cls, "fromFile", [file_path]))
+
+    @jsii.member(jsii_name="fromObject")
+    @builtins.classmethod
+    def from_object(
+        cls,
+        body: typing.Mapping[builtins.str, typing.Any],
+    ) -> "OmniDashboardBody":
+        '''A body given as an object, serialized to JSON.
+
+        Values in the object may be tokens, such as resource attributes.
+
+        :param body: The dashboard body.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8b7f7ec54746aa0c759d4052242ef103c7200a3ddf3bc8f617ab8c9ba90a3c14)
+            check_type(argname="argument body", value=body, expected_type=type_hints["body"])
+        return typing.cast("OmniDashboardBody", jsii.sinvoke(cls, "fromObject", [body]))
+
+    @jsii.member(jsii_name="fromString")
+    @builtins.classmethod
+    def from_string(cls, json: builtins.str) -> "OmniDashboardBody":
+        '''A body given as a JSON string.
+
+        :param json: The dashboard body as a JSON string.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1bf351b670442fcd1643d8b6ef3783c25505c3929bd793976956a3ab88899893)
+            check_type(argname="argument json", value=json, expected_type=type_hints["json"])
+        return typing.cast("OmniDashboardBody", jsii.sinvoke(cls, "fromString", [json]))
+
+    @jsii.member(jsii_name="bind")
+    @abc.abstractmethod
+    def bind(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+    ) -> "OmniDashboardBodyConfig":
+        '''Produce the JSON string for a dashboard in the given scope.
+
+        :param scope: The dashboard that uses the body.
+        '''
+        ...
+
+
+class _OmniDashboardBodyProxy(OmniDashboardBody):
+    @jsii.member(jsii_name="bind")
+    def bind(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+    ) -> "OmniDashboardBodyConfig":
+        '''Produce the JSON string for a dashboard in the given scope.
+
+        :param scope: The dashboard that uses the body.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__40d5a9cfcd4340d228af5a14ae348d19972fba0564c3d4652b04a07e9a99a30b)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+        return typing.cast("OmniDashboardBodyConfig", jsii.invoke(self, "bind", [scope]))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the abstract class
+typing.cast(typing.Any, OmniDashboardBody).__jsii_proxy_class__ = lambda : _OmniDashboardBodyProxy
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboardBodyConfig",
+    jsii_struct_bases=[],
+    name_mapping={"json": "json"},
+)
+class OmniDashboardBodyConfig:
+    def __init__(self, *, json: builtins.str) -> None:
+        '''The result of binding an ``OmniDashboardBody``.
+
+        :param json: The dashboard body as a JSON string. May contain tokens.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            omni_dashboard_body_config = cloudwatch.OmniDashboardBodyConfig(
+                json="json"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2cf02d5c4724d6d62dabe2b3c415b58d28c7a82187ff97ec8b64b6cb05140e1b)
+            check_type(argname="argument json", value=json, expected_type=type_hints["json"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "json": json,
+        }
+
+    @builtins.property
+    def json(self) -> builtins.str:
+        '''The dashboard body as a JSON string.
+
+        May contain tokens.
+        '''
+        result = self._values.get("json")
+        assert result is not None, "Required property 'json' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "OmniDashboardBodyConfig(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboardOptions",
+    jsii_struct_bases=[],
+    name_mapping={
+        "body": "body",
+        "omni_dashboard_name": "omniDashboardName",
+        "description": "description",
+        "tags": "tags",
+    },
+)
+class OmniDashboardOptions:
+    def __init__(
+        self,
+        *,
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Options for a CloudWatch Omni dashboard in a given space.
+
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.ISpace
+            
+            
+            space.add_omni_dashboard("Overview",
+                omni_dashboard_name="overview",
+                body=cloudwatch.OmniDashboardBody.from_string("{\\"panels\\":[]}")
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__dbd152ec13f5f8886fb4eca4a13bfff506e05d1d7f28091ab8b2857e4f766925)
+            check_type(argname="argument body", value=body, expected_type=type_hints["body"])
+            check_type(argname="argument omni_dashboard_name", value=omni_dashboard_name, expected_type=type_hints["omni_dashboard_name"])
+            check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "body": body,
+            "omni_dashboard_name": omni_dashboard_name,
+        }
+        if description is not None:
+            self._values["description"] = description
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def body(self) -> "OmniDashboardBody":
+        '''The body of the dashboard.
+
+        Updatable in place.
+        '''
+        result = self._values.get("body")
+        assert result is not None, "Required property 'body' is missing"
+        return typing.cast("OmniDashboardBody", result)
+
+    @builtins.property
+    def omni_dashboard_name(self) -> builtins.str:
+        '''The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``.
+
+        Updatable in place.
+        '''
+        result = self._values.get("omni_dashboard_name")
+        assert result is not None, "Required property 'omni_dashboard_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def description(self) -> typing.Optional[builtins.str]:
+        '''A description of the dashboard, 1 to 1,024 characters.
+
+        Updatable in place. Removing it leaves the previous description on the dashboard.
+
+        :default: - no description
+        '''
+        result = self._values.get("description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the dashboard.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "OmniDashboardOptions(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.OmniDashboardProps",
+    jsii_struct_bases=[OmniDashboardOptions],
+    name_mapping={
+        "body": "body",
+        "omni_dashboard_name": "omniDashboardName",
+        "description": "description",
+        "tags": "tags",
+        "space": "space",
+    },
+)
+class OmniDashboardProps(OmniDashboardOptions):
+    def __init__(
+        self,
+        *,
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> None:
+        '''Properties for a CloudWatch Omni dashboard.
+
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
+        :param space: The space that contains the dashboard. Create-only. A change to it replaces the dashboard.
+
+        :exampleMetadata: infused
+
+        Example::
+
+            # space: cloudwatch.Space
+            
+            
+            cloudwatch.OmniDashboard(self, "ServiceHealth",
+                space=space,
+                omni_dashboard_name="service-health",
+                description="Service health for OrderProcessor",
+                body=cloudwatch.OmniDashboardBody.from_object({
+                    "panels": [{
+                        "type": "markdown",
+                        "title": "Overview",
+                        "layout": {"x": 0, "y": 0, "w": 60, "h": 120},
+                        "config": {"content": "Service health for OrderProcessor."}
+                    }, {
+                        "type": "explore",
+                        "title": "Lambda errors",
+                        "layout": {"x": 0, "y": 120, "w": 60, "h": 400},
+                        "config": {
+                            "queries": [{
+                                "query_id": "A",
+                                "query_language": "promql",
+                                "query_string": "sum(rate(aws_lambda_errors_sum{function_name=\\"OrderProcessor\\"}[5m]))"
+                            }],
+                            "visualization": "line"
+                        }
+                    }
+                    ]
+                })
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__55e2660879b3d91b01f2b5447099053e266707bf3f4ff5bc11e83f6025c66348)
+            check_type(argname="argument body", value=body, expected_type=type_hints["body"])
+            check_type(argname="argument omni_dashboard_name", value=omni_dashboard_name, expected_type=type_hints["omni_dashboard_name"])
+            check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument space", value=space, expected_type=type_hints["space"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "body": body,
+            "omni_dashboard_name": omni_dashboard_name,
+            "space": space,
+        }
+        if description is not None:
+            self._values["description"] = description
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def body(self) -> "OmniDashboardBody":
+        '''The body of the dashboard.
+
+        Updatable in place.
+        '''
+        result = self._values.get("body")
+        assert result is not None, "Required property 'body' is missing"
+        return typing.cast("OmniDashboardBody", result)
+
+    @builtins.property
+    def omni_dashboard_name(self) -> builtins.str:
+        '''The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``.
+
+        Updatable in place.
+        '''
+        result = self._values.get("omni_dashboard_name")
+        assert result is not None, "Required property 'omni_dashboard_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def description(self) -> typing.Optional[builtins.str]:
+        '''A description of the dashboard, 1 to 1,024 characters.
+
+        Updatable in place. Removing it leaves the previous description on the dashboard.
+
+        :default: - no description
+        '''
+        result = self._values.get("description")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Tags for the dashboard.
+
+        Updatable in place.
+
+        :default: - no tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    @builtins.property
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that contains the dashboard.
+
+        Create-only. A change to it replaces the dashboard.
+        '''
+        result = self._values.get("space")
+        assert result is not None, "Required property 'space' is missing"
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "OmniDashboardProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.enum(jsii_type="aws-cdk-lib.aws_cloudwatch.PeriodOverride")
 class PeriodOverride(enum.Enum):
     '''Specify the period for graphs when the CloudWatch dashboard loads.'''
@@ -26119,6 +30894,130 @@ class PromQLAlarmProps:
         )
 
 
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.ResourceScope",
+    jsii_struct_bases=[],
+    name_mapping={
+        "resource_type": "resourceType",
+        "data_scope": "dataScope",
+        "resource_arns": "resourceArns",
+        "tags": "tags",
+    },
+)
+class ResourceScope:
+    def __init__(
+        self,
+        *,
+        resource_type: "ScopedResourceType",
+        data_scope: typing.Optional[typing.Union["DataScope", typing.Dict[builtins.str, typing.Any]]] = None,
+        resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''Limits scoped actions to resources of one type.
+
+        :param resource_type: The resource type.
+        :param data_scope: The signal types and row conditions that filter which log and trace rows the principal reads. Only on ``ScopedResourceType.DATASET``. The filter applies at read time and is not a containment boundary: it does not filter metrics, dataset creation and export, AI-assisted summaries or prompt playground runs. Default: - rows are not limited
+        :param resource_arns: Up to 5 resource ARNs. Default: - every resource of the type
+        :param tags: Up to 3 tags that a resource must carry. Default: - no tag condition
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            # scoped_resource_type: cloudwatch.ScopedResourceType
+            # signal_type: cloudwatch.SignalType
+            
+            resource_scope = cloudwatch.ResourceScope(
+                resource_type=scoped_resource_type,
+            
+                # the properties below are optional
+                data_scope=cloudwatch.DataScope(
+                    row_scope_groups=[cloudwatch.RowScopeGroup(
+                        conditions=[cloudwatch.RowScope(
+                            field="field",
+                            values=["values"]
+                        )]
+                    )],
+                    signal_types=[signal_type]
+                ),
+                resource_arns=["resourceArns"],
+                tags={
+                    "tags_key": "tags"
+                }
+            )
+        '''
+        if isinstance(data_scope, dict):
+            data_scope = DataScope(**data_scope)
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c275a2a8c4f97393d2b4f091d9c60dc035354f0ac9f1524431296cc1f6bd4dd5)
+            check_type(argname="argument resource_type", value=resource_type, expected_type=type_hints["resource_type"])
+            check_type(argname="argument data_scope", value=data_scope, expected_type=type_hints["data_scope"])
+            check_type(argname="argument resource_arns", value=resource_arns, expected_type=type_hints["resource_arns"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "resource_type": resource_type,
+        }
+        if data_scope is not None:
+            self._values["data_scope"] = data_scope
+        if resource_arns is not None:
+            self._values["resource_arns"] = resource_arns
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def resource_type(self) -> "ScopedResourceType":
+        '''The resource type.'''
+        result = self._values.get("resource_type")
+        assert result is not None, "Required property 'resource_type' is missing"
+        return typing.cast("ScopedResourceType", result)
+
+    @builtins.property
+    def data_scope(self) -> typing.Optional["DataScope"]:
+        '''The signal types and row conditions that filter which log and trace rows the principal reads.
+
+        Only on ``ScopedResourceType.DATASET``. The filter applies at read time and is not a containment
+        boundary: it does not filter metrics, dataset creation and export, AI-assisted summaries or
+        prompt playground runs.
+
+        :default: - rows are not limited
+        '''
+        result = self._values.get("data_scope")
+        return typing.cast(typing.Optional["DataScope"], result)
+
+    @builtins.property
+    def resource_arns(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''Up to 5 resource ARNs.
+
+        :default: - every resource of the type
+        '''
+        result = self._values.get("resource_arns")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Up to 3 tags that a resource must carry.
+
+        :default: - no tag condition
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "ResourceScope(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(IWidget)
 class Row(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Row"):
     '''A widget that contains other widgets in a horizontal row.
@@ -26144,6 +31043,25 @@ class Row(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Row"):
             type_hints = cached_type_hints(_typecheckingstub__40733d2619229fa61f0179677abbedccf016612d902783aeea0675549c61429e)
             check_type(argname="argument widgets", value=widgets, expected_type=typing.Tuple[type_hints["widgets"], ...]) # pyright: ignore [reportGeneralTypeIssues]
         jsii.create(self.__class__, self, [*widgets])
+
+    @builtins.property
+    @jsii.member(jsii_name="warnings")
+    def warnings(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''(deprecated) Any warnings that are produced as a result of putting together this widget.
+
+        :deprecated: - use warningsV2
+
+        :stability: deprecated
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="warningsV2")
+    def warnings_v2(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Any warnings that are produced as a result of putting together this widget.'''
+        return None
 
     @jsii.member(jsii_name="addWidget")
     def add_widget(self, w: "IWidget") -> None:
@@ -26191,6 +31109,127 @@ class Row(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Row"):
     def width(self) -> jsii.Number:
         '''The amount of horizontal grid units the widget will take up.'''
         return typing.cast(jsii.Number, jsii.get(self, "width"))
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.RowScope",
+    jsii_struct_bases=[],
+    name_mapping={"field": "field", "values": "values"},
+)
+class RowScope:
+    def __init__(
+        self,
+        *,
+        field: builtins.str,
+        values: typing.Sequence[builtins.str],
+    ) -> None:
+        '''A row condition: the field must equal one of the values.
+
+        :param field: The field name, 1 to 256 characters, for example ``service`` or ``attributes['env']``.
+        :param values: 1 to 100 distinct values.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            row_scope = cloudwatch.RowScope(
+                field="field",
+                values=["values"]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__dd8b89b931a4bff37f9a1c43a09116cd8704332dfd9b2fa2562688e26dc64351)
+            check_type(argname="argument field", value=field, expected_type=type_hints["field"])
+            check_type(argname="argument values", value=values, expected_type=type_hints["values"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "field": field,
+            "values": values,
+        }
+
+    @builtins.property
+    def field(self) -> builtins.str:
+        '''The field name, 1 to 256 characters, for example ``service`` or ``attributes['env']``.'''
+        result = self._values.get("field")
+        assert result is not None, "Required property 'field' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def values(self) -> typing.List[builtins.str]:
+        '''1 to 100 distinct values.'''
+        result = self._values.get("values")
+        assert result is not None, "Required property 'values' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "RowScope(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.RowScopeGroup",
+    jsii_struct_bases=[],
+    name_mapping={"conditions": "conditions"},
+)
+class RowScopeGroup:
+    def __init__(
+        self,
+        *,
+        conditions: typing.Sequence[typing.Union["RowScope", typing.Dict[builtins.str, typing.Any]]],
+    ) -> None:
+        '''A group of row conditions that a row must all match.
+
+        :param conditions: 1 to 20 conditions.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            row_scope_group = cloudwatch.RowScopeGroup(
+                conditions=[cloudwatch.RowScope(
+                    field="field",
+                    values=["values"]
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8cfd91bca5e46378c49ed04a865a4861fc19582d1f8f94515e34107ec5873b3b)
+            check_type(argname="argument conditions", value=conditions, expected_type=type_hints["conditions"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "conditions": conditions,
+        }
+
+    @builtins.property
+    def conditions(self) -> typing.List["RowScope"]:
+        '''1 to 20 conditions.'''
+        result = self._values.get("conditions")
+        assert result is not None, "Required property 'conditions' is missing"
+        return typing.cast(typing.List["RowScope"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "RowScopeGroup(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 class ScheduleExpression(
@@ -26327,6 +31366,190 @@ typing.cast(typing.Any, ScheduleExpression).__jsii_proxy_class__ = lambda : _Sch
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudwatch.ScopedAction",
+    jsii_struct_bases=[],
+    name_mapping={
+        "actions": "actions",
+        "context_conditions": "contextConditions",
+        "resources": "resources",
+    },
+)
+class ScopedAction:
+    def __init__(
+        self,
+        *,
+        actions: typing.Sequence[builtins.str],
+        context_conditions: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[builtins.str]]] = None,
+        resources: typing.Optional[typing.Sequence[typing.Union["ResourceScope", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''One scoped action of a CloudWatch Omni access grant: actions, optionally limited to resources and conditions.
+
+        :param actions: 1 to 50 actions in ``service:Action`` form, for example ``cloudwatch:GetOmniDashboard``.
+        :param context_conditions: Up to 10 condition keys, each with the values it accepts. The keys limit which integration target a ``cloudwatch:InvokeIntegration`` request can name: ``channelNames`` for Slack channels and ``serviceIds`` for PagerDuty services. One scoped action can use one of the two keys, not both. Write-only in CloudFormation, so drift detection does not see it. Default: - no conditions
+        :param resources: Up to 10 resource scopes that limit the actions. Default: - the actions are not limited to resources
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudwatch as cloudwatch
+            
+            # scoped_resource_type: cloudwatch.ScopedResourceType
+            # signal_type: cloudwatch.SignalType
+            
+            scoped_action = cloudwatch.ScopedAction(
+                actions=["actions"],
+            
+                # the properties below are optional
+                context_conditions={
+                    "context_conditions_key": ["contextConditions"]
+                },
+                resources=[cloudwatch.ResourceScope(
+                    resource_type=scoped_resource_type,
+            
+                    # the properties below are optional
+                    data_scope=cloudwatch.DataScope(
+                        row_scope_groups=[cloudwatch.RowScopeGroup(
+                            conditions=[cloudwatch.RowScope(
+                                field="field",
+                                values=["values"]
+                            )]
+                        )],
+                        signal_types=[signal_type]
+                    ),
+                    resource_arns=["resourceArns"],
+                    tags={
+                        "tags_key": "tags"
+                    }
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c826d627c7b51e263310d10a33216322e870afc6483e00a65b2962de9979b20c)
+            check_type(argname="argument actions", value=actions, expected_type=type_hints["actions"])
+            check_type(argname="argument context_conditions", value=context_conditions, expected_type=type_hints["context_conditions"])
+            check_type(argname="argument resources", value=resources, expected_type=type_hints["resources"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "actions": actions,
+        }
+        if context_conditions is not None:
+            self._values["context_conditions"] = context_conditions
+        if resources is not None:
+            self._values["resources"] = resources
+
+    @builtins.property
+    def actions(self) -> typing.List[builtins.str]:
+        '''1 to 50 actions in ``service:Action`` form, for example ``cloudwatch:GetOmniDashboard``.'''
+        result = self._values.get("actions")
+        assert result is not None, "Required property 'actions' is missing"
+        return typing.cast(typing.List[builtins.str], result)
+
+    @builtins.property
+    def context_conditions(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, typing.List[builtins.str]]]:
+        '''Up to 10 condition keys, each with the values it accepts.
+
+        The keys limit which integration target a ``cloudwatch:InvokeIntegration`` request can name:
+        ``channelNames`` for Slack channels and ``serviceIds`` for PagerDuty services. One scoped action
+        can use one of the two keys, not both.
+
+        Write-only in CloudFormation, so drift detection does not see it.
+
+        :default: - no conditions
+        '''
+        result = self._values.get("context_conditions")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, typing.List[builtins.str]]], result)
+
+    @builtins.property
+    def resources(self) -> typing.Optional[typing.List["ResourceScope"]]:
+        '''Up to 10 resource scopes that limit the actions.
+
+        :default: - the actions are not limited to resources
+        '''
+        result = self._values.get("resources")
+        return typing.cast(typing.Optional[typing.List["ResourceScope"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "ScopedAction(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+class ScopedResourceType(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.ScopedResourceType",
+):
+    '''A resource type that a resource scope limits scoped actions to.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        # sre: iam.IRole
+        
+        
+        # Lists and opens only the dashboards tagged Team=sre
+        cloudwatch.AccessGrant(self, "SreDashboards",
+            space=space,
+            principal=cloudwatch.AccessGrantPrincipal.iam_role(sre),
+            permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+                actions=["cloudwatch:ListOmniDashboards", "cloudwatch:GetOmniDashboard"],
+                resources=[cloudwatch.ResourceScope(resource_type=cloudwatch.ScopedResourceType.OMNI_DASHBOARD, tags={"Team": "sre"})]
+            )])
+        )
+    '''
+
+    @jsii.member(jsii_name="of")
+    @builtins.classmethod
+    def of(cls, value: builtins.str) -> "ScopedResourceType":
+        '''A resource type without a static member, such as ``Alert``.
+
+        :param value: the CloudFormation ``ResourceType`` value.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ce76385b30147f6d3767a783378e10dcd60aa629472e8cd494833ec6524890f6)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        return typing.cast("ScopedResourceType", jsii.sinvoke(cls, "of", [value]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="ACCESS_PROFILE")
+    @builtins.classmethod
+    def ACCESS_PROFILE(cls) -> "ScopedResourceType":
+        '''Access profiles.'''
+        return typing.cast("ScopedResourceType", jsii.sget(cls, "ACCESS_PROFILE"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="DATASET")
+    @builtins.classmethod
+    def DATASET(cls) -> "ScopedResourceType":
+        '''The telemetry of the space, for the query actions ``GetRecords``, ``GetMetricData`` and ``ListMetrics``.'''
+        return typing.cast("ScopedResourceType", jsii.sget(cls, "DATASET"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="OMNI_DASHBOARD")
+    @builtins.classmethod
+    def OMNI_DASHBOARD(cls) -> "ScopedResourceType":
+        '''CloudWatch Omni dashboards.'''
+        return typing.cast("ScopedResourceType", jsii.sget(cls, "OMNI_DASHBOARD"))
+
+    @builtins.property
+    @jsii.member(jsii_name="value")
+    def value(self) -> builtins.str:
+        '''The CloudFormation ``ResourceType`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "value"))
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cloudwatch.SearchComponents",
     jsii_struct_bases=[],
     name_mapping={
@@ -26367,7 +31590,7 @@ class SearchComponents:
                     label="Function",
                     input_type=cw.VariableInputType.RADIO,
                     value="originalFuncNameInDashboard",
-                    # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                    # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                     values=cw.Values.from_search_components(
                         namespace="AWS/Lambda",
                         dimensions=["FunctionName"],
@@ -26962,6 +32185,75 @@ class Shading(enum.Enum):
     '''Add shading below the annotation.'''
 
 
+class SignalType(
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.SignalType",
+):
+    '''A signal type that row scopes apply to.
+
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        # checkout_team: iam.IRole
+        
+        
+        # Viewer access, with log and trace queries filtered to rows where
+        # (service.name = checkout AND environment = prod) OR (service.name = payments)
+        cloudwatch.AccessGrant(self, "CheckoutView",
+            space=space,
+            principal=cloudwatch.AccessGrantPrincipal.iam_role(checkout_team),
+            permission=cloudwatch.AccessGrantPermission.READ.with_action_scopes([cloudwatch.ScopedAction(
+                actions=["cloudwatch:GetRecords", "cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
+                resources=[cloudwatch.ResourceScope(
+                    resource_type=cloudwatch.ScopedResourceType.DATASET,
+                    data_scope=cloudwatch.DataScope(
+                        signal_types=[cloudwatch.SignalType.LOGS, cloudwatch.SignalType.TRACES],
+                        row_scope_groups=[cloudwatch.RowScopeGroup(
+                            conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["checkout"]), cloudwatch.RowScope(field="resource['attributes']['deployment.environment.name']", values=["prod"])
+                            ]
+                        ), cloudwatch.RowScopeGroup(conditions=[cloudwatch.RowScope(field="resource['attributes']['service.name']", values=["payments"])])
+                        ]
+                    )
+                )]
+            )])
+        )
+    '''
+
+    @jsii.member(jsii_name="of")
+    @builtins.classmethod
+    def of(cls, value: builtins.str) -> "SignalType":
+        '''A signal type without a static member.
+
+        :param value: the CloudFormation ``SignalTypes`` value.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__449543ad79e434dcfff20c03bdb3ed2794ef7da0b36be66c5c5ab3745f0d2a17)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        return typing.cast("SignalType", jsii.sinvoke(cls, "of", [value]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="LOGS")
+    @builtins.classmethod
+    def LOGS(cls) -> "SignalType":
+        '''Log events.'''
+        return typing.cast("SignalType", jsii.sget(cls, "LOGS"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="TRACES")
+    @builtins.classmethod
+    def TRACES(cls) -> "SignalType":
+        '''Trace spans.'''
+        return typing.cast("SignalType", jsii.sget(cls, "TRACES"))
+
+    @builtins.property
+    @jsii.member(jsii_name="value")
+    def value(self) -> builtins.str:
+        '''The CloudFormation ``SignalTypes`` value.'''
+        return typing.cast(builtins.str, jsii.get(self, "value"))
+
+
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cloudwatch.SingleValueWidgetProps",
     jsii_struct_bases=[MetricWidgetProps],
@@ -27013,7 +32305,7 @@ class SingleValueWidgetProps(MetricWidgetProps):
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Default: false
         :param sparkline: Whether to show a graph below the value illustrating the value for the whole time range. Cannot be used in combination with ``setPeriodToTimeRange`` Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
 
         :exampleMetadata: infused
 
@@ -27200,7 +32492,8 @@ class SingleValueWidgetProps(MetricWidgetProps):
         '''The start of the time range to use for each widget independently from those of the dashboard.
 
         You can specify start without specifying end to specify a relative time range that ends with the current time.
-        In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for
+        In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months.
+        You can then use M, H, D, W and M as abbreviations for
         minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months.
         You can also use start along with an end field, to specify an absolute time range.
         When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z.
@@ -27241,10 +32534,10 @@ class Space(
         # domain: cloudwatch.Domain
         
         
-        space = cloudwatch.Space(self, "Space",
+        cloudwatch.Space(self, "Space",
             domain=cloudwatch.DomainIdentifier.from_domain(domain),
             space_name="observability",
-            tags={"Team": "observability"}
+            data_access_role=iam.Role.from_role_arn(self, "DataAccessRole", "arn:aws:iam::123456789012:role/MySpaceDataAccessRole")
         )
     '''
 
@@ -27339,6 +32632,72 @@ class Space(
         )
 
         return typing.cast("ISpace", jsii.sinvoke(cls, "fromSpaceAttributes", [scope, id, attrs]))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "AccessGrantPrincipal",
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Gives a principal a permission in this space, with an access grant defined as a child of the space.
+
+        Throws when the domain ID of the space is not known, as for a space referenced with ``Space.fromSpaceArn()``,
+        unless ``options.domain`` gives it.
+
+        :param id: -
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__01ce7b09fe8a601759011de8221315d1e1654fdf88c12ef44bb287dd1cb64c7a)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = AccessGrantOptions(
+            principal=principal,
+            permission=permission,
+            access_grant_name=access_grant_name,
+            domain=domain,
+            tags=tags,
+        )
+
+        return typing.cast("AccessGrant", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+    @jsii.member(jsii_name="addOmniDashboard")
+    def add_omni_dashboard(
+        self,
+        id: builtins.str,
+        *,
+        body: "OmniDashboardBody",
+        omni_dashboard_name: builtins.str,
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "OmniDashboard":
+        '''Add a dashboard to this space.
+
+        :param id: -
+        :param body: The body of the dashboard. Updatable in place.
+        :param omni_dashboard_name: The name of the dashboard, 1 to 256 letters, digits and the characters ``_.@~()-``. Updatable in place.
+        :param description: A description of the dashboard, 1 to 1,024 characters. Updatable in place. Removing it leaves the previous description on the dashboard. Default: - no description
+        :param tags: Tags for the dashboard. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__cc7a1a345ecba3aeb1f3ef006636d436b8a2a64575c5407c1a37f8715c4878fd)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = OmniDashboardOptions(
+            body=body,
+            omni_dashboard_name=omni_dashboard_name,
+            description=description,
+            tags=tags,
+        )
+
+        return typing.cast("OmniDashboard", jsii.invoke(self, "addOmniDashboard", [id, options]))
 
     @jsii.python.classproperty
     @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
@@ -27567,10 +32926,10 @@ class SpaceProps:
             # domain: cloudwatch.Domain
             
             
-            space = cloudwatch.Space(self, "Space",
+            cloudwatch.Space(self, "Space",
                 domain=cloudwatch.DomainIdentifier.from_domain(domain),
                 space_name="observability",
-                tags={"Team": "observability"}
+                data_access_role=iam.Role.from_role_arn(self, "DataAccessRole", "arn:aws:iam::123456789012:role/MySpaceDataAccessRole")
             )
         '''
         if __debug__:
@@ -27723,12 +33082,31 @@ class Spacer(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Spac
         width: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param height: Height of the spacer. Default: : 1
+        :param height: Height of the spacer. Default: 1
         :param width: Width of the spacer. Default: 1
         '''
         props = SpacerProps(height=height, width=width)
 
         jsii.create(self.__class__, self, [props])
+
+    @builtins.property
+    @jsii.member(jsii_name="warnings")
+    def warnings(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''(deprecated) Any warnings that are produced as a result of putting together this widget.
+
+        :deprecated: - use warningsV2
+
+        :stability: deprecated
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="warningsV2")
+    def warnings_v2(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Any warnings that are produced as a result of putting together this widget.'''
+        return None
 
     @jsii.member(jsii_name="position")
     def position(self, _x: jsii.Number, _y: jsii.Number) -> None:
@@ -27775,7 +33153,7 @@ class SpacerProps:
     ) -> None:
         '''Props of the spacer.
 
-        :param height: Height of the spacer. Default: : 1
+        :param height: Height of the spacer. Default: 1
         :param width: Width of the spacer. Default: 1
 
         :exampleMetadata: fixture=_generated
@@ -27805,7 +33183,7 @@ class SpacerProps:
     def height(self) -> typing.Optional[jsii.Number]:
         '''Height of the spacer.
 
-        :default: : 1
+        :default: 1
         '''
         result = self._values.get("height")
         return typing.cast(typing.Optional[jsii.Number], result)
@@ -28553,7 +33931,7 @@ class TableWidgetProps(MetricWidgetProps):
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
         :param show_units_in_label: Show the metrics units in the label column. Default: - false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
         :param summary: Properties for displaying summary columns. Default: - no summary columns are shown
         :param thresholds: Thresholds for highlighting table cells. Default: - No thresholds
@@ -28769,7 +34147,8 @@ class TableWidgetProps(MetricWidgetProps):
         '''The start of the time range to use for each widget independently from those of the dashboard.
 
         You can specify start without specifying end to specify a relative time range that ends with the current time.
-        In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for
+        In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months.
+        You can then use M, H, D, W and M as abbreviations for
         minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months.
         You can also use start along with an end field, to specify an absolute time range.
         When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z.
@@ -29193,7 +34572,7 @@ class VariableInputType(enum.Enum):
                 label="Function",
                 input_type=cw.VariableInputType.RADIO,
                 value="originalFuncNameInDashboard",
-                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                 values=cw.Values.from_search_components(
                     namespace="AWS/Lambda",
                     dimensions=["FunctionName"],
@@ -29232,7 +34611,7 @@ class VariableType(enum.Enum):
                 label="Function",
                 input_type=cw.VariableInputType.RADIO,
                 value="originalFuncNameInDashboard",
-                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                 values=cw.Values.from_search_components(
                     namespace="AWS/Lambda",
                     dimensions=["FunctionName"],
@@ -29628,6 +35007,388 @@ class YAxisProps:
         )
 
 
+@jsii.implements(IAccessGrant)
+class AccessGrant(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessGrant",
+):
+    '''A CloudWatch Omni access grant: one principal's permission in a space.
+
+    Every property of an access grant is create-only, and the resource type's replacement strategy is
+    ``delete_then_create``, so any change replaces the grant: CloudFormation deletes the old grant before
+    it creates the new one. The service does not delete the last grant that gives Space Admin access in
+    a space, so replacing or removing that grant fails until another Space Admin grant exists.
+
+    :resource: AWS::CloudWatch::AccessGrant
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        # responders: iam.IRole
+        
+        
+        # Posts only to the Slack channels oncall-alerts and sre
+        cloudwatch.AccessGrant(self, "SlackResponders",
+            space=space,
+            principal=cloudwatch.AccessGrantPrincipal.iam_role(responders),
+            permission=cloudwatch.AccessGrantPermission.custom([cloudwatch.ScopedAction(
+                actions=["cloudwatch:InvokeIntegration"],
+                context_conditions={"channel_names": ["oncall-alerts", "sre"]}
+            )])
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+        principal: "AccessGrantPrincipal",
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param space: The space that the grant gives access to. The grant needs the ID of the space's domain, which a ``Space`` or ``CfnSpace`` of the app and a space referenced with ``Space.fromSpaceAttributes({ domainId })`` carry. A space referenced with ``Space.fromSpaceArn()`` does not. Create-only. A change to it replaces the grant.
+        :param principal: Who receives access. Create-only. A change to it replaces the grant.
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3cd6fe8b76f9b515df53cdd0d7eec630de3e20c7c23dcddefe2300d78291777c)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = AccessGrantProps(
+            space=space,
+            principal=principal,
+            permission=permission,
+            access_grant_name=access_grant_name,
+            domain=domain,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromAccessGrantArn")
+    @builtins.classmethod
+    def from_access_grant_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        access_grant_arn: builtins.str,
+    ) -> "IAccessGrant":
+        '''Reference an existing access grant by its ARN.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param access_grant_arn: The ARN of the access grant.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5dc50555cbd48b93f254930796d60b1ab7b204a4fa442655d29fd13084352d7d)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument access_grant_arn", value=access_grant_arn, expected_type=type_hints["access_grant_arn"])
+        return typing.cast("IAccessGrant", jsii.sinvoke(cls, "fromAccessGrantArn", [scope, id, access_grant_arn]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantAccountId")
+    def access_grant_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantArn")
+    def access_grant_arn(self) -> builtins.str:
+        '''The ARN of the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedAt")
+    def access_grant_created_at(self) -> builtins.str:
+        '''The time the access grant was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantCreatedBy")
+    def access_grant_created_by(self) -> builtins.str:
+        '''The principal that created the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantId")
+    def access_grant_id(self) -> builtins.str:
+        '''The ID of the access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantRef")
+    def access_grant_ref(self) -> "_aws_cloudwatch_70717108.AccessGrantReference":
+        '''A reference to a AccessGrant resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.AccessGrantReference", jsii.get(self, "accessGrantRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantType")
+    def access_grant_type(self) -> builtins.str:
+        '''Who manages the access grant, ``CUSTOMER_MANAGED`` for a grant defined in a template.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessGrantUpdatedAt")
+    def access_grant_updated_at(self) -> builtins.str:
+        '''The time the access grant was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessGrantUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="permission")
+    def permission(self) -> "AccessGrantPermission":
+        '''What the principal can do in the space.'''
+        return typing.cast("AccessGrantPermission", jsii.get(self, "permission"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principal")
+    def principal(self) -> "AccessGrantPrincipal":
+        '''Who receives access.'''
+        return typing.cast("AccessGrantPrincipal", jsii.get(self, "principal"))
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the grant gives access to.'''
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", jsii.get(self, "space"))
+
+
+@jsii.implements(IAccessProfile)
+class AccessProfile(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.AccessProfile",
+):
+    '''A CloudWatch Omni access profile: an identity in a space that alerts run as.
+
+    An access profile has no access of its own. Access grants whose principal is the profile decide
+    what it can read, and grants with ``AccessGrantPermission.assumeAccessProfile()`` decide who can
+    run as it.
+
+    The name, description and tags update in place, but CloudFormation also replaces every access
+    grant in the stack that refers to the profile, because each grant's properties are create-only.
+    A replaced grant is deleted before its replacement is created, so the access it gives stops
+    until the new grant exists.
+
+    :resource: AWS::CloudWatch::AccessProfile
+    :exampleMetadata: infused
+
+    Example::
+
+        # space: cloudwatch.Space
+        
+        
+        profile = cloudwatch.AccessProfile(self, "ReadersProfile",
+            space=space,
+            access_profile_name="readers",
+            description="Read-only access profile for the service space."
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        access_profile_name: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+        description: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param access_profile_name: The name of the access profile, 1 to 256 letters, digits, spaces and the characters ``_.:/=+@-``. Updatable in place.
+        :param space: The space that the access profile belongs to. Create-only. A change to it replaces the profile.
+        :param description: A description of the access profile, up to 1,024 characters. Updatable in place. Removing it leaves the previous description on the profile. Default: - no description
+        :param tags: Up to 50 tags for the access profile. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4a0aa57768ad865dacb5807b10572f50bc9fa16d84a93a1eb044f2603251b577)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = AccessProfileProps(
+            access_profile_name=access_profile_name,
+            space=space,
+            description=description,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromAccessProfileAttributes")
+    @builtins.classmethod
+    def from_access_profile_attributes(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        access_profile_id: builtins.str,
+        space: "_aws_cloudwatch_70717108.ISpaceRef",
+    ) -> "IAccessProfile":
+        '''Reference an existing access profile by its space and ID.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param access_profile_id: The ID of the access profile.
+        :param space: The space that the access profile belongs to.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9764a217301a45da5c81d82464a680741453e8c073c13f0a41c0161553aa88a9)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        attrs = AccessProfileAttributes(
+            access_profile_id=access_profile_id, space=space
+        )
+
+        return typing.cast("IAccessProfile", jsii.sinvoke(cls, "fromAccessProfileAttributes", [scope, id, attrs]))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        permission: "AccessGrantPermission",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        domain: typing.Optional["DomainIdentifier"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "AccessGrant":
+        '''Give this access profile a permission in its space.
+
+        Defines an ``AccessGrant`` whose principal is this profile, as a child of this construct.
+
+        :param id: -
+        :param permission: What the principal can do in the space. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param domain: The domain of the space. Needed only when the space does not carry its domain ID, for example a space from ``Space.fromSpaceArn()``. When the space carries one, that ID is used. Default: - the domain ID of the space
+        :param tags: Up to 50 tags for the access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__294130c3015cacdfa59d550fb8923c16acac27996519e77cb292f28b3f3232b8)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = AccessProfileGrantOptions(
+            permission=permission,
+            access_grant_name=access_grant_name,
+            domain=domain,
+            tags=tags,
+        )
+
+        return typing.cast("AccessGrant", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileArn")
+    def access_profile_arn(self) -> builtins.str:
+        '''The ARN of the access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileAssumeStatus")
+    def access_profile_assume_status(self) -> builtins.str:
+        '''Whether the identity that CloudFormation reads the access profile with can assume it: ``ALLOWED`` or ``DENIED``.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileAssumeStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileCreatedAt")
+    def access_profile_created_at(self) -> builtins.str:
+        '''The time the access profile was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileId")
+    def access_profile_id(self) -> builtins.str:
+        '''The ID of the access profile.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileRef")
+    def access_profile_ref(self) -> "_aws_cloudwatch_70717108.AccessProfileReference":
+        '''A reference to a AccessProfile resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.AccessProfileReference", jsii.get(self, "accessProfileRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileType")
+    def access_profile_type(self) -> builtins.str:
+        '''Who manages the access profile, ``CUSTOMER_MANAGED`` for a profile defined in a template.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="accessProfileUpdatedAt")
+    def access_profile_updated_at(self) -> builtins.str:
+        '''The time the access profile was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "accessProfileUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="space")
+    def space(self) -> "_aws_cloudwatch_70717108.ISpaceRef":
+        '''The space that the access profile belongs to.'''
+        return typing.cast("_aws_cloudwatch_70717108.ISpaceRef", jsii.get(self, "space"))
+
+
 @jsii.implements(IAlarmMuteRule)
 class AlarmMuteRule(
     _aws_cdk_0cae9daa.Resource,
@@ -29827,7 +35588,7 @@ class AlarmProps(CreateAlarmOptions):
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
@@ -29956,7 +35717,7 @@ class AlarmProps(CreateAlarmOptions):
         out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon
         CloudWatch User Guide.
 
-        :default: ``evaluationPeriods``
+        :default: - the value of ``evaluationPeriods``
 
         :see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html#alarm-evaluation
         '''
@@ -30431,6 +36192,25 @@ class Column(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_cloudwatch.Colu
             check_type(argname="argument widgets", value=widgets, expected_type=typing.Tuple[type_hints["widgets"], ...]) # pyright: ignore [reportGeneralTypeIssues]
         jsii.create(self.__class__, self, [*widgets])
 
+    @builtins.property
+    @jsii.member(jsii_name="warnings")
+    def warnings(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''(deprecated) Any warnings that are produced as a result of putting together this widget.
+
+        :deprecated: - use warningsV2
+
+        :stability: deprecated
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="warningsV2")
+    def warnings_v2(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Any warnings that are produced as a result of putting together this widget.'''
+        return None
+
     @jsii.member(jsii_name="addWidget")
     def add_widget(self, w: "IWidget") -> None:
         '''Add the widget to this container.
@@ -30677,7 +36457,7 @@ class DashboardVariable(
                 label="Function",
                 input_type=cw.VariableInputType.RADIO,
                 value="originalFuncNameInDashboard",
-                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\"Duration\"', 'FunctionName')
+                # equivalent to cw.Values.fromSearch('{AWS/Lambda,FunctionName} MetricName=\\"Duration\\"', 'FunctionName')
                 values=cw.Values.from_search_components(
                     namespace="AWS/Lambda",
                     dimensions=["FunctionName"],
@@ -30769,8 +36549,8 @@ class Domain(
         :param scope: -
         :param id: -
         :param domain_name: The name of the domain, 3 to 63 lowercase letters, digits and single hyphens. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
-        :param identity_providers: How users sign in to the domain. One or two providers.
-        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Default: - no Identity Center instance
+        :param identity_providers: How users sign in to the domain. One or two providers. A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users cannot sign in through the instance, and synthesis adds a warning. Default: - no Identity Center instance
         :param removal_policy: What happens to the domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
         :param tags: Tags for the domain. Updatable in place. Default: - no tags
         '''
@@ -30876,6 +36656,428 @@ class Domain(
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainEndpointUrl"))
 
 
+@jsii.implements(IDomainAccessGrantForOrganization)
+class DomainAccessGrantForOrganization(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainAccessGrantForOrganization",
+):
+    '''A CloudWatch Omni organization access grant: administrative access to an organization domain for one principal.
+
+    An organization access grant always confers the ``ADMIN`` permission. Every property is create-only, and the
+    resource type's replacement strategy is ``delete_then_create``, so any change replaces the grant: CloudFormation
+    deletes the old grant before it creates the new one.
+
+    :resource: AWS::CloudWatch::DomainAccessGrantForOrganization
+    :exampleMetadata: infused
+
+    Example::
+
+        # org_domain: cloudwatch.DomainForOrganization
+        # platform_admins: iam.IRole
+        
+        
+        cloudwatch.DomainAccessGrantForOrganization(self, "PlatformAdmins",
+            domain=org_domain,
+            principal=cloudwatch.DomainAccessGrantForOrganizationPrincipal.iam_role(platform_admins)
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain: "_aws_cloudwatch_70717108.IDomainForOrganizationRef",
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param domain: The organization domain that the grant gives administrative access to. Create-only. A change to it replaces the grant.
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e339dfe7e9441b8093ee1a1f7e62e3bb3df95f6ddb3ae07f9c6c1d3577385785)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = DomainAccessGrantForOrganizationProps(
+            domain=domain,
+            principal=principal,
+            access_grant_name=access_grant_name,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromDomainAccessGrantForOrganizationArn")
+    @builtins.classmethod
+    def from_domain_access_grant_for_organization_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        domain_access_grant_for_organization_arn: builtins.str,
+    ) -> "IDomainAccessGrantForOrganization":
+        '''Reference an existing organization access grant by its ARN.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param domain_access_grant_for_organization_arn: The ARN of the organization access grant.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8406834f0ffe9b21bf30852dec0b1ea3e5ab3b0749631cbb592c9f9f4e561535)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument domain_access_grant_for_organization_arn", value=domain_access_grant_for_organization_arn, expected_type=type_hints["domain_access_grant_for_organization_arn"])
+        return typing.cast("IDomainAccessGrantForOrganization", jsii.sinvoke(cls, "fromDomainAccessGrantForOrganizationArn", [scope, id, domain_access_grant_for_organization_arn]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domain")
+    def domain(self) -> "_aws_cloudwatch_70717108.IDomainForOrganizationRef":
+        '''The organization domain that the grant gives administrative access to.'''
+        return typing.cast("_aws_cloudwatch_70717108.IDomainForOrganizationRef", jsii.get(self, "domain"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationArn")
+    def domain_access_grant_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedAt")
+    def domain_access_grant_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization access grant was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationCreatedBy")
+    def domain_access_grant_for_organization_created_by(self) -> builtins.str:
+        '''The principal that created the organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationId")
+    def domain_access_grant_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization access grant.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationRef")
+    def domain_access_grant_for_organization_ref(
+        self,
+    ) -> "_aws_cloudwatch_70717108.DomainAccessGrantForOrganizationReference":
+        '''A reference to a DomainAccessGrantForOrganization resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.DomainAccessGrantForOrganizationReference", jsii.get(self, "domainAccessGrantForOrganizationRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationType")
+    def domain_access_grant_for_organization_type(self) -> builtins.str:
+        '''Who manages the organization access grant, ``CUSTOMER_MANAGED`` for a grant defined in a template.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationType"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessGrantForOrganizationUpdatedAt")
+    def domain_access_grant_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization access grant was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainAccessGrantForOrganizationUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="principal")
+    def principal(self) -> "DomainAccessGrantForOrganizationPrincipal":
+        '''Who receives administrative access.'''
+        return typing.cast("DomainAccessGrantForOrganizationPrincipal", jsii.get(self, "principal"))
+
+
+@jsii.implements(IDomainForOrganization)
+class DomainForOrganization(
+    _aws_cdk_0cae9daa.Resource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.DomainForOrganization",
+):
+    '''A CloudWatch Omni organization domain.
+
+    An organization domain configures how users sign in for a whole organization in AWS Organizations,
+    and the spaces of the member accounts belong to it. An organization has at most one organization
+    domain, and it is created, updated and deleted from the organization's management account.
+
+    :resource: AWS::CloudWatch::DomainForOrganization
+    :exampleMetadata: infused
+
+    Example::
+
+        org_domain = cloudwatch.DomainForOrganization.from_domain_for_organization_id(self, "OrgDomain", "d-abc456")
+        
+        cloudwatch.Space(self, "Space",
+            domain=cloudwatch.DomainIdentifier.from_domain_for_organization(org_domain),
+            space_name="payments"
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain_name: builtins.str,
+        identity_providers: typing.Sequence["IdentityProvider"],
+        domain_access_role: typing.Optional["_aws_iam_632e20f6.IRoleRef"] = None,
+        identity_center_instance: typing.Optional["IdentityCenterInstance"] = None,
+        removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param domain_name: The name of the organization domain, 3 to 63 lowercase letters, digits and single hyphens. The name must be unique across all CloudWatch domains. Names that start with ``aws-``, ``amazon-``, ``cloudwatch-`` or ``omni-`` are reserved. Users can also reach the domain at ``https://<domain-name>.cloudwatch-omni.global.app.aws``. Updatable in place.
+        :param identity_providers: How users sign in to the organization domain. One or two providers. A list that includes ``IdentityProvider.IDC`` requires ``identityCenterInstance``.
+        :param domain_access_role: The role that CloudWatch Omni assumes to manage the organization domain. Create-only. A change to it, including between the default role and a supplied one, fails the deployment, because the replacement domain is created before the old one is deleted and an organization has at most one organization domain. Default: - a role that trusts ``cloudwatch.amazonaws.com`` for this account's organization domains, with the AWS managed policy ``CloudWatchOmniDomainAccessPolicy``. The role has the removal policy of the organization domain.
+        :param identity_center_instance: The IAM Identity Center instance users sign in through. Required when ``identityProviders`` includes ``IdentityProvider.IDC``. Without ``IdentityProvider.IDC``, users cannot sign in through the instance, and synthesis adds a warning. Default: - no Identity Center instance
+        :param removal_policy: What happens to the organization domain when it is removed from the stack or replaced. Default: RemovalPolicy.RETAIN
+        :param tags: Tags for the organization domain. Updatable in place. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f1843050474bdf9912b2739dc8cecc24d2c87bf6be5c0a7875c84669665d10d1)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = DomainForOrganizationProps(
+            domain_name=domain_name,
+            identity_providers=identity_providers,
+            domain_access_role=domain_access_role,
+            identity_center_instance=identity_center_instance,
+            removal_policy=removal_policy,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromDomainForOrganizationArn")
+    @builtins.classmethod
+    def from_domain_for_organization_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        domain_for_organization_arn: builtins.str,
+    ) -> "IDomainForOrganization":
+        '''Reference an existing organization domain by its ARN.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param domain_for_organization_arn: The ARN of the organization domain.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__81861b8722bcbae1e6d7df158e586e41d4fc093ec1a1682160f5018f520be84d)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument domain_for_organization_arn", value=domain_for_organization_arn, expected_type=type_hints["domain_for_organization_arn"])
+        return typing.cast("IDomainForOrganization", jsii.sinvoke(cls, "fromDomainForOrganizationArn", [scope, id, domain_for_organization_arn]))
+
+    @jsii.member(jsii_name="fromDomainForOrganizationId")
+    @builtins.classmethod
+    def from_domain_for_organization_id(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        domain_for_organization_id: builtins.str,
+    ) -> "IDomainForOrganization":
+        '''Reference an existing organization domain by its ID.
+
+        The ARN of an organization domain referenced this way is not known, so ``domainForOrganizationArn`` throws.
+        Use ``fromDomainForOrganizationArn`` when the ARN is needed.
+
+        :param scope: The parent creating construct (usually ``this``).
+        :param id: The construct's name.
+        :param domain_for_organization_id: The ID of the organization domain, for example ``d-abc456``.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0fc07a18b536bb8bc99b99d60ae9c68014e5433a96d995bb05617890c2c9b4e1)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument domain_for_organization_id", value=domain_for_organization_id, expected_type=type_hints["domain_for_organization_id"])
+        return typing.cast("IDomainForOrganization", jsii.sinvoke(cls, "fromDomainForOrganizationId", [scope, id, domain_for_organization_id]))
+
+    @jsii.member(jsii_name="addAccessGrant")
+    def add_access_grant(
+        self,
+        id: builtins.str,
+        *,
+        principal: "DomainAccessGrantForOrganizationPrincipal",
+        access_grant_name: typing.Optional[builtins.str] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    ) -> "DomainAccessGrantForOrganization":
+        '''Gives a principal administrative access to this organization domain, with an organization access grant defined as a child of the domain.
+
+        :param id: -
+        :param principal: Who receives administrative access to the organization domain. Create-only. A change to it replaces the grant.
+        :param access_grant_name: The name of the organization access grant, 1 to 64 letters, digits, ``_`` and ``-``. Create-only. A change to it replaces the grant. Default: - a name generated from the construct path
+        :param tags: Up to 50 tags for the organization access grant. Create-only. A change to them, including one made with ``Tags.of()``, replaces the grant. Default: - no tags
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6896a7a0981bf4343393a2d370c0acbe205886ec8c18653d13c968e9229b5711)
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        options = DomainAccessGrantForOrganizationOptions(
+            principal=principal, access_grant_name=access_grant_name, tags=tags
+        )
+
+        return typing.cast("DomainAccessGrantForOrganization", jsii.invoke(self, "addAccessGrant", [id, options]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationArn")
+    def domain_for_organization_arn(self) -> builtins.str:
+        '''The ARN of the organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCreatedAt")
+    def domain_for_organization_created_at(self) -> builtins.str:
+        '''The time the organization domain was created.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationCustomEndpointUrls")
+    def domain_for_organization_custom_endpoint_urls(self) -> typing.List[builtins.str]:
+        '''The URLs of the organization domain based on its name.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.List[builtins.str], jsii.get(self, "domainForOrganizationCustomEndpointUrls"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationId")
+    def domain_for_organization_id(self) -> builtins.str:
+        '''The ID of the organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationIdentityCenterApplicationArn")
+    def domain_for_organization_identity_center_application_arn(self) -> builtins.str:
+        '''The ARN of the IAM Identity Center application of the organization domain.
+
+        Only an organization domain that uses ``IdentityProvider.IDC`` has one.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationIdentityCenterApplicationArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOrganizationId")
+    def domain_for_organization_organization_id(self) -> builtins.str:
+        '''The ID of the organization that owns the organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationOwnerAccountId")
+    def domain_for_organization_owner_account_id(self) -> builtins.str:
+        '''The ID of the management account that owns the organization domain.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationRef")
+    def domain_for_organization_ref(
+        self,
+    ) -> "_aws_cloudwatch_70717108.DomainForOrganizationReference":
+        '''A reference to a DomainForOrganization resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.DomainForOrganizationReference", jsii.get(self, "domainForOrganizationRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationRegion")
+    def domain_for_organization_region(self) -> builtins.str:
+        '''The Region the organization domain was created in.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationRegion"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationStatus")
+    def domain_for_organization_status(self) -> builtins.str:
+        '''The status of the organization domain, for example ``ACTIVE``.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationStatus"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationUpdatedAt")
+    def domain_for_organization_updated_at(self) -> builtins.str:
+        '''The time the organization domain was last updated.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "domainForOrganizationUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainAccessRole")
+    def domain_access_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The role that CloudWatch Omni assumes to manage the organization domain: the default role, or the ``domainAccessRole`` prop.
+
+        Always set on an organization domain defined in the app. A supplied role that is not an ``iam.Role`` of
+        this app is exposed as an immutable ``iam.Role.fromRoleArn()`` reference.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], jsii.get(self, "domainAccessRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainForOrganizationEndpointUrl")
+    def domain_for_organization_endpoint_url(self) -> typing.Optional[builtins.str]:
+        '''The URL of the organization domain, based on its ID, for example ``https://d-abc456.cloudwatch-omni.global.app.aws``.
+
+        Always set on an organization domain defined in the app.
+
+        :attribute: true
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "domainForOrganizationEndpointUrl"))
+
+
 class GaugeWidget(
     ConcreteWidget,
     metaclass=jsii.JSIIMeta,
@@ -30929,7 +37131,7 @@ class GaugeWidget(
         :param metrics: Metrics to display on left Y axis. Default: - No metrics
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
         :param account_id: The AWS account ID where the metrics are located. This enables cross-account functionality for CloudWatch dashboards. Before using this feature, ensure that proper cross-account sharing is configured between the monitoring account and source account. For more information, see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html Default: - Current account
         :param height: Height of the widget. Default: - 6 for Alarm and Graph widgets. 3 for single value widgets where most recent value of a metric is displayed.
@@ -31030,7 +37232,7 @@ class GaugeWidgetProps(MetricWidgetProps):
         :param metrics: Metrics to display on left Y axis. Default: - No metrics
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
 
         :exampleMetadata: infused
@@ -31242,7 +37444,8 @@ class GaugeWidgetProps(MetricWidgetProps):
         '''The start of the time range to use for each widget independently from those of the dashboard.
 
         You can specify start without specifying end to specify a relative time range that ends with the current time.
-        In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for
+        In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months.
+        You can then use M, H, D, W and M as abbreviations for
         minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months.
         You can also use start along with an end field, to specify an absolute time range.
         When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z.
@@ -31290,7 +37493,7 @@ class GraphWidget(
         
         
         hidden_search = cloudwatch.SearchExpression(
-            expression="SEARCH('{AWS/EC2,InstanceId} MetricName=\"CPUUtilization\"', 'Average', 300)",
+            expression="SEARCH('{AWS/EC2,InstanceId} MetricName=\\"CPUUtilization\\"', 'Average', 300)",
             label="EC2 CPU Utilization",
             visible=False
         )
@@ -31340,7 +37543,7 @@ class GraphWidget(
         :param right_y_axis: Right Y axis. Default: - None
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
         :param stacked: Whether the graph should be shown as stacked lines. Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
         :param vertical_annotations: Annotations for the X axis. Default: - No annotations
         :param view: Display this metric. Default: TimeSeries
@@ -31480,7 +37683,7 @@ class GraphWidgetProps(MetricWidgetProps):
         :param right_y_axis: Right Y axis. Default: - None
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
         :param stacked: Whether the graph should be shown as stacked lines. Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
         :param vertical_annotations: Annotations for the X axis. Default: - No annotations
         :param view: Display this metric. Default: TimeSeries
@@ -31493,7 +37696,7 @@ class GraphWidgetProps(MetricWidgetProps):
             
             
             hidden_search = cloudwatch.SearchExpression(
-                expression="SEARCH('{AWS/EC2,InstanceId} MetricName=\"CPUUtilization\"', 'Average', 300)",
+                expression="SEARCH('{AWS/EC2,InstanceId} MetricName=\\"CPUUtilization\\"', 'Average', 300)",
                 label="EC2 CPU Utilization",
                 visible=False
             )
@@ -31764,7 +37967,8 @@ class GraphWidgetProps(MetricWidgetProps):
         '''The start of the time range to use for each widget independently from those of the dashboard.
 
         You can specify start without specifying end to specify a relative time range that ends with the current time.
-        In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for
+        In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months.
+        You can then use M, H, D, W and M as abbreviations for
         minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months.
         You can also use start along with an end field, to specify an absolute time range.
         When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z.
@@ -31876,6 +38080,40 @@ class _IAlarmProxy(
 typing.cast(typing.Any, IAlarm).__jsii_proxy_class__ = lambda : _IAlarmProxy
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.aws_cloudwatch.ILogAlarm")
+class ILogAlarm(
+    IAlarm,
+    _aws_cloudwatch_70717108.ILogAlarmRef,
+    typing_extensions.Protocol,
+):
+    '''A CloudWatch log alarm.
+
+    Exists so ``fromLogAlarmArn``/``fromLogAlarmName``
+    can return a log-alarm-specific type; optional members can be added later without
+    a breaking change (adding to an interface is additive).
+    '''
+
+    pass
+
+
+class _ILogAlarmProxy(
+    jsii.proxy_for(IAlarm), # type: ignore[misc]
+    jsii.proxy_for(_aws_cloudwatch_70717108.ILogAlarmRef), # type: ignore[misc]
+):
+    '''A CloudWatch log alarm.
+
+    Exists so ``fromLogAlarmArn``/``fromLogAlarmName``
+    can return a log-alarm-specific type; optional members can be added later without
+    a breaking change (adding to an interface is additive).
+    '''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_cloudwatch.ILogAlarm"
+    pass
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ILogAlarm).__jsii_proxy_class__ = lambda : _ILogAlarmProxy
+
+
 class LogQueryWidget(
     ConcreteWidget,
     metaclass=jsii.JSIIMeta,
@@ -31893,7 +38131,7 @@ class LogQueryWidget(
         dashboard.add_widgets(cloudwatch.LogQueryWidget(
             log_group_names=["my-log-group"],
             view=cloudwatch.LogQueryVisualizationType.TABLE,
-            # The lines will be automatically combined using '\n|'.
+            # The lines will be automatically combined using '\\n|'.
             query_lines=["fields @message", "filter @message like /Error/"
             ]
         ))
@@ -31992,7 +38230,7 @@ class SingleValueWidget(
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Default: false
         :param sparkline: Whether to show a graph below the value illustrating the value for the whole time range. Cannot be used in combination with ``setPeriodToTimeRange`` Default: false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param account_id: The AWS account ID where the metrics are located. This enables cross-account functionality for CloudWatch dashboards. Before using this feature, ensure that proper cross-account sharing is configured between the monitoring account and source account. For more information, see: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html Default: - Current account
         :param height: Height of the widget. Default: - 6 for Alarm and Graph widgets. 3 for single value widgets where most recent value of a metric is displayed.
         :param region: The region the metrics of this graph should be taken from. Default: - Current region
@@ -32074,7 +38312,7 @@ class TableWidget(
         :param period: The default period for all metrics in this widget. The period is the length of time represented by one data point on the graph. This default can be overridden within each metric definition. Default: cdk.Duration.seconds(300)
         :param set_period_to_time_range: Whether to show the value from the entire time range. Only applicable for Bar and Pie charts. If false, values will be from the most recent period of your chosen time range; if true, shows the value from the entire time range. Default: false
         :param show_units_in_label: Show the metrics units in the label column. Default: - false
-        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -P, and you can use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
+        :param start: The start of the time range to use for each widget independently from those of the dashboard. You can specify start without specifying end to specify a relative time range that ends with the current time. In this case, the value of start must begin with -PT if you specify a time range in minutes or hours, and must begin with -P if you specify a time range in days, weeks, or months. You can then use M, H, D, W and M as abbreviations for minutes, hours, days, weeks and months. For example, -PT8H shows the last 8 hours and -P3M shows the last three months. You can also use start along with an end field, to specify an absolute time range. When specifying an absolute time range, use the ISO 8601 format. For example, 2018-12-17T06:00:00.000Z. Default: When the dashboard loads, the start time will be the default time range.
         :param statistic: The default statistic to be displayed for each metric. This default can be overridden within the definition of each individual metric Default: - The statistic for each metric is used
         :param summary: Properties for displaying summary columns. Default: - no summary columns are shown
         :param thresholds: Thresholds for highlighting table cells. Default: - No thresholds
@@ -32661,6 +38899,257 @@ class CompositeAlarm(
         return typing.cast(builtins.str, jsii.get(self, "alarmName"))
 
 
+@jsii.implements(ILogAlarm)
+class LogAlarm(
+    AlarmBase,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudwatch.LogAlarm",
+):
+    '''A CloudWatch alarm evaluated against the results of a scheduled Logs query.
+
+    Unlike a metric alarm, a log alarm runs a query against one or more log
+    groups on a schedule and alarms on the aggregated results.
+
+    :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudwatch-logalarm.html
+    :resource: AWS::CloudWatch::LogAlarm
+    :exampleMetadata: infused
+
+    Example::
+
+        import aws_cdk.aws_logs as logs
+        
+        # log_group: logs.LogGroup
+        
+        
+        cloudwatch.LogAlarm(self, "ErrorRateAlarm",
+            threshold=5,
+            query_results_to_evaluate=1,
+            query_string="fields @message | filter @message like /ERROR/",
+            aggregation_expression="count(*)",
+            log_groups=[log_group],
+            schedule_rate=Duration.minutes(5),
+            warm_up=cloudwatch.LogAlarmWarmUp(
+                warm_up_period=Duration.minutes(30)
+            )
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        aggregation_expression: builtins.str,
+        query_results_to_evaluate: jsii.Number,
+        query_string: builtins.str,
+        schedule_rate: "_aws_cdk_0cae9daa.Duration",
+        threshold: jsii.Number,
+        action_log_lines: typing.Optional[typing.Union["LogAlarmActionLogLines", typing.Dict[builtins.str, typing.Any]]] = None,
+        actions_enabled: typing.Optional[builtins.bool] = None,
+        alarm_description: typing.Optional[builtins.str] = None,
+        alarm_name: typing.Optional[builtins.str] = None,
+        comparison_operator: typing.Optional["ComparisonOperator"] = None,
+        log_groups: typing.Optional[typing.Sequence["_aws_logs_8e99d4be.ILogGroupRef"]] = None,
+        query_results_to_alarm: typing.Optional[jsii.Number] = None,
+        scheduled_query_role: typing.Optional["_aws_iam_1f54b5e8.IRole"] = None,
+        scheduled_query_tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        schedule_end_time_offset: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
+        schedule_start_time_offset: typing.Optional["_aws_cdk_0cae9daa.Duration"] = None,
+        tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+        treat_missing_data: typing.Optional["TreatMissingData"] = None,
+        warm_up: typing.Optional[typing.Union["LogAlarmWarmUp", typing.Dict[builtins.str, typing.Any]]] = None,
+    ) -> None:
+        '''
+        :param scope: -
+        :param id: -
+        :param aggregation_expression: The aggregation expression applied to the query results. For example ``count(*)`` or ``avg(latency) by host``. Between 1 and 2048 characters.
+        :param query_results_to_evaluate: The number of most recent query results to evaluate. This is the "N" of the M-out-of-N evaluation and must be between 1 and 100.
+        :param query_string: The query to run against the log groups. Between 1 and 10000 characters.
+        :param schedule_rate: How often the scheduled query runs. Must be a whole number of minutes, and at least 1 minute. It is rendered to a ``rate(...)`` schedule expression in the largest unit that divides it evenly: days, hours, or minutes. The rate must be known at synthesis time. To use a rate that is only known at deploy time, pass a literal rate here and override ``ScheduledQueryConfiguration.ScheduleConfiguration.ScheduleExpression`` on the underlying ``CfnLogAlarm``.
+        :param threshold: The value against which the aggregated query result is compared.
+        :param action_log_lines: Matching log lines to include in alarm notifications. Default: - no log lines are included in notifications
+        :param actions_enabled: Whether the actions for this alarm are enabled. Default: true
+        :param alarm_description: Description for the alarm. Default: - No description
+        :param alarm_name: Name of the alarm. Must be between 1 and 255 characters. Changing the name of an existing alarm replaces it, because the name is the alarm's physical identifier. A literal name also scopes the trust policy of the automatically created log line role to this alarm. With a generated name, that trust policy matches any alarm in the account and region. Default: - Automatically generated name
+        :param comparison_operator: The comparison used to test the aggregated query result against the threshold. Must be one of the static-threshold operators: - GREATER_THAN_OR_EQUAL_TO_THRESHOLD - GREATER_THAN_THRESHOLD - LESS_THAN_THRESHOLD - LESS_THAN_OR_EQUAL_TO_THRESHOLD Default: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD
+        :param log_groups: The log groups that the query runs against. Between 1 and 50 log groups. Omit this only when ``queryString`` selects the log groups itself; the service rejects a query at deploy time if neither names them. The query permissions granted to ``scheduledQueryRole`` follow this property. They are scoped to these log groups when it is set, and to every log group in the account and region when it is not, because a query that selects its own log groups resolves them each time it runs. A query that selects log groups outside this list fails at run time with an access-denied error. The permissions only cover the log groups named here. The permissions are granted on each log group's ``logGroupArn``, which must end with ``:*``, as the ARNs of ``LogGroup`` and its imports do. Log groups defined outside the current app can be referenced with ``LogGroup.fromLogGroupName()`` or ``LogGroup.fromLogGroupArn()``. A log group in another account must be referenced by ARN, because only an ARN carries the account. Set up cross-account observability between the monitoring account and the source account before querying across accounts. Default: - no log groups; the query must select its own
+        :param query_results_to_alarm: The number of breaching query results within the evaluation window that put the alarm into ALARM state. This is the "M" of the M-out-of-N evaluation and must not exceed ``queryResultsToEvaluate``. Default: - ``queryResultsToEvaluate``, so every evaluated result must breach
+        :param scheduled_query_role: The IAM role that CloudWatch's scheduled-query service (``logs.amazonaws.com``) assumes to run the query. Condition its trust policy on ``aws:SourceAccount`` and ``aws:SourceArn``, as the automatically created role does, to prevent confused-deputy access. The construct adds the query permissions to this role, so it must be mutable. A role imported with ``Role.fromRoleArn(..., { mutable: false })`` discards those additions silently, and the query then fails at runtime; attach the permissions to such a role yourself. Typed as ``IRole`` rather than ``IRoleRef & IGrantable`` because the role, including the one this construct creates, is exposed as a public property that callers extend, for example with ``addManagedPolicy()`` or a grant. jsii allows intersection types only as inputs, so exposing it requires the full ``IRole``. [disable-awslint:prefer-ref-interface] Default: - a role that CloudWatch Logs can assume to run the query is created automatically
+        :param scheduled_query_tags: Tags to apply to the scheduled query that backs the alarm. The scheduled query is a separate CloudWatch Logs resource, so these are independent of the tags applied to the alarm itself through ``tags``. At most 50 tags. Default: - no tags
+        :param schedule_end_time_offset: How far into the past the query window ends, relative to each run. Must be between 0 seconds and 2592000 seconds (30 days), and less than ``scheduleStartTimeOffset``. An offset whose amount is only known at deploy time must be given as ``Duration.seconds()``. Default: - 0 seconds, so each window ends at the run's scheduled time
+        :param schedule_start_time_offset: How far into the past the query window starts, relative to each run. Must be between 1 second and 2592000 seconds (30 days). An offset whose amount is only known at deploy time must be given as ``Duration.seconds()``. Default: - ``scheduleRate``, so consecutive runs evaluate adjacent windows with no gaps or overlap
+        :param tags: Tags to apply to the alarm. These do not apply to the scheduled query that backs the alarm, which is tagged through ``scheduledQueryTags``. At most 50 tags. Default: - no tags
+        :param treat_missing_data: How the alarm treats missing query results. Default: TreatMissingData.MISSING
+        :param warm_up: Delays alarm evaluation after the alarm is created or updated. A warm-up period reduces alarm noise while a new resource or service starts publishing data. Default: - the alarm evaluates as soon as it has data
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__abcf67e2c477c2d6f6ef7d97ec1f9ac96cec08d2b01a8d13747a7ad218efbedf)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = LogAlarmProps(
+            aggregation_expression=aggregation_expression,
+            query_results_to_evaluate=query_results_to_evaluate,
+            query_string=query_string,
+            schedule_rate=schedule_rate,
+            threshold=threshold,
+            action_log_lines=action_log_lines,
+            actions_enabled=actions_enabled,
+            alarm_description=alarm_description,
+            alarm_name=alarm_name,
+            comparison_operator=comparison_operator,
+            log_groups=log_groups,
+            query_results_to_alarm=query_results_to_alarm,
+            scheduled_query_role=scheduled_query_role,
+            scheduled_query_tags=scheduled_query_tags,
+            schedule_end_time_offset=schedule_end_time_offset,
+            schedule_start_time_offset=schedule_start_time_offset,
+            tags=tags,
+            treat_missing_data=treat_missing_data,
+            warm_up=warm_up,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="fromLogAlarmArn")
+    @builtins.classmethod
+    def from_log_alarm_arn(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        log_alarm_arn: builtins.str,
+    ) -> "ILogAlarm":
+        '''Import an existing log alarm provided an ARN.
+
+        :param scope: -
+        :param id: -
+        :param log_alarm_arn: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__53841467e847880249469b573c0559f210521e59996b9c61915f2f91451322bd)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument log_alarm_arn", value=log_alarm_arn, expected_type=type_hints["log_alarm_arn"])
+        return typing.cast("ILogAlarm", jsii.sinvoke(cls, "fromLogAlarmArn", [scope, id, log_alarm_arn]))
+
+    @jsii.member(jsii_name="fromLogAlarmName")
+    @builtins.classmethod
+    def from_log_alarm_name(
+        cls,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        log_alarm_name: builtins.str,
+    ) -> "ILogAlarm":
+        '''Import an existing log alarm provided a Name.
+
+        :param scope: -
+        :param id: -
+        :param log_alarm_name: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__488fb0bd6ac148e392aefd153f4a829a02da4f0db7b0ae1d7fc99221471765ae)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+            check_type(argname="argument log_alarm_name", value=log_alarm_name, expected_type=type_hints["log_alarm_name"])
+        return typing.cast("ILogAlarm", jsii.sinvoke(cls, "fromLogAlarmName", [scope, id, log_alarm_name]))
+
+    @jsii.member(jsii_name="addAlarmAction")
+    def add_alarm_action(self, *actions: "IAlarmAction") -> None:
+        '''Trigger these actions when the alarm transitions to ALARM state.
+
+        Log alarms dispatch a narrower set of action types than metric alarms. Adding
+        an action of a type log alarms do not dispatch emits a synthesis-time warning
+        where the type can be determined.
+
+        :param actions: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__51bd552fb8a56861438441504f72e8f973b01e84816210d0f31962e4dab31444)
+            check_type(argname="argument actions", value=actions, expected_type=typing.Tuple[type_hints["actions"], ...]) # pyright: ignore [reportGeneralTypeIssues]
+        return typing.cast(None, jsii.invoke(self, "addAlarmAction", [*actions]))
+
+    @jsii.member(jsii_name="addInsufficientDataAction")
+    def add_insufficient_data_action(self, *actions: "IAlarmAction") -> None:
+        '''Trigger these actions when the alarm transitions to INSUFFICIENT_DATA state.
+
+        Log alarms dispatch a narrower set of action types than metric alarms. Adding
+        an action of a type log alarms do not dispatch emits a synthesis-time warning
+        where the type can be determined.
+
+        :param actions: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8aa945e9b0fd9ae48a9a793d78ccf14de686f81cad4a1ad69e841e88990e787b)
+            check_type(argname="argument actions", value=actions, expected_type=typing.Tuple[type_hints["actions"], ...]) # pyright: ignore [reportGeneralTypeIssues]
+        return typing.cast(None, jsii.invoke(self, "addInsufficientDataAction", [*actions]))
+
+    @jsii.member(jsii_name="addOkAction")
+    def add_ok_action(self, *actions: "IAlarmAction") -> None:
+        '''Trigger these actions when the alarm transitions to OK state.
+
+        Log alarms dispatch a narrower set of action types than metric alarms. Adding
+        an action of a type log alarms do not dispatch emits a synthesis-time warning
+        where the type can be determined.
+
+        :param actions: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__03c7ad4d7812d89b3bd677cb26f5e7aaa164229ba6f45b70119cd556eff7ded1)
+            check_type(argname="argument actions", value=actions, expected_type=typing.Tuple[type_hints["actions"], ...]) # pyright: ignore [reportGeneralTypeIssues]
+        return typing.cast(None, jsii.invoke(self, "addOkAction", [*actions]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="PROPERTY_INJECTION_ID")
+    @builtins.classmethod
+    def PROPERTY_INJECTION_ID(cls) -> builtins.str:
+        '''Uniquely identifies this class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "PROPERTY_INJECTION_ID"))
+
+    @builtins.property
+    @jsii.member(jsii_name="alarmArn")
+    def alarm_arn(self) -> builtins.str:
+        '''ARN of this alarm.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "alarmArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="alarmName")
+    def alarm_name(self) -> builtins.str:
+        '''Name of this alarm.
+
+        :attribute: true
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "alarmName"))
+
+    @builtins.property
+    @jsii.member(jsii_name="logAlarmRef")
+    def log_alarm_ref(self) -> "_aws_cloudwatch_70717108.LogAlarmReference":
+        '''A reference to a LogAlarm resource.'''
+        return typing.cast("_aws_cloudwatch_70717108.LogAlarmReference", jsii.get(self, "logAlarmRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="scheduledQueryRole")
+    def scheduled_query_role(self) -> "_aws_iam_1f54b5e8.IRole":
+        '''The IAM role that CloudWatch Logs assumes to run the scheduled query.
+
+        This is the role passed via ``scheduledQueryRole``, or the role
+        created automatically when none was provided.
+        '''
+        return typing.cast("_aws_iam_1f54b5e8.IRole", jsii.get(self, "scheduledQueryRole"))
+
+    @builtins.property
+    @jsii.member(jsii_name="actionLogLineRole")
+    def action_log_line_role(self) -> typing.Optional["_aws_iam_1f54b5e8.IRole"]:
+        '''The IAM role that CloudWatch assumes to read log lines for notifications.
+
+        This is the role passed via ``actionLogLines.role``, or the role created automatically when
+        ``actionLogLines`` is set and no role was provided. Undefined when no log lines are included
+        in notifications.
+        '''
+        return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], jsii.get(self, "actionLogLineRole"))
+
+
 class PromQLAlarm(
     AlarmBase,
     metaclass=jsii.JSIIMeta,
@@ -32851,7 +39340,7 @@ class Alarm(
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison to use to check if metric is breaching. Default: GreaterThanOrEqualToThreshold
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param treat_missing_data: Sets how this alarm is to handle missing data points. Default: TreatMissingData.Missing
@@ -33063,7 +39552,7 @@ class AnomalyDetectionAlarm(
         :param alarm_description: Description for the alarm. Default: No description
         :param alarm_name: Name of the alarm. Default: Automatically generated name
         :param comparison_operator: Comparison operator to use to check if metric is breaching. Must be one of the anomaly detection operators: - LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD - GREATER_THAN_UPPER_THRESHOLD - LESS_THAN_LOWER_THRESHOLD Default: LESS_THAN_LOWER_OR_GREATER_THAN_UPPER_THRESHOLD
-        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: ``evaluationPeriods``
+        :param datapoints_to_alarm: The number of datapoints that must be breaching to trigger the alarm. This is used only if you are setting an "M out of N" alarm. In that case, this value is the M. For more information, see Evaluating an Alarm in the Amazon CloudWatch User Guide. Default: - the value of ``evaluationPeriods``
         :param evaluate_low_sample_count_percentile: Specifies whether to evaluate the data and potentially change the alarm state if there are too few data points to be statistically significant. Used only for alarms that are based on percentiles. Default: - Not configured.
         :param evaluation_window: The evaluation window the alarm uses to select the range of metric data it evaluates. Use ``EvaluationWindow.wallClockWindow()`` to align the evaluated range to fixed clock boundaries that match the alarm's period, or ``EvaluationWindow.slidingWindow()`` for the default behavior of evaluating the most recent data points as they arrive. Default: - The alarm uses a sliding window.
         :param period: (deprecated) The period over which the specified statistic is applied. Cannot be used with ``MathExpression`` objects. Default: - The period from the metric
@@ -33104,6 +39593,16 @@ class AnomalyDetectionAlarm(
 
 
 __all__ = [
+    "AccessGrant",
+    "AccessGrantCommonOptions",
+    "AccessGrantOptions",
+    "AccessGrantPermission",
+    "AccessGrantPrincipal",
+    "AccessGrantProps",
+    "AccessProfile",
+    "AccessProfileAttributes",
+    "AccessProfileGrantOptions",
+    "AccessProfileProps",
     "Alarm",
     "AlarmActionConfig",
     "AlarmBase",
@@ -33184,9 +39683,16 @@ __all__ = [
     "DashboardProps",
     "DashboardVariable",
     "DashboardVariableOptions",
+    "DataScope",
     "DefaultValue",
     "Dimension",
     "Domain",
+    "DomainAccessGrantForOrganization",
+    "DomainAccessGrantForOrganizationOptions",
+    "DomainAccessGrantForOrganizationPrincipal",
+    "DomainAccessGrantForOrganizationProps",
+    "DomainForOrganization",
+    "DomainForOrganizationProps",
     "DomainIdentifier",
     "DomainProps",
     "EvaluationWindow",
@@ -33196,18 +39702,29 @@ __all__ = [
     "GraphWidgetProps",
     "GraphWidgetView",
     "HorizontalAnnotation",
+    "IAccessGrant",
+    "IAccessProfile",
     "IAlarm",
     "IAlarmAction",
     "IAlarmMuteRule",
     "IAlarmRule",
     "IDomain",
+    "IDomainAccessGrantForOrganization",
+    "IDomainForOrganization",
+    "ILogAlarm",
     "IMetric",
+    "IOmniDashboard",
     "ISpace",
     "IVariable",
     "IWidget",
     "IdentityCenterInstance",
+    "IdentityCenterUserPrincipalOptions",
     "IdentityProvider",
     "LegendPosition",
+    "LogAlarm",
+    "LogAlarmActionLogLines",
+    "LogAlarmProps",
+    "LogAlarmWarmUp",
     "LogQueryLanguage",
     "LogQueryVisualizationType",
     "LogQueryWidget",
@@ -33222,16 +39739,28 @@ __all__ = [
     "MetricProps",
     "MetricStatConfig",
     "MetricWidgetProps",
+    "OmniDashboard",
+    "OmniDashboardAttributes",
+    "OmniDashboardBody",
+    "OmniDashboardBodyConfig",
+    "OmniDashboardOptions",
+    "OmniDashboardProps",
     "PeriodOverride",
     "PromQLAlarm",
     "PromQLAlarmProps",
+    "ResourceScope",
     "Row",
+    "RowScope",
+    "RowScopeGroup",
     "ScheduleExpression",
+    "ScopedAction",
+    "ScopedResourceType",
     "SearchComponents",
     "SearchExpression",
     "SearchExpressionOptions",
     "SearchExpressionProps",
     "Shading",
+    "SignalType",
     "SingleValueWidget",
     "SingleValueWidgetProps",
     "Space",
@@ -33263,6 +39792,116 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__0def2d35d4f0e2347552ecb87941d03be2a7d37d192745a8f3e4d9a6e6a39005(
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1dc7ab0a624754056a4ac9729450dfc3fcd9fffa5fd0976da90c6d734935180f(
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    principal: AccessGrantPrincipal,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__39d3d3579ffc36642ec6a01841ea6a9260fd9977ce7fff71b9575ce94839fdf9(
+    profile: _aws_cloudwatch_70717108.IAccessProfileRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__08cfd837bf9175ffbb77574bec8332c243387cbccea19b15041390abb0d688ef(
+    scoped_actions: typing.Sequence[typing.Union[ScopedAction, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b3803f15c4f03522993dd1628bc29cd5afe3e24a5358443c8d51cc4ca9dea490(
+    scoped_actions: typing.Sequence[typing.Union[ScopedAction, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7ec653421cb588da97c4d745f239060f576470ffcd2f7889a3ffd691d7c38a81(
+    profile: _aws_cloudwatch_70717108.IAccessProfileRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e0c3e8a0969f77e80022eef09a56e777159243d2074413263dca8750a0214435(
+    role: _aws_iam_632e20f6.IRoleRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9531f38d9de040dc5fcf427518792db0fcba30318602a863ccf1b48d6b499113(
+    user: _aws_iam_632e20f6.IUserRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6d382aec5e3cb9c292ce55afa2137a6f721440953e7b4634166b82e32a2b7416(
+    group_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aca8a50e52ed83bd4119eb80d23c0a52489d16353eb8a4b8e9d672b54a37a6e7(
+    principal_type: builtins.str,
+    principal_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bc8b697d5e182853cdbb4e3e2b10db790b1387f341251bb7221a0e0a710ced8c(
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    principal: AccessGrantPrincipal,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e5803a6e4537bd847fea600fc516563a7c8c1a8bf5b46c3d3d2d84112b7056fe(
+    *,
+    access_profile_id: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__dfb91937667d16896470d0fd98d89eed1021f53b8b2a59ee5599093116a0ed79(
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__55b7a3856e06e0c3fba74e154f0b16919b0a860f927d36d69413cab880912cd3(
+    *,
+    access_profile_name: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__1f1ff7030413de3d64c1ba15be58b5993bda266f09d078a54ade9ac8b5a2c478(
     *,
@@ -35789,6 +42428,7 @@ def _typecheckingstub__91fe64afece70cc36e2d54718c3c64b53722fa35cafb27766af95dd0a
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
     *,
+    enable_tag_enrichment: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     exclude_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     include_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
@@ -35809,6 +42449,12 @@ def _typecheckingstub__3d721c69f1f9b1fb7a3bfa765e04a1f028e5fa6b40940806ac59593cf
 
 def _typecheckingstub__3ef03b934f7d0fd97461f0f5a4084cbf1bd814052ece44bc08fd00d54b53b465(
     props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9b4aa45644a0be2667db1ecfda831d70e826648085ff87411a77a76f74b43c85(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -35835,6 +42481,7 @@ def _typecheckingstub__dd69aed56563732b470ec2b88ff34e9f878c03186025167ec377f1d92
 
 def _typecheckingstub__3a40f7e692baf052d4c6a917734ab6c697e5a650efc5dd4c30282b6460ea75ae(
     *,
+    enable_tag_enrichment: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     exclude_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     include_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOTelEnrichment.OTelEnrichmentMetricSelectorProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
@@ -36266,6 +42913,14 @@ def _typecheckingstub__4da4c2a317eff8c9083c9e23732734166969be3616c35a7f51e21115e
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a191494812c5b7717d472e45d46cb2b7c2b3185fca638e6cc7fd67118bf29d08(
+    *,
+    row_scope_groups: typing.Sequence[typing.Union[RowScopeGroup, typing.Dict[builtins.str, typing.Any]]],
+    signal_types: typing.Sequence[SignalType],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__c4f7631acc3b9fb4aea3e273751a2a20c7480f62e33d5789fd4938c009af2ec8(
     value: typing.Any,
 ) -> None:
@@ -36276,6 +42931,62 @@ def _typecheckingstub__f9f1a4bef1bc9e7080c21c9fd7656533f0a327837e2ebfcb35a0338ef
     *,
     name: builtins.str,
     value: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4fab1de8c07a411870ab4a55f2230bd80373c0fe0ecf4b38ad4465e698706244(
+    *,
+    principal: DomainAccessGrantForOrganizationPrincipal,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c031b0940c871be76837c120ab20c3bbb2718a4e81ccab8acce66799fe9aad87(
+    role: _aws_iam_632e20f6.IRoleRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0a15af038ba0fed48d6c77457f769b26f267b3de5137c6004cfd59cc46939e55(
+    user: _aws_iam_632e20f6.IUserRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b0728326807d4af36918692e4bfa9589d70485bd4cfffaeeea026d508939759c(
+    group_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0d1b6bbe0070d5b4035dc4a6ea28371114db20229c65e6bb1a3a8e75ddcc6805(
+    principal_type: builtins.str,
+    principal_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__439f915f316c81ae1fec823e7d9dfcf71e3d74d1351eeacd683e42374fc1ff2e(
+    *,
+    principal: DomainAccessGrantForOrganizationPrincipal,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    domain: _aws_cloudwatch_70717108.IDomainForOrganizationRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e7d2e9e3c32890dbf02acb7c2dec603e26640e35a4f3c10fa0e57a276d764466(
+    *,
+    domain_name: builtins.str,
+    identity_providers: typing.Sequence[IdentityProvider],
+    domain_access_role: typing.Optional[_aws_iam_632e20f6.IRoleRef] = None,
+    identity_center_instance: typing.Optional[IdentityCenterInstance] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36320,9 +43031,53 @@ def _typecheckingstub__590b09336dca786909b6d40a91a4108f1ce6787811718cd6151f7cd2d
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3495a5e72896d2eafb4b21667f2262743e68ee6c34964227895de074b77a4253(
+    id: builtins.str,
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__19a88cc904e70d7841abfa1406b71edcf34c316b173c37c2881e75702bc0c75a(
     scope: _constructs_77d1e7e8.Construct,
     alarm: IAlarm,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a2c985535594ab9b06fb3d550feb96f82c007c37020e8bfca70740425dbc9391(
+    id: builtins.str,
+    *,
+    principal: DomainAccessGrantForOrganizationPrincipal,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__253826480ca55032bec714122d1bd4f945d7a59d1eeda0f805490abab5f76f01(
+    id: builtins.str,
+    *,
+    principal: AccessGrantPrincipal,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0dc0a14eef0292cd3a833b3462299dd30d964fdc3038216734d150b5431f8f56(
+    id: builtins.str,
+    *,
+    body: OmniDashboardBody,
+    omni_dashboard_name: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36346,8 +43101,57 @@ def _typecheckingstub__379670d758e192add4bb1db42708ce5cb6f7462c25c0d3baf0c3783df
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__de8bbbaa87074b79a55cd3c5b8d9eb5fcfd69581bb4c83b54e852b2092f7c5d1(
+    *,
+    attributes: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    user_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__7aee35057d4d00184887f80152137ece4dcd9d846910c26eb72af011bdbb4aad(
     value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__861b82cc4ee69a7f29f8efa5705ddb5954660e7759e9398cbc3fdec0a135b5ba(
+    *,
+    count: jsii.Number,
+    role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__55f3f317bb072661f4adb9e6a3b5b05c30c0775e02d0c00f7d1a630752f1baa2(
+    *,
+    aggregation_expression: builtins.str,
+    query_results_to_evaluate: jsii.Number,
+    query_string: builtins.str,
+    schedule_rate: _aws_cdk_0cae9daa.Duration,
+    threshold: jsii.Number,
+    action_log_lines: typing.Optional[typing.Union[LogAlarmActionLogLines, typing.Dict[builtins.str, typing.Any]]] = None,
+    actions_enabled: typing.Optional[builtins.bool] = None,
+    alarm_description: typing.Optional[builtins.str] = None,
+    alarm_name: typing.Optional[builtins.str] = None,
+    comparison_operator: typing.Optional[ComparisonOperator] = None,
+    log_groups: typing.Optional[typing.Sequence[_aws_logs_8e99d4be.ILogGroupRef]] = None,
+    query_results_to_alarm: typing.Optional[jsii.Number] = None,
+    scheduled_query_role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
+    scheduled_query_tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    schedule_end_time_offset: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
+    schedule_start_time_offset: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up: typing.Optional[typing.Union[LogAlarmWarmUp, typing.Dict[builtins.str, typing.Any]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6323089cb5785bbda4336555b85383db4b12fd29ccc1f03d901452eec12ff046(
+    *,
+    warm_up_period: _aws_cdk_0cae9daa.Duration,
+    only_start_evaluating_after_warm_up_period_ends: typing.Optional[builtins.bool] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36530,6 +43334,97 @@ def _typecheckingstub__028d2c6eccbbf06b74566403b038cac0cdc1c8588c939f4352cc86188
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a5a9133458a158581101661a3b4d6c0afea2f1aac6efe72002e5720118811f56(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+    body: OmniDashboardBody,
+    omni_dashboard_name: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__23c377ba3b636abda00a133ff8a0c436f76a19f46e492b1b89bbc0acccde44f8(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    omni_dashboard_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4b35d8d4a7e5dcf1a527870295e54d786a3691392c3b1cc65c942abd30383286(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    omni_dashboard_id: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ba9cd5f2a15a7c1a5628d72bc360da459f5d65e930f89b53f5f5f8371018a988(
+    *,
+    omni_dashboard_id: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a744bc16c4e37cd50a2e2e4a6f2e0749c587c438b4f0a62ca2f575e58e2e09b5(
+    file_path: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8b7f7ec54746aa0c759d4052242ef103c7200a3ddf3bc8f617ab8c9ba90a3c14(
+    body: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1bf351b670442fcd1643d8b6ef3783c25505c3929bd793976956a3ab88899893(
+    json: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__40d5a9cfcd4340d228af5a14ae348d19972fba0564c3d4652b04a07e9a99a30b(
+    scope: _constructs_77d1e7e8.Construct,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2cf02d5c4724d6d62dabe2b3c415b58d28c7a82187ff97ec8b64b6cb05140e1b(
+    *,
+    json: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__dbd152ec13f5f8886fb4eca4a13bfff506e05d1d7f28091ab8b2857e4f766925(
+    *,
+    body: OmniDashboardBody,
+    omni_dashboard_name: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__55e2660879b3d91b01f2b5447099053e266707bf3f4ff5bc11e83f6025c66348(
+    *,
+    body: OmniDashboardBody,
+    omni_dashboard_name: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__6017bc8e2e0481a685bab5777420329aba67cead4ff49ecad7b1c5d8b8111cda(
     *,
     evaluation_interval: _aws_cdk_0cae9daa.Duration,
@@ -36539,6 +43434,16 @@ def _typecheckingstub__6017bc8e2e0481a685bab5777420329aba67cead4ff49ecad7b1c5d8b
     alarm_name: typing.Optional[builtins.str] = None,
     pending_period: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
     recovery_period: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c275a2a8c4f97393d2b4f091d9c60dc035354f0ac9f1524431296cc1f6bd4dd5(
+    *,
+    resource_type: ScopedResourceType,
+    data_scope: typing.Optional[typing.Union[DataScope, typing.Dict[builtins.str, typing.Any]]] = None,
+    resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36562,6 +43467,21 @@ def _typecheckingstub__16ac800c3f04ad1be947a2de94d65265cf3e61d41b3ef93dc1a1a6470
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__dd8b89b931a4bff37f9a1c43a09116cd8704332dfd9b2fa2562688e26dc64351(
+    *,
+    field: builtins.str,
+    values: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8cfd91bca5e46378c49ed04a865a4861fc19582d1f8f94515e34107ec5873b3b(
+    *,
+    conditions: typing.Sequence[typing.Union[RowScope, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__9a7c6b0bcf077973823be805a7135e7c86002d96018fcba7a9eb5717294c07c4(
     date: typing.Union[CalendarDateTime, typing.Dict[builtins.str, typing.Any]],
     time_zone: typing.Optional[_aws_cdk_0cae9daa.TimeZone] = None,
@@ -36572,6 +43492,21 @@ def _typecheckingstub__9a7c6b0bcf077973823be805a7135e7c86002d96018fcba7a9eb57172
 def _typecheckingstub__6505006cd99bae5981d7b932fe68bc91f20cb50ed9fa18014bb89b0fbb9c8deb(
     expression: builtins.str,
     time_zone: typing.Optional[_aws_cdk_0cae9daa.TimeZone] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c826d627c7b51e263310d10a33216322e870afc6483e00a65b2962de9979b20c(
+    *,
+    actions: typing.Sequence[builtins.str],
+    context_conditions: typing.Optional[typing.Mapping[builtins.str, typing.Sequence[builtins.str]]] = None,
+    resources: typing.Optional[typing.Sequence[typing.Union[ResourceScope, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ce76385b30147f6d3767a783378e10dcd60aa629472e8cd494833ec6524890f6(
+    value: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36607,6 +43542,12 @@ def _typecheckingstub__ea7b0e5733d6f08911d542fd96929aa00fb8c855f30bc6cce35d09d7e
     search_region: typing.Optional[builtins.str] = None,
     visible: typing.Optional[builtins.bool] = None,
     expression: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__449543ad79e434dcfff20c03bdb3ed2794ef7da0b36be66c5c5ab3745f0d2a17(
+    value: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36660,6 +43601,29 @@ def _typecheckingstub__e0db8346d2d3d8dddbd2605f75e7da4680f3ee0957e8e5743ff818273
     space_arn: builtins.str,
     domain_id: typing.Optional[builtins.str] = None,
     encryption_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__01ce7b09fe8a601759011de8221315d1e1654fdf88c12ef44bb287dd1cb64c7a(
+    id: builtins.str,
+    *,
+    principal: AccessGrantPrincipal,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cc7a1a345ecba3aeb1f3ef006636d436b8a2a64575c5407c1a37f8715c4878fd(
+    id: builtins.str,
+    *,
+    body: OmniDashboardBody,
+    omni_dashboard_name: builtins.str,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36896,6 +43860,61 @@ def _typecheckingstub__ec63852e8e70001b1e7a1554d96ad9ddb32bcfee6e3c022b5ba672bf9
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3cd6fe8b76f9b515df53cdd0d7eec630de3e20c7c23dcddefe2300d78291777c(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+    principal: AccessGrantPrincipal,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5dc50555cbd48b93f254930796d60b1ab7b204a4fa442655d29fd13084352d7d(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    access_grant_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4a0aa57768ad865dacb5807b10572f50bc9fa16d84a93a1eb044f2603251b577(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    access_profile_name: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+    description: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9764a217301a45da5c81d82464a680741453e8c073c13f0a41c0161553aa88a9(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    access_profile_id: builtins.str,
+    space: _aws_cloudwatch_70717108.ISpaceRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__294130c3015cacdfa59d550fb8923c16acac27996519e77cb292f28b3f3232b8(
+    id: builtins.str,
+    *,
+    permission: AccessGrantPermission,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    domain: typing.Optional[DomainIdentifier] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__5a7ee3ae876e7bb629d19e1ac5be75d547185f3572ed0117d91c65443b17520d(
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
@@ -37055,6 +44074,66 @@ def _typecheckingstub__0d0a01ff2b8f63d25d1caf9f25c99fafac389e5e9ea04f03920c0b869
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
     domain_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e339dfe7e9441b8093ee1a1f7e62e3bb3df95f6ddb3ae07f9c6c1d3577385785(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain: _aws_cloudwatch_70717108.IDomainForOrganizationRef,
+    principal: DomainAccessGrantForOrganizationPrincipal,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8406834f0ffe9b21bf30852dec0b1ea3e5ab3b0749631cbb592c9f9f4e561535(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    domain_access_grant_for_organization_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f1843050474bdf9912b2739dc8cecc24d2c87bf6be5c0a7875c84669665d10d1(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain_name: builtins.str,
+    identity_providers: typing.Sequence[IdentityProvider],
+    domain_access_role: typing.Optional[_aws_iam_632e20f6.IRoleRef] = None,
+    identity_center_instance: typing.Optional[IdentityCenterInstance] = None,
+    removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__81861b8722bcbae1e6d7df158e586e41d4fc093ec1a1682160f5018f520be84d(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    domain_for_organization_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0fc07a18b536bb8bc99b99d60ae9c68014e5433a96d995bb05617890c2c9b4e1(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    domain_for_organization_id: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6896a7a0981bf4343393a2d370c0acbe205886ec8c18653d13c968e9229b5711(
+    id: builtins.str,
+    *,
+    principal: DomainAccessGrantForOrganizationPrincipal,
+    access_grant_name: typing.Optional[builtins.str] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -37239,6 +44318,67 @@ def _typecheckingstub__c7b77df6004a58e1183aacd1214d4fe5762c7287cc2361f2ff0337e84
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__abcf67e2c477c2d6f6ef7d97ec1f9ac96cec08d2b01a8d13747a7ad218efbedf(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    aggregation_expression: builtins.str,
+    query_results_to_evaluate: jsii.Number,
+    query_string: builtins.str,
+    schedule_rate: _aws_cdk_0cae9daa.Duration,
+    threshold: jsii.Number,
+    action_log_lines: typing.Optional[typing.Union[LogAlarmActionLogLines, typing.Dict[builtins.str, typing.Any]]] = None,
+    actions_enabled: typing.Optional[builtins.bool] = None,
+    alarm_description: typing.Optional[builtins.str] = None,
+    alarm_name: typing.Optional[builtins.str] = None,
+    comparison_operator: typing.Optional[ComparisonOperator] = None,
+    log_groups: typing.Optional[typing.Sequence[_aws_logs_8e99d4be.ILogGroupRef]] = None,
+    query_results_to_alarm: typing.Optional[jsii.Number] = None,
+    scheduled_query_role: typing.Optional[_aws_iam_1f54b5e8.IRole] = None,
+    scheduled_query_tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    schedule_end_time_offset: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
+    schedule_start_time_offset: typing.Optional[_aws_cdk_0cae9daa.Duration] = None,
+    tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
+    treat_missing_data: typing.Optional[TreatMissingData] = None,
+    warm_up: typing.Optional[typing.Union[LogAlarmWarmUp, typing.Dict[builtins.str, typing.Any]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__53841467e847880249469b573c0559f210521e59996b9c61915f2f91451322bd(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    log_alarm_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__488fb0bd6ac148e392aefd153f4a829a02da4f0db7b0ae1d7fc99221471765ae(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    log_alarm_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__51bd552fb8a56861438441504f72e8f973b01e84816210d0f31962e4dab31444(
+    *actions: IAlarmAction,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8aa945e9b0fd9ae48a9a793d78ccf14de686f81cad4a1ad69e841e88990e787b(
+    *actions: IAlarmAction,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__03c7ad4d7812d89b3bd677cb26f5e7aaa164229ba6f45b70119cd556eff7ded1(
+    *actions: IAlarmAction,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__96ebf9f77ab391162864e870beb27491e0a49c8e2892205b04af9aca18ca64c5(
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
@@ -37337,5 +44477,5 @@ def _typecheckingstub__a7086e47981f437b1862310e2c90e4c5bcd6054dc3450e46e526bc835
 class _IRoleRef_IGrantable(_aws_iam_632e20f6.IRoleRef, _aws_iam_1f54b5e8.IGrantable, typing_extensions.Protocol):
     pass
 
-for cls in [IAlarm, IAlarmAction, IAlarmMuteRule, IAlarmRule, IDomain, IMetric, ISpace, IVariable, IWidget, _IRoleRef_IGrantable]:
+for cls in [IAccessGrant, IAccessProfile, IAlarm, IAlarmAction, IAlarmMuteRule, IAlarmRule, IDomain, IDomainAccessGrantForOrganization, IDomainForOrganization, ILogAlarm, IMetric, IOmniDashboard, ISpace, IVariable, IWidget, _IRoleRef_IGrantable]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

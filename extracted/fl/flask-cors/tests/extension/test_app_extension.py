@@ -136,10 +136,23 @@ class AppExtensionRegexp(FlaskCorsTestCase):
     def test_regex_list(self):
         for parent in 'example.com', 'otherexample.com':
             for sub in letters:
-                domain = "http://{}.{}.com".format(sub, parent)
+                domain = "http://{}.{}".format(sub, parent)
                 for resp in self.iter_responses('/test_regex_list',
                                                 headers={'origin': domain}):
                     self.assertEqual(domain, resp.headers.get(ACL_ORIGIN))
+
+    def test_regex_matches_whole_origin(self):
+        '''
+            Regression test for CVE-2026-160572: origin regular expressions
+            must match the entire Origin header, not merely a prefix of it.
+        '''
+        for path, origin in (
+            ('/test_regex_list', 'http://a.example.com.evil.test'),
+            ('/test_regex_mixed_list', 'http://a.otherexample.com.evil.test'),
+            ('/test_compiled_subdomain_regex', 'http://example1.com.evil.test'),
+        ):
+            for resp in self.iter_responses(path, origin=origin):
+                self.assertIsNone(resp.headers.get(ACL_ORIGIN))
 
     def test_regex_mixed_list(self):
         '''
@@ -429,6 +442,286 @@ class AppExtensionPlusInPath(FlaskCorsTestCase):
         response = self.client.get('/service%20path', headers={'Origin': 'http://foo.com'})
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.headers.get(ACL_ORIGIN))
+
+
+class AppExtensionOriginFullmatch(FlaskCorsTestCase):
+    '''
+        Regression test for CVE-2026-160572:
+        Ensures origin regular expressions match the entire Origin header
+        while resource path regexes continue to allow prefix matching.
+    '''
+
+    def setUp(self):
+        self.app = Flask(__name__)
+        CORS(
+            self.app,
+            resources={
+                r'/api/*': {
+                    'origins': [
+                        r'https?://example\.com',
+                        r'https://.*\.example\.com',
+                        r'http://localhost:\d+',
+                    ],
+                    'supports_credentials': True,
+                },
+                r'/glob-like': {
+                    'origins': 'http://localhost:*',
+                    'supports_credentials': True,
+                },
+            },
+        )
+
+        @self.app.route('/api/v1/secret')
+        def secret():
+            return 'secret'
+
+        @self.app.route('/glob-like')
+        def glob_like():
+            return 'glob'
+
+        self.client = self.app.test_client()
+
+    def test_exact_matching_origins_allowed(self):
+        for origin in (
+            'https://example.com',
+            'http://example.com',
+            'https://app.example.com',
+            'http://localhost:5000',
+        ):
+            response = self.client.get('/api/v1/secret', headers={'Origin': origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers.get(ACL_ORIGIN), origin)
+            self.assertEqual(response.headers.get(ACL_CREDENTIALS), 'true')
+
+    def test_lookalike_prefix_origins_rejected(self):
+        for origin in (
+            'https://example.com.evil.test',
+            'https://app.example.com.evil.test',
+            'http://localhost:5000.evil.test',
+            'https://example.com:8443',
+        ):
+            response = self.client.get('/api/v1/secret', headers={'Origin': origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertIsNone(response.headers.get(ACL_ORIGIN))
+            self.assertIsNone(response.headers.get(ACL_CREDENTIALS))
+
+    def test_glob_like_pattern_does_not_accept_lookalike(self):
+        for origin in ('http://localhost.evil.com', 'http://localhost:5000'):
+            response = self.client.get('/glob-like', headers={'Origin': origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertIsNone(response.headers.get(ACL_ORIGIN))
+            self.assertIsNone(response.headers.get(ACL_CREDENTIALS))
+
+
+class AppExtensionMixedResourceRegexSorting(FlaskCorsTestCase):
+    '''
+        Ensures a broad compiled regex resource pattern cannot shadow a more
+        specific string regex resource pattern.
+    '''
+
+    def setUp(self):
+        self.app = Flask(__name__)
+        CORS(
+            self.app,
+            resources={
+                re.compile(r'/.*'): {'origins': '*'},
+                r'/api/v1/admin/*': {'origins': 'https://admin.example.com'},
+            },
+        )
+
+        @self.app.route('/api/v1/admin/users')
+        def admin_users():
+            return 'admin'
+
+        @self.app.route('/public')
+        def public():
+            return 'public'
+
+        self.client = self.app.test_client()
+
+    def test_specific_string_regex_beats_broad_compiled_regex(self):
+        evil_resp = self.client.get('/api/v1/admin/users', headers={'Origin': 'https://evil.test'})
+        self.assertIsNone(evil_resp.headers.get(ACL_ORIGIN))
+
+        admin_resp = self.client.get('/api/v1/admin/users', headers={'Origin': 'https://admin.example.com'})
+        self.assertEqual(admin_resp.headers.get(ACL_ORIGIN), 'https://admin.example.com')
+
+        public_resp = self.client.get('/public', headers={'Origin': 'https://evil.test'})
+        self.assertEqual(public_resp.headers.get(ACL_ORIGIN), 'https://evil.test')
+
+
+class AppExtensionNoDoubleDecoding(FlaskCorsTestCase):
+    '''
+        Werkzeug already percent-decodes request.path once; flask-cors must
+        not unquote it a second time and mismatch Flask's routing.
+    '''
+
+    def setUp(self):
+        self.app = Flask(__name__)
+        CORS(
+            self.app,
+            resources={
+                r'/api/public/*': {'origins': '*'},
+            },
+        )
+
+        @self.app.route('/api/<section>/<path:rest>')
+        def handler(section, rest):
+            return f'{section}:{rest}'
+
+        self.client = self.app.test_client()
+
+    def test_double_encoded_path_does_not_match_public_policy(self):
+        # Single-encoded /api/%70ublic/ok decodes once to /api/public/ok in both Flask and Flask-CORS.
+        resp_single = self.client.get('/api/%70ublic/ok', headers={'Origin': 'https://evil.test'})
+        self.assertEqual(resp_single.status_code, 200)
+        self.assertEqual(resp_single.get_data(as_text=True), 'public:ok')
+        self.assertEqual(resp_single.headers.get(ACL_ORIGIN), 'https://evil.test')
+
+        # Double-encoded /api/%2570ublic/secret decodes once in Flask to section='%70ublic',
+        # so it must NOT match /api/public/* in Flask-CORS.
+        resp_double = self.client.get('/api/%2570ublic/secret', headers={'Origin': 'https://evil.test'})
+        self.assertEqual(resp_double.status_code, 200)
+        self.assertEqual(resp_double.get_data(as_text=True), '%70ublic:secret')
+        self.assertIsNone(resp_double.headers.get(ACL_ORIGIN))
+
+
+class AppExtensionDotSegmentNormalization(FlaskCorsTestCase):
+    '''
+        Regression test completing CVE-2020-25032:
+        Both forward dot-segment traversal (e.g. static files) and reverse
+        traversal (e.g. <path:...> routes) must fail closed when raw and
+        normalized paths match different CORS resource rules.
+    '''
+
+    def test_encoded_dot_segments_cannot_read_private_static_file_with_cors(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            os.makedirs(os.path.join(tmpdir, 'public'))
+            os.makedirs(os.path.join(tmpdir, 'private'))
+            with open(os.path.join(tmpdir, 'public', 'ok.txt'), 'w', encoding='utf-8') as f:
+                f.write('PUBLIC')
+            with open(os.path.join(tmpdir, 'private', 'secret.txt'), 'w', encoding='utf-8') as f:
+                f.write('TOPSECRET')
+
+            app = Flask(__name__, static_folder=tmpdir, static_url_path='/files')
+            CORS(
+                app,
+                resources={
+                    r'/files/public/*': {'origins': 'https://evil.test', 'supports_credentials': True},
+                },
+            )
+            client = app.test_client()
+
+            # Legitimate public file still gets CORS headers.
+            ok_resp = client.get('/files/public/ok.txt', headers={'Origin': 'https://evil.test'})
+            self.assertEqual(ok_resp.status_code, 200)
+            self.assertEqual(ok_resp.headers.get(ACL_ORIGIN), 'https://evil.test')
+            self.assertEqual(ok_resp.headers.get(ACL_CREDENTIALS), 'true')
+
+            # Traversal via literal or percent-encoded dot segments resolves to
+            # /files/private/secret.txt and must NOT receive /files/public/* CORS headers.
+            for traversal_path in (
+                '/files/public/../private/secret.txt',
+                '/files/public/%2e%2e/private/secret.txt',
+                '/files/public/%2E%2E/private/secret.txt',
+                '/files/public/./../private/secret.txt',
+                '//files/public/%2e%2e/private/secret.txt',
+            ):
+                resp = client.get(traversal_path, headers={'Origin': 'https://evil.test'})
+                self.assertIsNone(resp.headers.get(ACL_ORIGIN), f'unexpected ACAO for {traversal_path}')
+                self.assertIsNone(resp.headers.get(ACL_CREDENTIALS), f'unexpected ACAC for {traversal_path}')
+
+                preflight = client.options(
+                    traversal_path,
+                    headers={
+                        'Origin': 'https://evil.test',
+                        'Access-Control-Request-Method': 'GET',
+                    },
+                )
+                self.assertIsNone(preflight.headers.get(ACL_ORIGIN), f'unexpected preflight ACAO for {traversal_path}')
+                self.assertIsNone(preflight.headers.get(ACL_CREDENTIALS), f'unexpected preflight ACAC for {traversal_path}')
+
+    def test_reverse_traversal_on_private_path_route_fails_closed(self):
+        app = Flask(__name__)
+        CORS(
+            app,
+            resources={
+                r'/api/public/*': {'origins': 'https://evil.test', 'supports_credentials': True},
+                r'/api/private/*': {'origins': 'https://trusted.example'},
+            },
+        )
+
+        @app.route('/api/private/<path:sub>')
+        def private_handler(sub):
+            return f'private:{sub}'
+
+        @app.route('/api/public/<path:sub>')
+        def public_handler(sub):
+            return f'public:{sub}'
+
+        client = app.test_client()
+
+        # Flask routes /api/private/%2e%2e/public/anything to private_handler,
+        # while the normalized path is /api/public/anything. Because raw and
+        # normalized paths resolve to different CORS rules, CORS must fail closed.
+        resp = client.get('/api/private/%2e%2e/public/anything', headers={'Origin': 'https://evil.test'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_data(as_text=True), 'private:../public/anything')
+        self.assertIsNone(resp.headers.get(ACL_ORIGIN))
+        self.assertIsNone(resp.headers.get(ACL_CREDENTIALS))
+
+    def test_normalize_path_edge_cases(self):
+        from flask_cors.extension import _normalize_path
+
+        self.assertEqual(_normalize_path(''), '')
+        self.assertEqual(_normalize_path('/'), '/')
+        self.assertEqual(_normalize_path('//'), '/')
+        self.assertEqual(_normalize_path('/api/'), '/api/')
+        self.assertEqual(_normalize_path('/api/./'), '/api/')
+        self.assertEqual(_normalize_path('/api/..'), '/')
+        self.assertEqual(_normalize_path('/api/../'), '/')
+        self.assertEqual(_normalize_path('/files/public/../private/secret.txt'), '/files/private/secret.txt')
+        self.assertEqual(_normalize_path('//files/public/../private/secret.txt'), '/files/private/secret.txt')
+        self.assertEqual(_normalize_path('/files/public/../private/'), '/files/private/')
+
+
+class AppExtensionWildcardCredentialsWarning(FlaskCorsTestCase):
+    '''
+        Log a warning when a resolved resource combines wildcard origins with
+        supports_credentials=True, without false positives when every resource
+        specifies explicit origins.
+    '''
+
+    def test_warns_for_default_wildcard_with_credentials(self):
+        app = Flask(__name__)
+        with self.assertLogs('flask_cors.extension', level='WARNING') as cm:
+            CORS(app, supports_credentials=True)
+        self.assertTrue(any('supports_credentials=True' in msg for msg in cm.output))
+
+    def test_no_warning_when_per_resource_origins_are_explicit(self):
+        import logging
+
+        records = []
+
+        class _Capture(logging.Handler):
+            def emit(self, record):
+                records.append(record)
+
+        logger = logging.getLogger('flask_cors.extension')
+        handler = _Capture(level=logging.WARNING)
+        logger.addHandler(handler)
+        try:
+            CORS(
+                Flask(__name__),
+                supports_credentials=True,
+                resources={r'/api/*': {'origins': ['https://example.com']}},
+            )
+        finally:
+            logger.removeHandler(handler)
+        self.assertEqual(records, [])
 
 
 if __name__ == "__main__":

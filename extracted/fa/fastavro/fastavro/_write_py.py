@@ -5,7 +5,9 @@
 # Apache 2.0 license (http://www.apache.org/licenses/LICENSE-2.0)
 
 from abc import ABC, abstractmethod
+import datetime
 import json
+import numbers
 from io import BytesIO
 from os import urandom, SEEK_SET
 import bz2
@@ -15,14 +17,21 @@ import zlib
 from typing import Union, IO, Iterable, Any, Optional, Dict
 from warnings import warn
 
-from .const import NAMED_TYPES
+from .const import (
+    INT_MAX_VALUE,
+    INT_MIN_VALUE,
+    LONG_MAX_VALUE,
+    LONG_MIN_VALUE,
+    NAMED_TYPES,
+)
 from .io.binary_encoder import BinaryEncoder
 from .io.json_encoder import AvroJSONEncoder
+from ._validate_common import ValidationError
 from .validation import _validate
 from .read import HEADER_SCHEMA, SYNC_SIZE, MAGIC, reader
 from .logical_writers import LOGICAL_WRITERS
 from .schema import extract_record_type, extract_logical_type, parse_schema
-from ._write_common import _is_appendable
+from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable
 from .types import Schema, NamedSchemas
 
 
@@ -39,11 +48,25 @@ def write_boolean(encoder, datum, schema, named_schemas, fname, options):
 
 def write_int(encoder, datum, schema, named_schemas, fname, options):
     """int and long values are written using variable-length, zig-zag coding."""
+    if isinstance(datum, numbers.Integral) and not (
+        INT_MIN_VALUE <= datum <= INT_MAX_VALUE
+    ):
+        raise ValueError(
+            f"{fname} is <{datum}> which is out of range for "
+            + f"int ({INT_MIN_VALUE} to {INT_MAX_VALUE})"
+        )
     encoder.write_int(datum)
 
 
 def write_long(encoder, datum, schema, named_schemas, fname, options):
     """int and long values are written using variable-length, zig-zag coding."""
+    if isinstance(datum, numbers.Integral) and not (
+        LONG_MIN_VALUE <= datum <= LONG_MAX_VALUE
+    ):
+        raise ValueError(
+            f"{fname} is <{datum}> which is out of range for "
+            + f"long ({LONG_MIN_VALUE} to {LONG_MAX_VALUE})"
+        )
     encoder.write_long(datum)
 
 
@@ -162,37 +185,80 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
         index = best_match_index
     else:
         pytype = type(datum)
+        is_integral = (pytype is int) or (
+            isinstance(datum, numbers.Integral) and not isinstance(datum, bool)
+        )
         most_fields = -1
+        # first logical type conversion error, reported if no branch matches
+        conversion_error = None
 
         # All of Python's floating point values are doubles, so to
         # avoid loss of precision, we should always prefer 'double'
         # if we are forced to choose between float and double.
         #
-        # If 'double' comes before 'float' in the union, then we'll immediately
-        # choose it, and don't need to worry. But if 'float' comes before
-        # 'double', we don't want to pick it.
-        #
-        # So, if we ever see 'float', we skim through the rest of the options,
-        # just to see if 'double' is a possibility, because we'd prefer it.
-        could_be_float = False
+        # Similarly, for untagged integral values, prefer an in-range plain
+        # 'int'/'long' branch over lossy 'float'/'double' numeric promotion,
+        # falling back to 'double' (or 'float') only if no integer branch fits.
+        matched_float = False
+        matched_double = False
 
         for index, candidate in enumerate(schema):
-            if could_be_float:
-                if extract_record_type(candidate) == "double":
+            if matched_float or matched_double:
+                candidate_type = extract_record_type(candidate)
+                if (
+                    is_integral
+                    and candidate_type in ("int", "long")
+                    and not extract_logical_type(candidate)
+                ):
+                    if _validate(
+                        datum,
+                        candidate,
+                        named_schemas,
+                        raise_errors=False,
+                        field="",
+                        options=options,
+                    ):
+                        best_match_index = index
+                        break
+                elif (
+                    matched_float and not matched_double and candidate_type == "double"
+                ):
                     best_match_index = index
-                    break
-                else:
-                    # Nothing except "double" is even worth considering.
-                    continue
+                    matched_double = True
+                    if not is_integral:
+                        break
+                continue
 
-            if _validate(
-                datum,
-                candidate,
-                named_schemas,
-                raise_errors=False,
-                field="",
-                options=options,
+            # datetime is a subclass of date, so a "date" branch would accept it
+            # and drop the time of day. Leave it for the timestamp branch.
+            if (
+                isinstance(datum, datetime.datetime)
+                and extract_logical_type(candidate) == "int-date"
+                and any(
+                    extract_logical_type(other) in DATETIME_LOGICAL_TYPES
+                    for other in schema
+                )
             ):
+                continue
+
+            # A logical type conversion can raise ValueError for a datum that
+            # belongs to another branch (e.g. a plain string checked against
+            # an int-date branch), which just means this branch does not match.
+            try:
+                is_valid = _validate(
+                    datum,
+                    candidate,
+                    named_schemas,
+                    raise_errors=False,
+                    field="",
+                    options=options,
+                )
+            except ValueError as e:
+                if conversion_error is None:
+                    conversion_error = e
+                is_valid = False
+
+            if is_valid:
                 record_type = extract_record_type(candidate)
                 if record_type in named_schemas:
                     # Convert named record types into their full schema so that we can check most_fields
@@ -214,34 +280,54 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
                         most_fields = fields
                 elif record_type == "float":
                     best_match_index = index
-                    # Continue in the loop, because it's possible that there's
-                    # another candidate which has record type 'double'
-                    could_be_float = True
+                    # Continue in the loop in case a later 'double' (or exact
+                    # 'int'/'long' for integral values) avoids precision loss.
+                    matched_float = True
+                elif record_type == "double" and is_integral:
+                    best_match_index = index
+                    # Continue in case a later in-range 'int'/'long' avoids
+                    # float64 rounding of exact 64-bit integers.
+                    matched_double = True
                 else:
                     best_match_index = index
                     break
         if best_match_index == -1:
+            if conversion_error is None:
+                try:
+                    _validate(
+                        datum,
+                        schema,
+                        named_schemas,
+                        field=fname or "",
+                        raise_errors=True,
+                        options=options,
+                    )
+                except (ValidationError, ValueError) as e:
+                    conversion_error = e
             field = f"on field {fname}" if fname else ""
             raise ValueError(
                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
-            )
+            ) from conversion_error
         index = best_match_index
 
     # write data
     # TODO: There should be a way to give just the index
     encoder.write_index(index, schema[index])
-    write_data(encoder, datum, schema[index], named_schemas, fname, options)
+    write_data(
+        encoder, datum, schema[index], named_schemas, fname, options, union_branch=True
+    )
 
 
-def write_record(encoder, datum, schema, named_schemas, fname, options):
+def write_record(
+    encoder, datum, schema, named_schemas, fname, options, union_branch=False
+):
     """A record is encoded by encoding the values of its fields in the order
     that they are declared. In other words, a record is encoded as just the
     concatenation of the encodings of its fields.  Field values are encoded per
     their schema."""
-    # "-type" is the documented union-branch hint, not a field. The
-    # validation module already treats it as reserved rather than as data,
-    # so the strict writers must not report it as an extra field.
-    extras = set(datum) - set(field["name"] for field in schema["fields"]) - {"-type"}
+    extras = set(datum) - set(field["name"] for field in schema["fields"])
+    if union_branch:
+        extras.discard("-type")
     if (options.get("strict") or options.get("strict_allow_default")) and extras:
         raise ValueError(
             f'record contains more fields than the schema specifies: {", ".join(extras)}'
@@ -292,7 +378,9 @@ WRITERS = {
 }
 
 
-def write_data(encoder, datum, schema, named_schemas, fname, options):
+def write_data(
+    encoder, datum, schema, named_schemas, fname, options, union_branch=False
+):
     """Write a datum of data to output stream.
 
     Parameters
@@ -317,6 +405,10 @@ def write_data(encoder, datum, schema, named_schemas, fname, options):
             if prepare:
                 datum = prepare(datum, schema)
         try:
+            if fn is write_record:
+                return fn(
+                    encoder, datum, schema, named_schemas, fname, options, union_branch
+                )
             return fn(encoder, datum, schema, named_schemas, fname, options)
         except TypeError as ex:
             if fname:
@@ -324,7 +416,13 @@ def write_data(encoder, datum, schema, named_schemas, fname, options):
             raise
     else:
         return write_data(
-            encoder, datum, named_schemas[record_type], named_schemas, "", options
+            encoder,
+            datum,
+            named_schemas[record_type],
+            named_schemas,
+            "",
+            options,
+            union_branch,
         )
 
 

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: fastmcp-slim
-Version: 4.2.11
+Version: 4.2.12
 Summary: The dependency-slim FastMCP package.
 Project-URL: Homepage, https://gofastmcp.com
 Project-URL: Repository, https://github.com/PrefectHQ/fastmcp
@@ -29,7 +29,7 @@ Provides-Extra: anthropic
 Requires-Dist: anthropic<2,>=0.48.0; extra == 'anthropic'
 Requires-Dist: certifi>=2026.10.19; extra == 'anthropic'
 Provides-Extra: apps
-Requires-Dist: prefab-ui>=0.18.0; extra == 'apps'
+Requires-Dist: prefab-ui>=0.22.0; extra == 'apps'
 Provides-Extra: azure
 Requires-Dist: azure-identity>=1.16.0; extra == 'azure'
 Requires-Dist: certifi>=2026.10.19; extra == 'azure'

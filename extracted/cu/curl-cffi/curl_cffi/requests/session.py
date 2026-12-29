@@ -100,6 +100,7 @@ if TYPE_CHECKING:
         base_url: Optional[str]
         params: Optional[dict]
         verify: bool
+        proxy_verify: Optional[Union[bool, str]]
         timeout: Union[float, tuple[float, float]]
         trust_env: bool
         allow_redirects: Union[bool, CurlFollow, str]
@@ -141,6 +142,7 @@ if TYPE_CHECKING:
         proxy: Optional[str]
         proxy_auth: Optional[tuple[str, str]]
         verify: Optional[bool]
+        proxy_verify: Optional[Union[bool, str]]
         referer: Optional[str]
         accept_encoding: Optional[str]
         content_callback: Optional[Callable]
@@ -236,6 +238,7 @@ class BaseSession(Generic[R]):
         base_url: Optional[str] = None,
         params: Optional[dict[str, object]] = None,
         verify: bool = True,
+        proxy_verify: Optional[Union[bool, str]] = None,
         timeout: Union[float, tuple[float, float]] = 30,
         trust_env: bool = True,
         allow_redirects: Union[bool, CurlFollow, str] = True,
@@ -267,6 +270,7 @@ class BaseSession(Generic[R]):
         self.base_url = base_url
         self.params = params
         self.verify = verify
+        self.proxy_verify = proxy_verify
         self.timeout = timeout
         self.trust_env = trust_env
         self.allow_redirects = allow_redirects
@@ -313,7 +317,7 @@ class BaseSession(Generic[R]):
         self._share: Optional[CurlShare] = None
         # Look for requests environment configuration
         # and be compatible with cURL.
-        if self.verify is True or self.verify is None:
+        if self.trust_env and (self.verify is True or self.verify is None):
             self.verify = (
                 os.environ.get("REQUESTS_CA_BUNDLE")
                 or os.environ.get("CURL_CA_BUNDLE")
@@ -535,7 +539,12 @@ class Session(BaseSession[R]):
             proxy_auth: HTTP basic auth for proxy, a tuple of (username, password).
             base_url: absolute url to use as base for relative urls.
             params: query string for the session.
-            verify: whether to verify https certs.
+            verify: whether to verify https certs, or a path to the CA bundle
+                used to verify the destination.
+            proxy_verify: whether to verify the HTTPS proxy, or a path to the CA
+                bundle used to verify the proxy. Kept separate from ``verify``,
+                so a private CA for the proxy cannot authenticate the
+                destination.
             timeout: how many seconds to wait before giving up.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
@@ -891,6 +900,7 @@ class Session(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable[..., object]] = None,
@@ -947,6 +957,7 @@ class Session(BaseSession[R]):
             proxy_auth=proxy_auth or self.proxy_auth,
             trust_env=self.trust_env,
             verify_list=[self.verify, verify],
+            proxy_verify_list=[self.proxy_verify, proxy_verify],
             referer=referer,
             accept_encoding=accept_encoding,
             content_callback=content_callback,
@@ -981,6 +992,8 @@ class Session(BaseSession[R]):
                     self._cookies.update(cached_response.cookies)
                 if self.raise_for_status:
                     cached_response.raise_for_status()
+                # returns before perform(), so free the lists it attached
+                c.clean_handles_and_buffers()
                 c.reset()
                 return cast(R, cached_response)
 
@@ -1055,6 +1068,7 @@ class Session(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable] = None,
@@ -1064,7 +1078,7 @@ class Session(BaseSession[R]):
         perk: Optional[str] = None,
         extra_fp: Optional[Union[ExtraFingerprints, ExtraFpDict]] = None,
         default_headers: Optional[bool] = None,
-        default_encoding: Union[str, Callable[[bytes], str]] = "utf-8",
+        default_encoding: Union[str, Callable[[bytes], str], NotSetType] = NOT_SET,
         quote: Union[str, Literal[False]] = "",
         http_version: Optional[Union[CurlHttpVersion, HttpVersionLiteral]] = None,
         interface: Optional[str] = None,
@@ -1086,6 +1100,9 @@ class Session(BaseSession[R]):
             or stream_buffer_chunks < 1
         ):
             raise ValueError("stream_buffer_chunks must be a positive integer")
+
+        if isinstance(default_encoding, NotSetType):
+            default_encoding = self.default_encoding
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
@@ -1112,6 +1129,7 @@ class Session(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth,
                     verify=verify,
+                    proxy_verify=proxy_verify,
                     referer=referer,
                     accept_encoding=accept_encoding,
                     content_callback=content_callback,
@@ -1135,11 +1153,18 @@ class Session(BaseSession[R]):
                     discard_cookies=discard_cookies,
                 )
             except RequestException:
+                # don't carry a half-configured handle into the next request
+                self.curl.clean_handles_and_buffers()
+                self.curl.reset()
                 if attempt == strategy.count:
                     raise
                 delay = self._retry_delay(attempt + 1)
                 if delay:
                     time.sleep(delay)
+            except BaseException:
+                self.curl.clean_handles_and_buffers()
+                self.curl.reset()
+                raise
 
     def head(self, url: str, **kwargs: Unpack[RequestParams]) -> R:
         return self.request(method="HEAD", url=url, **kwargs)
@@ -1204,7 +1229,11 @@ class AsyncSession(BaseSession[R]):
             proxy_auth: HTTP basic auth for proxy, a tuple of (username, password).
             base_url: absolute url to use for relative urls.
             params: query string for the session.
-            verify: whether to verify https certs.
+            verify: whether to verify https certs, or a path to the CA bundle
+                used to verify the destination.
+            proxy_verify: whether to verify the HTTPS proxy, or a path to the
+                CA bundle used to verify the proxy. Kept separate from
+                ``verify``.
             timeout: how many seconds to wait before giving up.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
@@ -1383,9 +1412,11 @@ class AsyncSession(BaseSession[R]):
                 self.push_curl(curl)
 
     def release_curl(self, curl: Curl) -> None:
-        curl.clean_handles_and_buffers()
         if not self._closed:
+            # Remove the handle first: removing a transfer that is still running
+            # makes libcurl call the debug callback, whose handle must still exist.
             self.acurl.remove_handle(curl)
+            curl.clean_handles_and_buffers()
             curl.reset()
             self.push_curl(curl)
         else:
@@ -1568,6 +1599,7 @@ class AsyncSession(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth or self.proxy_auth,
                     verify_list=[self.verify, verify],
+                    proxy_verify_list=[self.proxy_verify, None],
                     referer=referer,
                     accept_encoding=accept_encoding,
                     impersonate=impersonate or self.impersonate,
@@ -1683,6 +1715,7 @@ class AsyncSession(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable] = None,
@@ -1740,6 +1773,7 @@ class AsyncSession(BaseSession[R]):
                 proxy_auth=proxy_auth or self.proxy_auth,
                 trust_env=self.trust_env,
                 verify_list=[self.verify, verify],
+                proxy_verify_list=[self.proxy_verify, proxy_verify],
                 referer=referer,
                 accept_encoding=accept_encoding,
                 content_callback=content_callback,
@@ -1780,9 +1814,11 @@ class AsyncSession(BaseSession[R]):
                 return error(str(e), e.code, rsp)
 
             async def finish() -> None:
-                if async_reader is not None:
-                    await async_reader.close()
-                self.release_curl(curl)
+                try:
+                    if async_reader is not None:
+                        await async_reader.close()
+                finally:
+                    self.release_curl(curl)
 
             try:
                 await body.start(to_error, finish)
@@ -1821,9 +1857,11 @@ class AsyncSession(BaseSession[R]):
                     rsp.raise_for_status()
                 return rsp
             finally:
-                if async_reader is not None:
-                    await async_reader.close()
-                self.release_curl(curl)
+                try:
+                    if async_reader is not None:
+                        await async_reader.close()
+                finally:
+                    self.release_curl(curl)
 
     async def request(
         self,
@@ -1846,6 +1884,7 @@ class AsyncSession(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable[..., Any]] = None,
@@ -1855,7 +1894,7 @@ class AsyncSession(BaseSession[R]):
         perk: Optional[str] = None,
         extra_fp: Optional[Union[ExtraFingerprints, ExtraFpDict]] = None,
         default_headers: Optional[bool] = None,
-        default_encoding: Union[str, Callable[[bytes], str]] = "utf-8",
+        default_encoding: Union[str, Callable[[bytes], str], NotSetType] = NOT_SET,
         quote: Union[str, Literal[False]] = "",
         http_version: Optional[Union[CurlHttpVersion, HttpVersionLiteral]] = None,
         interface: Optional[str] = None,
@@ -1877,6 +1916,9 @@ class AsyncSession(BaseSession[R]):
             or stream_buffer_chunks < 1
         ):
             raise ValueError("stream_buffer_chunks must be a positive integer")
+
+        if isinstance(default_encoding, NotSetType):
+            default_encoding = self.default_encoding
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
@@ -1903,6 +1945,7 @@ class AsyncSession(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth,
                     verify=verify,
+                    proxy_verify=proxy_verify,
                     referer=referer,
                     accept_encoding=accept_encoding,
                     content_callback=content_callback,

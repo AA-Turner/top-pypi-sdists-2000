@@ -3997,9 +3997,654 @@ class CfnCampaignProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_connectcampaignsv2_c3f57c4e.IInstanceIntegrationRef)
+class CfnInstanceIntegration(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_connectcampaignsv2.CfnInstanceIntegration",
+):
+    '''Resource Type definition for AWS::ConnectCampaignsV2::InstanceIntegration.
+
+    Associates a single integration (Customer Profiles, Q in Connect, or Lambda) with an Amazon Connect instance for Outbound Campaigns. One resource models one integration.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html
+    :cloudformationResource: AWS::ConnectCampaignsV2::InstanceIntegration
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_connectcampaignsv2 as connectcampaignsv2
+        
+        cfn_instance_integration = connectcampaignsv2.CfnInstanceIntegration(self, "MyCfnInstanceIntegration",
+            connect_instance_id="connectInstanceId",
+            integration_arn="integrationArn",
+            integration_type="integrationType",
+        
+            # the properties below are optional
+            object_type_names={
+                "object_type_names_key": "objectTypeNames"
+            }
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        connect_instance_id: builtins.str,
+        integration_arn: builtins.str,
+        integration_type: builtins.str,
+        object_type_names: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::ConnectCampaignsV2::InstanceIntegration``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param connect_instance_id: Amazon Connect Instance Id.
+        :param integration_arn: ARN of the integrated resource: a Customer Profiles DomainArn, a Q in Connect KnowledgeBaseArn, or a Lambda FunctionArn, depending on IntegrationType.
+        :param integration_type: The type of the integrated resource.
+        :param object_type_names: Map of Customer Profiles ObjectTypeName per event type. Only valid for CUSTOMER_PROFILES integrations, and the only field that can be updated in place.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7091a639e81c9809a28382d09ffab2088249fcd4c15445b76cb61a7d3ebca8d5)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnInstanceIntegrationProps(
+            connect_instance_id=connect_instance_id,
+            integration_arn=integration_arn,
+            integration_type=integration_type,
+            object_type_names=object_type_names,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnInstanceIntegration")
+    @builtins.classmethod
+    def is_cfn_instance_integration(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnInstanceIntegration.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2add607374eed8864f73c459a3d8971b523178c352fb76087b2659df1b55a006)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnInstanceIntegration", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__5bdf445e91ab3a8ad23e38052266457d43020b0abb8ad1ecc55fe68836e01719)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__32ce50647461927ff48e4a16a99b85a38dc7dd88a9ecfb1c7336096c7a071cca)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="instanceIntegrationRef")
+    def instance_integration_ref(
+        self,
+    ) -> "_aws_connectcampaignsv2_c3f57c4e.InstanceIntegrationReference":
+        '''A reference to a InstanceIntegration resource.'''
+        return typing.cast("_aws_connectcampaignsv2_c3f57c4e.InstanceIntegrationReference", jsii.get(self, "instanceIntegrationRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="connectInstanceId")
+    def connect_instance_id(self) -> builtins.str:
+        '''Amazon Connect Instance Id.'''
+        return typing.cast(builtins.str, jsii.get(self, "connectInstanceId"))
+
+    @connect_instance_id.setter
+    def connect_instance_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__21317ef01b7c2795518a2b09f8db118a049e62892c9d967726dc0fc1b4b961ad)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "connectInstanceId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="integrationArn")
+    def integration_arn(self) -> builtins.str:
+        '''ARN of the integrated resource: a Customer Profiles DomainArn, a Q in Connect KnowledgeBaseArn, or a Lambda FunctionArn, depending on IntegrationType.'''
+        return typing.cast(builtins.str, jsii.get(self, "integrationArn"))
+
+    @integration_arn.setter
+    def integration_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__21d1901fb4f0b50979a1add3b72163cb66440aff841330d82c968496b5c5871b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "integrationArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="integrationType")
+    def integration_type(self) -> builtins.str:
+        '''The type of the integrated resource.'''
+        return typing.cast(builtins.str, jsii.get(self, "integrationType"))
+
+    @integration_type.setter
+    def integration_type(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f3bf8fc145a687357ff7f18213abfb864ca83a46b1c2415ce793b4fb879a97ad)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "integrationType", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="objectTypeNames")
+    def object_type_names(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
+        '''Map of Customer Profiles ObjectTypeName per event type.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]], jsii.get(self, "objectTypeNames"))
+
+    @object_type_names.setter
+    def object_type_names(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0985777a5ffa4ad84f4279464734fa5eb4bd4b240f9a396201af776cef37d7c4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "objectTypeNames", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_connectcampaignsv2.CfnInstanceIntegrationProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "connect_instance_id": "connectInstanceId",
+        "integration_arn": "integrationArn",
+        "integration_type": "integrationType",
+        "object_type_names": "objectTypeNames",
+    },
+)
+class CfnInstanceIntegrationProps:
+    def __init__(
+        self,
+        *,
+        connect_instance_id: builtins.str,
+        integration_arn: builtins.str,
+        integration_type: builtins.str,
+        object_type_names: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnInstanceIntegration``.
+
+        :param connect_instance_id: Amazon Connect Instance Id.
+        :param integration_arn: ARN of the integrated resource: a Customer Profiles DomainArn, a Q in Connect KnowledgeBaseArn, or a Lambda FunctionArn, depending on IntegrationType.
+        :param integration_type: The type of the integrated resource.
+        :param object_type_names: Map of Customer Profiles ObjectTypeName per event type. Only valid for CUSTOMER_PROFILES integrations, and the only field that can be updated in place.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_connectcampaignsv2 as connectcampaignsv2
+            
+            cfn_instance_integration_props = connectcampaignsv2.CfnInstanceIntegrationProps(
+                connect_instance_id="connectInstanceId",
+                integration_arn="integrationArn",
+                integration_type="integrationType",
+            
+                # the properties below are optional
+                object_type_names={
+                    "object_type_names_key": "objectTypeNames"
+                }
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9c154877e3b5b1a4e06440bc68103229eb0f97e00d7bb8fba4c0302b13f14f81)
+            check_type(argname="argument connect_instance_id", value=connect_instance_id, expected_type=type_hints["connect_instance_id"])
+            check_type(argname="argument integration_arn", value=integration_arn, expected_type=type_hints["integration_arn"])
+            check_type(argname="argument integration_type", value=integration_type, expected_type=type_hints["integration_type"])
+            check_type(argname="argument object_type_names", value=object_type_names, expected_type=type_hints["object_type_names"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "connect_instance_id": connect_instance_id,
+            "integration_arn": integration_arn,
+            "integration_type": integration_type,
+        }
+        if object_type_names is not None:
+            self._values["object_type_names"] = object_type_names
+
+    @builtins.property
+    def connect_instance_id(self) -> builtins.str:
+        '''Amazon Connect Instance Id.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html#cfn-connectcampaignsv2-instanceintegration-connectinstanceid
+        '''
+        result = self._values.get("connect_instance_id")
+        assert result is not None, "Required property 'connect_instance_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def integration_arn(self) -> builtins.str:
+        '''ARN of the integrated resource: a Customer Profiles DomainArn, a Q in Connect KnowledgeBaseArn, or a Lambda FunctionArn, depending on IntegrationType.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html#cfn-connectcampaignsv2-instanceintegration-integrationarn
+        '''
+        result = self._values.get("integration_arn")
+        assert result is not None, "Required property 'integration_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def integration_type(self) -> builtins.str:
+        '''The type of the integrated resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html#cfn-connectcampaignsv2-instanceintegration-integrationtype
+        '''
+        result = self._values.get("integration_type")
+        assert result is not None, "Required property 'integration_type' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def object_type_names(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
+        '''Map of Customer Profiles ObjectTypeName per event type.
+
+        Only valid for CUSTOMER_PROFILES integrations, and the only field that can be updated in place.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceintegration.html#cfn-connectcampaignsv2-instanceintegration-objecttypenames
+        '''
+        result = self._values.get("object_type_names")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnInstanceIntegrationProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_connectcampaignsv2_c3f57c4e.IInstanceOnboardingRef)
+class CfnInstanceOnboarding(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_connectcampaignsv2.CfnInstanceOnboarding",
+):
+    '''Resource Type definition for AWS::ConnectCampaignsV2::InstanceOnboarding.
+
+    Onboards an Amazon Connect instance to Outbound Campaigns, making it ready to host campaigns.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceonboarding.html
+    :cloudformationResource: AWS::ConnectCampaignsV2::InstanceOnboarding
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_connectcampaignsv2 as connectcampaignsv2
+        
+        cfn_instance_onboarding = connectcampaignsv2.CfnInstanceOnboarding(self, "MyCfnInstanceOnboarding",
+            connect_instance_id="connectInstanceId",
+            encryption_config=connectcampaignsv2.CfnInstanceOnboarding.EncryptionConfigProperty(
+                enabled=False,
+        
+                # the properties below are optional
+                encryption_type="encryptionType",
+                key_arn="keyArn"
+            )
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        connect_instance_id: builtins.str,
+        encryption_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInstanceOnboarding.EncryptionConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+    ) -> None:
+        '''Create a new ``AWS::ConnectCampaignsV2::InstanceOnboarding``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param connect_instance_id: Amazon Connect Instance Id.
+        :param encryption_config: Encryption config for the Connect instance. Sensitive data is always encrypted; if disabled the service encrypts with its own key, if enabled a KMS key must be provided and KMS charges apply.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__3459a5c2a3c5ba1e9b48ca53a375776a9bec38c8d8d8cedeec5c4e4f8553b853)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnInstanceOnboardingProps(
+            connect_instance_id=connect_instance_id,
+            encryption_config=encryption_config,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnInstanceOnboarding")
+    @builtins.classmethod
+    def is_cfn_instance_onboarding(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnInstanceOnboarding.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a660a6cbfe28fba097c40e3c172df7922af776624826f455945dfbc6c9e8ab45)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnInstanceOnboarding", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__130486c3851aaf4a05656156cb20adbe2f6f792dc5981a7beca9c050275ea99f)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__50870fa0379e0c9a61859bac279c72ce2c4a85288a527ca58b29dd182113acc9)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrServiceLinkedRoleArn")
+    def attr_service_linked_role_arn(self) -> builtins.str:
+        '''The service-linked role ARN created for the onboarded instance.
+
+        :cloudformationAttribute: ServiceLinkedRoleArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrServiceLinkedRoleArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="instanceOnboardingRef")
+    def instance_onboarding_ref(
+        self,
+    ) -> "_aws_connectcampaignsv2_c3f57c4e.InstanceOnboardingReference":
+        '''A reference to a InstanceOnboarding resource.'''
+        return typing.cast("_aws_connectcampaignsv2_c3f57c4e.InstanceOnboardingReference", jsii.get(self, "instanceOnboardingRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="connectInstanceId")
+    def connect_instance_id(self) -> builtins.str:
+        '''Amazon Connect Instance Id.'''
+        return typing.cast(builtins.str, jsii.get(self, "connectInstanceId"))
+
+    @connect_instance_id.setter
+    def connect_instance_id(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__48785a501429517d25fa056298059f98282c996a0dd6cdfa6a705d778dc563e7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "connectInstanceId", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="encryptionConfig")
+    def encryption_config(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInstanceOnboarding.EncryptionConfigProperty"]:
+        '''Encryption config for the Connect instance.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInstanceOnboarding.EncryptionConfigProperty"], jsii.get(self, "encryptionConfig"))
+
+    @encryption_config.setter
+    def encryption_config(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInstanceOnboarding.EncryptionConfigProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6eb43e597306c43d466f75c1544ea43aba9783ecc1bf1dd5c6fa532c4910dc60)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "encryptionConfig", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_connectcampaignsv2.CfnInstanceOnboarding.EncryptionConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "enabled": "enabled",
+            "encryption_type": "encryptionType",
+            "key_arn": "keyArn",
+        },
+    )
+    class EncryptionConfigProperty:
+        def __init__(
+            self,
+            *,
+            enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+            encryption_type: typing.Optional[builtins.str] = None,
+            key_arn: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Encryption config for the Connect instance.
+
+            Sensitive data is always encrypted; if disabled the service encrypts with its own key, if enabled a KMS key must be provided and KMS charges apply.
+
+            :param enabled: Whether custom (KMS) encryption is enabled.
+            :param encryption_type: Server-side encryption type. KMS is the only supported type.
+            :param key_arn: The KMS key ARN used when custom encryption is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connectcampaignsv2-instanceonboarding-encryptionconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_connectcampaignsv2 as connectcampaignsv2
+                
+                encryption_config_property = connectcampaignsv2.CfnInstanceOnboarding.EncryptionConfigProperty(
+                    enabled=False,
+                
+                    # the properties below are optional
+                    encryption_type="encryptionType",
+                    key_arn="keyArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__440a2dc16d6b7fb73fcd923b80ac24940b78ca4bafa31e914a92c36698514807)
+                check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
+                check_type(argname="argument encryption_type", value=encryption_type, expected_type=type_hints["encryption_type"])
+                check_type(argname="argument key_arn", value=key_arn, expected_type=type_hints["key_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "enabled": enabled,
+            }
+            if encryption_type is not None:
+                self._values["encryption_type"] = encryption_type
+            if key_arn is not None:
+                self._values["key_arn"] = key_arn
+
+        @builtins.property
+        def enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Whether custom (KMS) encryption is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connectcampaignsv2-instanceonboarding-encryptionconfig.html#cfn-connectcampaignsv2-instanceonboarding-encryptionconfig-enabled
+            '''
+            result = self._values.get("enabled")
+            assert result is not None, "Required property 'enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        @builtins.property
+        def encryption_type(self) -> typing.Optional[builtins.str]:
+            '''Server-side encryption type.
+
+            KMS is the only supported type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connectcampaignsv2-instanceonboarding-encryptionconfig.html#cfn-connectcampaignsv2-instanceonboarding-encryptionconfig-encryptiontype
+            '''
+            result = self._values.get("encryption_type")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def key_arn(self) -> typing.Optional[builtins.str]:
+            '''The KMS key ARN used when custom encryption is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connectcampaignsv2-instanceonboarding-encryptionconfig.html#cfn-connectcampaignsv2-instanceonboarding-encryptionconfig-keyarn
+            '''
+            result = self._values.get("key_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "EncryptionConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_connectcampaignsv2.CfnInstanceOnboardingProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "connect_instance_id": "connectInstanceId",
+        "encryption_config": "encryptionConfig",
+    },
+)
+class CfnInstanceOnboardingProps:
+    def __init__(
+        self,
+        *,
+        connect_instance_id: builtins.str,
+        encryption_config: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnInstanceOnboarding.EncryptionConfigProperty", typing.Dict[builtins.str, typing.Any]]],
+    ) -> None:
+        '''Properties for defining a ``CfnInstanceOnboarding``.
+
+        :param connect_instance_id: Amazon Connect Instance Id.
+        :param encryption_config: Encryption config for the Connect instance. Sensitive data is always encrypted; if disabled the service encrypts with its own key, if enabled a KMS key must be provided and KMS charges apply.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceonboarding.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_connectcampaignsv2 as connectcampaignsv2
+            
+            cfn_instance_onboarding_props = connectcampaignsv2.CfnInstanceOnboardingProps(
+                connect_instance_id="connectInstanceId",
+                encryption_config=connectcampaignsv2.CfnInstanceOnboarding.EncryptionConfigProperty(
+                    enabled=False,
+            
+                    # the properties below are optional
+                    encryption_type="encryptionType",
+                    key_arn="keyArn"
+                )
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e091c2a3400af055b43e435a37f4701a14cb74ab706b4a167158fe160c1987b0)
+            check_type(argname="argument connect_instance_id", value=connect_instance_id, expected_type=type_hints["connect_instance_id"])
+            check_type(argname="argument encryption_config", value=encryption_config, expected_type=type_hints["encryption_config"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "connect_instance_id": connect_instance_id,
+            "encryption_config": encryption_config,
+        }
+
+    @builtins.property
+    def connect_instance_id(self) -> builtins.str:
+        '''Amazon Connect Instance Id.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceonboarding.html#cfn-connectcampaignsv2-instanceonboarding-connectinstanceid
+        '''
+        result = self._values.get("connect_instance_id")
+        assert result is not None, "Required property 'connect_instance_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def encryption_config(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInstanceOnboarding.EncryptionConfigProperty"]:
+        '''Encryption config for the Connect instance.
+
+        Sensitive data is always encrypted; if disabled the service encrypts with its own key, if enabled a KMS key must be provided and KMS charges apply.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connectcampaignsv2-instanceonboarding.html#cfn-connectcampaignsv2-instanceonboarding-encryptionconfig
+        '''
+        result = self._values.get("encryption_config")
+        assert result is not None, "Required property 'encryption_config' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnInstanceOnboarding.EncryptionConfigProperty"], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnInstanceOnboardingProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 __all__ = [
     "CfnCampaign",
     "CfnCampaignProps",
+    "CfnInstanceIntegration",
+    "CfnInstanceIntegrationProps",
+    "CfnInstanceOnboarding",
+    "CfnInstanceOnboardingProps",
 ]
 
 publication.publish()
@@ -4400,6 +5045,127 @@ def _typecheckingstub__3c58eb40b443fce35feb659905089795642547d367bd583cc8addd65c
     source: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCampaign.SourceProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     type: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7091a639e81c9809a28382d09ffab2088249fcd4c15445b76cb61a7d3ebca8d5(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    connect_instance_id: builtins.str,
+    integration_arn: builtins.str,
+    integration_type: builtins.str,
+    object_type_names: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2add607374eed8864f73c459a3d8971b523178c352fb76087b2659df1b55a006(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5bdf445e91ab3a8ad23e38052266457d43020b0abb8ad1ecc55fe68836e01719(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__32ce50647461927ff48e4a16a99b85a38dc7dd88a9ecfb1c7336096c7a071cca(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__21317ef01b7c2795518a2b09f8db118a049e62892c9d967726dc0fc1b4b961ad(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__21d1901fb4f0b50979a1add3b72163cb66440aff841330d82c968496b5c5871b(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f3bf8fc145a687357ff7f18213abfb864ca83a46b1c2415ce793b4fb879a97ad(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0985777a5ffa4ad84f4279464734fa5eb4bd4b240f9a396201af776cef37d7c4(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9c154877e3b5b1a4e06440bc68103229eb0f97e00d7bb8fba4c0302b13f14f81(
+    *,
+    connect_instance_id: builtins.str,
+    integration_arn: builtins.str,
+    integration_type: builtins.str,
+    object_type_names: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3459a5c2a3c5ba1e9b48ca53a375776a9bec38c8d8d8cedeec5c4e4f8553b853(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    connect_instance_id: builtins.str,
+    encryption_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInstanceOnboarding.EncryptionConfigProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__a660a6cbfe28fba097c40e3c172df7922af776624826f455945dfbc6c9e8ab45(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__130486c3851aaf4a05656156cb20adbe2f6f792dc5981a7beca9c050275ea99f(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__50870fa0379e0c9a61859bac279c72ce2c4a85288a527ca58b29dd182113acc9(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__48785a501429517d25fa056298059f98282c996a0dd6cdfa6a705d778dc563e7(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6eb43e597306c43d466f75c1544ea43aba9783ecc1bf1dd5c6fa532c4910dc60(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnInstanceOnboarding.EncryptionConfigProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__440a2dc16d6b7fb73fcd923b80ac24940b78ca4bafa31e914a92c36698514807(
+    *,
+    enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    encryption_type: typing.Optional[builtins.str] = None,
+    key_arn: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e091c2a3400af055b43e435a37f4701a14cb74ab706b4a167158fe160c1987b0(
+    *,
+    connect_instance_id: builtins.str,
+    encryption_config: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnInstanceOnboarding.EncryptionConfigProperty, typing.Dict[builtins.str, typing.Any]]],
 ) -> None:
     """Type checking stubs"""
     pass

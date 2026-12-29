@@ -1,5 +1,6 @@
 from attr import attrs, attrib
 from attr import Factory
+from allure_commons.types import ErrorStatus
 
 
 TEST_GROUP_PATTERN = "{prefix}-container.json"
@@ -51,6 +52,10 @@ class TestResult(ExecutableItem):
     labels = attrib(default=Factory(list))
     links = attrib(default=Factory(list))
     titlePath = attrib(default=Factory(list))
+    precondition = attrib(default=None)
+    preconditionHtml = attrib(default=None)
+    expectedResult = attrib(default=None)
+    expectedResultHtml = attrib(default=None)
 
 
 @attrs
@@ -111,6 +116,7 @@ class GlobalAttachment(Attachment):
 
 @attrs
 class GlobalError(StatusDetails):
+    status = attrib(default=ErrorStatus.BROKEN)
     timestamp = attrib(default=None)
 
 

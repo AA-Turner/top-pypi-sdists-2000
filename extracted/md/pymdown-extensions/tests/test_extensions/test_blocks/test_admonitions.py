@@ -14,7 +14,9 @@ class TestBlocksAdmonitions(util.MdCase):
                 {'name': 'custom2'},
                 {'name': 'custom3', 'class': 'different'},
                 {'name': 'custom4', 'class': 'different', 'title': 'Default'},
-                {'name': 'custom5', 'title': 'Default'}
+                {'name': 'custom5', 'title': 'Default'},
+                {'name': 'custom6', 'class': 'different', 'title': ''},
+                {'name': 'custom7', 'class': ''}
             ]
         }
     }
@@ -239,6 +241,59 @@ class TestBlocksAdmonitions(util.MdCase):
             True
         )
 
+    def test_custom_with_class_and_empty_title(self):
+        """Test custom type with configured custom class and empty default title."""
+
+        self.check_markdown(
+            R'''
+            /// custom6
+            Some *content*
+            ///
+            ''',
+            r'''
+            <div class="admonition different">
+            <p>Some <em>content</em></p>
+            </div>
+            ''',
+            True
+        )
+
+    def test_custom_with_class_and_empty_default_title_override(self):
+        """Test custom type with empty default title when an explicit title is given."""
+
+        self.check_markdown(
+            R'''
+            /// custom6 | Explicit
+            Some *content*
+            ///
+            ''',
+            r'''
+            <div class="admonition different">
+            <p class="admonition-title">Explicit</p>
+            <p>Some <em>content</em></p>
+            </div>
+            ''',
+            True
+        )
+
+    def test_custom_with_empty_class(self):
+        """Test that an empty class is treated as no class, and does not remove the default title."""
+
+        self.check_markdown(
+            R'''
+            /// custom7
+            Some *content*
+            ///
+            ''',
+            r'''
+            <div class="admonition custom7">
+            <p class="admonition-title">Custom7</p>
+            <p>Some <em>content</em></p>
+            </div>
+            ''',
+            True
+        )
+
     def test_headers(self):
         """Test headers in title."""
 
@@ -263,6 +318,15 @@ class TestBlocksAdmonitions(util.MdCase):
             </div>
             """,
             True
+        )
+
+    def test_many_hashes_trailing_backslash(self):
+        """Test a heading-like title that cannot match, which took exponential time."""
+
+        title = '# ' + '#a' * 5000 + '\\'
+        self.check_markdown(
+            f'/// note | {title}\nContent.\n///',
+            f'<div class="admonition note">\n<p class="admonition-title">{title}</p>\n<p>Content.</p>\n</div>'
         )
 
 

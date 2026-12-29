@@ -47,6 +47,7 @@ from .fromnumeric import (
     max,
     mean,
     min,
+    minmax,
     ndim,
     nonzero,
     partition,
@@ -67,6 +68,7 @@ from .fromnumeric import (
     sum,
     swapaxes,
     take,
+    top_k,
     trace,
     transpose,
     transpose as permute_dims,
@@ -75,7 +77,7 @@ from .fromnumeric import (
 from .function_base import geomspace, linspace, logspace
 from .getlimits import finfo, iinfo
 from .memmap import memmap
-from .numeric import (
+from .numeric import (  # type: ignore[deprecated]
     False_,
     True_,
     allclose,
@@ -560,6 +562,7 @@ __all__ = [
     "min",
     "min_scalar_type",
     "minimum",
+    "minmax",
     "mod",
     "modf",
     "moveaxis",
@@ -640,6 +643,7 @@ __all__ = [
     "tanh",
     "tensordot",
     "timedelta64",
+    "top_k",
     "trace",
     "transpose",
     "true_divide",

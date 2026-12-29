@@ -23,7 +23,7 @@ role = Role(self, "MyRole",
     assumed_by=ServicePrincipal("sns.amazonaws.com")
 )
 
-role.add_to_policy(PolicyStatement(
+role.add_to_principal_policy(PolicyStatement(
     resources=["*"],
     actions=["lambda:InvokeFunction"]
 ))
@@ -126,7 +126,7 @@ codepipeline.Pipeline(self, "Pipeline",
 )
 
 # You now have to manage the Role policies yourself
-role.add_to_policy(iam.PolicyStatement(
+role.add_to_principal_policy(iam.PolicyStatement(
     actions=[],
     resources=[]
 ))
@@ -3148,6 +3148,20 @@ class CfnOIDCProvider(
         
         cfn_oidc_provider = iam.CfnOIDCProvider(self, "MyCfnOIDCProvider",
             client_id_list=["clientIdList"],
+            context_provider=iam.CfnOIDCProvider.ContextProviderProperty(
+                subject_source_key="subjectSourceKey",
+        
+                # the properties below are optional
+                key_definition_list=[iam.CfnOIDCProvider.ContextProviderKeyDefinitionProperty(
+                    source_key="sourceKey",
+        
+                    # the properties below are optional
+                    target_key="targetKey"
+                )],
+                subject_type_source_key="subjectTypeSourceKey",
+                subject_type_value="subjectTypeValue"
+            ),
+            identity_center_instance_arn="identityCenterInstanceArn",
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -3163,6 +3177,8 @@ class CfnOIDCProvider(
         id: builtins.str,
         *,
         client_id_list: typing.Optional[typing.Sequence[builtins.str]] = None,
+        context_provider: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOIDCProvider.ContextProviderProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        identity_center_instance_arn: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         thumbprint_list: typing.Optional[typing.Sequence[builtins.str]] = None,
         url: typing.Optional[builtins.str] = None,
@@ -3172,6 +3188,8 @@ class CfnOIDCProvider(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param client_id_list: A list of client IDs (also known as audiences) that are associated with the specified IAM OIDC provider resource object. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ .
+        :param context_provider: Configuration that maps claims from an OIDC identity provider token into trusted context.
+        :param identity_center_instance_arn: The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.
         :param tags: A list of tags that are attached to the specified IAM OIDC provider. The returned list of tags is sorted by tag key. For more information about tagging, see `Tagging IAM resources <https://docs.aws.amazon.com/IAM/latest/UserGuide/id_tags.html>`_ in the *IAM User Guide* .
         :param thumbprint_list: A list of certificate thumbprints that are associated with the specified IAM OIDC provider resource object. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ . This property is optional. If it is not included, IAM will retrieve and use the top intermediate certificate authority (CA) thumbprint of the OpenID Connect identity provider server certificate.
         :param url: The URL that the IAM OIDC provider resource object is associated with. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ .
@@ -3182,6 +3200,8 @@ class CfnOIDCProvider(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnOIDCProviderProps(
             client_id_list=client_id_list,
+            context_provider=context_provider,
+            identity_center_instance_arn=identity_center_instance_arn,
             tags=tags,
             thumbprint_list=thumbprint_list,
             url=url,
@@ -3256,6 +3276,15 @@ class CfnOIDCProvider(
         return typing.cast(builtins.str, jsii.get(self, "attrArn"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrIdentityStoreArn")
+    def attr_identity_store_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the identity store associated with the IAM Identity Center instance.
+
+        :cloudformationAttribute: IdentityStoreArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrIdentityStoreArn"))
+
+    @builtins.property
     @jsii.member(jsii_name="cfnProperties")
     def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
         return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
@@ -3289,6 +3318,40 @@ class CfnOIDCProvider(
             type_hints = cached_type_hints(_typecheckingstub__65ff0b468eb305f1d15390d9c9c9f031b03af51fdd4c6edcd5f1c7b3fabe5e02)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "clientIdList", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="contextProvider")
+    def context_provider(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderProperty"]]:
+        '''Configuration that maps claims from an OIDC identity provider token into trusted context.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderProperty"]], jsii.get(self, "contextProvider"))
+
+    @context_provider.setter
+    def context_provider(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1d73e7eb98aa4663d4b4991edf74be663224b45caf4f4558e202d738b30c9ce2)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "contextProvider", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="identityCenterInstanceArn")
+    def identity_center_instance_arn(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "identityCenterInstanceArn"))
+
+    @identity_center_instance_arn.setter
+    def identity_center_instance_arn(
+        self,
+        value: typing.Optional[builtins.str],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7557bf9ea7df99a84692a3cdfff628703a9a73bf8af2fca1a25afe46cff9031f)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "identityCenterInstanceArn", value)
 
     @builtins.property
     @jsii.member(jsii_name="tagsRaw")
@@ -3335,12 +3398,206 @@ class CfnOIDCProvider(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "url", value)
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_iam.CfnOIDCProvider.ContextProviderKeyDefinitionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"source_key": "sourceKey", "target_key": "targetKey"},
+    )
+    class ContextProviderKeyDefinitionProperty:
+        def __init__(
+            self,
+            *,
+            source_key: builtins.str,
+            target_key: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A mapping from a source key in the identity provider token to a target context key.
+
+            :param source_key: The key in the identity provider token.
+            :param target_key: The target context key the source key maps to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextproviderkeydefinition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_iam as iam
+                
+                context_provider_key_definition_property = iam.CfnOIDCProvider.ContextProviderKeyDefinitionProperty(
+                    source_key="sourceKey",
+                
+                    # the properties below are optional
+                    target_key="targetKey"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__f4b43e34389e4498a75d547d925512351314b926d3531a05018563af59554faa)
+                check_type(argname="argument source_key", value=source_key, expected_type=type_hints["source_key"])
+                check_type(argname="argument target_key", value=target_key, expected_type=type_hints["target_key"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "source_key": source_key,
+            }
+            if target_key is not None:
+                self._values["target_key"] = target_key
+
+        @builtins.property
+        def source_key(self) -> builtins.str:
+            '''The key in the identity provider token.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextproviderkeydefinition.html#cfn-iam-oidcprovider-contextproviderkeydefinition-sourcekey
+            '''
+            result = self._values.get("source_key")
+            assert result is not None, "Required property 'source_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def target_key(self) -> typing.Optional[builtins.str]:
+            '''The target context key the source key maps to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextproviderkeydefinition.html#cfn-iam-oidcprovider-contextproviderkeydefinition-targetkey
+            '''
+            result = self._values.get("target_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ContextProviderKeyDefinitionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_iam.CfnOIDCProvider.ContextProviderProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "subject_source_key": "subjectSourceKey",
+            "key_definition_list": "keyDefinitionList",
+            "subject_type_source_key": "subjectTypeSourceKey",
+            "subject_type_value": "subjectTypeValue",
+        },
+    )
+    class ContextProviderProperty:
+        def __init__(
+            self,
+            *,
+            subject_source_key: builtins.str,
+            key_definition_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOIDCProvider.ContextProviderKeyDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            subject_type_source_key: typing.Optional[builtins.str] = None,
+            subject_type_value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Configuration that maps claims from an OIDC identity provider token into trusted context.
+
+            :param subject_source_key: The source key from the identity provider token used to derive the subject.
+            :param key_definition_list: The list of key definitions that map source keys from the identity provider to target context keys.
+            :param subject_type_source_key: The source key from the identity provider token used to derive the subject type. Mutually exclusive with SubjectTypeValue.
+            :param subject_type_value: The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextprovider.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_iam as iam
+                
+                context_provider_property = iam.CfnOIDCProvider.ContextProviderProperty(
+                    subject_source_key="subjectSourceKey",
+                
+                    # the properties below are optional
+                    key_definition_list=[iam.CfnOIDCProvider.ContextProviderKeyDefinitionProperty(
+                        source_key="sourceKey",
+                
+                        # the properties below are optional
+                        target_key="targetKey"
+                    )],
+                    subject_type_source_key="subjectTypeSourceKey",
+                    subject_type_value="subjectTypeValue"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__fcfdaea6e7bef7da4ce365133d837a3bcebcc15b26afe8756431f06c73984546)
+                check_type(argname="argument subject_source_key", value=subject_source_key, expected_type=type_hints["subject_source_key"])
+                check_type(argname="argument key_definition_list", value=key_definition_list, expected_type=type_hints["key_definition_list"])
+                check_type(argname="argument subject_type_source_key", value=subject_type_source_key, expected_type=type_hints["subject_type_source_key"])
+                check_type(argname="argument subject_type_value", value=subject_type_value, expected_type=type_hints["subject_type_value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "subject_source_key": subject_source_key,
+            }
+            if key_definition_list is not None:
+                self._values["key_definition_list"] = key_definition_list
+            if subject_type_source_key is not None:
+                self._values["subject_type_source_key"] = subject_type_source_key
+            if subject_type_value is not None:
+                self._values["subject_type_value"] = subject_type_value
+
+        @builtins.property
+        def subject_source_key(self) -> builtins.str:
+            '''The source key from the identity provider token used to derive the subject.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextprovider.html#cfn-iam-oidcprovider-contextprovider-subjectsourcekey
+            '''
+            result = self._values.get("subject_source_key")
+            assert result is not None, "Required property 'subject_source_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def key_definition_list(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderKeyDefinitionProperty"]]]]:
+            '''The list of key definitions that map source keys from the identity provider to target context keys.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextprovider.html#cfn-iam-oidcprovider-contextprovider-keydefinitionlist
+            '''
+            result = self._values.get("key_definition_list")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderKeyDefinitionProperty"]]]], result)
+
+        @builtins.property
+        def subject_type_source_key(self) -> typing.Optional[builtins.str]:
+            '''The source key from the identity provider token used to derive the subject type.
+
+            Mutually exclusive with SubjectTypeValue.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextprovider.html#cfn-iam-oidcprovider-contextprovider-subjecttypesourcekey
+            '''
+            result = self._values.get("subject_type_source_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def subject_type_value(self) -> typing.Optional[builtins.str]:
+            '''The static subject type value.
+
+            Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-oidcprovider-contextprovider.html#cfn-iam-oidcprovider-contextprovider-subjecttypevalue
+            '''
+            result = self._values.get("subject_type_value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ContextProviderProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_iam.CfnOIDCProviderProps",
     jsii_struct_bases=[],
     name_mapping={
         "client_id_list": "clientIdList",
+        "context_provider": "contextProvider",
+        "identity_center_instance_arn": "identityCenterInstanceArn",
         "tags": "tags",
         "thumbprint_list": "thumbprintList",
         "url": "url",
@@ -3351,6 +3608,8 @@ class CfnOIDCProviderProps:
         self,
         *,
         client_id_list: typing.Optional[typing.Sequence[builtins.str]] = None,
+        context_provider: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOIDCProvider.ContextProviderProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        identity_center_instance_arn: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         thumbprint_list: typing.Optional[typing.Sequence[builtins.str]] = None,
         url: typing.Optional[builtins.str] = None,
@@ -3358,6 +3617,8 @@ class CfnOIDCProviderProps:
         '''Properties for defining a ``CfnOIDCProvider``.
 
         :param client_id_list: A list of client IDs (also known as audiences) that are associated with the specified IAM OIDC provider resource object. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ .
+        :param context_provider: Configuration that maps claims from an OIDC identity provider token into trusted context.
+        :param identity_center_instance_arn: The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.
         :param tags: A list of tags that are attached to the specified IAM OIDC provider. The returned list of tags is sorted by tag key. For more information about tagging, see `Tagging IAM resources <https://docs.aws.amazon.com/IAM/latest/UserGuide/id_tags.html>`_ in the *IAM User Guide* .
         :param thumbprint_list: A list of certificate thumbprints that are associated with the specified IAM OIDC provider resource object. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ . This property is optional. If it is not included, IAM will retrieve and use the top intermediate certificate authority (CA) thumbprint of the OpenID Connect identity provider server certificate.
         :param url: The URL that the IAM OIDC provider resource object is associated with. For more information, see `CreateOpenIDConnectProvider <https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateOpenIDConnectProvider.html>`_ .
@@ -3374,6 +3635,20 @@ class CfnOIDCProviderProps:
             
             cfn_oidc_provider_props = iam.CfnOIDCProviderProps(
                 client_id_list=["clientIdList"],
+                context_provider=iam.CfnOIDCProvider.ContextProviderProperty(
+                    subject_source_key="subjectSourceKey",
+            
+                    # the properties below are optional
+                    key_definition_list=[iam.CfnOIDCProvider.ContextProviderKeyDefinitionProperty(
+                        source_key="sourceKey",
+            
+                        # the properties below are optional
+                        target_key="targetKey"
+                    )],
+                    subject_type_source_key="subjectTypeSourceKey",
+                    subject_type_value="subjectTypeValue"
+                ),
+                identity_center_instance_arn="identityCenterInstanceArn",
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -3385,12 +3660,18 @@ class CfnOIDCProviderProps:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7712735ff8576b291ddb9c7e92ce8078bf6f1d87729109296c1be6414cb3532d)
             check_type(argname="argument client_id_list", value=client_id_list, expected_type=type_hints["client_id_list"])
+            check_type(argname="argument context_provider", value=context_provider, expected_type=type_hints["context_provider"])
+            check_type(argname="argument identity_center_instance_arn", value=identity_center_instance_arn, expected_type=type_hints["identity_center_instance_arn"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument thumbprint_list", value=thumbprint_list, expected_type=type_hints["thumbprint_list"])
             check_type(argname="argument url", value=url, expected_type=type_hints["url"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if client_id_list is not None:
             self._values["client_id_list"] = client_id_list
+        if context_provider is not None:
+            self._values["context_provider"] = context_provider
+        if identity_center_instance_arn is not None:
+            self._values["identity_center_instance_arn"] = identity_center_instance_arn
         if tags is not None:
             self._values["tags"] = tags
         if thumbprint_list is not None:
@@ -3408,6 +3689,26 @@ class CfnOIDCProviderProps:
         '''
         result = self._values.get("client_id_list")
         return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def context_provider(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderProperty"]]:
+        '''Configuration that maps claims from an OIDC identity provider token into trusted context.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-oidcprovider.html#cfn-iam-oidcprovider-contextprovider
+        '''
+        result = self._values.get("context_provider")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOIDCProvider.ContextProviderProperty"]], result)
+
+    @builtins.property
+    def identity_center_instance_arn(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-oidcprovider.html#cfn-iam-oidcprovider-identitycenterinstancearn
+        '''
+        result = self._values.get("identity_center_instance_arn")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -3850,6 +4151,7 @@ class CfnRole(
             description="description",
             managed_policy_arns=["managedPolicyArns"],
             max_session_duration=123,
+            max_signin_session_duration=123,
             path="path",
             permissions_boundary="permissionsBoundary",
             policies=[iam.CfnRole.PolicyProperty(
@@ -3873,6 +4175,7 @@ class CfnRole(
         description: typing.Optional[builtins.str] = None,
         managed_policy_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, "_aws_iam_632e20f6.IManagedPolicyRef"]]] = None,
         max_session_duration: typing.Optional[jsii.Number] = None,
+        max_signin_session_duration: typing.Optional[jsii.Number] = None,
         path: typing.Optional[builtins.str] = None,
         permissions_boundary: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IManagedPolicyRef"]] = None,
         policies: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRole.PolicyProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -3887,6 +4190,7 @@ class CfnRole(
         :param description: A description of the role that you provide.
         :param managed_policy_arns: A list of Amazon Resource Names (ARNs) of the IAM managed policies that you want to attach to the role. For more information about ARNs, see `Amazon Resource Names (ARNs) and AWS Service Namespaces <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ in the *AWS General Reference* .
         :param max_session_duration: The maximum session duration (in seconds) that you want to set for the specified role. If you do not specify a value for this setting, the default value of one hour is applied. This setting can have a value from 1 hour to 12 hours. Anyone who assumes the role from the AWS CLI or API can use the ``DurationSeconds`` API parameter or the ``duration-seconds`` AWS CLI parameter to request a longer session. The ``MaxSessionDuration`` setting determines the maximum duration that can be requested using the ``DurationSeconds`` parameter. If users don't specify a value for the ``DurationSeconds`` parameter, their security credentials are valid for one hour by default. This applies when you use the ``AssumeRole*`` API operations or the ``assume-role*`` AWS CLI operations but does not apply when you use those operations to create a console URL. For more information, see `Using IAM roles <https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html>`_ in the *IAM User Guide* .
+        :param max_signin_session_duration: 
         :param path: The path to the role. For more information about paths, see `IAM Identifiers <https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_Identifiers.html>`_ in the *IAM User Guide* . This parameter is optional. If it is not included, it defaults to a slash (/). This parameter allows (through its `regex pattern <https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex>`_ ) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! ( ``\\u0021`` ) through the DEL character ( ``\\u007F`` ), including most punctuation characters, digits, and upper and lowercased letters. Default: - "/"
         :param permissions_boundary: The ARN of the policy used to set the permissions boundary for the role. For more information about permissions boundaries, see `Permissions boundaries for IAM identities <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html>`_ in the *IAM User Guide* .
         :param policies: Adds or updates an inline policy document that is embedded in the specified IAM role. When you embed an inline policy in a role, the inline policy is used as part of the role's access (permissions) policy. The role's trust policy is created at the same time as the role. You can update a role's trust policy later. For more information about IAM roles, go to `Using Roles to Delegate Permissions and Federate Identities <https://docs.aws.amazon.com/IAM/latest/UserGuide/roles-toplevel.html>`_ . A role can also have an attached managed policy. For information about policies, see `Managed Policies and Inline Policies <https://docs.aws.amazon.com/IAM/latest/UserGuide/policies-managed-vs-inline.html>`_ in the *IAM User Guide* . For information about limits on the number of inline policies that you can embed with a role, see `Limitations on IAM Entities <https://docs.aws.amazon.com/IAM/latest/UserGuide/LimitationsOnEntities.html>`_ in the *IAM User Guide* . .. epigraph:: If an external policy (such as ``AWS::IAM::Policy`` or ``AWS::IAM::ManagedPolicy`` ) has a ``Ref`` to a role and if a resource (such as ``AWS::ECS::Service`` ) also has a ``Ref`` to the same role, add a ``DependsOn`` attribute to the resource to make the resource depend on the external policy. This dependency ensures that the role's policy is available throughout the resource's lifecycle. For example, when you delete a stack with an ``AWS::ECS::Service`` resource, the ``DependsOn`` attribute ensures that CloudFormation deletes the ``AWS::ECS::Service`` resource before deleting its role's policy.
@@ -3902,6 +4206,7 @@ class CfnRole(
             description=description,
             managed_policy_arns=managed_policy_arns,
             max_session_duration=max_session_duration,
+            max_signin_session_duration=max_signin_session_duration,
             path=path,
             permissions_boundary=permissions_boundary,
             policies=policies,
@@ -4065,6 +4370,18 @@ class CfnRole(
             type_hints = cached_type_hints(_typecheckingstub__6431acc0b99ad558bc7b549bbfe3e581f937dce92da78253920c201c8cc22e0a)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "maxSessionDuration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="maxSigninSessionDuration")
+    def max_signin_session_duration(self) -> typing.Optional[jsii.Number]:
+        return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "maxSigninSessionDuration"))
+
+    @max_signin_session_duration.setter
+    def max_signin_session_duration(self, value: typing.Optional[jsii.Number]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c8bd744edd6884f4889bc0111ac1939609280e9bb3535c149bcbc668ac7c97f4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "maxSigninSessionDuration", value)
 
     @builtins.property
     @jsii.member(jsii_name="path")
@@ -4503,6 +4820,7 @@ class CfnRolePolicyProps:
         "description": "description",
         "managed_policy_arns": "managedPolicyArns",
         "max_session_duration": "maxSessionDuration",
+        "max_signin_session_duration": "maxSigninSessionDuration",
         "path": "path",
         "permissions_boundary": "permissionsBoundary",
         "policies": "policies",
@@ -4518,6 +4836,7 @@ class CfnRoleProps:
         description: typing.Optional[builtins.str] = None,
         managed_policy_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, "_aws_iam_632e20f6.IManagedPolicyRef"]]] = None,
         max_session_duration: typing.Optional[jsii.Number] = None,
+        max_signin_session_duration: typing.Optional[jsii.Number] = None,
         path: typing.Optional[builtins.str] = None,
         permissions_boundary: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IManagedPolicyRef"]] = None,
         policies: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRole.PolicyProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -4530,6 +4849,7 @@ class CfnRoleProps:
         :param description: A description of the role that you provide.
         :param managed_policy_arns: A list of Amazon Resource Names (ARNs) of the IAM managed policies that you want to attach to the role. For more information about ARNs, see `Amazon Resource Names (ARNs) and AWS Service Namespaces <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ in the *AWS General Reference* .
         :param max_session_duration: The maximum session duration (in seconds) that you want to set for the specified role. If you do not specify a value for this setting, the default value of one hour is applied. This setting can have a value from 1 hour to 12 hours. Anyone who assumes the role from the AWS CLI or API can use the ``DurationSeconds`` API parameter or the ``duration-seconds`` AWS CLI parameter to request a longer session. The ``MaxSessionDuration`` setting determines the maximum duration that can be requested using the ``DurationSeconds`` parameter. If users don't specify a value for the ``DurationSeconds`` parameter, their security credentials are valid for one hour by default. This applies when you use the ``AssumeRole*`` API operations or the ``assume-role*`` AWS CLI operations but does not apply when you use those operations to create a console URL. For more information, see `Using IAM roles <https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html>`_ in the *IAM User Guide* .
+        :param max_signin_session_duration: 
         :param path: The path to the role. For more information about paths, see `IAM Identifiers <https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_Identifiers.html>`_ in the *IAM User Guide* . This parameter is optional. If it is not included, it defaults to a slash (/). This parameter allows (through its `regex pattern <https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex>`_ ) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! ( ``\\u0021`` ) through the DEL character ( ``\\u007F`` ), including most punctuation characters, digits, and upper and lowercased letters. Default: - "/"
         :param permissions_boundary: The ARN of the policy used to set the permissions boundary for the role. For more information about permissions boundaries, see `Permissions boundaries for IAM identities <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html>`_ in the *IAM User Guide* .
         :param policies: Adds or updates an inline policy document that is embedded in the specified IAM role. When you embed an inline policy in a role, the inline policy is used as part of the role's access (permissions) policy. The role's trust policy is created at the same time as the role. You can update a role's trust policy later. For more information about IAM roles, go to `Using Roles to Delegate Permissions and Federate Identities <https://docs.aws.amazon.com/IAM/latest/UserGuide/roles-toplevel.html>`_ . A role can also have an attached managed policy. For information about policies, see `Managed Policies and Inline Policies <https://docs.aws.amazon.com/IAM/latest/UserGuide/policies-managed-vs-inline.html>`_ in the *IAM User Guide* . For information about limits on the number of inline policies that you can embed with a role, see `Limitations on IAM Entities <https://docs.aws.amazon.com/IAM/latest/UserGuide/LimitationsOnEntities.html>`_ in the *IAM User Guide* . .. epigraph:: If an external policy (such as ``AWS::IAM::Policy`` or ``AWS::IAM::ManagedPolicy`` ) has a ``Ref`` to a role and if a resource (such as ``AWS::ECS::Service`` ) also has a ``Ref`` to the same role, add a ``DependsOn`` attribute to the resource to make the resource depend on the external policy. This dependency ensures that the role's policy is available throughout the resource's lifecycle. For example, when you delete a stack with an ``AWS::ECS::Service`` resource, the ``DependsOn`` attribute ensures that CloudFormation deletes the ``AWS::ECS::Service`` resource before deleting its role's policy.
@@ -4556,6 +4876,7 @@ class CfnRoleProps:
                 description="description",
                 managed_policy_arns=["managedPolicyArns"],
                 max_session_duration=123,
+                max_signin_session_duration=123,
                 path="path",
                 permissions_boundary="permissionsBoundary",
                 policies=[iam.CfnRole.PolicyProperty(
@@ -4575,6 +4896,7 @@ class CfnRoleProps:
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument managed_policy_arns", value=managed_policy_arns, expected_type=type_hints["managed_policy_arns"])
             check_type(argname="argument max_session_duration", value=max_session_duration, expected_type=type_hints["max_session_duration"])
+            check_type(argname="argument max_signin_session_duration", value=max_signin_session_duration, expected_type=type_hints["max_signin_session_duration"])
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
             check_type(argname="argument permissions_boundary", value=permissions_boundary, expected_type=type_hints["permissions_boundary"])
             check_type(argname="argument policies", value=policies, expected_type=type_hints["policies"])
@@ -4589,6 +4911,8 @@ class CfnRoleProps:
             self._values["managed_policy_arns"] = managed_policy_arns
         if max_session_duration is not None:
             self._values["max_session_duration"] = max_session_duration
+        if max_signin_session_duration is not None:
+            self._values["max_signin_session_duration"] = max_signin_session_duration
         if path is not None:
             self._values["path"] = path
         if permissions_boundary is not None:
@@ -4645,6 +4969,14 @@ class CfnRoleProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-maxsessionduration
         '''
         result = self._values.get("max_session_duration")
+        return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def max_signin_session_duration(self) -> typing.Optional[jsii.Number]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-maxsigninsessionduration
+        '''
+        result = self._values.get("max_signin_session_duration")
         return typing.cast(typing.Optional[jsii.Number], result)
 
     @builtins.property
@@ -4769,6 +5101,20 @@ class CfnSAMLProvider(
         cfn_saml_provider = iam.CfnSAMLProvider(self, "MyCfnSAMLProvider",
             add_private_key="addPrivateKey",
             assertion_encryption_mode="assertionEncryptionMode",
+            context_provider=iam.CfnSAMLProvider.ContextProviderProperty(
+                subject_source_key="subjectSourceKey",
+        
+                # the properties below are optional
+                key_definition_list=[iam.CfnSAMLProvider.ContextProviderKeyDefinitionProperty(
+                    source_key="sourceKey",
+        
+                    # the properties below are optional
+                    target_key="targetKey"
+                )],
+                subject_type_source_key="subjectTypeSourceKey",
+                subject_type_value="subjectTypeValue"
+            ),
+            identity_center_instance_arn="identityCenterInstanceArn",
             name="name",
             private_key_list=[iam.CfnSAMLProvider.SAMLPrivateKeyProperty(
                 key_id="keyId",
@@ -4790,6 +5136,8 @@ class CfnSAMLProvider(
         *,
         add_private_key: typing.Optional[builtins.str] = None,
         assertion_encryption_mode: typing.Optional[builtins.str] = None,
+        context_provider: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSAMLProvider.ContextProviderProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        identity_center_instance_arn: typing.Optional[builtins.str] = None,
         name: typing.Optional[builtins.str] = None,
         private_key_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSAMLProvider.SAMLPrivateKeyProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         remove_private_key: typing.Optional[builtins.str] = None,
@@ -4802,6 +5150,8 @@ class CfnSAMLProvider(
         :param id: Construct identifier for this resource (unique in its scope).
         :param add_private_key: Specifies the new private key from your external identity provider. The private key must be a .pem file that uses AES-GCM or AES-CBC encryption algorithm to decrypt SAML assertions.
         :param assertion_encryption_mode: Specifies the encryption setting for the SAML provider.
+        :param context_provider: The context provider configuration for the SAML provider (Trusted Context Injection).
+        :param identity_center_instance_arn: The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.
         :param name: The name of the provider to create. This parameter allows (through its `regex pattern <https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex>`_ ) a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: _+=,.@-
         :param private_key_list: The private key metadata for the SAML provider.
         :param remove_private_key: The Key ID of the private key to remove.
@@ -4815,6 +5165,8 @@ class CfnSAMLProvider(
         props = CfnSAMLProviderProps(
             add_private_key=add_private_key,
             assertion_encryption_mode=assertion_encryption_mode,
+            context_provider=context_provider,
+            identity_center_instance_arn=identity_center_instance_arn,
             name=name,
             private_key_list=private_key_list,
             remove_private_key=remove_private_key,
@@ -4891,6 +5243,17 @@ class CfnSAMLProvider(
         return typing.cast(builtins.str, jsii.get(self, "attrArn"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrIdentityStoreArn")
+    def attr_identity_store_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the identity store associated with the IAM Identity Center instance.
+
+        This is derived and read-only.
+
+        :cloudformationAttribute: IdentityStoreArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrIdentityStoreArn"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrSamlProviderUuid")
     def attr_saml_provider_uuid(self) -> builtins.str:
         '''The unique identifier assigned to the SAML provider.
@@ -4946,6 +5309,40 @@ class CfnSAMLProvider(
             type_hints = cached_type_hints(_typecheckingstub__b22ac38ad8a3fd6af168b0c9077c481244d37477d750cb3920773c2aa0381628)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "assertionEncryptionMode", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="contextProvider")
+    def context_provider(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderProperty"]]:
+        '''The context provider configuration for the SAML provider (Trusted Context Injection).'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderProperty"]], jsii.get(self, "contextProvider"))
+
+    @context_provider.setter
+    def context_provider(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c4b8367c9e1cc9356b0a7c049a8dde05f6b400eb143001e0752a4e8c55f37ebf)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "contextProvider", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="identityCenterInstanceArn")
+    def identity_center_instance_arn(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "identityCenterInstanceArn"))
+
+    @identity_center_instance_arn.setter
+    def identity_center_instance_arn(
+        self,
+        value: typing.Optional[builtins.str],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__81c5f0214f40b2080728c587ac5257bb5ddfd2c872ab4160691016df92fc317d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "identityCenterInstanceArn", value)
 
     @builtins.property
     @jsii.member(jsii_name="name")
@@ -5019,6 +5416,200 @@ class CfnSAMLProvider(
             type_hints = cached_type_hints(_typecheckingstub__b139c04642da2a9b428a58eb37077beb7f9b79971517b5fd95e8c7dbfa322e67)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tagsRaw", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_iam.CfnSAMLProvider.ContextProviderKeyDefinitionProperty",
+        jsii_struct_bases=[],
+        name_mapping={"source_key": "sourceKey", "target_key": "targetKey"},
+    )
+    class ContextProviderKeyDefinitionProperty:
+        def __init__(
+            self,
+            *,
+            source_key: builtins.str,
+            target_key: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''A source-to-target key mapping for the context provider.
+
+            :param source_key: The source key in the identity provider assertion.
+            :param target_key: The target key to map the source key to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextproviderkeydefinition.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_iam as iam
+                
+                context_provider_key_definition_property = iam.CfnSAMLProvider.ContextProviderKeyDefinitionProperty(
+                    source_key="sourceKey",
+                
+                    # the properties below are optional
+                    target_key="targetKey"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a622cf6282239e08652005a42ddbad3fa7dfd1ab2011370dcfee297fc3a7efc7)
+                check_type(argname="argument source_key", value=source_key, expected_type=type_hints["source_key"])
+                check_type(argname="argument target_key", value=target_key, expected_type=type_hints["target_key"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "source_key": source_key,
+            }
+            if target_key is not None:
+                self._values["target_key"] = target_key
+
+        @builtins.property
+        def source_key(self) -> builtins.str:
+            '''The source key in the identity provider assertion.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextproviderkeydefinition.html#cfn-iam-samlprovider-contextproviderkeydefinition-sourcekey
+            '''
+            result = self._values.get("source_key")
+            assert result is not None, "Required property 'source_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def target_key(self) -> typing.Optional[builtins.str]:
+            '''The target key to map the source key to.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextproviderkeydefinition.html#cfn-iam-samlprovider-contextproviderkeydefinition-targetkey
+            '''
+            result = self._values.get("target_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ContextProviderKeyDefinitionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_iam.CfnSAMLProvider.ContextProviderProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "subject_source_key": "subjectSourceKey",
+            "key_definition_list": "keyDefinitionList",
+            "subject_type_source_key": "subjectTypeSourceKey",
+            "subject_type_value": "subjectTypeValue",
+        },
+    )
+    class ContextProviderProperty:
+        def __init__(
+            self,
+            *,
+            subject_source_key: builtins.str,
+            key_definition_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSAMLProvider.ContextProviderKeyDefinitionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            subject_type_source_key: typing.Optional[builtins.str] = None,
+            subject_type_value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The context provider configuration for the SAML provider (Trusted Context Injection).
+
+            :param subject_source_key: The source key from the identity provider assertion used to derive the subject.
+            :param key_definition_list: A list of source-to-target key mappings, up to 10. Order is not significant.
+            :param subject_type_source_key: The source key from the identity provider assertion used to derive the subject type. Mutually exclusive with SubjectTypeValue.
+            :param subject_type_value: The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextprovider.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_iam as iam
+                
+                context_provider_property = iam.CfnSAMLProvider.ContextProviderProperty(
+                    subject_source_key="subjectSourceKey",
+                
+                    # the properties below are optional
+                    key_definition_list=[iam.CfnSAMLProvider.ContextProviderKeyDefinitionProperty(
+                        source_key="sourceKey",
+                
+                        # the properties below are optional
+                        target_key="targetKey"
+                    )],
+                    subject_type_source_key="subjectTypeSourceKey",
+                    subject_type_value="subjectTypeValue"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__f7f8a5a3df5c78d4e9e36e95d646137a02dbf2112b8f4f3e45b1492bed811c9b)
+                check_type(argname="argument subject_source_key", value=subject_source_key, expected_type=type_hints["subject_source_key"])
+                check_type(argname="argument key_definition_list", value=key_definition_list, expected_type=type_hints["key_definition_list"])
+                check_type(argname="argument subject_type_source_key", value=subject_type_source_key, expected_type=type_hints["subject_type_source_key"])
+                check_type(argname="argument subject_type_value", value=subject_type_value, expected_type=type_hints["subject_type_value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "subject_source_key": subject_source_key,
+            }
+            if key_definition_list is not None:
+                self._values["key_definition_list"] = key_definition_list
+            if subject_type_source_key is not None:
+                self._values["subject_type_source_key"] = subject_type_source_key
+            if subject_type_value is not None:
+                self._values["subject_type_value"] = subject_type_value
+
+        @builtins.property
+        def subject_source_key(self) -> builtins.str:
+            '''The source key from the identity provider assertion used to derive the subject.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextprovider.html#cfn-iam-samlprovider-contextprovider-subjectsourcekey
+            '''
+            result = self._values.get("subject_source_key")
+            assert result is not None, "Required property 'subject_source_key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def key_definition_list(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderKeyDefinitionProperty"]]]]:
+            '''A list of source-to-target key mappings, up to 10.
+
+            Order is not significant.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextprovider.html#cfn-iam-samlprovider-contextprovider-keydefinitionlist
+            '''
+            result = self._values.get("key_definition_list")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderKeyDefinitionProperty"]]]], result)
+
+        @builtins.property
+        def subject_type_source_key(self) -> typing.Optional[builtins.str]:
+            '''The source key from the identity provider assertion used to derive the subject type.
+
+            Mutually exclusive with SubjectTypeValue.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextprovider.html#cfn-iam-samlprovider-contextprovider-subjecttypesourcekey
+            '''
+            result = self._values.get("subject_type_source_key")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def subject_type_value(self) -> typing.Optional[builtins.str]:
+            '''The static subject type value.
+
+            Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-samlprovider-contextprovider.html#cfn-iam-samlprovider-contextprovider-subjecttypevalue
+            '''
+            result = self._values.get("subject_type_value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ContextProviderProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_iam.CfnSAMLProvider.SAMLPrivateKeyProperty",
@@ -5095,6 +5686,8 @@ class CfnSAMLProvider(
     name_mapping={
         "add_private_key": "addPrivateKey",
         "assertion_encryption_mode": "assertionEncryptionMode",
+        "context_provider": "contextProvider",
+        "identity_center_instance_arn": "identityCenterInstanceArn",
         "name": "name",
         "private_key_list": "privateKeyList",
         "remove_private_key": "removePrivateKey",
@@ -5108,6 +5701,8 @@ class CfnSAMLProviderProps:
         *,
         add_private_key: typing.Optional[builtins.str] = None,
         assertion_encryption_mode: typing.Optional[builtins.str] = None,
+        context_provider: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSAMLProvider.ContextProviderProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        identity_center_instance_arn: typing.Optional[builtins.str] = None,
         name: typing.Optional[builtins.str] = None,
         private_key_list: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnSAMLProvider.SAMLPrivateKeyProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         remove_private_key: typing.Optional[builtins.str] = None,
@@ -5118,6 +5713,8 @@ class CfnSAMLProviderProps:
 
         :param add_private_key: Specifies the new private key from your external identity provider. The private key must be a .pem file that uses AES-GCM or AES-CBC encryption algorithm to decrypt SAML assertions.
         :param assertion_encryption_mode: Specifies the encryption setting for the SAML provider.
+        :param context_provider: The context provider configuration for the SAML provider (Trusted Context Injection).
+        :param identity_center_instance_arn: The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.
         :param name: The name of the provider to create. This parameter allows (through its `regex pattern <https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex>`_ ) a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: _+=,.@-
         :param private_key_list: The private key metadata for the SAML provider.
         :param remove_private_key: The Key ID of the private key to remove.
@@ -5137,6 +5734,20 @@ class CfnSAMLProviderProps:
             cfn_saml_provider_props = iam.CfnSAMLProviderProps(
                 add_private_key="addPrivateKey",
                 assertion_encryption_mode="assertionEncryptionMode",
+                context_provider=iam.CfnSAMLProvider.ContextProviderProperty(
+                    subject_source_key="subjectSourceKey",
+            
+                    # the properties below are optional
+                    key_definition_list=[iam.CfnSAMLProvider.ContextProviderKeyDefinitionProperty(
+                        source_key="sourceKey",
+            
+                        # the properties below are optional
+                        target_key="targetKey"
+                    )],
+                    subject_type_source_key="subjectTypeSourceKey",
+                    subject_type_value="subjectTypeValue"
+                ),
+                identity_center_instance_arn="identityCenterInstanceArn",
                 name="name",
                 private_key_list=[iam.CfnSAMLProvider.SAMLPrivateKeyProperty(
                     key_id="keyId",
@@ -5154,6 +5765,8 @@ class CfnSAMLProviderProps:
             type_hints = cached_type_hints(_typecheckingstub__753bbb479e0c0a542a8456d357a3312bedbcc25e8753ca69dabd0ebf09aa6de7)
             check_type(argname="argument add_private_key", value=add_private_key, expected_type=type_hints["add_private_key"])
             check_type(argname="argument assertion_encryption_mode", value=assertion_encryption_mode, expected_type=type_hints["assertion_encryption_mode"])
+            check_type(argname="argument context_provider", value=context_provider, expected_type=type_hints["context_provider"])
+            check_type(argname="argument identity_center_instance_arn", value=identity_center_instance_arn, expected_type=type_hints["identity_center_instance_arn"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument private_key_list", value=private_key_list, expected_type=type_hints["private_key_list"])
             check_type(argname="argument remove_private_key", value=remove_private_key, expected_type=type_hints["remove_private_key"])
@@ -5164,6 +5777,10 @@ class CfnSAMLProviderProps:
             self._values["add_private_key"] = add_private_key
         if assertion_encryption_mode is not None:
             self._values["assertion_encryption_mode"] = assertion_encryption_mode
+        if context_provider is not None:
+            self._values["context_provider"] = context_provider
+        if identity_center_instance_arn is not None:
+            self._values["identity_center_instance_arn"] = identity_center_instance_arn
         if name is not None:
             self._values["name"] = name
         if private_key_list is not None:
@@ -5193,6 +5810,26 @@ class CfnSAMLProviderProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-samlprovider.html#cfn-iam-samlprovider-assertionencryptionmode
         '''
         result = self._values.get("assertion_encryption_mode")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def context_provider(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderProperty"]]:
+        '''The context provider configuration for the SAML provider (Trusted Context Injection).
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-samlprovider.html#cfn-iam-samlprovider-contextprovider
+        '''
+        result = self._values.get("context_provider")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnSAMLProvider.ContextProviderProperty"]], result)
+
+    @builtins.property
+    def identity_center_instance_arn(self) -> typing.Optional[builtins.str]:
+        '''The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-samlprovider.html#cfn-iam-samlprovider-identitycenterinstancearn
+        '''
+        result = self._values.get("identity_center_instance_arn")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -5958,6 +6595,7 @@ class CfnUser(
                 password="password",
         
                 # the properties below are optional
+                max_signin_session_duration=123,
                 password_reset_required=False
             ),
             managed_policy_arns=["managedPolicyArns"],
@@ -6234,6 +6872,7 @@ class CfnUser(
         jsii_struct_bases=[],
         name_mapping={
             "password": "password",
+            "max_signin_session_duration": "maxSigninSessionDuration",
             "password_reset_required": "passwordResetRequired",
         },
     )
@@ -6242,6 +6881,7 @@ class CfnUser(
             self,
             *,
             password: builtins.str,
+            max_signin_session_duration: typing.Optional[jsii.Number] = None,
             password_reset_required: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         ) -> None:
             '''Creates a password for the specified user, giving the user the ability to access AWS services through the AWS Management Console .
@@ -6249,6 +6889,7 @@ class CfnUser(
             For more information about managing passwords, see `Managing Passwords <https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_ManagingLogins.html>`_ in the *IAM User Guide* .
 
             :param password: The user's password.
+            :param max_signin_session_duration: 
             :param password_reset_required: Specifies whether the user is required to set a new password on next sign-in.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-user-loginprofile.html
@@ -6264,16 +6905,20 @@ class CfnUser(
                     password="password",
                 
                     # the properties below are optional
+                    max_signin_session_duration=123,
                     password_reset_required=False
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__9b9798165bbdd5df9e80975dc2c6efce6bd25d4f2cb0e4afb86f5dd32cb51e5a)
                 check_type(argname="argument password", value=password, expected_type=type_hints["password"])
+                check_type(argname="argument max_signin_session_duration", value=max_signin_session_duration, expected_type=type_hints["max_signin_session_duration"])
                 check_type(argname="argument password_reset_required", value=password_reset_required, expected_type=type_hints["password_reset_required"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "password": password,
             }
+            if max_signin_session_duration is not None:
+                self._values["max_signin_session_duration"] = max_signin_session_duration
             if password_reset_required is not None:
                 self._values["password_reset_required"] = password_reset_required
 
@@ -6286,6 +6931,14 @@ class CfnUser(
             result = self._values.get("password")
             assert result is not None, "Required property 'password' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def max_signin_session_duration(self) -> typing.Optional[jsii.Number]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-iam-user-loginprofile.html#cfn-iam-user-loginprofile-maxsigninsessionduration
+            '''
+            result = self._values.get("max_signin_session_duration")
+            return typing.cast(typing.Optional[jsii.Number], result)
 
         @builtins.property
         def password_reset_required(
@@ -6716,6 +7369,7 @@ class CfnUserProps:
                     password="password",
             
                     # the properties below are optional
+                    max_signin_session_duration=123,
                     password_reset_required=False
                 ),
                 managed_policy_arns=["managedPolicyArns"],
@@ -7860,20 +8514,35 @@ class Effect(enum.Enum):
 
     Example::
 
-        # books: apigateway.Resource
-        # iam_user: iam.User
+        from aws_cdk.aws_apigatewayv2_authorizers import WebSocketIamAuthorizer
+        from aws_cdk.aws_apigatewayv2_integrations import WebSocketLambdaIntegration
+        
+        # This function handles your connect route
+        # connect_handler: lambda.Function
         
         
-        get_books = books.add_method("GET", apigateway.HttpIntegration("http://amazon.com"),
-            authorization_type=apigateway.AuthorizationType.IAM
+        web_socket_api = apigwv2.WebSocketApi(self, "WebSocketApi")
+        
+        web_socket_api.add_route("$connect",
+            integration=WebSocketLambdaIntegration("Integration", connect_handler),
+            authorizer=WebSocketIamAuthorizer()
         )
         
-        iam_user.attach_inline_policy(iam.Policy(self, "AllowBooks",
+        # Create an IAM user (identity)
+        user = iam.User(self, "User")
+        
+        web_socket_arn = Stack.of(self).format_arn(
+            service="execute-api",
+            resource=web_socket_api.api_id
+        )
+        
+        # Grant access to the IAM user
+        user.attach_inline_policy(iam.Policy(self, "AllowInvoke",
             statements=[
                 iam.PolicyStatement(
                     actions=["execute-api:Invoke"],
                     effect=iam.Effect.ALLOW,
-                    resources=[get_books.method_arn]
+                    resources=[web_socket_arn]
                 )
             ]
         ))
@@ -9447,7 +10116,7 @@ class IOidcProvider(
     @builtins.property
     @jsii.member(jsii_name="openIdConnectProviderIssuer")
     def open_id_connect_provider_issuer(self) -> builtins.str:
-        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept `iam.IOpenIdConnectProvider.
+        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept ``iam.IOpenIdConnectProvider``.
 
         Use ``oidcProviderIssuer`` instead. This property exists for backward compatibility with existing constructs as migrating between the 2 constructs (OpenIdConnectProvider and OidcProviderNative) is not reasonably feasible as it requires a manual step (cdk import) since the resource type is changing between OpenIdConnectProvider and OidcProviderNative.
         '''
@@ -9492,7 +10161,7 @@ class _IOidcProviderProxy(
     @builtins.property
     @jsii.member(jsii_name="openIdConnectProviderIssuer")
     def open_id_connect_provider_issuer(self) -> builtins.str:
-        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept `iam.IOpenIdConnectProvider.
+        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept ``iam.IOpenIdConnectProvider``.
 
         Use ``oidcProviderIssuer`` instead. This property exists for backward compatibility with existing constructs as migrating between the 2 constructs (OpenIdConnectProvider and OidcProviderNative) is not reasonably feasible as it requires a manual step (cdk import) since the resource type is changing between OpenIdConnectProvider and OidcProviderNative.
         '''
@@ -10255,7 +10924,7 @@ class ManagedPolicy(
         :param document: Initial PolicyDocument to use for this ManagedPolicy. If omited, any ``PolicyStatement`` provided in the ``statements`` property will be applied against the empty default ``PolicyDocument``. Default: - An empty policy.
         :param groups: Groups to attach this policy to. You can also use ``attachToGroup(group)`` to attach this policy to a group. Default: - No groups.
         :param managed_policy_name: The name of the managed policy. If you specify multiple policies for an entity, specify unique names. For example, if you specify a list of policies for an IAM role, each policy must have a unique name. Default: - A name is automatically generated.
-        :param path: The path for the policy. This parameter allows (through its regex pattern) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! (\\u0021) through the DEL character (\\u007F), including most punctuation characters, digits, and upper and lowercased letters. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: - "/"
+        :param path: The path for the policy. This parameter allows (through its regex pattern) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! (``\\u0021``) through the DEL character (``\\u007F``), including most punctuation characters, digits, and upper and lowercased letters. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: - "/"
         :param roles: Roles to attach this policy to. You can also use ``attachToRole(role)`` to attach this policy to a role. Default: - No roles.
         :param statements: Initial set of permissions to add to this policy document. You can also use ``addPermission(statement)`` to add permissions later. Default: - No statements.
         :param users: Users to attach this policy to. You can also use ``attachToUser(user)`` to attach this policy to a user. Default: - No users.
@@ -10493,7 +11162,7 @@ class ManagedPolicyProps:
         :param document: Initial PolicyDocument to use for this ManagedPolicy. If omited, any ``PolicyStatement`` provided in the ``statements`` property will be applied against the empty default ``PolicyDocument``. Default: - An empty policy.
         :param groups: Groups to attach this policy to. You can also use ``attachToGroup(group)`` to attach this policy to a group. Default: - No groups.
         :param managed_policy_name: The name of the managed policy. If you specify multiple policies for an entity, specify unique names. For example, if you specify a list of policies for an IAM role, each policy must have a unique name. Default: - A name is automatically generated.
-        :param path: The path for the policy. This parameter allows (through its regex pattern) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! (\\u0021) through the DEL character (\\u007F), including most punctuation characters, digits, and upper and lowercased letters. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: - "/"
+        :param path: The path for the policy. This parameter allows (through its regex pattern) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the ! (``\\u0021``) through the DEL character (``\\u007F``), including most punctuation characters, digits, and upper and lowercased letters. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: - "/"
         :param roles: Roles to attach this policy to. You can also use ``attachToRole(role)`` to attach this policy to a role. Default: - No roles.
         :param statements: Initial set of permissions to add to this policy document. You can also use ``addPermission(statement)`` to add permissions later. Default: - No statements.
         :param users: Users to attach this policy to. You can also use ``attachToUser(user)`` to attach this policy to a user. Default: - No users.
@@ -10621,7 +11290,7 @@ class ManagedPolicyProps:
 
         This parameter allows (through its regex pattern) a string of characters
         consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes.
-        In addition, it can contain any ASCII character from the ! (\\u0021) through the DEL character (\\u007F),
+        In addition, it can contain any ASCII character from the ! (``\\u0021``) through the DEL character (``\\u007F``),
         including most punctuation characters, digits, and upper and lowercased letters.
 
         For more information about paths, see IAM Identifiers in the IAM User Guide.
@@ -10811,7 +11480,7 @@ class OidcProviderNative(
     @builtins.property
     @jsii.member(jsii_name="openIdConnectProviderIssuer")
     def open_id_connect_provider_issuer(self) -> builtins.str:
-        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept `iam.IOpenIdConnectProvider.
+        '''Alias for ``oidcProviderIssuer`` to maintain backwards compatibility for constructs which accept ``iam.IOpenIdConnectProvider``.
 
         Use ``oidcProviderIssuer`` instead. This property exists for backward compatibility with existing constructs as migrating between the 2 constructs (OpenIdConnectProvider and OidcProviderNative) is not reasonably feasible as it requires a manual step (cdk import) since the resource type is changing between OpenIdConnectProvider and OidcProviderNative.
         '''
@@ -11523,6 +12192,12 @@ class PolicyDocument(
 
         jsii.create(self.__class__, self, [props])
 
+    @builtins.property
+    @jsii.member(jsii_name="typeHint")
+    def type_hint(self) -> typing.Optional["_aws_cdk_0cae9daa.ResolutionTypeHint"]:
+        '''The type that this token will likely resolve to.'''
+        return None
+
     @jsii.member(jsii_name="fromJson")
     @builtins.classmethod
     def from_json(cls, obj: typing.Any) -> "PolicyDocument":
@@ -11953,34 +12628,32 @@ class PolicyStatement(
 ):
     '''Represents a statement in an IAM policy document.
 
-    :exampleMetadata: lit=aws-ec2/test/integ.vpc-endpoint.lit.ts infused
+    :exampleMetadata: fixture=default infused
 
     Example::
 
-        # Add gateway endpoints when creating the VPC
-        vpc = ec2.Vpc(self, "MyVpc",
-            gateway_endpoints={
-                "S3": cdk.aws_ec2.GatewayVpcEndpointOptions(
-                    service=ec2.GatewayVpcEndpointAwsService.S3
-                )
-            }
+        execution_role = iam.Role(self, "EvaluationRole",
+            assumed_by=iam.ServicePrincipal("bedrock-agentcore.amazonaws.com"),
+            description="Custom role for online evaluation"
         )
         
-        # Alternatively gateway endpoints can be added on the VPC
-        dynamo_db_endpoint = vpc.add_gateway_endpoint("DynamoDbEndpoint",
-            service=ec2.GatewayVpcEndpointAwsService.DYNAMODB
-        )
+        # Add required permissions
+        execution_role.add_to_principal_policy(iam.PolicyStatement(
+            actions=["logs:DescribeLogGroups", "logs:GetQueryResults", "logs:StartQuery"
+            ],
+            resources=["arn:aws:logs:*:*:log-group:/aws/bedrock-agentcore/*"]
+        ))
         
-        # This allows to customize the endpoint policy
-        dynamo_db_endpoint.add_to_policy(
-            iam.PolicyStatement( # Restrict to listing and describing tables
-                principals=[iam.AnyPrincipal()],
-                actions=["dynamodb:DescribeTable", "dynamodb:ListTables"],
-                resources=["*"]))
-        
-        # Add an interface endpoint
-        vpc.add_interface_endpoint("EcrDockerEndpoint",
-            service=ec2.InterfaceVpcEndpointAwsService.ECR_DOCKER
+        evaluation = agentcore.OnlineEvaluationConfig(self, "CustomRoleEval",
+            online_evaluation_config_name="custom_role_evaluation",
+            evaluators=[
+                agentcore.EvaluatorSelector.builtin(agentcore.BuiltinEvaluator.HELPFULNESS)
+            ],
+            data_source=agentcore.DataSourceConfig.from_cloud_watch_logs(
+                log_group_names=["/aws/bedrock-agentcore/my-agent"],
+                service_names=["my-agent.default"]
+            ),
+            execution_role=execution_role
         )
     '''
 
@@ -12562,7 +13235,7 @@ class PolicyStatementProps:
             )
             
             # Add required permissions
-            execution_role.add_to_policy(iam.PolicyStatement(
+            execution_role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["logs:DescribeLogGroups", "logs:GetQueryResults", "logs:StartQuery"
                 ],
                 resources=["arn:aws:logs:*:*:log-group:/aws/bedrock-agentcore/*"]
@@ -12721,7 +13394,7 @@ class PrincipalPolicyFragment(
 
     Generally, a principal looks like::
 
-       { '<TYPE>': ['ID', 'ID', ...] }
+       `{ '<TYPE>': ['ID', 'ID', ...] }`
 
     And this is also the type of the field ``principalJson``.  However, there is a
     special type of principal that is just the string '*', which is treated
@@ -13095,7 +13768,7 @@ class RoleProps:
         :param managed_policies: A list of managed policies associated with this role. You can add managed policies later using ``addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName))``. Default: - No managed policies.
         :param max_session_duration: The maximum session duration that you want to set for the specified role. This setting can have a value from 1 hour (3600sec) to 12 (43200sec) hours. Anyone who assumes the role from the AWS CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. Default: Duration.hours(1)
         :param path: The path associated with this role. For information about IAM paths, see Friendly Names and Paths in IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param role_name: A name for the IAM role. For valid values, see the RoleName parameter for the CreateRole action in the IAM API Reference. IMPORTANT: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the role name.
 
         :exampleMetadata: infused
@@ -13104,17 +13777,15 @@ class RoleProps:
 
             # vpc: ec2.Vpc
             
-            
-            log_group = logs.LogGroup(self, "MyCustomLogGroup")
-            
-            role = iam.Role(self, "MyCustomRole",
-                assumed_by=iam.ServicePrincipal("vpc-flow-logs.amazonaws.com")
+            cluster = rds.DatabaseCluster(self, "Database",
+                engine=rds.DatabaseClusterEngine.aurora_mysql(
+                    version=rds.AuroraMysqlEngineVersion.VER_3_03_0
+                ),
+                writer=rds.ClusterInstance.provisioned("writer"),
+                vpc=vpc
             )
-            
-            ec2.FlowLog(self, "FlowLog",
-                resource_type=ec2.FlowLogResourceType.from_vpc(vpc),
-                destination=ec2.FlowLogDestination.to_cloud_watch_logs(log_group, role)
-            )
+            role = iam.Role(self, "AppRole", assumed_by=iam.ServicePrincipal("someservice.amazonaws.com"))
+            cluster.grant_connect(role, "somedbuser")
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9c9223cb9fa6dff45ee4fd7013629ab18542c2499a83f542c5405968fad2287c)
@@ -13228,7 +13899,7 @@ class RoleProps:
 
         :default: Duration.hours(1)
 
-        :link: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html
+        :see: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html
         '''
         result = self._values.get("max_session_duration")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Duration"], result)
@@ -13255,9 +13926,11 @@ class RoleProps:
         the actions that are allowed by both its identity-based policies and its
         permissions boundaries.
 
+        See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary}
+
         :default: - No permissions boundary.
 
-        :link: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+        :see: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
         '''
         result = self._values.get("permissions_boundary")
         return typing.cast(typing.Optional["IManagedPolicy"], result)
@@ -13395,7 +14068,7 @@ class SamlProvider(
         :param scope: -
         :param id: -
         :param metadata_document: An XML document generated by an identity provider (IdP) that supports SAML 2.0. The document includes the issuer's name, expiration information, and keys that can be used to validate the SAML authentication response (assertions) that are received from the IdP. You must generate the metadata document using the identity management software that is used as your organization's IdP.
-        :param name: The name of the provider to create. This parameter allows a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: _+=,.@- Length must be between 1 and 128 characters. Default: - a CloudFormation generated name
+        :param name: The name of the provider to create. This parameter allows a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: ``_+=,.@-`` Length must be between 1 and 128 characters. Default: - a CloudFormation generated name
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__75c8a0ae91cf9a623b67a15b867de0473fa7870f3d3806ea585381a9a32222a2)
@@ -13461,7 +14134,7 @@ class SamlProviderProps:
         '''Properties for a SAML provider.
 
         :param metadata_document: An XML document generated by an identity provider (IdP) that supports SAML 2.0. The document includes the issuer's name, expiration information, and keys that can be used to validate the SAML authentication response (assertions) that are received from the IdP. You must generate the metadata document using the identity management software that is used as your organization's IdP.
-        :param name: The name of the provider to create. This parameter allows a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: _+=,.@- Length must be between 1 and 128 characters. Default: - a CloudFormation generated name
+        :param name: The name of the provider to create. This parameter allows a string of characters consisting of upper and lowercase alphanumeric characters with no spaces. You can also include any of the following characters: ``_+=,.@-`` Length must be between 1 and 128 characters. Default: - a CloudFormation generated name
 
         :exampleMetadata: infused
 
@@ -13497,7 +14170,7 @@ class SamlProviderProps:
 
         This parameter allows a string of characters consisting of upper and
         lowercase alphanumeric characters with no spaces. You can also include
-        any of the following characters: _+=,.@-
+        any of the following characters: ``_+=,.@-``
 
         Length must be between 1 and 128 characters.
 
@@ -13571,13 +14244,13 @@ class ServicePrincipalOpts:
                 arn_format=ArnFormat.COLON_RESOURCE_NAME,
                 resource_name=f"/aws/codebuild/{project.projectName}"
             )
-            build_role.add_to_policy(iam.PolicyStatement(
+            build_role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
                 resources=[log_group_arn, f"{logGroupArn}:*"]
             ))
             
             # Publish test and coverage reports
-            build_role.add_to_policy(iam.PolicyStatement(
+            build_role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["codebuild:CreateReportGroup", "codebuild:CreateReport", "codebuild:UpdateReport", "codebuild:BatchPutTestCases", "codebuild:BatchPutCodeCoverages"
                 ],
                 resources=[Stack.of(project).format_arn(
@@ -13593,7 +14266,7 @@ class ServicePrincipalOpts:
             # codeBuildCloneOutput: true). Use your connection ARN's service prefix for both the
             # action and the condition key: `codeconnections` here, `codestar-connections` for older
             # connections.
-            build_role.add_to_policy(iam.PolicyStatement(
+            build_role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["codeconnections:UseConnection"],
                 resources=[connection_arn],
                 conditions={"StringEquals": {"codeconnections:FullRepositoryId": "my-org/my-repo"}}
@@ -13705,11 +14378,32 @@ class UnknownPrincipal(
 
         jsii.create(self.__class__, self, [props])
 
+    @builtins.property
+    @jsii.member(jsii_name="principalAccount")
+    def principal_account(self) -> typing.Optional[builtins.str]:
+        '''The AWS account ID of this principal.
+
+        Can be undefined when the account is not known
+        (for example, for service principals).
+        Can be a Token - in that case,
+        it's assumed to be AWS::AccountId.
+        '''
+        return None
+
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0427f0b3c82f050501fde1f37f0708213ce2880cf76710cab2373a0fce6fbf0a)
@@ -13881,7 +14575,7 @@ class UserProps:
         :param password: The password for the user. This is required so the user can access the AWS Management Console. You can use ``SecretValue.unsafePlainText`` to specify a password in plain text or use ``secretsmanager.Secret.fromSecretAttributes`` to reference a secret in Secrets Manager. Default: - User won't be able to access the management console without a password.
         :param password_reset_required: Specifies whether the user is required to set a new password the next time the user logs in to the AWS Management Console. If this is set to 'true', you must also specify "initialPassword". Default: false
         :param path: The path for the user name. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param user_name: A name for the IAM user. For valid values, see the UserName parameter for the CreateUser action in the IAM API Reference. If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the user name. If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - Generated by CloudFormation (recommended)
 
         :exampleMetadata: lit=aws-iam/test/example.attaching.lit.ts infused
@@ -13990,9 +14684,11 @@ class UserProps:
         the actions that are allowed by both its identity-based policies and its
         permissions boundaries.
 
+        See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary}
+
         :default: - No permissions boundary.
 
-        :link: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+        :see: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
         '''
         result = self._values.get("permissions_boundary")
         return typing.cast(typing.Optional["IManagedPolicy"], result)
@@ -14785,7 +15481,7 @@ class LazyRole(
         :param managed_policies: A list of managed policies associated with this role. You can add managed policies later using ``addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName))``. Default: - No managed policies.
         :param max_session_duration: The maximum session duration that you want to set for the specified role. This setting can have a value from 1 hour (3600sec) to 12 (43200sec) hours. Anyone who assumes the role from the AWS CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. Default: Duration.hours(1)
         :param path: The path associated with this role. For information about IAM paths, see Friendly Names and Paths in IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param role_name: A name for the IAM role. For valid values, see the RoleName parameter for the CreateRole action in the IAM API Reference. IMPORTANT: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the role name.
         '''
         if __debug__:
@@ -14819,9 +15515,18 @@ class LazyRole(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c166a85c28147c9f37dcd0918c774393f73316341430625933ab60ba8c826890)
@@ -14993,7 +15698,7 @@ class LazyRoleProps(RoleProps):
         :param managed_policies: A list of managed policies associated with this role. You can add managed policies later using ``addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName))``. Default: - No managed policies.
         :param max_session_duration: The maximum session duration that you want to set for the specified role. This setting can have a value from 1 hour (3600sec) to 12 (43200sec) hours. Anyone who assumes the role from the AWS CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. Default: Duration.hours(1)
         :param path: The path associated with this role. For information about IAM paths, see Friendly Names and Paths in IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param role_name: A name for the IAM role. For valid values, see the RoleName parameter for the CreateRole action in the IAM API Reference. IMPORTANT: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the role name.
 
         :exampleMetadata: fixture=_generated
@@ -15137,7 +15842,7 @@ class LazyRoleProps(RoleProps):
 
         :default: Duration.hours(1)
 
-        :link: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html
+        :see: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html
         '''
         result = self._values.get("max_session_duration")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Duration"], result)
@@ -15164,9 +15869,11 @@ class LazyRoleProps(RoleProps):
         the actions that are allowed by both its identity-based policies and its
         permissions boundaries.
 
+        See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary}
+
         :default: - No permissions boundary.
 
-        :link: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
+        :see: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
         '''
         result = self._values.get("permissions_boundary")
         return typing.cast(typing.Optional["IManagedPolicy"], result)
@@ -15251,9 +15958,18 @@ class PrincipalBase(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__45b95100f32cd1955075f2549ccdf50ea07eb9fac9da91437affa72fa70479f9)
@@ -15455,9 +16171,18 @@ class PrincipalWithConditions(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__de4963000e34b16a5638f4c44067171e566faa24c22a4a7cc74d90b52ec2976a)
@@ -15603,7 +16328,7 @@ class Role(
         :param managed_policies: A list of managed policies associated with this role. You can add managed policies later using ``addManagedPolicy(ManagedPolicy.fromAwsManagedPolicyName(policyName))``. Default: - No managed policies.
         :param max_session_duration: The maximum session duration that you want to set for the specified role. This setting can have a value from 1 hour (3600sec) to 12 (43200sec) hours. Anyone who assumes the role from the AWS CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. Default: Duration.hours(1)
         :param path: The path associated with this role. For information about IAM paths, see Friendly Names and Paths in IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param role_name: A name for the IAM role. For valid values, see the RoleName parameter for the CreateRole action in the IAM API Reference. IMPORTANT: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - AWS CloudFormation generates a unique physical ID and uses that ID for the role name.
         '''
         if __debug__:
@@ -15810,9 +16535,18 @@ class Role(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__138765eba0bce05f18e74c04f9874eca5b353ef80b5afc6a733d36c809ed5a25)
@@ -15842,8 +16576,6 @@ class Role(
         Because in this case, this construct does not have a CfnResource in the tree.
 
         :param policy: RemovalPolicy.
-
-        :override: true
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__ecbef57382fe1ab141db87fe0168ddbad51b2e3c7a9ebc9c39c4f2f839a3e4bf)
@@ -16015,20 +16747,17 @@ class ServicePrincipal(
 
     Example::
 
-        # cluster: ecs.Cluster
+        # vpc: ec2.Vpc
         
-        role = iam.Role(self, "EventsRole",
-            assumed_by=iam.ServicePrincipal("events.amazonaws.com")
-        )
-        scheduled_fargate_task = ecs_patterns.ScheduledFargateTask(self, "ScheduledFargateTask",
-            cluster=cluster,
-            scheduled_fargate_task_image_options=ecsPatterns.ScheduledFargateTaskImageOptions(
-                image=ecs.ContainerImage.from_registry("amazon/amazon-ecs-sample"),
-                memory_limit_mi_b=512
+        cluster = rds.DatabaseCluster(self, "Database",
+            engine=rds.DatabaseClusterEngine.aurora_mysql(
+                version=rds.AuroraMysqlEngineVersion.VER_3_03_0
             ),
-            schedule=appscaling.Schedule.expression("rate(1 minute)"),
-            role=role
+            writer=rds.ClusterInstance.provisioned("writer"),
+            vpc=vpc
         )
+        role = iam.Role(self, "AppRole", assumed_by=iam.ServicePrincipal("someservice.amazonaws.com"))
+        cluster.grant_connect(role, "somedbuser")
     '''
 
     def __init__(
@@ -16174,9 +16903,18 @@ class SessionTagsPrincipal(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7ce41cc2346f2ebbd7c1e4b4722e1ee8d346119ac63045afc316c940631f9141)
@@ -16325,7 +17063,7 @@ class User(
         :param password: The password for the user. This is required so the user can access the AWS Management Console. You can use ``SecretValue.unsafePlainText`` to specify a password in plain text or use ``secretsmanager.Secret.fromSecretAttributes`` to reference a secret in Secrets Manager. Default: - User won't be able to access the management console without a password.
         :param password_reset_required: Specifies whether the user is required to set a new password the next time the user logs in to the AWS Management Console. If this is set to 'true', you must also specify "initialPassword". Default: false
         :param path: The path for the user name. For more information about paths, see IAM Identifiers in the IAM User Guide. Default: /
-        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. Default: - No permissions boundary.
+        :param permissions_boundary: AWS supports permissions boundaries for IAM entities (users or roles). A permissions boundary is an advanced feature for using a managed policy to set the maximum permissions that an identity-based policy can grant to an IAM entity. An entity's permissions boundary allows it to perform only the actions that are allowed by both its identity-based policies and its permissions boundaries. See {@link https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-iam-role.html#cfn-iam-role-permissionsboundary} Default: - No permissions boundary.
         :param user_name: A name for the IAM user. For valid values, see the UserName parameter for the CreateUser action in the IAM API Reference. If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the user name. If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. If you specify a name, you must specify the CAPABILITY_NAMED_IAM value to acknowledge your template's capabilities. For more information, see Acknowledging IAM Resources in AWS CloudFormation Templates. Default: - Generated by CloudFormation (recommended)
         '''
         if __debug__:
@@ -16439,9 +17177,18 @@ class User(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__cc9d48f42d89386c4c39fee9b294cf26d7165fba930b228997d4f866ec04a340)
@@ -16574,7 +17321,7 @@ class ArnPrincipal(
             masters_role=masters_role
         )
         
-        masters_role.add_to_policy(iam.PolicyStatement(
+        masters_role.add_to_principal_policy(iam.PolicyStatement(
             actions=["eks:AccessKubernetesApi", "eks:Describe*", "eks:List*"
             ],
             resources=[cluster.cluster_arn]
@@ -16946,7 +17693,7 @@ class OrganizationPrincipal(
 
     def __init__(self, organization_id: builtins.str) -> None:
         '''
-        :param organization_id: The unique identifier (ID) of an organization (i.e. o-12345abcde) It must match regex pattern ^o-[a-z0-9]{10,32}$.
+        :param organization_id: The unique identifier (ID) of an organization (i.e. o-12345abcde) It must match regex pattern ``^o-[a-z0-9]{10,32}$``.
 
         :see: https://docs.aws.amazon.com/organizations/latest/APIReference/API_Organization.html
         '''
@@ -16968,7 +17715,7 @@ class OrganizationPrincipal(
     @builtins.property
     @jsii.member(jsii_name="organizationId")
     def organization_id(self) -> builtins.str:
-        '''The unique identifier (ID) of an organization (i.e. o-12345abcde) It must match regex pattern ^o-[a-z0-9]{10,32}$.'''
+        '''The unique identifier (ID) of an organization (i.e. o-12345abcde) It must match regex pattern ``^o-[a-z0-9]{10,32}$``.'''
         return typing.cast(builtins.str, jsii.get(self, "organizationId"))
 
     @builtins.property
@@ -17307,9 +18054,18 @@ class Group(
 
     @jsii.member(jsii_name="addToPolicy")
     def add_to_policy(self, statement: "PolicyStatement") -> builtins.bool:
-        '''Add to the policy of this principal.
+        '''(deprecated) Add to the policy of this principal.
 
         :param statement: -
+
+        :return:
+
+        true if the statement was added, false if the principal in
+        question does not have a policy document to add the statement to.
+
+        :deprecated: Use ``addToPrincipalPolicy`` instead.
+
+        :stability: deprecated
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7efe2608ceefd191431a8adea13871fda6fe3193bf8171a4ead0318828be5264)
@@ -17459,6 +18215,10 @@ class SamlConsolePrincipal(
     jsii_type="aws-cdk-lib.aws_iam.SamlConsolePrincipal",
 ):
     '''Principal entity that represents a SAML federated identity provider for programmatic and AWS Management Console access.
+
+    By default, the trust policy requires the ``SAML:aud`` condition key to match
+    the AWS sign-in URL for the stack's partition. To use a different audience, such as a
+    Regional sign-in endpoint, set ``SAML:aud`` in the ``StringEquals`` conditions.
 
     :exampleMetadata: infused
 
@@ -17996,6 +18756,8 @@ def _typecheckingstub__5cc57bdb168ce990f6466a329942805a3eead54a8207df63d06106140
     id: builtins.str,
     *,
     client_id_list: typing.Optional[typing.Sequence[builtins.str]] = None,
+    context_provider: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOIDCProvider.ContextProviderProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    identity_center_instance_arn: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     thumbprint_list: typing.Optional[typing.Sequence[builtins.str]] = None,
     url: typing.Optional[builtins.str] = None,
@@ -18033,6 +18795,18 @@ def _typecheckingstub__65ff0b468eb305f1d15390d9c9c9f031b03af51fdd4c6edcd5f1c7b3f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__1d73e7eb98aa4663d4b4991edf74be663224b45caf4f4558e202d738b30c9ce2(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnOIDCProvider.ContextProviderProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7557bf9ea7df99a84692a3cdfff628703a9a73bf8af2fca1a25afe46cff9031f(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__4db8fa394e822c865ec6e624ef31a1dd1aaba19da7971d0044ad1d1d5a060d70(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -18051,9 +18825,29 @@ def _typecheckingstub__047a9e084da3802dd407fe84ef685690e55704bff14429720999a139e
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__f4b43e34389e4498a75d547d925512351314b926d3531a05018563af59554faa(
+    *,
+    source_key: builtins.str,
+    target_key: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fcfdaea6e7bef7da4ce365133d837a3bcebcc15b26afe8756431f06c73984546(
+    *,
+    subject_source_key: builtins.str,
+    key_definition_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOIDCProvider.ContextProviderKeyDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    subject_type_source_key: typing.Optional[builtins.str] = None,
+    subject_type_value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__7712735ff8576b291ddb9c7e92ce8078bf6f1d87729109296c1be6414cb3532d(
     *,
     client_id_list: typing.Optional[typing.Sequence[builtins.str]] = None,
+    context_provider: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOIDCProvider.ContextProviderProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    identity_center_instance_arn: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     thumbprint_list: typing.Optional[typing.Sequence[builtins.str]] = None,
     url: typing.Optional[builtins.str] = None,
@@ -18141,6 +18935,7 @@ def _typecheckingstub__b418623e6c6b819228e2a7c5d9c5341241e5b0e738f77eeabd6cacec7
     description: typing.Optional[builtins.str] = None,
     managed_policy_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, _aws_iam_632e20f6.IManagedPolicyRef]]] = None,
     max_session_duration: typing.Optional[jsii.Number] = None,
+    max_signin_session_duration: typing.Optional[jsii.Number] = None,
     path: typing.Optional[builtins.str] = None,
     permissions_boundary: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IManagedPolicyRef]] = None,
     policies: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRole.PolicyProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -18193,6 +18988,12 @@ def _typecheckingstub__84c396c36f658a4080b46dfbbcb0f9163ca138b4afaf4da438a00378b
     pass
 
 def _typecheckingstub__6431acc0b99ad558bc7b549bbfe3e581f937dce92da78253920c201c8cc22e0a(
+    value: typing.Optional[jsii.Number],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c8bd744edd6884f4889bc0111ac1939609280e9bb3535c149bcbc668ac7c97f4(
     value: typing.Optional[jsii.Number],
 ) -> None:
     """Type checking stubs"""
@@ -18298,6 +19099,7 @@ def _typecheckingstub__5103775c44bc4d8c2381a2d9cd5bbb47d14617e4000af5af24e41da60
     description: typing.Optional[builtins.str] = None,
     managed_policy_arns: typing.Optional[typing.Sequence[typing.Union[builtins.str, _aws_iam_632e20f6.IManagedPolicyRef]]] = None,
     max_session_duration: typing.Optional[jsii.Number] = None,
+    max_signin_session_duration: typing.Optional[jsii.Number] = None,
     path: typing.Optional[builtins.str] = None,
     permissions_boundary: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IManagedPolicyRef]] = None,
     policies: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRole.PolicyProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -18313,6 +19115,8 @@ def _typecheckingstub__f64934981377388842130b01da042285d0dfa38ef82a7537c7ff86f5d
     *,
     add_private_key: typing.Optional[builtins.str] = None,
     assertion_encryption_mode: typing.Optional[builtins.str] = None,
+    context_provider: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSAMLProvider.ContextProviderProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    identity_center_instance_arn: typing.Optional[builtins.str] = None,
     name: typing.Optional[builtins.str] = None,
     private_key_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSAMLProvider.SAMLPrivateKeyProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     remove_private_key: typing.Optional[builtins.str] = None,
@@ -18358,6 +19162,18 @@ def _typecheckingstub__b22ac38ad8a3fd6af168b0c9077c481244d37477d750cb3920773c2aa
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__c4b8367c9e1cc9356b0a7c049a8dde05f6b400eb143001e0752a4e8c55f37ebf(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnSAMLProvider.ContextProviderProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__81c5f0214f40b2080728c587ac5257bb5ddfd2c872ab4160691016df92fc317d(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__bf699aa7d755e072f3b60499335fb6469de4ed3bdb0605652b9c3269877e220a(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -18388,6 +19204,24 @@ def _typecheckingstub__b139c04642da2a9b428a58eb37077beb7f9b79971517b5fd95e8c7dbf
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a622cf6282239e08652005a42ddbad3fa7dfd1ab2011370dcfee297fc3a7efc7(
+    *,
+    source_key: builtins.str,
+    target_key: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f7f8a5a3df5c78d4e9e36e95d646137a02dbf2112b8f4f3e45b1492bed811c9b(
+    *,
+    subject_source_key: builtins.str,
+    key_definition_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSAMLProvider.ContextProviderKeyDefinitionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    subject_type_source_key: typing.Optional[builtins.str] = None,
+    subject_type_value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e7b8165114a2decbdfd66da703311b43a9b1c50edd7d65c71d2b8484a52e4f02(
     *,
     key_id: builtins.str,
@@ -18400,6 +19234,8 @@ def _typecheckingstub__753bbb479e0c0a542a8456d357a3312bedbcc25e8753ca69dabd0ebf0
     *,
     add_private_key: typing.Optional[builtins.str] = None,
     assertion_encryption_mode: typing.Optional[builtins.str] = None,
+    context_provider: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSAMLProvider.ContextProviderProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    identity_center_instance_arn: typing.Optional[builtins.str] = None,
     name: typing.Optional[builtins.str] = None,
     private_key_list: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnSAMLProvider.SAMLPrivateKeyProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     remove_private_key: typing.Optional[builtins.str] = None,
@@ -18642,6 +19478,7 @@ def _typecheckingstub__673a92f6f8c13a39a21d59717aefb8413279cd51db902ce34f4e3611e
 def _typecheckingstub__9b9798165bbdd5df9e80975dc2c6efce6bd25d4f2cb0e4afb86f5dd32cb51e5a(
     *,
     password: builtins.str,
+    max_signin_session_duration: typing.Optional[jsii.Number] = None,
     password_reset_required: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""

@@ -745,15 +745,15 @@ class CfnFirewall(
         :param enabled_analysis_types: An optional setting indicating the specific traffic analysis types to enable on the firewall.
         :param firewall_policy_change_protection: A setting indicating whether the firewall is protected against a change to the firewall policy association. Use this setting to protect against accidentally modifying the firewall policy for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param nat_gateway_create_mappings: NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.
-        :param nat_gateway_mappings: (deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
-        :param no_source_preservation: (deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
+        :param nat_gateway_mappings: (deprecated) Deprecated. Attaching an existing NAT gateway to a proxy-mode firewall is no longer supported; use NatGatewayCreateMappings so that Network Firewall creates the NAT gateway. A template that sets this property fails.
+        :param no_source_preservation: (deprecated) Deprecated. You don't need to specify this property: a firewall that you create with VpcEndpoint and NatGatewayCreateMappings is a proxy-mode firewall. Network Firewall still accepts true, and returns true for a proxy-mode firewall. You can't change this setting after you create the firewall.
         :param proxy_settings: The proxy listener configuration for a proxy-mode (no source preservation) firewall.
         :param subnet_change_protection: A setting indicating whether the firewall is protected against changes to the subnet associations. Use this setting to protect against accidentally modifying the subnet associations for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param subnet_mappings: The primary public subnets that Network Firewall is using for the firewall. Network Firewall creates a firewall endpoint in each subnet. Create a subnet mapping for each Availability Zone where you want to use the firewall. These subnets are all defined for a single, primary VPC, and each must belong to a different Availability Zone. Each of these subnets establishes the availability of the firewall in its Availability Zone. In addition to these subnets, you can define other endpoints for the firewall in ``VpcEndpointAssociation`` resources. You can define these additional endpoints for any VPC, and for any of the Availability Zones where the firewall resource already has a subnet mapping. VPC endpoint associations give you the ability to protect multiple VPCs using a single firewall, and to define multiple firewall endpoints for a VPC in a single Availability Zone.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param transit_gateway_id: The unique identifier of the transit gateway associated with this firewall. This field is only present for transit gateway-attached firewalls.
         :param transparent_filtering_nat_scope: For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.
-        :param vpc_endpoint: The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
+        :param vpc_endpoint: The VPC and endpoint subnets for a proxy-mode firewall. To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.
         :param vpc_id: The unique identifier of the VPC where the firewall is in use. You can't change the VPC of a firewall after you create the firewall.
         '''
         if __debug__:
@@ -1081,7 +1081,7 @@ class CfnFirewall(
     def nat_gateway_mappings(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]]:
-        '''(deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+        '''(deprecated) Deprecated.
 
         :deprecated: this property has been deprecated
 
@@ -1104,7 +1104,7 @@ class CfnFirewall(
     def no_source_preservation(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-        '''(deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.
+        '''(deprecated) Deprecated.
 
         :deprecated: this property has been deprecated
 
@@ -1226,7 +1226,7 @@ class CfnFirewall(
     def vpc_endpoint(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.VpcEndpointProperty"]]:
-        '''The VPC and subnets for a proxy-mode firewall's endpoint.'''
+        '''The VPC and endpoint subnets for a proxy-mode firewall.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.VpcEndpointProperty"]], jsii.get(self, "vpcEndpoint"))
 
     @vpc_endpoint.setter
@@ -1680,9 +1680,9 @@ class CfnFirewall(
             subnet_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFirewall.SubnetMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             vpc_id: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''The VPC and subnets for a proxy-mode firewall's endpoint.
+            '''The VPC and endpoint subnets for a proxy-mode firewall.
 
-            Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
+            To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.
 
             :param subnet_mappings: 
             :param vpc_id: The unique identifier of the VPC for the firewall endpoint.
@@ -3572,15 +3572,15 @@ class CfnFirewallProps:
         :param enabled_analysis_types: An optional setting indicating the specific traffic analysis types to enable on the firewall.
         :param firewall_policy_change_protection: A setting indicating whether the firewall is protected against a change to the firewall policy association. Use this setting to protect against accidentally modifying the firewall policy for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param nat_gateway_create_mappings: NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.
-        :param nat_gateway_mappings: (deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
-        :param no_source_preservation: (deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
+        :param nat_gateway_mappings: (deprecated) Deprecated. Attaching an existing NAT gateway to a proxy-mode firewall is no longer supported; use NatGatewayCreateMappings so that Network Firewall creates the NAT gateway. A template that sets this property fails.
+        :param no_source_preservation: (deprecated) Deprecated. You don't need to specify this property: a firewall that you create with VpcEndpoint and NatGatewayCreateMappings is a proxy-mode firewall. Network Firewall still accepts true, and returns true for a proxy-mode firewall. You can't change this setting after you create the firewall.
         :param proxy_settings: The proxy listener configuration for a proxy-mode (no source preservation) firewall.
         :param subnet_change_protection: A setting indicating whether the firewall is protected against changes to the subnet associations. Use this setting to protect against accidentally modifying the subnet associations for a firewall that is in use. When you create a firewall, the operation initializes this setting to ``TRUE`` .
         :param subnet_mappings: The primary public subnets that Network Firewall is using for the firewall. Network Firewall creates a firewall endpoint in each subnet. Create a subnet mapping for each Availability Zone where you want to use the firewall. These subnets are all defined for a single, primary VPC, and each must belong to a different Availability Zone. Each of these subnets establishes the availability of the firewall in its Availability Zone. In addition to these subnets, you can define other endpoints for the firewall in ``VpcEndpointAssociation`` resources. You can define these additional endpoints for any VPC, and for any of the Availability Zones where the firewall resource already has a subnet mapping. VPC endpoint associations give you the ability to protect multiple VPCs using a single firewall, and to define multiple firewall endpoints for a VPC in a single Availability Zone.
         :param tags: An array of key-value pairs to apply to this resource. For more information, see `Tag <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-resource-tags.html>`_ .
         :param transit_gateway_id: The unique identifier of the transit gateway associated with this firewall. This field is only present for transit gateway-attached firewalls.
         :param transparent_filtering_nat_scope: For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.
-        :param vpc_endpoint: The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
+        :param vpc_endpoint: The VPC and endpoint subnets for a proxy-mode firewall. To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.
         :param vpc_id: The unique identifier of the VPC where the firewall is in use. You can't change the VPC of a firewall after you create the firewall.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html
@@ -3840,7 +3840,9 @@ class CfnFirewallProps:
     def nat_gateway_mappings(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.NatGatewayMappingProperty"]]]]:
-        '''(deprecated) The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.
+        '''(deprecated) Deprecated.
+
+        Attaching an existing NAT gateway to a proxy-mode firewall is no longer supported; use NatGatewayCreateMappings so that Network Firewall creates the NAT gateway. A template that sets this property fails.
 
         :deprecated: this property has been deprecated
 
@@ -3854,9 +3856,9 @@ class CfnFirewallProps:
     def no_source_preservation(
         self,
     ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-        '''(deprecated) Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved.
+        '''(deprecated) Deprecated.
 
-        When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.
+        You don't need to specify this property: a firewall that you create with VpcEndpoint and NatGatewayCreateMappings is a proxy-mode firewall. Network Firewall still accepts true, and returns true for a proxy-mode firewall. You can't change this setting after you create the firewall.
 
         :deprecated: this property has been deprecated
 
@@ -3944,9 +3946,9 @@ class CfnFirewallProps:
     def vpc_endpoint(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFirewall.VpcEndpointProperty"]]:
-        '''The VPC and subnets for a proxy-mode firewall's endpoint.
+        '''The VPC and endpoint subnets for a proxy-mode firewall.
 
-        Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.
+        To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-networkfirewall-firewall.html#cfn-networkfirewall-firewall-vpcendpoint
         '''

@@ -33034,6 +33034,8 @@ class CfnInput(
                         url="url",
                 
                         # the properties below are optional
+                        secondary_source_ip="secondarySourceIp",
+                        secondary_url="secondaryUrl",
                         source_ip="sourceIp"
                     )]
                 )
@@ -33137,18 +33139,27 @@ class CfnInput(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_medialive.CfnInput.MulticastSourceProperty",
         jsii_struct_bases=[],
-        name_mapping={"url": "url", "source_ip": "sourceIp"},
+        name_mapping={
+            "url": "url",
+            "secondary_source_ip": "secondarySourceIp",
+            "secondary_url": "secondaryUrl",
+            "source_ip": "sourceIp",
+        },
     )
     class MulticastSourceProperty:
         def __init__(
             self,
             *,
             url: builtins.str,
+            secondary_source_ip: typing.Optional[builtins.str] = None,
+            secondary_url: typing.Optional[builtins.str] = None,
             source_ip: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Pair of multicast url and source ip address (optional) that make up a multicast source.
 
             :param url: This represents the customer's source URL where multicast stream is pulled from.
+            :param secondary_source_ip: This represents the ip address of the device sending the secondary multicast stream.
+            :param secondary_url: This represents the customer's secondary source URL where the redundant multicast stream (SMPTE 2022-7) is pulled from.
             :param source_ip: This represents the ip address of the device sending the multicast stream.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-input-multicastsource.html
@@ -33164,16 +33175,24 @@ class CfnInput(
                     url="url",
                 
                     # the properties below are optional
+                    secondary_source_ip="secondarySourceIp",
+                    secondary_url="secondaryUrl",
                     source_ip="sourceIp"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__b8a764c79f13a975b77ed9e67516f6f7ab71c245341f7f39aea2051e8090b932)
                 check_type(argname="argument url", value=url, expected_type=type_hints["url"])
+                check_type(argname="argument secondary_source_ip", value=secondary_source_ip, expected_type=type_hints["secondary_source_ip"])
+                check_type(argname="argument secondary_url", value=secondary_url, expected_type=type_hints["secondary_url"])
                 check_type(argname="argument source_ip", value=source_ip, expected_type=type_hints["source_ip"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "url": url,
             }
+            if secondary_source_ip is not None:
+                self._values["secondary_source_ip"] = secondary_source_ip
+            if secondary_url is not None:
+                self._values["secondary_url"] = secondary_url
             if source_ip is not None:
                 self._values["source_ip"] = source_ip
 
@@ -33186,6 +33205,24 @@ class CfnInput(
             result = self._values.get("url")
             assert result is not None, "Required property 'url' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def secondary_source_ip(self) -> typing.Optional[builtins.str]:
+            '''This represents the ip address of the device sending the secondary multicast stream.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-input-multicastsource.html#cfn-medialive-input-multicastsource-secondarysourceip
+            '''
+            result = self._values.get("secondary_source_ip")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def secondary_url(self) -> typing.Optional[builtins.str]:
+            '''This represents the customer's secondary source URL where the redundant multicast stream (SMPTE 2022-7) is pulled from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-medialive-input-multicastsource.html#cfn-medialive-input-multicastsource-secondaryurl
+            '''
+            result = self._values.get("secondary_url")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def source_ip(self) -> typing.Optional[builtins.str]:
@@ -42776,6 +42813,8 @@ def _typecheckingstub__2e6df72893ce7d89a6f92d69d9db55440192c737e450948d86a7e6e63
 def _typecheckingstub__b8a764c79f13a975b77ed9e67516f6f7ab71c245341f7f39aea2051e8090b932(
     *,
     url: builtins.str,
+    secondary_source_ip: typing.Optional[builtins.str] = None,
+    secondary_url: typing.Optional[builtins.str] = None,
     source_ip: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""

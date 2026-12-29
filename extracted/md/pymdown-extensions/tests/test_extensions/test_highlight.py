@@ -877,6 +877,69 @@ class TestUnhighlightedPreQuotedAttributes(util.MdCase):
         )
 
 
+class TestIndentedLineOptions(util.MdCase):
+    """Test that the line options apply to indented code blocks."""
+
+    extension = ['pymdownx.highlight', 'pymdownx.superfences']
+    extension_configs = {
+        'pymdownx.highlight': {
+            'linenums': True,
+            'linenums_style': 'inline',
+            'line_spans': '__span',
+            'anchor_linenums': True
+        }
+    }
+
+    def test_indented_and_fenced(self):
+        """Indented blocks get the same spans and anchors as fenced blocks, with their own block number."""
+
+        self.check_markdown(
+            """
+            ```text
+            fenced
+            ```
+
+                indented
+            """,
+            """
+            <div class="highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1"></a><a href="#__codelineno-0-1"><span class="linenos">1</span></a>fenced
+            </span></code></pre></div>
+            <div class="highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1"></a><a href="#__codelineno-1-1"><span class="linenos">1</span></a>indented
+            </span></code></pre></div>
+            """,  # noqa: E501
+            True
+        )
+
+
+class TestIndentedFollowingText(util.MdCase):
+    """Test text that directly follows an indented code block."""
+
+    extension = ['pymdownx.highlight', 'pymdownx.details']
+
+    def test_text_in_list(self):
+        """Test that text after the code is kept when it is not wrapped in a paragraph."""
+
+        self.check_markdown(
+            """
+            - ??? note "Title"
+                    code
+                text *after*
+            """,
+            """
+            <ul>
+            <li>
+            <details class="note">
+            <summary>Title</summary>
+            <div class="highlight"><pre><span></span><code>code
+            </code></pre></div>
+            text <em>after</em></details>
+            </li>
+            </ul>
+            """,
+            True
+        )
+
+
 class TestHighlightedAnchorQuotedAttributes(util.MdCase):
     """Preserve quoted fence attributes."""
 

@@ -56,6 +56,17 @@ cdef bytes _BATCH_SEPARATOR = b"\n;"
 # The NVARCHAR type of the TDS protocol; sybdb.h does not define it.
 cdef enum: TDS_NVARCHAR = 231
 
+# SQL Server accepts 2100 parameters per call. sp_executesql uses two of them, for the
+# statement and the declarations.
+cdef enum: MAX_QUERY_PARAMS = 2098
+
+# Added to a query with an INSERT to get the id. The newline ends a "--" comment.
+# Without SET NOCOUNT ON the row count of the query would be that of the last SET. Both
+# SET NOCOUNT ON and @__id end with the call.
+cdef bytes _CAPTURE_IDENTITY = b"\n;SET NOCOUNT ON;SET @__id=SCOPE_IDENTITY()"
+cdef bytes _IDENTITY_DECLARATION = b"@__id numeric(38,0) output"
+cdef bytes _DECLARATION_SEPARATOR = b", "
+
 # The type code of UNIQUEIDENTIFIER, not in sybdb.h.
 cdef enum: SYBUNIQUE = 36
 
@@ -68,12 +79,22 @@ ROW_FORMAT_DICT = 2
 cdef int _ROW_FORMAT_TUPLE = ROW_FORMAT_TUPLE
 cdef int _ROW_FORMAT_DICT = ROW_FORMAT_DICT
 
+# fetch_rows() reads rows in blocks. A block ends after this many rows, or when the
+# copied values reach this many bytes.
+cdef enum: BLOCK_ROWS = 256
+cdef enum: BLOCK_BYTES = 1048576
+# A longer value is not copied: it is converted from the row buffer of DB-Library and
+# ends the block. From about 32 KB on, copying costs more time than it saves, even when
+# several threads fetch.
+cdef enum: MAX_COPIED_VALUE = 16384
+
 from collections.abc import Iterable
 
 import inspect
 import os
 import sys
 import socket
+import struct
 import decimal
 import binascii
 import codecs
@@ -99,16 +120,27 @@ class datetime2(datetime.datetime):
 
 from .sqlfront cimport *
 
+from libc.math cimport isfinite
 from libc.stdio cimport fprintf, snprintf, stderr, FILE
-from libc.string cimport strlen, strncpy, memcpy, memset
+from libc.string cimport strcmp, strlen, strncpy, memcpy, memset
 
 cimport cython
 from cpython cimport bool
-from cpython.datetime cimport PyDate_Check, import_datetime
-from cpython.mem cimport PyMem_Calloc, PyMem_Malloc, PyMem_Free
+from cpython.datetime cimport (
+    PyDate_Check, PyDate_CheckExact, PyDateTime_Check, PyDateTime_CheckExact,
+    PyTime_CheckExact, date_day, date_month, date_new, date_year, datetime_day,
+    datetime_hour, datetime_microsecond, datetime_minute, datetime_month, datetime_new,
+    datetime_second, datetime_tzinfo, datetime_year, import_datetime, time_hour,
+    time_microsecond, time_minute, time_new, time_second)
+from cpython.mem cimport (
+    PyMem_Calloc, PyMem_Free, PyMem_Malloc, PyMem_RawFree, PyMem_RawMalloc,
+    PyMem_RawRealloc)
 from cpython.long cimport PY_LONG_LONG
 from cpython.ref cimport Py_INCREF
-from cpython.tuple cimport PyTuple_New, PyTuple_SetItem
+from cpython.tuple cimport PyTuple_New, PyTuple_SET_ITEM, PyTuple_SetItem
+from cpython.unicode cimport (
+    PyUnicode_AsUTF8String, PyUnicode_DecodeASCII, PyUnicode_DecodeUTF8,
+    PyUnicode_FromString)
 
 cdef extern from "version.h":
     const char *PYMSSQL_VERSION
@@ -187,6 +219,11 @@ cdef int MIN_INT = -2147483648
 
 import_datetime()
 
+# Looked up once, as it is called for every decimal value.
+cdef object _Decimal = decimal.Decimal
+# Much faster than str.encode('utf-16le'), which looks the codec up for every value.
+cdef object _utf_16_le_encode = codecs.utf_16_le_encode
+
 # Column types that BCP takes as UTF-16 text: always, and before TDS 7.3, where
 # SQL Server exposes the newer date and time types to BCP as NVARCHAR.
 cdef tuple UNICODE_TYPES = ('nchar', 'ntext', 'nvarchar', 'xml')
@@ -255,9 +292,18 @@ SQLDATETIME2 = SYBMSDATETIME2 # 42
 SQLDATETIMEOFFSET = SYBMSDATETIMEOFFSET # 43
 
 
+cdef int _days_since_1900(int year, int month, int day) noexcept nogil:
+    """Return the number of days from 1900-01-01 to a date of the Gregorian calendar."""
+    if month <= 2:
+        year -= 1
+        month += 12
+    # Counted from March, so that the leap day is the last one of a year.
+    return (365 * year + year // 4 - year // 100 + year // 400
+            + (153 * (month - 3) + 2) // 5 + day - 307 - 693595)
+
 cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) except -1:
     """Validate a date or datetime, and pack the native value unless data is NULL."""
-    cdef bint with_time = isinstance(value, datetime.datetime)
+    cdef bint with_time = PyDateTime_Check(value)
     cdef int days, seconds, ticks, offset = 0
     cdef DBUBIGINT time = 0
     cdef DBDATETIME *dt
@@ -270,7 +316,7 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
     else:
         if target not in ('datetime', 'datetime2', 'smalldatetime', 'datetimeoffset'):
             raise TypeError(f"Column {column_id}: cannot bind datetime.datetime to {target}")
-        delta = value.utcoffset()
+        delta = None if datetime_tzinfo(value) is None else value.utcoffset()
         if target == 'datetimeoffset':
             if delta is None:
                 raise TypeError(f"Column {column_id}: DATETIMEOFFSET requires an aware datetime")
@@ -285,7 +331,7 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
         elif delta is not None:
             raise TypeError(f"Column {column_id}: {target} requires a naive datetime")
 
-    days = value.toordinal() - SQL_DATETIME_EPOCH
+    days = _days_since_1900(date_year(value), date_month(value), date_day(value))
     if target == 'smalldatetime':
         if not 0 <= days <= 65535:
             raise ValueError(f"Column {column_id}: SMALLDATETIME must be in 1900-01-01..2079-06-06")
@@ -301,7 +347,7 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
         return SYBDATETIME4
 
     if with_time:
-        seconds = value.hour * 3600 + value.minute * 60 + value.second
+        seconds = datetime_hour(value) * 3600 + datetime_minute(value) * 60 + datetime_second(value)
         if target == 'datetime':
             if value.year < 1753:
                 raise ValueError(f"Column {column_id}: DATETIME starts at 1753-01-01")
@@ -319,7 +365,7 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
                 dt.dtdays = days
                 dt.dttime = ticks
             return SYBDATETIME
-        time = <DBUBIGINT>seconds * 10000000 + value.microsecond * 10
+        time = <DBUBIGINT>seconds * 10000000 + datetime_microsecond(value) * 10
 
     if data != NULL:
         dta = <DBDATETIMEALL *>PyMem_Calloc(1, sizeof(DBDATETIMEALL))
@@ -381,7 +427,7 @@ cdef void validate_bcp_dates(object rows, object column_ids, dict column_types) 
 ## TDS_ENCRYPTION_LEVEL ##
 ####################
 
-cdef tuple TDS_ENCRYPTION_OPTIONS = ('default', 'off', 'request', 'require')
+cdef tuple TDS_ENCRYPTION_OPTIONS = ('default', 'off', 'request', 'require', 'strict')
 
 ###################
 ## Type mappings ##
@@ -402,6 +448,10 @@ cdef dict DBTYPES = {
 }
 
 cpdef int py2db_type(py_type, value) except -1:
+    if py_type is bool:
+        return SYBBITN
+    if py_type is _Decimal:
+        return SYBDECIMAL
     # Avoid looking up the name of the most common types.
     if py_type is unicode:
         return SYBVARCHAR
@@ -558,7 +608,53 @@ def set_wait_callback(a_callable):
 # Buffer size for large numbers
 cdef enum: NUMERIC_BUF_SZ = 45
 
+# The highest precision of a decimal in SQL Server.
+cdef enum: MAX_DECIMAL_DIGITS = 38
+
+cdef int _plain_scale(str text):
+    """Return the digits after the point of a number, or -1 if it has other characters."""
+    cdef Py_UCS4 c
+    cdef Py_ssize_t i = 0, point = -1
+    for c in text:
+        if c == u'.':
+            point = i
+        elif not (u'0' <= c <= u'9' or c == u'-'):
+            return -1
+        i += 1
+    return 0 if point < 0 else <int>(i - point - 1)
+
+cdef bytes _plain_decimal(value, int *scale):
+    """
+    Return the text of a Decimal without an exponent, which FreeTDS cannot read, and set
+    scale to its number of decimals. A value that SQL Server cannot store exactly raises
+    an exception.
+    """
+    cdef Py_ssize_t digits, point
+    if type(value) is _Decimal:
+        # Most values have no exponent and few digits.
+        text = str(value)
+        scale[0] = _plain_scale(text)
+        if scale[0] >= 0 and len(text) <= MAX_DECIMAL_DIGITS:
+            return text.encode('ascii')
+    if value.is_finite():
+        # The position of the first digit. Check it first: 1E+999999999 is a long text.
+        digits = value.adjusted() + 1
+        if not value:
+            digits = min(digits, 0)
+        if -MAX_DECIMAL_DIGITS < digits <= MAX_DECIMAL_DIGITS:
+            # Not format(): a subclass can override it.
+            text = _Decimal.__format__(value, 'f')
+            point = text.find('.')
+            scale[0] = 0 if point < 0 else len(text) - point - 1
+            if max(digits, 0) + scale[0] <= MAX_DECIMAL_DIGITS:
+                return text.encode('ascii')
+    log("_mssql._plain_decimal() value does not fit in a decimal")
+    raise MSSQLDriverException(
+        f'Decimal value must be a finite number with at most {MAX_DECIMAL_DIGITS} digits')
+
 cdef bytes ensure_bytes(s, encoding='utf-8'):
+    if type(s) is unicode:
+        return s.encode(encoding)
     try:
         decoded = s.decode(encoding)
         return decoded.encode(encoding)
@@ -807,7 +903,7 @@ cdef int db_sqlok(DBPROCESS *dbproc) except? 0:
     return rtc
 
 cdef void clr_err(MSSQLConnection conn):
-    if conn != None:
+    if conn is not None:
         conn.last_msg_no = 0
         conn.last_msg_severity = 0
         conn.last_msg_state = 0
@@ -830,6 +926,8 @@ cdef RETCODE db_cancel(MSSQLConnection conn):
     if conn.dbproc == NULL:
         return SUCCEED
 
+    # Cancelling reads the rest of the response, with the errors in it.
+    conn.restore_error()
     with nogil:
         rtc = dbcancel(conn.dbproc);
 
@@ -858,6 +956,139 @@ cdef class MSSQLRowIterator:
         assert_connected(self.conn)
         clr_err(self.conn)
         return self.conn.fetch_next_row(1, self.row_format)
+
+##########################
+## Block of Result Rows ##
+##########################
+# The bytes of the value of a DBNUMERIC for each precision; the sign comes before them.
+cdef int *_NUMERIC_BYTES = [0, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8]
+
+cdef int _numeric_text(DBNUMERIC *number, char *buf) noexcept nogil:
+    """
+    Write a number with at most 18 digits as text to the end of a buffer of
+    NUMERIC_BUF_SZ bytes, as dbconvert() does. Return the length of the text.
+    """
+    cdef unsigned long long value = 0
+    cdef int i, digits = 0, pos = NUMERIC_BUF_SZ
+    for i in range(1, _NUMERIC_BYTES[number.precision] + 1):
+        value = (value << 8) | number.array[i]
+    while value != 0 or digits <= number.scale:
+        if digits == number.scale and digits > 0:
+            pos -= 1
+            buf[pos] = c'.'
+        pos -= 1
+        buf[pos] = <char>(c'0' + value % 10)
+        value //= 10
+        digits += 1
+    if number.array[0] == 1:
+        pos -= 1
+        buf[pos] = c'-'
+    return NUMERIC_BUF_SZ - pos
+
+cdef class _RowBlock:
+    """Copies of rows, made without the GIL and converted to Python objects later."""
+
+    def __cinit__(self, Py_ssize_t max_rows, int num_columns):
+        self.num_columns = num_columns
+        self.max_rows = max_rows
+        self.rtc = REG_ROW
+        self.capacity = 4096
+        self.cells = <_Cell *>PyMem_RawMalloc(max_rows * num_columns * sizeof(_Cell))
+        self.values = <char *>PyMem_RawMalloc(self.capacity)
+        if self.cells == NULL or self.values == NULL:
+            raise MemoryError()
+
+    def __dealloc__(self):
+        PyMem_RawFree(self.cells)
+        PyMem_RawFree(self.values)
+
+    cdef void read(self, MSSQLConnection conn, Py_ssize_t max_rows) noexcept nogil:
+        """
+        Read up to max_rows rows and store the last return code of dbnextrow(). It is
+        REG_ROW unless something other than a regular row follows the rows read.
+        """
+        cdef DBPROCESS *dbproc = conn.dbproc
+        cdef _Cell *cell = self.cells
+        cdef BYTE *data
+        cdef char *values
+        cdef size_t used = 0, needed
+        cdef int col
+        cdef bint last = False
+
+        self.num_rows = 0
+        self.next_row = 0
+        while self.num_rows < max_rows and used < BLOCK_BYTES and not last:
+            self.rtc = dbnextrow(dbproc)
+            if self.rtc != REG_ROW:
+                break
+            # An error arrived together with the row.
+            last = conn.last_msg_severity != 0
+            for col in range(1, self.num_columns + 1):
+                data = dbdata(dbproc, col)
+                # The type of a column is the same in all regular rows of a result.
+                if self.num_rows == 0:
+                    cell.type = dbcoltype(dbproc, col)
+                else:
+                    cell.type = (cell - self.num_columns).type
+                cell.length = dbdatlen(dbproc, col)
+                cell.is_null = data == NULL
+                cell.in_place = NULL
+                cell.offset = used
+                if data != NULL:
+                    # Aligned for every type.
+                    needed = used + ((<size_t>cell.length + 15) & ~(<size_t>15))
+                    if needed > self.capacity and cell.length <= MAX_COPIED_VALUE:
+                        values = <char *>PyMem_RawRealloc(self.values, needed * 2)
+                        if values != NULL:
+                            self.values = values
+                            self.capacity = needed * 2
+                    if needed > self.capacity or cell.length > MAX_COPIED_VALUE:
+                        # Not copied: too long or no memory. It stays valid until the
+                        # next dbnextrow().
+                        cell.in_place = data
+                        last = True
+                    else:
+                        memcpy(self.values + used, data, cell.length)
+                        used = needed
+                cell += 1
+            self.num_rows += 1
+
+    cdef convert(self, MSSQLConnection conn, int row_format, list rows, Py_ssize_t limit):
+        """
+        Append the next rows to a list until it has limit rows, unless that is negative.
+        They have the same form as from MSSQLConnection.get_row(). A row with a value
+        that cannot be converted is skipped by the next call.
+        """
+        cdef _Cell *cell = self.cells + self.next_row * self.num_columns
+        cdef BYTE *data
+        cdef int col
+        cdef tuple trecord
+        cdef dict drecord
+
+        while self.next_row < self.num_rows and (limit < 0 or len(rows) < limit):
+            self.next_row += 1
+            if row_format == _ROW_FORMAT_TUPLE:
+                trecord = PyTuple_New(self.num_columns)
+            else:
+                drecord = {}
+            for col in range(self.num_columns):
+                if cell.is_null:
+                    value = None
+                else:
+                    data = cell.in_place
+                    if data == NULL:
+                        data = <BYTE *>self.values + cell.offset
+                    value = conn.convert_db_value(data, cell.type, cell.length)
+                cell += 1
+                if row_format == _ROW_FORMAT_TUPLE:
+                    Py_INCREF(value)
+                    PyTuple_SET_ITEM(trecord, col, value)
+                else:
+                    drecord[col] = value
+                    name = conn.column_names[col]
+                    if name:
+                        drecord[name] = value
+            rows.append(trecord if row_format == _ROW_FORMAT_TUPLE else drecord)
 
 ############################
 ## MSSQL Connection Class ##
@@ -901,21 +1132,32 @@ cdef class MSSQLConnection:
             *server* unless *server* has a port or an instance name.
         tds_version (str): TDS protocol version to ask for: ``'4.2'``, ``'7.0'``,
             ``'7.1'``, ``'7.2'``, ``'7.3'`` or ``'7.4'`` (``'8.0'`` means
-            ``'7.1'``). When ``None`` (the default), the version configured in
-            FreeTDS is used.
+            ``'7.1'``, unless *encryption* is ``'strict'``). When ``None`` (the
+            default), the version configured in FreeTDS is used.
+            ``encryption='strict'`` always uses TDS 8.0, whatever version is given
+            here.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt the login if the server supports it) and
-            ``'require'`` (encrypt everything, or fail to connect). With
-            ``'request'`` queries and results are **not** encrypted, unless the
-            server requires encryption. ``'default'`` selects the FreeTDS default,
-            which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
-            When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
-            applies. The setting applies to this connection only and does not
+            ``'request'`` (encrypt the login if the server supports it),
+            ``'require'`` (encrypt everything, or fail to connect) and
+            ``'strict'`` (as ``'require'``, but with TDS 8.0 and a checked
+            certificate). With ``'request'`` queries and results are **not**
+            encrypted, unless the server requires encryption.
+            When ``None`` or ``'default'``, the FreeTDS configuration (e.g.
+            ``freetds.conf``) applies. If it does not set ``encryption``, FreeTDS
+            uses ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
+            The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
             The certificate of the server is **not** checked, even with
-            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
-            :doc:`FAQ </faq>`.
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``. With
+            ``'strict'`` it is always checked, by default against the CA
+            certificates of the system. It must also match the host name, unless
+            ``check certificate hostname`` is off in ``freetds.conf``. The whole
+            connection is encrypted from its first byte. This needs SQL Server 2022
+            or newer; see the :doc:`FAQ </faq>`.
+            ``tds version = 8.0`` in ``freetds.conf`` turns on strict encryption
+            as well, whatever is given here, even ``'off'``, unless *tds_version*
+            is given, which overrides it.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         use_datetime2 (bool): Whether :class:`datetime.datetime` query
@@ -947,6 +1189,11 @@ cdef class MSSQLConnection:
             so a larger packet size allows larger queries; see
             :attr:`max_query_size`. When ``None`` (the default), the
             size configured in FreeTDS is used, or 4096.
+        server_side_params (bool): Whether the parameters of a query are sent
+            separately from the SQL text, through ``sp_executesql``, so that the
+            server never reads them as SQL. When ``False`` (the default), pymssql
+            quotes the values and puts them into the SQL text. It needs TDS 7.2 or
+            later. See :attr:`MSSQLConnection.server_side_params`.
 
     Raises:
         ValueError: *encryption* is not one of the supported values.
@@ -956,7 +1203,8 @@ cdef class MSSQLConnection:
         MSSQLDatabaseException: The server reported an error while connecting.
         MSSQLDriverException: DB-Library failed, e.g. it could not set up the
             login or the connection properties, or the connection failed and the
-            server gave no error message.
+            server gave no error message, or *server_side_params* is
+            true and the TDS version is below 7.2.
 
     .. versionadded:: 2.1.1
         The *conn_properties* parameter.
@@ -981,6 +1229,12 @@ cdef class MSSQLConnection:
 
     .. versionadded:: 2.4.9
         The *packet_size* parameter.
+
+    .. versionchanged:: 2.5.1
+        *encryption* accepts ``'strict'``.
+
+    .. versionadded:: 2.5.1
+        The *server_side_params* parameter.
     """
 
     property charset:
@@ -1008,6 +1262,10 @@ cdef class MSSQLConnection:
         an identity column. Reading it runs ``SELECT SCOPE_IDENTITY()``, which
         discards any pending results.
 
+        After an ``INSERT`` with :attr:`server_side_params` the server has already
+        sent the value with the results, so reading it runs no query. It still
+        discards any pending results.
+
         Example:
             >>> conn.execute_non_query("INSERT INTO persons (name) VALUES ('John')")
             >>> print(f"Last inserted row has ID = {conn.identity}")
@@ -1015,7 +1273,16 @@ cdef class MSSQLConnection:
         """
 
         def __get__(self):
-            return self.execute_scalar('SELECT SCOPE_IDENTITY()')
+            assert_connected(self)
+            if not self._identity_by_rpc:
+                return self.execute_scalar('SELECT SCOPE_IDENTITY()')
+            # The server sends the id after all results. nextresult() returns None
+            # also when it never comes, e.g. after an error that ended the call.
+            while self._identity_pending and self._identity_request == self.request_count:
+                if self.nextresult() is None:
+                    break
+            self.save_identity()
+            return self._identity
 
     property query_timeout:
         """int: Query timeout in seconds.
@@ -1075,15 +1342,46 @@ cdef class MSSQLConnection:
             # if all is fine then set our attribute
             self._query_timeout = val
 
+    property server_side_params:
+        """bool: Whether query parameters are sent separately from the SQL text.
+
+        If true, queries with parameters run through ``sp_executesql``. If false,
+        pymssql quotes the values and puts them into the SQL text. It applies to
+        the queries sent after it is set. Read/write.
+
+        Raises:
+            MSSQLDriverException: It is set to true on a connection that is closed or
+                uses a TDS version below 7.2.
+
+        .. versionadded:: 2.5.1
+        """
+
+        def __get__(self):
+            return self._server_side_params
+
+        def __set__(self, value):
+            if value:
+                assert_connected(self)
+                # Long strings need nvarchar(max), which came with TDS 7.2.
+                if 0 < self.dbtds_version < 10:
+                    raise MSSQLDriverException(
+                        "server_side_params needs TDS 7.2 or later, but the "
+                        f"connection uses TDS {self.tds_version}")
+            self._server_side_params = bool(value)
+            log("_mssql.MSSQLConnection.server_side_params was set")
+
     property max_query_size:
         """int: The maximum size in bytes of a batch sent by :meth:`executemany`.
 
         :meth:`executemany` sends a batch earlier if adding the next query would
         make it reach this size; the size is that of the formatted SQL in the
-        client character set. After connecting it is the server's batch limit
-        for the negotiated packet size, ``(65535 * (packet size - 8) - 22) / 2``
-        characters (133,953,529 for 4096-byte packets); 127 MiB before
-        connecting or if the packet size is unknown. Read/write.
+        client character set. If :attr:`server_side_params` is true, it is that of
+        the SQL, the declarations of the parameters and their values.
+
+        After connecting it is the server's batch limit for the negotiated packet
+        size, ``(65535 * (packet size - 8) - 22) / 2`` characters (133,953,529 for
+        4096-byte packets); 127 MiB before connecting or if the packet size is
+        unknown. Read/write.
         """
         def __get__(self):
             return self._max_query_size
@@ -1104,8 +1402,8 @@ cdef class MSSQLConnection:
     property tds_version:
         """float: The TDS version used by this connection.
 
-        One of ``4.2``, ``5.0``, ``7.0``, ``7.1``, ``7.2``, ``7.3``, ``7.4``, or
-        ``None`` if no TDS version could be detected.
+        One of ``4.2``, ``5.0``, ``7.0``, ``7.1``, ``7.2``, ``7.3``, ``7.4``,
+        ``8.0``, or ``None`` if no TDS version could be detected.
 
         .. versionchanged:: 2.1.3
             ``7.3`` was added as a possible value.
@@ -1113,10 +1411,16 @@ cdef class MSSQLConnection:
         .. versionchanged:: 2.1.4
             For correctness and consistency the value used to indicate TDS 7.1
             changed from ``8.0`` to ``7.1``.
+
+        .. versionchanged:: 2.5.1
+            ``8.0`` was added again, now for the real TDS 8.0 of strict
+            encryption.
         """
         def __get__(self):
             cdef int version = self.dbtds_version
-            if version == 12:
+            if version == 13:
+                return 8.0
+            elif version == 12:
                 return 7.4
             elif version == 11:
                 return 7.3
@@ -1136,14 +1440,19 @@ cdef class MSSQLConnection:
         """tuple: The TDS version used by this connection, as a tuple.
 
         The tuple form is easier to parse and compare in code. One of ``(4, 2)``,
-        ``(5, 0)``, ``(7, 0)``, ``(7, 1)``, ``(7, 2)``, ``(7, 3)``, ``(7, 4)``, or
-        ``None`` if no TDS version could be detected.
+        ``(5, 0)``, ``(7, 0)``, ``(7, 1)``, ``(7, 2)``, ``(7, 3)``, ``(7, 4)``,
+        ``(8, 0)``, or ``None`` if no TDS version could be detected.
 
         .. versionadded:: 2.2.0
+
+        .. versionchanged:: 2.5.1
+            ``(8, 0)`` was added.
         """
         def __get__(self):
             cdef int version = self.dbtds_version
-            if version == 12:
+            if version == 13:
+                return (8, 0)
+            elif version == 12:
                 return (7, 4)
             elif version == 11:
                 return (7, 3)
@@ -1183,7 +1492,8 @@ cdef class MSSQLConnection:
                         charset='UTF-8', database='', appname=None, port='1433',
                         tds_version=None, encryption=None, read_only=False,
                         use_datetime2=False,
-                        conn_properties=None, packet_size=None):
+                        conn_properties=None, packet_size=None,
+                        server_side_params=False):
         log("_mssql.MSSQLConnection.__init__()")
 
         cdef LOGINREC *login
@@ -1254,10 +1564,11 @@ cdef class MSSQLConnection:
             if tds_version is not None:
                 DBSETLVERSION(login, _tds_ver_str_to_constant(tds_version))
 
-            if encryption is not None:
-                log("[FIX] applying requested FreeTDS encryption level\n")
+            # FreeTDS has no name for its default: it applies if nothing is set.
+            if encryption is not None and encryption != 'default':
+                log("applying requested FreeTDS encryption level\n")
                 if DBSETLENCRYPTION(login, encryption_bytes) != SUCCEED:
-                    log("[FIX] failed to apply FreeTDS encryption level\n")
+                    log("failed to apply FreeTDS encryption level\n")
                     raise MSSQLDriverException("DBSETLENCRYPTION() failed")
 
             # Let FreeTDS convert to the encoding of the columns, if supported
@@ -1283,6 +1594,7 @@ cdef class MSSQLConnection:
             _charset = charset_bytes
             strncpy(self._charset, _charset, PYMSSQL_CHARSETBUFSIZE)
             self._charset[PYMSSQL_CHARSETBUFSIZE - 1] = 0
+            self._charset_is_utf8 = codecs.lookup(charset).name == 'utf-8'
             DBSETLCHARSET(login, self._charset)
 
             # FreeTDS converts the user name and password from the client
@@ -1353,6 +1665,7 @@ cdef class MSSQLConnection:
         log("_mssql.MSSQLConnection.__init__() -> packet size %d, max_query_size %d",
             negotiated_size, self._max_query_size)
 
+        cdef bint read_results = conn_properties is None
         if conn_properties is None:
             conn_properties = \
                 "SET ARITHABORT ON;"                \
@@ -1380,11 +1693,25 @@ cdef class MSSQLConnection:
             rtc = db_sqlexec(self.dbproc)
             if (rtc == FAIL):
                 raise MSSQLDriverException("Could not set connection properties")
+            if read_results:
+                # The SET statements return no rows. Reading their results here avoids
+                # a cancel request, which waits for the server once more.
+                with nogil:
+                    while dbresults(self.dbproc) == SUCCEED:
+                        pass
 
         db_cancel(self)
         clr_err(self)
 
-        if database:
+        if server_side_params:
+            try:
+                self.server_side_params = True
+            except MSSQLDriverException:
+                self.close()
+                raise
+
+        # The login selects the database already.
+        if database and strcmp(dbname(self.dbproc), dbname_bytes) != 0:
             self.select_db(database)
 
     def __dealloc__(self):
@@ -1474,6 +1801,7 @@ cdef class MSSQLConnection:
         cdef RETCODE rtc
 
         assert_connected(self)
+        self.receive_identity()
         clr_err(self)
 
         rtc = db_cancel(self)
@@ -1485,6 +1813,40 @@ cdef class MSSQLConnection:
         self.column_types = None
         self.num_columns = 0
         self.last_dbresults = 0
+        self.unread = None
+
+    cdef save_error(self):
+        """
+        Move an error that came after the unread rows to their block. Until those rows
+        are returned, it must not be raised by anything else that uses the connection.
+        """
+        if self.unread is None or self.last_msg_severity == 0:
+            return
+        log("_mssql.MSSQLConnection.save_error()")
+        self.unread.error = (
+            self.last_msg_no, self.last_msg_severity, self.last_msg_state,
+            self.last_msg_line, <bytes>self.last_msg_str, <bytes>self.last_msg_srv,
+            <bytes>self.last_msg_proc, self.messages)
+        clr_err(self)
+
+    cdef void restore_error(self):
+        """Move the error back, as if it arrived now."""
+        cdef bytes text, server, procedure
+        if self.unread is None or self.unread.error is None:
+            return
+        log("_mssql.MSSQLConnection.restore_error()")
+        number, severity, state, line, text, server, procedure, messages = self.unread.error
+        self.unread.error = None
+        self.messages = self.messages + messages
+        # Like msg_handler(), keep the most severe error.
+        if severity > self.last_msg_severity:
+            self.last_msg_no = number
+            self.last_msg_severity = severity
+            self.last_msg_state = state
+            self.last_msg_line = line
+            strncpy(self.last_msg_str, text, PYMSSQL_MSGSIZE)
+            strncpy(self.last_msg_srv, server, PYMSSQL_MSGSIZE)
+            strncpy(self.last_msg_proc, procedure, PYMSSQL_MSGSIZE)
 
     def close(self):
         """Close the connection and free all memory it uses.
@@ -1496,6 +1858,7 @@ cdef class MSSQLConnection:
         if self == None:
             return None
 
+        self.unread = None
         clr_err(self)
 
         # Close the database connection if we have a valid dbproc pointer
@@ -1526,75 +1889,72 @@ cdef class MSSQLConnection:
         self._connected = 0
 
     cdef object convert_db_value(self, BYTE *data, int dbtype, int length):
-        log("_mssql.MSSQLConnection.convert_db_value()")
+        if PYMSSQL_DEBUG == 1:
+            log("_mssql.MSSQLConnection.convert_db_value()")
         cdef char buf[NUMERIC_BUF_SZ] # buffer in which we store text rep of bug nums
         cdef int converted_length
-        cdef int prevPrecision
-        cdef BYTE precision
         cdef DBDATEREC2 di
-        cdef DBDATETIME dt
-        cdef DBCOL dbcol
 
         if (PYMSSQL_DEBUG == 1):
             sys.stderr.write("convert_db_value: dbtype = %d; length = %d\n" % (dbtype, length))
 
         if dbtype == SYBBIT:
-            return bool(<int>(<DBBIT *>data)[0])
+            return True if (<DBBIT *>data)[0] else False
 
         elif dbtype == SYBINT1:
-            return int(<int>(<DBTINYINT *>data)[0])
+            return <int>(<DBTINYINT *>data)[0]
 
         elif dbtype == SYBINT2:
-            return int(<int>(<DBSMALLINT *>data)[0])
+            return <int>(<DBSMALLINT *>data)[0]
 
         elif dbtype == SYBINT4:
-            return int(<int>(<DBINT *>data)[0])
+            return <int>(<DBINT *>data)[0]
 
         elif dbtype == SYBINT8:
-            return int(<PY_LONG_LONG>(<PY_LONG_LONG *>data)[0])
+            return (<PY_LONG_LONG *>data)[0]
 
         elif dbtype == SYBREAL:
-            return float(<float>(<DBREAL *>data)[0])
+            return <double>(<DBREAL *>data)[0]
 
         elif dbtype == SYBFLT8:
-            return float(<double>(<DBFLT8 *>data)[0])
+            return <double>(<DBFLT8 *>data)[0]
+
+        elif (dbtype in (SYBNUMERIC, SYBDECIMAL)
+                and 1 <= (<DBNUMERIC *>data).precision <= 18
+                and (<DBNUMERIC *>data).scale <= (<DBNUMERIC *>data).precision):
+            converted_length = _numeric_text(<DBNUMERIC *>data, buf)
+            return _Decimal(PyUnicode_DecodeASCII(
+                buf + NUMERIC_BUF_SZ - converted_length, converted_length, NULL))
 
         elif dbtype in (SYBMONEY, SYBMONEY4, SYBNUMERIC, SYBDECIMAL):
-            dbcol.SizeOfStruct = sizeof(dbcol)
-
-            if dbtype in (SYBMONEY, SYBMONEY4):
-                precision = 4
-            else:
-                precision = 0
-
             converted_length = dbconvert(self.dbproc, dbtype, data, -1, SYBCHAR,
                 <BYTE *>buf, NUMERIC_BUF_SZ)
 
-            with decimal.localcontext() as ctx:
-                # Python 3 doesn't like decimal.localcontext() with prec == 0
-                ctx.prec = precision if precision > 0 else 1
-                return decimal.Decimal(_remove_locale(buf, converted_length).decode(self._charset))
+            # Decimal() is exact: it does not use the precision of the context.
+            return _Decimal(PyUnicode_FromString(_remove_locale(buf, converted_length)))
 
         elif dbtype in (SYBDATETIME4, SYBDATETIME, SYBMSDATETIME2):
             dbanydatecrack(self.dbproc, &di, dbtype, data)
-            return datetime.datetime(di.year, di.month, di.day,
-                di.hour, di.minute, di.second, di.nanosecond // 1000)
+            return datetime_new(di.year, di.month, di.day,
+                di.hour, di.minute, di.second, di.nanosecond // 1000, None)
 
         elif dbtype == SYBMSDATETIMEOFFSET:
             dbanydatecrack(self.dbproc, &di, dbtype, data)
             tz = datetime.timezone(datetime.timedelta(minutes=di.tzone))
-            return datetime.datetime(di.year, di.month, di.day,
+            return datetime_new(di.year, di.month, di.day,
                 di.hour, di.minute, di.second, di.nanosecond // 1000, tz)
 
         elif dbtype == SYBMSDATE:
             dbanydatecrack(self.dbproc, &di, dbtype, data)
-            return datetime.date(di.year, di.month, di.day)
+            return date_new(di.year, di.month, di.day)
 
         elif dbtype == SYBMSTIME:
             dbanydatecrack(self.dbproc, &di, dbtype, data)
-            return datetime.time(di.hour, di.minute, di.second, di.nanosecond // 1000)
+            return time_new(di.hour, di.minute, di.second, di.nanosecond // 1000, None)
 
         elif dbtype in (SYBVARCHAR, SYBCHAR, SYBTEXT):
+            if self._charset_is_utf8:
+                return PyUnicode_DecodeUTF8(<char *>data, length, NULL)
             if strlen(self._charset):
                 return (<char *>data)[:length].decode(self._charset)
             else:
@@ -1619,6 +1979,7 @@ cdef class MSSQLConnection:
         cdef char *tmp
         cdef BYTE *binValue
         cdef DBTYPEINFO decimal_type_info
+        cdef int scale = 0
 
         if (PYMSSQL_DEBUG == 1):
             sys.stderr.write("convert_python_value: value = %r; dbtype = %d" % (value, dbtype[0]))
@@ -1764,17 +2125,11 @@ cdef class MSSQLConnection:
 
 
         if dbtype[0] in (SYBNUMERIC, SYBDECIMAL):
+            bytes_value = _plain_decimal(value, &scale)
             # There seems to be no harm in setting precision higher than
             # necessary
-            decimal_type_info.precision = 33
-
-            # Figure out `scale` - number of digits after decimal point
-            decimal_type_info.scale = abs(value.as_tuple().exponent)
-
-            # Need this to prevent Cython error:
-            # "Obtaining 'BYTE *' from temporary Python value"
-            # bytes_value = bytes(str(value), encoding="ascii")
-            bytes_value = unicode(value).encode("ascii")
+            decimal_type_info.precision = MAX_DECIMAL_DIGITS
+            decimal_type_info.scale = scale
 
             decValue = <DBDECIMAL *>PyMem_Malloc(sizeof(DBDECIMAL))
             length[0] = dbconvert_ps(
@@ -1787,6 +2142,11 @@ cdef class MSSQLConnection:
                 sizeof(DBDECIMAL),
                 &decimal_type_info,
             )
+            if length[0] < 0:
+                # The memory is not set, so it must not be sent.
+                PyMem_Free(decValue)
+                log("_mssql.MSSQLConnection.convert_python_value() dbconvert_ps() failed")
+                raise MSSQLDriverException(f'Unable to convert decimal {bytes_value.decode("ascii")}')
             dbValue[0] = <BYTE *>decValue
 
             if (PYMSSQL_DEBUG == 1):
@@ -1807,10 +2167,14 @@ cdef class MSSQLConnection:
             dbtype[0] = SYBCHAR
 
         if dbtype[0] in (SYBVARCHAR, SYBCHAR, SYBTEXT):
-            if not hasattr(value, 'startswith'):
+            # hasattr() is slow, and not needed for the usual types.
+            if (type(value) is not unicode and type(value) is not bytes
+                    and not hasattr(value, 'startswith')):
                 raise TypeError('value must be a string type')
 
-            if strlen(self._charset) > 0 and type(value) is unicode:
+            if self._charset_is_utf8 and type(value) is unicode:
+                value = PyUnicode_AsUTF8String(value)
+            elif strlen(self._charset) > 0 and type(value) is unicode:
                 value = value.encode(self.charset)
             else:
                 value = self.input_to_client(value)
@@ -1885,8 +2249,15 @@ cdef class MSSQLConnection:
         self.format_and_run_query(query_string, params)
 
         with nogil:
-            dbresults(self.dbproc)
+            rtc = dbresults(self.dbproc)
             self._rows_affected = dbcount(self.dbproc)
+            if self._sent_by_rpc:
+                # The server sends output parameters after all results, so do not
+                # cancel them.
+                while rtc == SUCCEED:
+                    dbcanquery(self.dbproc)
+                    rtc = dbresults(self.dbproc)
+        self.save_identity()
 
         rtc = db_cancel(self)
         check_and_raise(rtc, self)
@@ -2007,10 +2378,24 @@ cdef class MSSQLConnection:
 
         return self.get_row(rtc, ROW_FORMAT_TUPLE)[0]
 
+    cdef next_row(self, int row_format):
+        """Return the next row like next(self.get_iterator(row_format))."""
+        assert_connected(self)
+        clr_err(self)
+        return self.fetch_next_row(1, row_format)
+
     cdef fetch_next_row(self, int throw, int row_format):
         cdef RETCODE rtc
         log("_mssql.MSSQLConnection.fetch_next_row() BEGIN")
         try:
+            if self.unread is not None:
+                rows = self.fetch_rows(1, row_format)
+                if rows:
+                    return rows[0]
+                if throw:
+                    raise StopIteration
+                return None
+
             self.get_result()
 
             if self.last_dbresults == NO_MORE_RESULTS:
@@ -2038,6 +2423,73 @@ cdef class MSSQLConnection:
         finally:
             log("_mssql.MSSQLConnection.fetch_next_row() END")
 
+    cdef list fetch_rows(self, Py_ssize_t limit, int row_format):
+        """
+        Return the next rows of the current result, at most limit, or all if it is
+        negative. Fewer rows than limit mean that the result has ended. It never reads
+        more than limit rows. If a value cannot be converted, the rows that were read
+        after it are kept in self.unread for the next call.
+
+        The rows are read in blocks. The GIL is released once per block, not once per
+        row: threads that take turns at every row spend most of the time waiting.
+        """
+        cdef list rows = []
+        cdef _RowBlock block
+        cdef RETCODE rtc
+        cdef Py_ssize_t wanted
+        log("_mssql.MSSQLConnection.fetch_rows()")
+
+        assert_connected(self)
+        clr_err(self)
+        self.get_result()
+        if self.last_dbresults == NO_MORE_RESULTS:
+            self.clear_metadata()
+            return rows
+
+        block = self.unread
+        while limit < 0 or len(rows) < limit:
+            if block is not None:
+                if block.next_row < block.num_rows:
+                    self.unread = block
+                    try:
+                        block.convert(self, row_format, rows, limit)
+                    except:
+                        self.save_error()
+                        raise
+                    continue
+
+                # What followed the rows of the block, e.g. an error, comes after them.
+                self.restore_error()
+                self.unread = None
+                rtc = block.rtc
+                block.rtc = REG_ROW
+                if rtc != REG_ROW or self.last_msg_severity:
+                    check_cancel_and_raise(rtc, self)
+                if rtc == NO_MORE_ROWS:
+                    self.clear_metadata()
+                    # 'rows_affected' is nonzero only after all records are read
+                    self._rows_affected = dbcount(self.dbproc)
+                    return rows
+                if rtc != REG_ROW:
+                    # A row of a COMPUTE clause: it has columns of its own.
+                    rows.append(self.get_row(rtc, row_format))
+                    continue
+
+            wanted = BLOCK_ROWS if limit < 0 else min(limit - len(rows), BLOCK_ROWS)
+            if block is None or block.max_rows < wanted:
+                block = _RowBlock(wanted, self.num_columns)
+            assert_connected(self)
+            clr_err(self)
+            with nogil:
+                block.read(self, wanted)
+        if block is not None and block.next_row == block.num_rows and block.rtc == REG_ROW:
+            self.restore_error()
+            self.unread = None
+            if self.last_msg_severity:
+                # It arrived together with the last row.
+                check_cancel_and_raise(REG_ROW, self)
+        return rows
+
     cdef input_to_client(self, value):
         """
         Convert bytes passed by the application to the character set used to
@@ -2052,6 +2504,10 @@ cdef class MSSQLConnection:
         This is a helper function, which does most of the work needed by any
         execute_*() function. It returns NULL on error, None on success.
         If encoded is true query_string is already in the client character set.
+
+        With server_side_params a query with a placeholder is sent by
+        run_with_params(). That depends on the query only, never on the values, as it
+        decides e.g. how long a temporary table lives.
         """
         cdef RETCODE rtc
 
@@ -2068,12 +2524,24 @@ cdef class MSSQLConnection:
             if not encoded:
                 query_string = self.input_to_client(query_string)
 
+            self._sent_by_rpc = False
             if params is not NoParams:
-                query_string = self.format_sql_command(query_string, params)
+                if self._server_side_params:
+                    query_string, declarations, values, used = _bind_params(
+                        query_string, params, self.use_datetime2, self.charset, 1)
+                    if used > 0:
+                        self.run_with_params(query_string, declarations, values)
+                        return
+                    log("_mssql.MSSQLConnection.format_and_run_query() no placeholder, sending a batch")
+                else:
+                    query_string = self.format_sql_command(query_string, params)
 
             # For Python 3, we need to convert unicode to byte strings
             query_string_bytes = ensure_bytes(query_string, self.charset)
             query_string_cstr = query_string_bytes
+
+            if self._identity_by_rpc and _may_insert(query_string_bytes, self.charset):
+                self._identity_by_rpc = False
 
             log(query_string_cstr)
             if self.debug_queries:
@@ -2090,9 +2558,95 @@ cdef class MSSQLConnection:
         finally:
             log("_mssql.MSSQLConnection.format_and_run_query() END")
 
+    cdef run_with_params(self, bytes statement, list declarations, list values):
+        """
+        Send a statement and its parameters through sp_executesql. The arguments are
+        those returned by _bind_params().
+
+        The caller must have called cancel(): the server rejects a call while results
+        are pending.
+        """
+        cdef RETCODE rtc
+        cdef bytes data
+        cdef int wire_type
+        cdef Py_ssize_t length
+        cdef int limit = MAX_QUERY_PARAMS
+        log("_mssql.MSSQLConnection.run_with_params() BEGIN")
+
+        # SCOPE_IDENTITY() is NULL or outdated after the call, so get the id in an
+        # output parameter. Text added after an open literal or comment would become
+        # part of it; the server rejects such a query anyway.
+        cdef bint capture = (_may_insert(statement, self.charset)
+                             and not _ends_in_open_text(statement, self.charset))
+        if capture:
+            limit -= 1
+            statement += _CAPTURE_IDENTITY
+            declarations = declarations + [_IDENTITY_DECLARATION]
+
+        if len(values) > limit:
+            raise MSSQLDriverException(
+                f"The query has {len(values)} parameters, but SQL Server accepts "
+                f"at most {limit}")
+
+        # DB-Library stores pointers to the data, so this list must live until
+        # dbrpcsend() returns.
+        cdef list arguments = [_statement_argument(statement)]
+        if declarations:
+            arguments.append(_statement_argument(
+                _DECLARATION_SEPARATOR.join(declarations)))
+            arguments += values
+
+        if PYMSSQL_DEBUG == 1:
+            print(f"_mssql.MSSQLConnection.run_with_params(): {len(statement)} bytes, "
+                  f"{len(values)} parameters", file=sys.stderr)
+        if self.debug_queries:
+            sys.stderr.write("#%s#\n" % _describe_call(
+                statement, declarations, values, self.charset))
+
+        # A procedure prepared before must not send this call.
+        self.prepared_call = NULL
+        try:
+            dbrpcinit(self.dbproc, "", DBRPCRESET)
+            rtc = dbrpcinit(self.dbproc, "sp_executesql", 0)
+            check_cancel_and_raise(rtc, self)
+
+            for wire_type, data in arguments:
+                length = len(data)
+                if length > MAX_INT:
+                    raise MSSQLDriverException("A query parameter is larger than 2 GB")
+                if wire_type in (SYBINT4, SYBFLT8):
+                    length = -1
+                rtc = dbrpcparam(self.dbproc, "", 0, wire_type, -1, <DBINT>length,
+                                 <BYTE *><char *>data)
+                check_cancel_and_raise(rtc, self)
+            if capture:
+                # As text, because FreeTDS sends the scale of a NULL decimal as 0.
+                rtc = dbrpcparam(self.dbproc, "", DBRPCRETURN, SYBVARCHAR, -1, 0, NULL)
+                check_cancel_and_raise(rtc, self)
+
+            self.request_count += 1
+            if capture:
+                self._identity = None
+                self._identity_by_rpc = True
+                self._identity_pending = True
+                self._identity_request = self.request_count
+            self._sent_by_rpc = True
+            with nogil:
+                rtc = dbrpcsend(self.dbproc)
+            check_cancel_and_raise(rtc, self)
+
+            rtc = db_sqlok(self.dbproc)
+            check_cancel_and_raise(rtc, self)
+        finally:
+            # DB-Library keeps a call that was not sent, and its pointers. On a dead
+            # connection, e.g. after a timeout, this would only add another error.
+            if self.dbproc != NULL and self._connected:
+                dbrpcinit(self.dbproc, "", DBRPCRESET)
+            log("_mssql.MSSQLConnection.run_with_params() END")
+
     cdef format_sql_command(self, format, params=NoParams):
         log("_mssql.MSSQLConnection.format_sql_command()")
-        return _substitute_params(format, params, self.use_datetime2, self.charset)
+        return _substitute_params(format, params, self.use_datetime2, self.charset, self)
 
     def executemany(self, query_string, seq_of_parameters, batch_size):
         """Execute a query once for each set of parameters, in batches.
@@ -2101,6 +2655,10 @@ cdef class MSSQLConnection:
         *batch_size* at a time. A batch is sent earlier if adding the next query
         would make it reach :attr:`max_query_size`. The results of each batch are
         read and discarded, except those of the last batch.
+
+        If :attr:`server_side_params` is true, the values are not put into the
+        queries. Each batch is then one call of ``sp_executesql`` and has at most
+        2097 parameters.
 
         Args:
             query_string (str): The SQL to execute; see :meth:`execute_query` for
@@ -2124,6 +2682,10 @@ cdef class MSSQLConnection:
             # executed. Sent alone, the query is rejected by the server.
             log("_mssql.MSSQLConnection.executemany() unterminated query, not batched")
             batch_size = 1
+
+        if self._server_side_params:
+            self._executemany_params(query_string, seq_of_parameters, batch_size)
+            return
 
         sqls_size, sqls = 0, []
         for n, params in enumerate(seq_of_parameters, start=1):
@@ -2153,6 +2715,66 @@ cdef class MSSQLConnection:
             query_string_bytes = _BATCH_SEPARATOR.join(sqls)
             self.format_and_run_query(query_string_bytes, NoParams, True)
             self.get_result()
+
+    cdef _executemany_params(self, query_string, seq_of_parameters, batch_size):
+        """
+        Run executemany() with server-side parameters. DB-Library sends one call per
+        request, so the statements of a batch are joined into one call, in which the
+        parameters are numbered consecutively.
+        """
+        cdef list statements = []
+        cdef list declarations = []
+        cdef list values = []
+        # What run_with_params() may add; part of the size of every batch.
+        cdef Py_ssize_t overhead = len(_CAPTURE_IDENTITY) + len(_IDENTITY_DECLARATION)
+        # The size of the statements, declarations and values.
+        cdef Py_ssize_t size = overhead
+        cdef Py_ssize_t replaced = 0    # placeholders in the batch
+
+        def bind(params):
+            statement, row_declarations, row_values, used = _bind_params(
+                query_string, params, self.use_datetime2, self.charset, len(values) + 1)
+            row_size = (len(statement) + len(_BATCH_SEPARATOR)
+                        + sum([len(declaration) + len(_DECLARATION_SEPARATOR)
+                               for declaration in row_declarations])
+                        + sum([len(data) for _, data in row_values]))
+            return statement, row_declarations, row_values, used, row_size
+
+        def send():
+            nonlocal statements, declarations, values, size, replaced
+            statement = _BATCH_SEPARATOR.join(statements)
+            if PYMSSQL_DEBUG == 1:
+                print(f"_mssql.MSSQLConnection._executemany_params(): {len(statements)} rows, "
+                      f"{len(values)} parameters, {len(statement)} bytes of SQL",
+                      file=sys.stderr)
+            if replaced > 0:
+                # Also resets last_dbresults, without which get_result() would not
+                # read the results of this batch.
+                self.cancel()
+                self.run_with_params(statement, declarations, values)
+            else:
+                self.format_and_run_query(statement, NoParams, True)
+            self.get_result()
+            statements, declarations, values, size, replaced = [], [], [], overhead, 0
+
+        for params in seq_of_parameters:
+            if statements and len(statements) >= batch_size:
+                send()
+            row = bind(params)
+            # One parameter less than the limit, for the id of an INSERT. A single row
+            # above a limit is sent alone: run_with_params() or the server rejects it.
+            if statements and (len(values) + len(row[2]) > MAX_QUERY_PARAMS - 1
+                               or size + row[4] >= self._max_query_size):
+                send()
+                row = bind(params)  # numbered from 1
+            statements.append(row[0])
+            declarations += row[1]
+            values += row[2]
+            replaced += row[3]
+            size += row[4]
+
+        if statements:
+            send()
 
     def execute_many(self, query_string, seq_of_parameters, batch_size):
         """Alias of :meth:`executemany`, named like the other ``execute_*`` methods.
@@ -2207,6 +2829,53 @@ cdef class MSSQLConnection:
         clr_err(self)
         return MSSQLRowIterator(self, row_format)
 
+    cdef receive_identity(self):
+        """
+        Get the id of an INSERT sent by run_with_params() before its results are
+        cancelled. The server sends it after all results, so an application that has
+        read all rows has not received it yet. Unread rows are not skipped, as there
+        can be many: the id is then lost.
+        """
+        cdef RETCODE rtc
+        if not self._identity_pending or self._identity_request != self.request_count:
+            return
+        if self.unread is not None and (
+                self.unread.next_row < self.unread.num_rows or self.unread.rtc == FAIL):
+            # Rows are left, or an error ended the results.
+            return
+        clr_err(self)
+        with nogil:
+            rtc = dbnextrow(self.dbproc)
+            while rtc == NO_MORE_ROWS:
+                rtc = dbresults(self.dbproc)
+                if rtc == SUCCEED:
+                    rtc = dbnextrow(self.dbproc) if dbnumcols(self.dbproc) > 0 else NO_MORE_ROWS
+        if not self._connected:
+            # E.g. after a timeout.
+            raise_MSSQLDatabaseException(self)
+        # Like cancel(), ignore errors in results that the application did not read.
+        clr_err(self)
+        if rtc == NO_MORE_RESULTS:
+            self.save_identity()
+
+    cdef save_identity(self):
+        """
+        Store the id that a call of run_with_params() returned. The results of that
+        call have ended, or another request has replaced them.
+        """
+        cdef BYTE *data
+        if not self._identity_pending:
+            return
+        self._identity_pending = False
+        if self._identity_request == self.request_count and dbnumrets(self.dbproc) > 0:
+            data = dbretdata(self.dbproc, 1)
+            if data != NULL:
+                self._identity = _text_to_decimal(
+                    (<char *>data)[:dbretlen(self.dbproc, 1)].decode('ascii', 'replace'))
+        if PYMSSQL_DEBUG == 1:
+            print(f"_mssql.MSSQLConnection.save_identity(): captured="
+                  f"{self._identity is not None}", file=sys.stderr)
+
     cdef get_result(self):
         cdef int coltype
 
@@ -2232,6 +2901,7 @@ cdef class MSSQLConnection:
 
             if self.last_dbresults == NO_MORE_RESULTS:
                 self.num_columns = 0
+                self.save_identity()
                 log("_mssql.MSSQLConnection.get_result(): NO_MORE_RESULTS, return None")
                 return None
 
@@ -2279,10 +2949,10 @@ cdef class MSSQLConnection:
             drecord = dict()
 
         for col in xrange(1, self.num_columns + 1):
-            with nogil:
-                data = get_data(dbproc, row_info, col)
-                col_type = get_type(dbproc, row_info, col)
-                len = get_length(dbproc, row_info, col)
+            # These only read memory. Releasing the GIL would cost more than the calls.
+            data = get_data(dbproc, row_info, col)
+            col_type = get_type(dbproc, row_info, col)
+            len = get_length(dbproc, row_info, col)
 
             if data == NULL:
                 value = None
@@ -2346,6 +3016,14 @@ cdef class MSSQLConnection:
         assert_connected(self)
         clr_err(self)
 
+        if self.unread is not None:
+            # Skip its rows, but not an error after them.
+            rtc = self.unread.rtc
+            self.restore_error()
+            self.unread = None
+            check_cancel_and_raise(rtc, self)
+            clr_err(self)
+
         rtc = dbnextrow(self.dbproc)
         check_cancel_and_raise(rtc, self)
 
@@ -2387,6 +3065,9 @@ cdef class MSSQLConnection:
         cdef char *table_name_cstr
 
         log("_mssql.MSSQLBCPContext.bcp_init()")
+
+        # A bulk copy sets SCOPE_IDENTITY().
+        self._identity_by_rpc = False
 
         table_name_bytes = ensure_bytes(self.input_to_client(table_name), self.charset)
         table_name_cstr = table_name_bytes
@@ -2519,7 +3200,7 @@ cdef class MSSQLConnection:
                             target = column_types.get(column_id)
                             if target in UNICODE_TYPES or (self.before_tds_7_3 and target in TDS_7_3_TYPES):
                                 log("_mssql.MSSQLBCPContext.bcp_sendrow() [FIX] UTF-16LE for Unicode column %d", column_id)
-                                bind_value = bind_value.encode('utf-16le')
+                                bind_value = _utf_16_le_encode(bind_value)[0]
                         is_none = 0
                     self.bcp_bind(bind_value, is_none, db_type, column_id, &datas[idx])
                 rtc = bcp_sendrow(dbproc)
@@ -2816,6 +3497,7 @@ cdef class MSSQLStoredProcedure:
 
         # Cancel any pending results as this throws a server error
         # otherwise.
+        self.conn.receive_identity()
         db_cancel(self.conn)
 
         # Send the RPC request
@@ -2945,7 +3627,7 @@ cdef int check_cancel_and_raise(RETCODE rtc, MSSQLConnection conn) except 1:
 cdef char *get_last_msg_str(MSSQLConnection conn):
     # The thread-local keeps the state object, and so its buffer, alive.
     cdef _NoConnErrorState state
-    if conn != None:
+    if conn is not None:
         return conn.last_msg_str
     state = _no_conn_state()
     return state.last_msg_str
@@ -2953,7 +3635,7 @@ cdef char *get_last_msg_str(MSSQLConnection conn):
 cdef char *get_last_msg_srv(MSSQLConnection conn):
     # The thread-local keeps the state object, and so its buffer, alive.
     cdef _NoConnErrorState state
-    if conn != None:
+    if conn is not None:
         return conn.last_msg_srv
     state = _no_conn_state()
     return state.last_msg_srv
@@ -2961,22 +3643,22 @@ cdef char *get_last_msg_srv(MSSQLConnection conn):
 cdef char *get_last_msg_proc(MSSQLConnection conn):
     # The thread-local keeps the state object, and so its buffer, alive.
     cdef _NoConnErrorState state
-    if conn != None:
+    if conn is not None:
         return conn.last_msg_proc
     state = _no_conn_state()
     return state.last_msg_proc
 
 cdef int get_last_msg_no(MSSQLConnection conn):
-    return conn.last_msg_no if conn != None else _no_conn_state().last_msg_no
+    return conn.last_msg_no if conn is not None else _no_conn_state().last_msg_no
 
 cdef int get_last_msg_severity(MSSQLConnection conn):
-    return conn.last_msg_severity if conn != None else _no_conn_state().last_msg_severity
+    return conn.last_msg_severity if conn is not None else _no_conn_state().last_msg_severity
 
 cdef int get_last_msg_state(MSSQLConnection conn):
-    return conn.last_msg_state if conn != None else _no_conn_state().last_msg_state
+    return conn.last_msg_state if conn is not None else _no_conn_state().last_msg_state
 
 cdef int get_last_msg_line(MSSQLConnection conn):
-    return conn.last_msg_line if conn != None else _no_conn_state().last_msg_line
+    return conn.last_msg_line if conn is not None else _no_conn_state().last_msg_line
 
 cdef int maybe_raise_MSSQLDatabaseException(MSSQLConnection conn) except 1:
     if get_last_msg_severity(conn) < min_error_severity:
@@ -3024,7 +3706,7 @@ cdef int raise_MSSQLDatabaseException(MSSQLConnection conn) except 1:
 
 cdef void assert_connected(MSSQLConnection conn) except *:
     log("_mssql.assert_connected()")
-    if not conn.connected:
+    if not conn._connected:
         raise MSSQLDriverException("Not connected to any MS SQL server")
 
 cdef inline BYTE *get_data(DBPROCESS *dbproc, int row_info, int col) nogil:
@@ -3163,9 +3845,52 @@ cdef str _format_utcoffset(value):
     hours, minutes = divmod(abs(seconds) // 60, 60)
     return f'{sign}{hours:02d}:{minutes:02d}'
 
+cdef str _temporal_text(value, use_datetime2):
+    """Return a datetime, date or time as the text of its literal, without quotes."""
+    cdef char buf[64]
+    cdef int length = 0
+    # strftime() is slow, and not needed for the usual types.
+    if PyDateTime_CheckExact(value):
+        if datetime_tzinfo(value) is None:
+            length = snprintf(
+                buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d:%02d.%0*d",
+                datetime_year(value), datetime_month(value), datetime_day(value),
+                datetime_hour(value), datetime_minute(value), datetime_second(value),
+                <int>(6 if use_datetime2 else 3),
+                <int>(datetime_microsecond(value) if use_datetime2
+                      else datetime_microsecond(value) // 1000))
+    elif PyDate_CheckExact(value):
+        length = snprintf(buf, sizeof(buf), "%04d-%02d-%02d",
+                          date_year(value), date_month(value), date_day(value))
+    elif PyTime_CheckExact(value):
+        length = snprintf(buf, sizeof(buf), "%02d:%02d:%02d.%06d", time_hour(value),
+                          time_minute(value), time_second(value), time_microsecond(value))
+    if length > 0:
+        return PyUnicode_DecodeASCII(buf, length, NULL)
+    if isinstance(value, datetime.datetime):
+        t = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.')
+        tz = _format_utcoffset(value)
+        if use_datetime2 or tz or isinstance(value, datetime2):
+            t += value.strftime('%f')
+        else:
+            t += f'{(value.microsecond // 1000):03d}'
+        return t + tz
+    if isinstance(value, datetime.date):
+        return value.strftime(f'{value.year:04}-%m-%d')
+    return value.strftime('%H:%M:%S.%f')
+
 cdef _quote_simple_value(value, use_datetime2=False, charset='utf8'):
     # Subclasses can override methods such as replace() and __str__(), so use those
     # of the base type. Otherwise the text of a value could end up outside the quotes.
+
+    # The most common types and character set.
+    if charset == 'UTF-8':
+        if type(value) is unicode:
+            return PyUnicode_AsUTF8String("N'" + (<str>value).replace("'", "''") + "'")
+        if type(value) is int or type(value) is float:
+            return PyUnicode_AsUTF8String(repr(value))
+        if PyDateTime_CheckExact(value) or PyDate_CheckExact(value):
+            return PyUnicode_AsUTF8String("'" + _temporal_text(value, use_datetime2) + "'")
 
     if value == None:
         return b'NULL'
@@ -3211,21 +3936,8 @@ cdef _quote_simple_value(value, use_datetime2=False, charset='utf8'):
         if isinstance(value, str):
             return '0x' + value.encode('hex')
 
-    if isinstance(value, datetime.datetime):
-        t = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.')
-        tz = _format_utcoffset(value)
-        if use_datetime2 or tz or isinstance(value, datetime2):
-            t += value.strftime('%f')
-        else:
-            t += f'{(value.microsecond // 1000):03d}'
-        t = f"'{t}{tz}'"
-        return t.encode(charset)
-
-    if isinstance(value, datetime.date):
-        return value.strftime(f"'{value.year:04}-%m-%d'").encode(charset)
-
-    if isinstance(value, datetime.time):
-        return value.strftime("'%H:%M:%S.%f'").encode(charset)
+    if isinstance(value, (datetime.date, datetime.time)):
+        return f"'{_temporal_text(value, use_datetime2)}'".encode(charset)
 
     raise ValueError(f"Unsupported parameter type: {type(value)}")
 
@@ -3278,6 +3990,12 @@ _re_pos_param = re.compile(_POS_PARAM.encode('ascii'), re.DOTALL)
 _re_name_param = re.compile(_NAME_PARAM.encode('ascii'), re.DOTALL)
 _re_pos_param_str = re.compile(_POS_PARAM, re.DOTALL)
 _re_name_param_str = re.compile(_NAME_PARAM, re.DOTALL)
+# Group 1 is a keyword of a statement that can insert rows. INNER MERGE JOIN,
+# OPTION (MERGE JOIN) and OPTION (MERGE UNION) are hints.
+_re_insert = re.compile(
+    _PROTECTED_SQL
+    + r'|(?<![\w@#$])(INSERT|MERGE(?!\s+(?:JOIN|UNION)\b))(?![\w@#$])',
+    re.DOTALL | re.IGNORECASE)
 _re_pos_placeholder = re.compile(br'%[sd]')
 _re_name_placeholder = re.compile(br'%\(([^\)]+)\)[sd]')
 # Group 1 is the start of a comment, None for the end.
@@ -3326,18 +4044,67 @@ cdef bint _ends_in_open_text(query, charset):
         if match.group() == '/*':
             pos = _comment_end(query, pos, _re_comment_mark_str)
 
-cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset='utf-8'):
+cdef bint _may_insert(bytes query, charset):
+    """Return True if INSERT or MERGE occurs in a query outside protected text."""
+    cdef Py_ssize_t pos = 0
+    cdef str text = query.decode(charset, 'surrogateescape')
+    while True:
+        match = _re_insert.search(text, pos)
+        if match is None:
+            return False
+        if match.group(1) is not None:
+            return True
+        pos = match.end()
+        if match.group() == '/*':
+            pos = _comment_end(text, pos, _re_comment_mark_str)
 
+cdef bytes _format_bytes(toformat, charset):
+    """Return a query with placeholders as bytes in the client character set."""
     if isinstance(toformat, str):
-        toformat = toformat.encode(charset)
-    elif not isinstance(toformat, bytes):
+        return toformat.encode(charset)
+    if not isinstance(toformat, bytes):
         raise exceptions.ProgrammingError(f"Query should be string or bytes, got {type(toformat)}")
+    return toformat
 
-    if params is NoParams:
-        return toformat
+# A longer query is split again each time.
+cdef enum: MAX_KEPT_QUERY = 65536
 
-    quoted = _quote_data(params, use_datetime2, charset)
+cdef tuple _split_query(bytes query):
+    """
+    Return the pieces of a UTF-8 query between its positional placeholders, or None if
+    _render_params() has to look at them: a placeholder is in protected text, or a piece
+    ends with a minus sign.
+    """
+    cdef list pieces = []
+    cdef Py_ssize_t pos = 0, search_pos = 0
+    while True:
+        match = _re_pos_param.search(query, search_pos)
+        if match is None:
+            pieces.append(query[pos:])
+            return tuple(pieces)
+        search_pos = match.end()
+        if match.group(1) is None:
+            if match.group() == b'/*':
+                search_pos = _comment_end(query, search_pos, _re_comment_mark)
+            if _re_pos_placeholder.search(query, match.start(), search_pos) is not None:
+                return None
+            continue
+        piece = query[pos:match.start()]
+        if piece.endswith(b'-'):
+            return None
+        pieces.append(piece)
+        pos = match.end()
 
+cdef tuple _render_params(bytes toformat, params, quoted, resolve, charset):
+    """
+    Replace the placeholders of a query. Both client-side quoting and server-side
+    parameters use it, but _substitute_params() needs it only for queries that
+    _split_query() leaves to it.
+
+    quoted[key] is what replaces a placeholder; key is the key of the dict, or the
+    0-based position. If quoted is None, resolve(key) returns it instead. A call for
+    every value is slower. Returns the query and the number of placeholders replaced.
+    """
     # Copy the query piece by piece, so that the values are not searched again.
     cdef list parts = []
     cdef list ignored = []
@@ -3345,6 +4112,8 @@ cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset=
     cdef Py_ssize_t search_pos = 0  # end of the text searched
     cdef Py_ssize_t used = 0
     cdef bint by_name = isinstance(params, dict)
+    # A value that is not a sequence is a single parameter.
+    cdef Py_ssize_t available = len(params) if isinstance(params, (list, tuple)) else 1
     cdef bint as_text = codecs.lookup(charset).name != 'utf-8'
 
     if as_text:
@@ -3375,13 +4144,13 @@ cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset=
             if param_key not in params:
                 raise ValueError('params dictionary did not contain value for placeholder: %s' % param_key)
             used_keys.add(param_key)
-            param_val = quoted[param_key]
+            param_val = resolve(param_key) if quoted is None else quoted[param_key]
         else:
             """ position based substitution """
-            if used >= len(quoted):
+            if used >= available:
                 raise ValueError('more placeholders in sql than params available')
-            param_val = quoted[used]
-            used += 1
+            param_val = resolve(used) if quoted is None else quoted[used]
+        used += 1
         before = _query_bytes(source[pos:match.start()], charset)
         parts.append(before)
         param_val = ensure_bytes(param_val, charset)
@@ -3399,7 +4168,7 @@ cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset=
                 raise ValueError(
                     'the placeholder for parameter %s is inside a string literal, '
                     'quoted name or comment' % param_key)
-    elif ignored and used < len(quoted) and not (params is None and used == 0):
+    elif ignored and used < available and not (params is None and used == 0):
         # None is a single NULL value, but it is also passed for "no parameters":
         # without a placeholder outside quotes, the query is sent unchanged.
         raise ValueError(
@@ -3408,9 +4177,234 @@ cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset=
             'query has no parameters')
 
     if PYMSSQL_DEBUG == 1 and ignored:
-        print(f"_mssql._substitute_params(): left {len(ignored)} quoted placeholder(s) alone",
+        print(f"_mssql._render_params(): left {len(ignored)} quoted placeholder(s) alone",
               file=sys.stderr)
-    return b''.join(parts)
+    return b''.join(parts), used
+
+cdef _substitute_params(toformat, params=NoParams, use_datetime2=False, charset='utf-8',
+                        MSSQLConnection conn=None):
+    """
+    Replace the placeholders of a query with quoted values. The last query of conn is
+    split only once.
+    """
+    cdef bytes query = _format_bytes(toformat, charset)
+    cdef tuple pieces
+    cdef list parts
+    cdef Py_ssize_t pos, count
+    if params is NoParams:
+        return query
+    # Quote all values first, so that an unsupported one always raises.
+    quoted = _quote_data(params, use_datetime2, charset)
+    if type(quoted) is tuple and charset in ('UTF-8', 'utf-8'):
+        if conn is None:
+            pieces = _split_query(query)
+        elif conn.split_query == query:
+            pieces = conn.split_pieces
+        else:
+            pieces = _split_query(query)
+            if len(query) <= MAX_KEPT_QUERY:
+                conn.split_query = query
+                conn.split_pieces = pieces
+        if pieces is not None and len(pieces) <= len(quoted) + 1:
+            count = len(pieces) - 1
+            parts = []
+            for pos in range(count):
+                parts.append(pieces[pos])
+                parts.append(quoted[pos])
+            parts.append(pieces[count])
+            return b''.join(parts)
+    return _render_params(query, params, quoted, None, charset)[0]
+
+##############################
+## Server-Side Parameters   ##
+##############################
+cdef object _base_value(value):
+    """
+    Return a str, bytes or bytearray value as an exact str or bytes object, and any
+    other value unchanged. Subclasses can override methods, e.g. replace().
+    """
+    if isinstance(value, str):
+        return ''.join((value,))
+    if isinstance(value, bytes):
+        return b''.join((value,))
+    if isinstance(value, bytearray):
+        return bytes(value)
+    return value
+
+cdef bytes _constant(value):
+    """
+    Return the SQL constant for NULL or an empty value, None for any other value.
+
+    DB-Library sends a value of length 0 as NULL, and a NULL parameter has a type,
+    e.g. nvarchar, which does not fit every column. Both are therefore part of the
+    statement. The text is fixed, so it cannot carry SQL.
+    """
+    if value is None:
+        return b'NULL'
+    if isinstance(value, (str, bytes, bytearray)) and not _base_value(value):
+        if isinstance(value, str):
+            return b"N''"
+        return b'0x' if isinstance(value, bytearray) else b"''"
+    return None
+
+cdef tuple _bind_float(value, value_type):
+    """Bind a float; value_type is the type of the parameter, for the error message."""
+    # The server closes the connection when it gets an infinite number.
+    if not isfinite(value):
+        raise ValueError(f"SQL Server has no value for this {value_type.__name__}: "
+                         "it is NaN, infinite or too large")
+    return b'float', SYBFLT8, struct.pack('=d', value)
+
+cdef int _nvarchar_type(Py_ssize_t units):
+    """Return the DB-Library type for text with this number of UTF-16 units."""
+    return TDS_NVARCHAR if units <= 4000 else SYBNTEXT
+
+cdef tuple _bind_decimal(value):
+    """Bind an exact Decimal as text: that keeps all digits."""
+    if not value.is_finite():
+        return _bind_float(float('nan'), decimal.Decimal)
+    cdef str text = format(value, 'f')
+    integer, _, fraction = text.lstrip('-').partition('.')
+    cdef Py_ssize_t scale = len(fraction)
+    cdef Py_ssize_t precision = max(len(integer.lstrip('0')) + scale, 1)
+    if precision > _MAX_DECIMAL_LITERAL_DIGITS:
+        if 'E' in str(value):
+            # As for the literal: only a float can represent it. A value that is too
+            # large even for that becomes infinite.
+            return _bind_float(float(value), decimal.Decimal)
+        # The server would round the digits after the point, without an error.
+        if PYMSSQL_DEBUG == 1:
+            print(f"_mssql._bind_decimal(): rejected a Decimal with {precision} digits, "
+                  f"{scale} after the point", file=sys.stderr)
+        raise ValueError(
+            f"The Decimal has {precision} digits, but SQL Server accepts at most "
+            f"{_MAX_DECIMAL_LITERAL_DIGITS}; round it first")
+    return (f'decimal({precision},{scale})'.encode('ascii'),
+            _nvarchar_type(len(text)), text.encode('ascii'))
+
+cdef tuple _bind_str(str value, charset):
+    cdef Py_ssize_t units = len(value)
+    if units <= 4000 and not value.isascii():
+        # Characters outside the BMP take two UTF-16 units.
+        units += sum([ch > '\uffff' for ch in value])
+    return (b'nvarchar(4000)' if units <= 4000 else b'nvarchar(max)',
+            _nvarchar_type(units), value.encode(charset))
+
+cdef tuple _bind_bytes(bytes value, bint is_text):
+    """Bind bytes as VARCHAR if is_text is true, else as VARBINARY."""
+    cdef bint is_long = len(value) > 8000
+    if is_text:
+        return ((b'varchar(max)', SYBTEXT, value) if is_long
+                else (b'varchar(8000)', SYBVARCHAR, value))
+    return ((b'varbinary(max)', SYBIMAGE, value) if is_long
+            else (b'varbinary(8000)', SYBVARBINARY, value))
+
+cdef tuple _bind_value(value, use_datetime2, charset):
+    """
+    Return the SQL type, the DB-Library type and the data, which is never empty, of a
+    value that _constant() has no constant for.
+
+    The SQL types are those of the literals of _quote_simple_value(), except that of a
+    float, whose literal is a decimal if it is short enough. As there, subclasses are
+    bound by their value.
+    """
+    cdef tuple result
+    if isinstance(value, bool):
+        result = b'int', SYBINT4, struct.pack('=i', 1 if value else 0)
+    elif isinstance(value, float):
+        result = _bind_float(value, float)
+    elif isinstance(value, int):
+        value = int.__index__(value)
+        if MIN_INT <= value <= MAX_INT:
+            result = b'int', SYBINT4, struct.pack('=i', value)
+        else:
+            text = int.__repr__(value)
+            digits = min(len(text.lstrip('-')), _MAX_DECIMAL_LITERAL_DIGITS)
+            result = (f'decimal({digits},0)'.encode('ascii'),
+                      _nvarchar_type(len(text)), text.encode('ascii'))
+    elif isinstance(value, decimal.Decimal):
+        result = _bind_decimal(decimal.Decimal(value))
+    elif isinstance(value, uuid.UUID):
+        result = b'nvarchar(36)', TDS_NVARCHAR, uuid.UUID.__str__(value).encode('ascii')
+    elif isinstance(value, str):
+        result = _bind_str(_base_value(value), charset)
+    elif isinstance(value, bytearray):
+        result = _bind_bytes(_base_value(value), False)
+    elif isinstance(value, bytes):
+        value = _base_value(value)
+        result = _bind_bytes(value, value.isascii() and b'\0' not in value)
+    elif isinstance(value, (datetime.date, datetime.time)):
+        result = (b'varchar(40)', SYBVARCHAR,
+                  _temporal_text(value, use_datetime2).encode(charset))
+    else:
+        raise ValueError(f"Unsupported parameter type: {type(value)}")
+    if PYMSSQL_DEBUG == 1:
+        print(f"_mssql._bind_value(): wire type {result[1]}, {len(result[2])} bytes",
+              file=sys.stderr)
+    return result
+
+cdef tuple _statement_argument(bytes text):
+    """
+    Return the DB-Library type and data of an argument of sp_executesql that is SQL
+    text. It must be Unicode: FreeTDS sends a VARCHAR above 4000 bytes as it is.
+    """
+    return _nvarchar_type(len(text)), text
+
+cdef str _describe_call(bytes statement, list declarations, list values, charset):
+    """Return the text that debug_queries prints for a call of sp_executesql."""
+    cdef list lines = [statement.decode(charset, 'replace')]
+    for declaration, (wire_type, data) in zip(declarations, values):
+        if wire_type == SYBINT4:
+            data = struct.unpack('=i', data)[0]
+        elif wire_type == SYBFLT8:
+            data = struct.unpack('=d', data)[0]
+        elif wire_type not in (SYBVARBINARY, SYBIMAGE):
+            data = data.decode(charset, 'replace')
+        lines.append(f"{declaration.decode('ascii')} = {data!r}")
+    return '\n'.join(lines)
+
+cdef tuple _bind_params(toformat, params, use_datetime2, charset, int first):
+    """
+    Replace the placeholders of a query with parameters of sp_executesql, @__p1 and so
+    on; first is the number of the first one. The values never become part of the
+    statement, except the constants of _constant().
+
+    Returns the statement, the declarations of the parameters, their (DB-Library type,
+    data) pairs and the number of placeholders replaced.
+    """
+    # first has no default: Cython 3.1 does not pass the value of an optional C
+    # argument to nested functions.
+    cdef list declarations = []
+    cdef list values = []
+    cdef dict tokens = {}
+
+    def bind_one(value):
+        constant = _constant(value)
+        if constant is not None:
+            return constant
+        sql_type, wire_type, data = _bind_value(value, use_datetime2, charset)
+        name = b'@__p%d' % (first + len(values))
+        declarations.append(name + b' ' + sql_type)
+        values.append((wire_type, data))
+        return name
+
+    def resolve(key):
+        # The spaces keep the token apart from a word next to the placeholder.
+        if key not in tokens:
+            value = params[key] if isinstance(params, (dict, list, tuple)) else params
+            if isinstance(value, (list, tuple)):
+                items = b' , '.join([bind_one(item) for item in value])
+                tokens[key] = b' ( ' + items + b' ) ' if items else b' () '
+            else:
+                tokens[key] = b' ' + bind_one(value) + b' '
+        return tokens[key]
+
+    statement, used = _render_params(
+        _format_bytes(toformat, charset), params, None, resolve, charset)
+    if PYMSSQL_DEBUG == 1:
+        print(f"_mssql._bind_params(): {used} placeholders, {len(values)} parameters",
+              file=sys.stderr)
+    return statement, declarations, values, used
 
 # We'll add these methods to the module to allow for unit testing of the
 # underlying C methods.
@@ -3434,6 +4428,13 @@ def substitute_params(toformat, params=NoParams, use_datetime2=False, charset='u
     :meta private:
     """
     return _substitute_params(toformat, params, use_datetime2, charset)
+
+def bind_params(toformat, params, use_datetime2=False, charset='utf-8', first=1):
+    """Bind parameters for ``sp_executesql``; exposed for unit tests.
+
+    :meta private:
+    """
+    return _bind_params(toformat, params, use_datetime2, charset, first)
 
 ###########################
 ## Compatibility Aliases ##
@@ -3490,11 +4491,30 @@ def get_dbversion():
     """
     return dbversion().decode('ascii')
 
-cdef void init_mssql():
+# Before 1.6 bulk_copy() of a decimal to an integer or money column corrupts the memory,
+# and before 1.6.5 text for char and varchar columns is not converted to their code page.
+cdef tuple MIN_FREETDS_VERSION = (1, 6, 5)
+
+def _check_freetds_version(version):
+    """Raise ImportError if a version from get_dbversion() is too old."""
+    match = re.match(r'freetds v(\d+)\.(\d+)(?:\.(\d+))?', version)
+    if match is None:
+        log("_mssql._check_freetds_version() unknown version, not checked")
+        return
+    if tuple(int(number or 0) for number in match.groups()) < MIN_FREETDS_VERSION:
+        log("_mssql._check_freetds_version() FreeTDS is too old")
+        raise ImportError("pymssql needs FreeTDS %d.%d.%d or newer, found: %s"
+                          % (*MIN_FREETDS_VERSION, version))
+    log("_mssql._check_freetds_version() OK")
+
+cdef int init_mssql() except -1:
+    _check_freetds_version(get_dbversion())
+
     if dbinit() == FAIL:
         raise MSSQLDriverException("dbinit() failed")
 
     dberrhandle(err_handler)
     dbmsghandle(msg_handler)
+    return 0
 
 init_mssql()

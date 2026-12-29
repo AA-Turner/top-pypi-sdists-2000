@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "daytona"
-version = "2.20.0"
+version = "2.22.0"
 description = "Daytona Python SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -118,12 +118,14 @@ include = [
   "/src",
   "/tests",
   # The generator scripts the tests import (the sync-surface drift check,
-  # the sensitive-field rule, the nullable-reference rewrite and the
-  # open-enum union rewrite), so the sdist's test suite collects.
+  # the sensitive-field rule, the nullable-reference rewrite, the
+  # open-enum union rewrite and the optional-field rewrite), so the sdist's
+  # test suite collects.
   "/gen/gen_sync.py",
   "/gen/mark_sensitive.py",
   "/gen/nullable_refs.py",
   "/gen/open_enum_unions.py",
+  "/gen/optional_fields.py",
   "/README.md",
   "/pyproject.toml",
 ]

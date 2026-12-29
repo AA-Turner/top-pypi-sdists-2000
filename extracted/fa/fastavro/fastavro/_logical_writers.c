@@ -2411,6 +2411,9 @@ static CYTHON_INLINE PyObject* __Pyx_PyLong_AndObjC(PyObject *op1, PyObject *op2
 #define __Pyx_PyObject_Unicode(obj)\
     (likely(PyUnicode_CheckExact(obj)) ? __Pyx_NewRef(obj) : PyObject_Str(obj))
 
+/* PyObjectCompare.proto */
+static CYTHON_INLINE int __Pyx_PyObject_CompareBoolLt_object_object(PyObject *op1, PyObject *op2, int pyop);
+
 /* TypeImport.proto */
 #ifndef __PYX_HAVE_RT_ImportType_proto_3_3_1
 #define __PYX_HAVE_RT_ImportType_proto_3_3_1
@@ -2856,7 +2859,7 @@ namespace {
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_values;
     PyObject *__pyx_tuple[5];
     PyObject *__pyx_codeobj_tab[11];
-    PyObject *__pyx_string_tab[108];
+    PyObject *__pyx_string_tab[110];
     PyObject *__pyx_number_tab[11];
 /* #### Code section: module_state_contents ### */
 /* PyFrozenDict.module_state_decls */
@@ -2909,111 +2912,113 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_kp_u__2 __pyx_string_tab[0]
 #define __pyx_kp_u_III __pyx_string_tab[1]
 #define __pyx_kp_u_ __pyx_string_tab[2]
-#define __pyx_kp_u_Scale_provided_in_schema_does_no __pyx_string_tab[3]
-#define __pyx_kp_u_The_decimal_precision_is_bigger __pyx_string_tab[4]
-#define __pyx_kp_u_bytes_decimal __pyx_string_tab[5]
-#define __pyx_kp_u_fastavro__logical_writers_pyx __pyx_string_tab[6]
-#define __pyx_kp_u_fixed_decimal __pyx_string_tab[7]
-#define __pyx_kp_u_fixed_duration __pyx_string_tab[8]
-#define __pyx_kp_u_int_date __pyx_string_tab[9]
-#define __pyx_kp_u_int_time_millis __pyx_string_tab[10]
-#define __pyx_kp_u_long_local_timestamp_micros __pyx_string_tab[11]
-#define __pyx_kp_u_long_local_timestamp_millis __pyx_string_tab[12]
-#define __pyx_kp_u_long_time_micros __pyx_string_tab[13]
-#define __pyx_kp_u_long_timestamp_micros __pyx_string_tab[14]
-#define __pyx_kp_u_long_timestamp_millis __pyx_string_tab[15]
-#define __pyx_kp_u_string_uuid __pyx_string_tab[16]
-#define __pyx_n_u_DAYS_PER_MONTH __pyx_string_tab[17]
-#define __pyx_n_u_DAYS_SHIFT __pyx_string_tab[18]
-#define __pyx_n_u_Decimal __pyx_string_tab[19]
-#define __pyx_n_u_LOGICAL_WRITERS __pyx_string_tab[20]
-#define __pyx_n_u_MCS_PER_HOUR __pyx_string_tab[21]
-#define __pyx_n_u_MCS_PER_MINUTE __pyx_string_tab[22]
-#define __pyx_n_u_MCS_PER_SECOND __pyx_string_tab[23]
-#define __pyx_n_u_MLS_PER_HOUR __pyx_string_tab[24]
-#define __pyx_n_u_MLS_PER_MINUTE __pyx_string_tab[25]
-#define __pyx_n_u_MLS_PER_SECOND __pyx_string_tab[26]
-#define __pyx_n_u_UUID __pyx_string_tab[27]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[28]
-#define __pyx_n_u_annotate __pyx_string_tab[29]
-#define __pyx_n_u_func __pyx_string_tab[30]
-#define __pyx_n_u_main __pyx_string_tab[31]
-#define __pyx_n_u_module __pyx_string_tab[32]
-#define __pyx_n_u_name __pyx_string_tab[33]
-#define __pyx_n_u_qualname __pyx_string_tab[34]
-#define __pyx_n_u_test __pyx_string_tab[35]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[36]
-#define __pyx_n_u_any __pyx_string_tab[37]
-#define __pyx_n_u_as_tuple __pyx_string_tab[38]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[39]
-#define __pyx_n_u_big __pyx_string_tab[40]
-#define __pyx_n_u_bit_length __pyx_string_tab[41]
-#define __pyx_n_u_byteorder __pyx_string_tab[42]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[43]
-#define __pyx_n_u_const __pyx_string_tab[44]
-#define __pyx_n_u_data __pyx_string_tab[45]
-#define __pyx_n_u_date __pyx_string_tab[46]
-#define __pyx_n_u_datetime __pyx_string_tab[47]
-#define __pyx_n_u_days __pyx_string_tab[48]
-#define __pyx_n_u_decimal __pyx_string_tab[49]
-#define __pyx_n_u_epoch __pyx_string_tab[50]
-#define __pyx_n_u_epoch_naive __pyx_string_tab[51]
-#define __pyx_n_u_fastavro __pyx_string_tab[52]
-#define __pyx_n_u_fastavro__logical_writers __pyx_string_tab[53]
-#define __pyx_n_u_fromisoformat __pyx_string_tab[54]
-#define __pyx_n_u_get __pyx_string_tab[55]
-#define __pyx_n_u_hour __pyx_string_tab[56]
-#define __pyx_n_u_items __pyx_string_tab[57]
-#define __pyx_n_u_microsecond __pyx_string_tab[58]
-#define __pyx_n_u_microseconds __pyx_string_tab[59]
-#define __pyx_n_u_minute __pyx_string_tab[60]
-#define __pyx_n_u_name_2 __pyx_string_tab[61]
-#define __pyx_n_u_nt __pyx_string_tab[62]
-#define __pyx_n_u_os __pyx_string_tab[63]
-#define __pyx_n_u_pack __pyx_string_tab[64]
-#define __pyx_n_u_pop __pyx_string_tab[65]
-#define __pyx_n_u_precision __pyx_string_tab[66]
-#define __pyx_n_u_prepare_bytes_decimal __pyx_string_tab[67]
-#define __pyx_n_u_prepare_date __pyx_string_tab[68]
-#define __pyx_n_u_prepare_duration __pyx_string_tab[69]
-#define __pyx_n_u_prepare_fixed_decimal __pyx_string_tab[70]
-#define __pyx_n_u_prepare_local_timestamp_micros __pyx_string_tab[71]
-#define __pyx_n_u_prepare_local_timestamp_millis __pyx_string_tab[72]
-#define __pyx_n_u_prepare_time_micros __pyx_string_tab[73]
-#define __pyx_n_u_prepare_time_millis __pyx_string_tab[74]
-#define __pyx_n_u_prepare_timestamp_micros __pyx_string_tab[75]
-#define __pyx_n_u_prepare_timestamp_millis __pyx_string_tab[76]
-#define __pyx_n_u_prepare_uuid __pyx_string_tab[77]
-#define __pyx_n_u_replace __pyx_string_tab[78]
-#define __pyx_n_u_scale __pyx_string_tab[79]
-#define __pyx_n_u_schema __pyx_string_tab[80]
-#define __pyx_n_u_second __pyx_string_tab[81]
-#define __pyx_n_u_seconds __pyx_string_tab[82]
-#define __pyx_n_u_setdefault __pyx_string_tab[83]
-#define __pyx_n_u_signed __pyx_string_tab[84]
-#define __pyx_n_u_size __pyx_string_tab[85]
-#define __pyx_n_u_struct __pyx_string_tab[86]
-#define __pyx_n_u_time __pyx_string_tab[87]
-#define __pyx_n_u_timedelta __pyx_string_tab[88]
-#define __pyx_n_u_timetuple __pyx_string_tab[89]
-#define __pyx_n_u_timezone __pyx_string_tab[90]
-#define __pyx_n_u_to_bytes __pyx_string_tab[91]
-#define __pyx_n_u_toordinal __pyx_string_tab[92]
-#define __pyx_n_u_tzinfo __pyx_string_tab[93]
-#define __pyx_n_u_utc __pyx_string_tab[94]
-#define __pyx_n_u_uuid __pyx_string_tab[95]
-#define __pyx_n_u_values __pyx_string_tab[96]
-#define __pyx_kp_b_iso88591_z_A_s_1_q __pyx_string_tab[97]
-#define __pyx_kp_b_iso88591_z_s_4vR_Bd_A_T_D_q __pyx_string_tab[98]
-#define __pyx_kp_b_iso88591_z_s_b_Rt82Q_d_O2S_A_q __pyx_string_tab[99]
-#define __pyx_kp_b_iso88591_z_t_S_q_1F_xuN_5_RuA_q __pyx_string_tab[100]
-#define __pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_c_Rq_q __pyx_string_tab[101]
-#define __pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_e1_q __pyx_string_tab[102]
-#define __pyx_kp_b_iso88591_t_QfG1_q_F_ay_6_aq_IQ_s_82Q_j_q __pyx_string_tab[103]
-#define __pyx_kp_b_iso88591_t_QfG1_q_F_ay_aq_IQ_s_82Q_j_D_v __pyx_string_tab[104]
-#define __pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_Qe_1_E_1 __pyx_string_tab[105]
-#define __pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_q_E_1_1 __pyx_string_tab[106]
-#define __pyx_kp_b_iso88591_z_T_Cq_A_t9Be2T_s_vU_886_1 __pyx_string_tab[107]
+#define __pyx_kp_u_Negative_timedelta_cannot_be_wri __pyx_string_tab[3]
+#define __pyx_kp_u_Scale_provided_in_schema_does_no __pyx_string_tab[4]
+#define __pyx_kp_u_The_decimal_precision_is_bigger __pyx_string_tab[5]
+#define __pyx_kp_u_bytes_decimal __pyx_string_tab[6]
+#define __pyx_kp_u_fastavro__logical_writers_pyx __pyx_string_tab[7]
+#define __pyx_kp_u_fixed_decimal __pyx_string_tab[8]
+#define __pyx_kp_u_fixed_duration __pyx_string_tab[9]
+#define __pyx_kp_u_int_date __pyx_string_tab[10]
+#define __pyx_kp_u_int_time_millis __pyx_string_tab[11]
+#define __pyx_kp_u_long_local_timestamp_micros __pyx_string_tab[12]
+#define __pyx_kp_u_long_local_timestamp_millis __pyx_string_tab[13]
+#define __pyx_kp_u_long_time_micros __pyx_string_tab[14]
+#define __pyx_kp_u_long_timestamp_micros __pyx_string_tab[15]
+#define __pyx_kp_u_long_timestamp_millis __pyx_string_tab[16]
+#define __pyx_kp_u_string_uuid __pyx_string_tab[17]
+#define __pyx_n_u_DAYS_PER_MONTH __pyx_string_tab[18]
+#define __pyx_n_u_DAYS_SHIFT __pyx_string_tab[19]
+#define __pyx_n_u_Decimal __pyx_string_tab[20]
+#define __pyx_n_u_LOGICAL_WRITERS __pyx_string_tab[21]
+#define __pyx_n_u_MCS_PER_HOUR __pyx_string_tab[22]
+#define __pyx_n_u_MCS_PER_MINUTE __pyx_string_tab[23]
+#define __pyx_n_u_MCS_PER_SECOND __pyx_string_tab[24]
+#define __pyx_n_u_MLS_PER_HOUR __pyx_string_tab[25]
+#define __pyx_n_u_MLS_PER_MINUTE __pyx_string_tab[26]
+#define __pyx_n_u_MLS_PER_SECOND __pyx_string_tab[27]
+#define __pyx_n_u_UUID __pyx_string_tab[28]
+#define __pyx_n_u_ZERO_TIMEDELTA __pyx_string_tab[29]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[30]
+#define __pyx_n_u_annotate __pyx_string_tab[31]
+#define __pyx_n_u_func __pyx_string_tab[32]
+#define __pyx_n_u_main __pyx_string_tab[33]
+#define __pyx_n_u_module __pyx_string_tab[34]
+#define __pyx_n_u_name __pyx_string_tab[35]
+#define __pyx_n_u_qualname __pyx_string_tab[36]
+#define __pyx_n_u_test __pyx_string_tab[37]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[38]
+#define __pyx_n_u_any __pyx_string_tab[39]
+#define __pyx_n_u_as_tuple __pyx_string_tab[40]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[41]
+#define __pyx_n_u_big __pyx_string_tab[42]
+#define __pyx_n_u_bit_length __pyx_string_tab[43]
+#define __pyx_n_u_byteorder __pyx_string_tab[44]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[45]
+#define __pyx_n_u_const __pyx_string_tab[46]
+#define __pyx_n_u_data __pyx_string_tab[47]
+#define __pyx_n_u_date __pyx_string_tab[48]
+#define __pyx_n_u_datetime __pyx_string_tab[49]
+#define __pyx_n_u_days __pyx_string_tab[50]
+#define __pyx_n_u_decimal __pyx_string_tab[51]
+#define __pyx_n_u_epoch __pyx_string_tab[52]
+#define __pyx_n_u_epoch_naive __pyx_string_tab[53]
+#define __pyx_n_u_fastavro __pyx_string_tab[54]
+#define __pyx_n_u_fastavro__logical_writers __pyx_string_tab[55]
+#define __pyx_n_u_fromisoformat __pyx_string_tab[56]
+#define __pyx_n_u_get __pyx_string_tab[57]
+#define __pyx_n_u_hour __pyx_string_tab[58]
+#define __pyx_n_u_items __pyx_string_tab[59]
+#define __pyx_n_u_microsecond __pyx_string_tab[60]
+#define __pyx_n_u_microseconds __pyx_string_tab[61]
+#define __pyx_n_u_minute __pyx_string_tab[62]
+#define __pyx_n_u_name_2 __pyx_string_tab[63]
+#define __pyx_n_u_nt __pyx_string_tab[64]
+#define __pyx_n_u_os __pyx_string_tab[65]
+#define __pyx_n_u_pack __pyx_string_tab[66]
+#define __pyx_n_u_pop __pyx_string_tab[67]
+#define __pyx_n_u_precision __pyx_string_tab[68]
+#define __pyx_n_u_prepare_bytes_decimal __pyx_string_tab[69]
+#define __pyx_n_u_prepare_date __pyx_string_tab[70]
+#define __pyx_n_u_prepare_duration __pyx_string_tab[71]
+#define __pyx_n_u_prepare_fixed_decimal __pyx_string_tab[72]
+#define __pyx_n_u_prepare_local_timestamp_micros __pyx_string_tab[73]
+#define __pyx_n_u_prepare_local_timestamp_millis __pyx_string_tab[74]
+#define __pyx_n_u_prepare_time_micros __pyx_string_tab[75]
+#define __pyx_n_u_prepare_time_millis __pyx_string_tab[76]
+#define __pyx_n_u_prepare_timestamp_micros __pyx_string_tab[77]
+#define __pyx_n_u_prepare_timestamp_millis __pyx_string_tab[78]
+#define __pyx_n_u_prepare_uuid __pyx_string_tab[79]
+#define __pyx_n_u_replace __pyx_string_tab[80]
+#define __pyx_n_u_scale __pyx_string_tab[81]
+#define __pyx_n_u_schema __pyx_string_tab[82]
+#define __pyx_n_u_second __pyx_string_tab[83]
+#define __pyx_n_u_seconds __pyx_string_tab[84]
+#define __pyx_n_u_setdefault __pyx_string_tab[85]
+#define __pyx_n_u_signed __pyx_string_tab[86]
+#define __pyx_n_u_size __pyx_string_tab[87]
+#define __pyx_n_u_struct __pyx_string_tab[88]
+#define __pyx_n_u_time __pyx_string_tab[89]
+#define __pyx_n_u_timedelta __pyx_string_tab[90]
+#define __pyx_n_u_timetuple __pyx_string_tab[91]
+#define __pyx_n_u_timezone __pyx_string_tab[92]
+#define __pyx_n_u_to_bytes __pyx_string_tab[93]
+#define __pyx_n_u_toordinal __pyx_string_tab[94]
+#define __pyx_n_u_tzinfo __pyx_string_tab[95]
+#define __pyx_n_u_utc __pyx_string_tab[96]
+#define __pyx_n_u_uuid __pyx_string_tab[97]
+#define __pyx_n_u_values __pyx_string_tab[98]
+#define __pyx_kp_b_iso88591_z_A_s_1_1F_E_q_q __pyx_string_tab[99]
+#define __pyx_kp_b_iso88591_z_s_4vR_Bd_A_T_D_q __pyx_string_tab[100]
+#define __pyx_kp_b_iso88591_z_s_b_Rt82Q_d_O2S_A_q __pyx_string_tab[101]
+#define __pyx_kp_b_iso88591_z_t_S_q_1F_xuN_5_RuA_q __pyx_string_tab[102]
+#define __pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_c_Rq_q __pyx_string_tab[103]
+#define __pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_e1_q __pyx_string_tab[104]
+#define __pyx_kp_b_iso88591_t_QfG1_q_F_ay_6_aq_IQ_s_82Q_j_q __pyx_string_tab[105]
+#define __pyx_kp_b_iso88591_t_QfG1_q_F_ay_aq_IQ_s_82Q_j_D_v __pyx_string_tab[106]
+#define __pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_Qe_1_E_1 __pyx_string_tab[107]
+#define __pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_q_E_1_1 __pyx_string_tab[108]
+#define __pyx_kp_b_iso88591_z_5_A_T_Cq_A_t9Be2T_s_vU_886_1 __pyx_string_tab[109]
 #define __pyx_int_0 __pyx_number_tab[0]
 #define __pyx_int_neg_1 __pyx_number_tab[1]
 #define __pyx_int_1 __pyx_number_tab[2]
@@ -3045,7 +3050,7 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<5; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
   for (int i=0; i<11; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<108; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<110; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<11; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
@@ -3075,7 +3080,7 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<5; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
   for (int i=0; i<11; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<108; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<110; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<11; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
@@ -3090,7 +3095,7 @@ return 0;
 #endif
 /* #### Code section: module_code ### */
 
-/* "fastavro/_logical_writers.pyx":33
+/* "fastavro/_logical_writers.pyx":34
  * 
  * 
  * cpdef prepare_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -3125,110 +3130,110 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_timestamp_millis", 0);
 
-  /* "fastavro/_logical_writers.pyx":36
+  /* "fastavro/_logical_writers.pyx":37
  *     cdef object tt
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
  *         if data.tzinfo is not None:
  *             delta = data - epoch
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 36, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 37, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 36, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 37, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 36, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 37, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":37
+    /* "fastavro/_logical_writers.pyx":38
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:             # <<<<<<<<<<<<<<
  *             delta = data - epoch
  *             return <long64>(
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_tzinfo); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 37, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_tzinfo); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 38, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_3 = (__pyx_t_2 != Py_None);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_3) {
 
 
-      /* "fastavro/_logical_writers.pyx":38
+      /* "fastavro/_logical_writers.pyx":39
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:
  *             delta = data - epoch             # <<<<<<<<<<<<<<
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 38, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 39, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 38, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 39, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_v_delta = __pyx_t_1;
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":40
+      /* "fastavro/_logical_writers.pyx":41
  *             delta = data - epoch
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND             # <<<<<<<<<<<<<<
  *                 + int(delta.microseconds / 1000)
  *             )
 */
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
-      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_4, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 40, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_4, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 41, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_logical_writers.pyx":41
+      /* "fastavro/_logical_writers.pyx":42
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *                 + int(delta.microseconds / 1000)             # <<<<<<<<<<<<<<
  *             )
  *         elif is_windows:
 */
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 41, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 42, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 41, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 42, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 41, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 42, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyNumber_Add_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 41, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Add_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 42, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_4); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 41, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_4); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 42, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_logical_writers.pyx":39
+      /* "fastavro/_logical_writers.pyx":40
  *         if data.tzinfo is not None:
  *             delta = data - epoch
  *             return <long64>(             # <<<<<<<<<<<<<<
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *                 + int(delta.microseconds / 1000)
 */
-      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 39, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 40, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
 
       {
@@ -3242,7 +3247,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
       __pyx_t_4 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_logical_writers.pyx":37
+      /* "fastavro/_logical_writers.pyx":38
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:             # <<<<<<<<<<<<<<
@@ -3251,90 +3256,90 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
     }
 
-    /* "fastavro/_logical_writers.pyx":43
+    /* "fastavro/_logical_writers.pyx":44
  *                 + int(delta.microseconds / 1000)
  *             )
  *         elif is_windows:             # <<<<<<<<<<<<<<
  *             # On Windows, timestamps before the epoch will raise an error.
  *             # See https://bugs.python.org/issue36439
 */
-    __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_8fastavro_16_logical_writers_is_windows); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 43, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_8fastavro_16_logical_writers_is_windows); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 44, __pyx_L1_error)
     if (__pyx_t_3) {
 
 
-      /* "fastavro/_logical_writers.pyx":46
+      /* "fastavro/_logical_writers.pyx":47
  *             # On Windows, timestamps before the epoch will raise an error.
  *             # See https://bugs.python.org/issue36439
  *             delta = data - epoch_naive             # <<<<<<<<<<<<<<
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_epoch_naive); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 46, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_epoch_naive); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 47, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 46, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 47, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __pyx_v_delta = __pyx_t_2;
       __pyx_t_2 = 0;
 
-      /* "fastavro/_logical_writers.pyx":48
+      /* "fastavro/_logical_writers.pyx":49
  *             delta = data - epoch_naive
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND             # <<<<<<<<<<<<<<
  *                 + int(delta.microseconds / 1000)
  *             )
 */
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_2 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 48, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 49, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_logical_writers.pyx":49
+      /* "fastavro/_logical_writers.pyx":50
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *                 + int(delta.microseconds / 1000)             # <<<<<<<<<<<<<<
  *             )
  *         else:
 */
-      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 49, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 50, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_1 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 49, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 50, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 49, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 50, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyNumber_Add_object_int(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 49, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Add_object_int(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 50, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 49, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 50, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":47
+      /* "fastavro/_logical_writers.pyx":48
  *             # See https://bugs.python.org/issue36439
  *             delta = data - epoch_naive
  *             return <long64>(             # <<<<<<<<<<<<<<
  *                 (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *                 + int(delta.microseconds / 1000)
 */
-      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 47, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 48, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
 
       {
@@ -3348,7 +3353,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
       __pyx_t_1 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_logical_writers.pyx":43
+      /* "fastavro/_logical_writers.pyx":44
  *                 + int(delta.microseconds / 1000)
  *             )
  *         elif is_windows:             # <<<<<<<<<<<<<<
@@ -3357,7 +3362,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
     }
 
-    /* "fastavro/_logical_writers.pyx":52
+    /* "fastavro/_logical_writers.pyx":53
  *             )
  *         else:
  *             tt = data.timetuple()             # <<<<<<<<<<<<<<
@@ -3372,13 +3377,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
         PyObject *__pyx_callargs[2] = {__pyx_t_4, NULL};
         __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_timetuple, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 52, __pyx_L1_error)
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 53, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_1);
       }
       __pyx_v_tt = __pyx_t_1;
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":53
+      /* "fastavro/_logical_writers.pyx":54
  *         else:
  *             tt = data.timetuple()
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))             # <<<<<<<<<<<<<<
@@ -3387,11 +3392,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 5);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 53, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 54, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_sec = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":54
+      /* "fastavro/_logical_writers.pyx":55
  *             tt = data.timetuple()
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))             # <<<<<<<<<<<<<<
@@ -3400,11 +3405,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 4);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 54, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 55, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_min = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":55
+      /* "fastavro/_logical_writers.pyx":56
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))             # <<<<<<<<<<<<<<
@@ -3413,11 +3418,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 3);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 55, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 56, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_hour = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":56
+      /* "fastavro/_logical_writers.pyx":57
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))             # <<<<<<<<<<<<<<
@@ -3426,11 +3431,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 2);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 56, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 57, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_mday = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":57
+      /* "fastavro/_logical_writers.pyx":58
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1             # <<<<<<<<<<<<<<
@@ -3439,12 +3444,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 1);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 57, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 58, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_mon = (__pyx_t_8 - 1);
 
 
-      /* "fastavro/_logical_writers.pyx":58
+      /* "fastavro/_logical_writers.pyx":59
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1
  *             time_tuple.tm_year = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 0))) - 1900             # <<<<<<<<<<<<<<
@@ -3453,12 +3458,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 0);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 58, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 59, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_year = (__pyx_t_8 - 0x76C);
 
 
-      /* "fastavro/_logical_writers.pyx":59
+      /* "fastavro/_logical_writers.pyx":60
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1
  *             time_tuple.tm_year = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 0))) - 1900
  *             time_tuple.tm_isdst = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 8)))             # <<<<<<<<<<<<<<
@@ -3467,28 +3472,28 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 8);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 59, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 60, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_isdst = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":63
+      /* "fastavro/_logical_writers.pyx":64
  *             return (
  *                 mktime(& time_tuple) * MLS_PER_SECOND
  *                 + <long64>(int(data.microsecond) / 1000)             # <<<<<<<<<<<<<<
  *             )
  *     else:
 */
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 63, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 64, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
-      __pyx_t_4 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 63, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 64, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 63, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 64, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_9 = __Pyx_PyFloat_AsDouble(__pyx_t_1); if (unlikely((__pyx_t_9 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 63, __pyx_L1_error)
+      __pyx_t_9 = __Pyx_PyFloat_AsDouble(__pyx_t_1); if (unlikely((__pyx_t_9 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 64, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((mktime((&__pyx_v_time_tuple)) * __pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND) + ((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_9))); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 63, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((mktime((&__pyx_v_time_tuple)) * __pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND) + ((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_9))); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 64, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
 
       {
@@ -3503,7 +3508,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
       goto __pyx_L0;
     }
 
-    /* "fastavro/_logical_writers.pyx":36
+    /* "fastavro/_logical_writers.pyx":37
  *     cdef object tt
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
@@ -3512,7 +3517,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":66
+  /* "fastavro/_logical_writers.pyx":67
  *             )
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -3532,7 +3537,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(P
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":33
+  /* "fastavro/_logical_writers.pyx":34
  * 
  * 
  * cpdef prepare_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -3596,39 +3601,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 33, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 34, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 33, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 34, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 33, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 34, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_timestamp_millis", 0) < (0)) __PYX_ERR(0, 33, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_timestamp_millis", 0) < (0)) __PYX_ERR(0, 34, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_timestamp_millis", 1, 2, 2, i); __PYX_ERR(0, 33, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_timestamp_millis", 1, 2, 2, i); __PYX_ERR(0, 34, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 33, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 34, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 33, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 34, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_timestamp_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 33, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_timestamp_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 34, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -3657,7 +3662,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_prepare_timestamp_millis(
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_timestamp_millis", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 33, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_timestamp_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 34, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -3681,7 +3686,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_prepare_timestamp_millis(
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":69
+/* "fastavro/_logical_writers.pyx":70
  * 
  * 
  * cpdef prepare_local_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -3712,24 +3717,24 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_local_timestamp_millis", 0);
 
-  /* "fastavro/_logical_writers.pyx":70
+  /* "fastavro/_logical_writers.pyx":71
  * 
  * cpdef prepare_local_timestamp_millis(object data, schema):
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 70, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 70, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 70, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":71
+    /* "fastavro/_logical_writers.pyx":72
  * cpdef prepare_local_timestamp_millis(object data, schema):
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch             # <<<<<<<<<<<<<<
@@ -3738,12 +3743,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
 */
     __pyx_t_1 = __pyx_v_data;
     __Pyx_INCREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 71, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_timezone); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 71, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_timezone); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_utc); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 71, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_utc); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     #if CYTHON_VECTORCALL
@@ -3753,13 +3758,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
       PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_t_4};
       #if CYTHON_VECTORCALL
       __pyx_t_5 = __pyx_mstate_global->__pyx_tuple[0];
-      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 71, __pyx_L1_error)
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 72, __pyx_L1_error)
       __Pyx_INCREF(__pyx_t_5);
       #else
       {
         PyObject *__pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_tzinfo};
         __pyx_t_5 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+1, 1);
-        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 71, __pyx_L1_error)
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 72, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
       }
       #endif
@@ -3769,76 +3774,76 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
       #endif
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 71, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 72, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 71, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 71, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_v_delta = __pyx_t_4;
     __pyx_t_4 = 0;
 
-    /* "fastavro/_logical_writers.pyx":73
+    /* "fastavro/_logical_writers.pyx":74
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(
  *             (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND             # <<<<<<<<<<<<<<
  *             + int(delta.microseconds / 1000)
  *         )
 */
-    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_5 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 73, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_logical_writers.pyx":74
+    /* "fastavro/_logical_writers.pyx":75
  *         return <long64>(
  *             (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *             + int(delta.microseconds / 1000)             # <<<<<<<<<<<<<<
  *         )
  *     else:
 */
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 74, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 75, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_2 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 74, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 75, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_5 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 74, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 75, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_int(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 74, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_int(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 75, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_7 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_2); if (unlikely((__pyx_t_7 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 74, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_2); if (unlikely((__pyx_t_7 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 75, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "fastavro/_logical_writers.pyx":72
+    /* "fastavro/_logical_writers.pyx":73
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(             # <<<<<<<<<<<<<<
  *             (delta.days * 24 * 3600 + delta.seconds) * MLS_PER_SECOND
  *             + int(delta.microseconds / 1000)
 */
-    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_7)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 72, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_7)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 73, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
 
     {
@@ -3852,7 +3857,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":70
+    /* "fastavro/_logical_writers.pyx":71
  * 
  * cpdef prepare_local_timestamp_millis(object data, schema):
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
@@ -3861,7 +3866,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":77
+  /* "fastavro/_logical_writers.pyx":78
  *         )
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -3881,7 +3886,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":69
+  /* "fastavro/_logical_writers.pyx":70
  * 
  * 
  * cpdef prepare_local_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -3944,39 +3949,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 69, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 70, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 69, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 70, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 69, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 70, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_local_timestamp_millis", 0) < (0)) __PYX_ERR(0, 69, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_local_timestamp_millis", 0) < (0)) __PYX_ERR(0, 70, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_millis", 1, 2, 2, i); __PYX_ERR(0, 69, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_millis", 1, 2, 2, i); __PYX_ERR(0, 70, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 69, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 70, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 69, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 70, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 69, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 70, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -4005,7 +4010,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_2prepare_local_timestamp_
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_local_timestamp_millis", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -4029,7 +4034,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_2prepare_local_timestamp_
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":80
+/* "fastavro/_logical_writers.pyx":81
  * 
  * 
  * cpdef prepare_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -4063,104 +4068,104 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_timestamp_micros", 0);
 
-  /* "fastavro/_logical_writers.pyx":83
+  /* "fastavro/_logical_writers.pyx":84
  *     cdef object tt
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
  *         if data.tzinfo is not None:
  *             delta = data - epoch
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 83, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 83, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 83, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":84
+    /* "fastavro/_logical_writers.pyx":85
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:             # <<<<<<<<<<<<<<
  *             delta = data - epoch
  *             return <long64>(
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_tzinfo); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 84, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_tzinfo); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 85, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_3 = (__pyx_t_2 != Py_None);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_3) {
 
 
-      /* "fastavro/_logical_writers.pyx":85
+      /* "fastavro/_logical_writers.pyx":86
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:
  *             delta = data - epoch             # <<<<<<<<<<<<<<
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 85, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 86, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 85, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 86, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_v_delta = __pyx_t_1;
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":87
+      /* "fastavro/_logical_writers.pyx":88
  *             delta = data - epoch
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND             # <<<<<<<<<<<<<<
  *                 + delta.microseconds
  *             )
 */
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
-      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_4, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 87, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_4, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 88, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_logical_writers.pyx":88
+      /* "fastavro/_logical_writers.pyx":89
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *                 + delta.microseconds             # <<<<<<<<<<<<<<
  *             )
  *         elif is_windows:
 */
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 88, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 88, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_4); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 88, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_4); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_logical_writers.pyx":86
+      /* "fastavro/_logical_writers.pyx":87
  *         if data.tzinfo is not None:
  *             delta = data - epoch
  *             return <long64>(             # <<<<<<<<<<<<<<
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *                 + delta.microseconds
 */
-      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 86, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 87, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
 
       {
@@ -4174,7 +4179,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
       __pyx_t_4 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_logical_writers.pyx":84
+      /* "fastavro/_logical_writers.pyx":85
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):
  *         if data.tzinfo is not None:             # <<<<<<<<<<<<<<
@@ -4183,84 +4188,84 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
     }
 
-    /* "fastavro/_logical_writers.pyx":90
+    /* "fastavro/_logical_writers.pyx":91
  *                 + delta.microseconds
  *             )
  *         elif is_windows:             # <<<<<<<<<<<<<<
  *             # On Windows, timestamps before the epoch will raise an error.
  *             # See https://bugs.python.org/issue36439
 */
-    __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_8fastavro_16_logical_writers_is_windows); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 90, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_8fastavro_16_logical_writers_is_windows); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 91, __pyx_L1_error)
     if (__pyx_t_3) {
 
 
-      /* "fastavro/_logical_writers.pyx":93
+      /* "fastavro/_logical_writers.pyx":94
  *             # On Windows, timestamps before the epoch will raise an error.
  *             # See https://bugs.python.org/issue36439
  *             delta = data - epoch_naive             # <<<<<<<<<<<<<<
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_epoch_naive); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 93, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_epoch_naive); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 94, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 93, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_data, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 94, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __pyx_v_delta = __pyx_t_2;
       __pyx_t_2 = 0;
 
-      /* "fastavro/_logical_writers.pyx":95
+      /* "fastavro/_logical_writers.pyx":96
  *             delta = data - epoch_naive
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND             # <<<<<<<<<<<<<<
  *                 + delta.microseconds
  *             )
 */
-      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_2 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 95, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 96, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_logical_writers.pyx":96
+      /* "fastavro/_logical_writers.pyx":97
  *             return <long64>(
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *                 + delta.microseconds             # <<<<<<<<<<<<<<
  *             )
  *         else:
 */
-      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 96, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 97, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 96, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 97, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 96, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 97, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":94
+      /* "fastavro/_logical_writers.pyx":95
  *             # See https://bugs.python.org/issue36439
  *             delta = data - epoch_naive
  *             return <long64>(             # <<<<<<<<<<<<<<
  *                 (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *                 + delta.microseconds
 */
-      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 94, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 95, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
 
       {
@@ -4274,7 +4279,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
       __pyx_t_1 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_logical_writers.pyx":90
+      /* "fastavro/_logical_writers.pyx":91
  *                 + delta.microseconds
  *             )
  *         elif is_windows:             # <<<<<<<<<<<<<<
@@ -4283,7 +4288,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
     }
 
-    /* "fastavro/_logical_writers.pyx":99
+    /* "fastavro/_logical_writers.pyx":100
  *             )
  *         else:
  *             tt = data.timetuple()             # <<<<<<<<<<<<<<
@@ -4298,13 +4303,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
         PyObject *__pyx_callargs[2] = {__pyx_t_4, NULL};
         __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_timetuple, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 99, __pyx_L1_error)
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 100, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_1);
       }
       __pyx_v_tt = __pyx_t_1;
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":100
+      /* "fastavro/_logical_writers.pyx":101
  *         else:
  *             tt = data.timetuple()
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))             # <<<<<<<<<<<<<<
@@ -4313,11 +4318,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 5);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 100, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 101, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_sec = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":101
+      /* "fastavro/_logical_writers.pyx":102
  *             tt = data.timetuple()
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))             # <<<<<<<<<<<<<<
@@ -4326,11 +4331,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 4);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 101, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 102, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_min = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":102
+      /* "fastavro/_logical_writers.pyx":103
  *             time_tuple.tm_sec = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 5)))
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))             # <<<<<<<<<<<<<<
@@ -4339,11 +4344,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 3);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 102, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 103, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_hour = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":103
+      /* "fastavro/_logical_writers.pyx":104
  *             time_tuple.tm_min = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 4)))
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))             # <<<<<<<<<<<<<<
@@ -4352,11 +4357,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 2);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 103, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 104, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_mday = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":104
+      /* "fastavro/_logical_writers.pyx":105
  *             time_tuple.tm_hour = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 3)))
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1             # <<<<<<<<<<<<<<
@@ -4365,12 +4370,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 1);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 104, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 105, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_mon = (__pyx_t_8 - 1);
 
 
-      /* "fastavro/_logical_writers.pyx":105
+      /* "fastavro/_logical_writers.pyx":106
  *             time_tuple.tm_mday = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 2)))
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1
  *             time_tuple.tm_year = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 0))) - 1900             # <<<<<<<<<<<<<<
@@ -4379,12 +4384,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 0);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 105, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 106, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_year = (__pyx_t_8 - 0x76C);
 
 
-      /* "fastavro/_logical_writers.pyx":106
+      /* "fastavro/_logical_writers.pyx":107
  *             time_tuple.tm_mon = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 1))) - 1
  *             time_tuple.tm_year = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 0))) - 1900
  *             time_tuple.tm_isdst = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 8)))             # <<<<<<<<<<<<<<
@@ -4393,22 +4398,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
       __pyx_t_7 = PyTuple_GET_ITEM(__pyx_v_tt, 8);
 
-      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 106, __pyx_L1_error)
+      __pyx_t_8 = PyLong_AsLong(((PyObject *)__pyx_t_7)); if (unlikely(__pyx_t_8 == ((long)-1L) && PyErr_Occurred())) __PYX_ERR(0, 107, __pyx_L1_error)
 
       __pyx_v_time_tuple.tm_isdst = __pyx_t_8;
 
-      /* "fastavro/_logical_writers.pyx":108
+      /* "fastavro/_logical_writers.pyx":109
  *             time_tuple.tm_isdst = PyLong_AsLong(<object>(PyTuple_GET_ITEM(tt, 8)))
  * 
  *             return mktime(& time_tuple) * MCS_PER_SECOND + <long64>(data.microsecond)             # <<<<<<<<<<<<<<
  *     else:
  *         return data
 */
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 108, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 109, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
-      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 108, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_1); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 109, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((mktime((&__pyx_v_time_tuple)) * __pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND) + ((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5))); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 108, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(((mktime((&__pyx_v_time_tuple)) * __pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND) + ((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_5))); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 109, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
 
       {
@@ -4423,7 +4428,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
       goto __pyx_L0;
     }
 
-    /* "fastavro/_logical_writers.pyx":83
+    /* "fastavro/_logical_writers.pyx":84
  *     cdef object tt
  *     cdef tm time_tuple
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
@@ -4432,7 +4437,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":110
+  /* "fastavro/_logical_writers.pyx":111
  *             return mktime(& time_tuple) * MCS_PER_SECOND + <long64>(data.microsecond)
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -4452,7 +4457,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(P
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":80
+  /* "fastavro/_logical_writers.pyx":81
  * 
  * 
  * cpdef prepare_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -4516,39 +4521,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 80, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 81, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 81, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 81, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_timestamp_micros", 0) < (0)) __PYX_ERR(0, 80, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_timestamp_micros", 0) < (0)) __PYX_ERR(0, 81, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_timestamp_micros", 1, 2, 2, i); __PYX_ERR(0, 80, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_timestamp_micros", 1, 2, 2, i); __PYX_ERR(0, 81, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 80, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 81, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 80, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 81, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_timestamp_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 80, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_timestamp_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 81, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -4577,7 +4582,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_4prepare_timestamp_micros
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_timestamp_micros", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 80, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_timestamp_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 81, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -4601,7 +4606,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_4prepare_timestamp_micros
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":113
+/* "fastavro/_logical_writers.pyx":114
  * 
  * 
  * cpdef prepare_local_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -4632,24 +4637,24 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_local_timestamp_micros", 0);
 
-  /* "fastavro/_logical_writers.pyx":114
+  /* "fastavro/_logical_writers.pyx":115
  * 
  * cpdef prepare_local_timestamp_micros(object data, schema):
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 114, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 115, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 114, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 115, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 114, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 115, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":115
+    /* "fastavro/_logical_writers.pyx":116
  * cpdef prepare_local_timestamp_micros(object data, schema):
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch             # <<<<<<<<<<<<<<
@@ -4658,12 +4663,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
 */
     __pyx_t_1 = __pyx_v_data;
     __Pyx_INCREF(__pyx_t_1);
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 115, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_timezone); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 115, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_timezone); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_utc); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 115, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_utc); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     #if CYTHON_VECTORCALL
@@ -4673,13 +4678,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
       PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_t_4};
       #if CYTHON_VECTORCALL
       __pyx_t_5 = __pyx_mstate_global->__pyx_tuple[0];
-      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 115, __pyx_L1_error)
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 116, __pyx_L1_error)
       __Pyx_INCREF(__pyx_t_5);
       #else
       {
         PyObject *__pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_tzinfo};
         __pyx_t_5 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+1, 1);
-        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 115, __pyx_L1_error)
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 116, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
       }
       #endif
@@ -4689,70 +4694,70 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
       #endif
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 115, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 116, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 115, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_epoch); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 115, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_v_delta = __pyx_t_4;
     __pyx_t_4 = 0;
 
-    /* "fastavro/_logical_writers.pyx":117
+    /* "fastavro/_logical_writers.pyx":118
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(
  *             (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND             # <<<<<<<<<<<<<<
  *             + delta.microseconds
  *         )
 */
-    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyLong_MultiplyObjC(__pyx_t_4, __pyx_mstate_global->__pyx_int_24, 24, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyLong_MultiplyObjC(__pyx_t_5, __pyx_mstate_global->__pyx_int_3600, 0xE10, 0, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_5 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 117, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 118, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_logical_writers.pyx":118
+    /* "fastavro/_logical_writers.pyx":119
  *         return <long64>(
  *             (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *             + delta.microseconds             # <<<<<<<<<<<<<<
  *         )
  *     else:
 */
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 118, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_delta, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 119, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 118, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 119, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_7 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_2); if (unlikely((__pyx_t_7 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 118, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_t_2); if (unlikely((__pyx_t_7 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 119, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "fastavro/_logical_writers.pyx":116
+    /* "fastavro/_logical_writers.pyx":117
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
  *         return <long64>(             # <<<<<<<<<<<<<<
  *             (delta.days * 24 * 3600 + delta.seconds) * MCS_PER_SECOND
  *             + delta.microseconds
 */
-    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_7)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 116, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(((__pyx_t_8fastavro_16_logical_writers_long64)__pyx_t_7)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 117, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
 
     {
@@ -4766,7 +4771,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":114
+    /* "fastavro/_logical_writers.pyx":115
  * 
  * cpdef prepare_local_timestamp_micros(object data, schema):
  *     if isinstance(data, datetime.datetime):             # <<<<<<<<<<<<<<
@@ -4775,7 +4780,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":121
+  /* "fastavro/_logical_writers.pyx":122
  *         )
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -4795,7 +4800,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_mi
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":113
+  /* "fastavro/_logical_writers.pyx":114
  * 
  * 
  * cpdef prepare_local_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -4858,39 +4863,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 113, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 114, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 113, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 114, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 113, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 114, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_local_timestamp_micros", 0) < (0)) __PYX_ERR(0, 113, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_local_timestamp_micros", 0) < (0)) __PYX_ERR(0, 114, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_micros", 1, 2, 2, i); __PYX_ERR(0, 113, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_micros", 1, 2, 2, i); __PYX_ERR(0, 114, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 113, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 114, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 113, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 114, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 113, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_local_timestamp_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 114, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -4919,7 +4924,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_6prepare_local_timestamp_
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_local_timestamp_micros", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 113, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_local_timestamp_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 114, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -4943,7 +4948,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_6prepare_local_timestamp_
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":124
+/* "fastavro/_logical_writers.pyx":125
  * 
  * 
  * cpdef prepare_date(object data, schema):             # <<<<<<<<<<<<<<
@@ -4974,24 +4979,24 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_date", 0);
 
-  /* "fastavro/_logical_writers.pyx":125
+  /* "fastavro/_logical_writers.pyx":126
  * 
  * cpdef prepare_date(object data, schema):
  *     if isinstance(data, datetime.date):             # <<<<<<<<<<<<<<
  *         return data.toordinal() - const.DAYS_SHIFT
  *     elif isinstance(data, str):
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 125, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 126, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_date); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 125, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_date); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 126, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 125, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 126, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":126
+    /* "fastavro/_logical_writers.pyx":127
  * cpdef prepare_date(object data, schema):
  *     if isinstance(data, datetime.date):
  *         return data.toordinal() - const.DAYS_SHIFT             # <<<<<<<<<<<<<<
@@ -5005,15 +5010,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
       PyObject *__pyx_callargs[2] = {__pyx_t_1, NULL};
       __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_toordinal, __pyx_callargs+__pyx_t_4, (1-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 126, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 127, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
-    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 126, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 127, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_DAYS_SHIFT); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 126, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_DAYS_SHIFT); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 127, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 126, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_2, __pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 127, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
@@ -5028,7 +5033,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
     __pyx_t_1 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":125
+    /* "fastavro/_logical_writers.pyx":126
  * 
  * cpdef prepare_date(object data, schema):
  *     if isinstance(data, datetime.date):             # <<<<<<<<<<<<<<
@@ -5037,7 +5042,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":127
+  /* "fastavro/_logical_writers.pyx":128
  *     if isinstance(data, datetime.date):
  *         return data.toordinal() - const.DAYS_SHIFT
  *     elif isinstance(data, str):             # <<<<<<<<<<<<<<
@@ -5048,16 +5053,16 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":128
+    /* "fastavro/_logical_writers.pyx":129
  *         return data.toordinal() - const.DAYS_SHIFT
  *     elif isinstance(data, str):
  *         return datetime.date.fromisoformat(data).toordinal() - const.DAYS_SHIFT             # <<<<<<<<<<<<<<
  *     else:
  *         return data
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 128, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 129, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_8 = __Pyx_PyObject_GetAttrStr(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_date); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 128, __pyx_L1_error)
+    __pyx_t_8 = __Pyx_PyObject_GetAttrStr(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_date); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 129, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     __pyx_t_6 = __pyx_t_8;
@@ -5068,7 +5073,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
       __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_fromisoformat, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 128, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 129, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __pyx_t_5 = __pyx_t_2;
@@ -5079,15 +5084,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
       __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_toordinal, __pyx_callargs+__pyx_t_4, (1-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 128, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 129, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 128, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 129, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_DAYS_SHIFT); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 128, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_DAYS_SHIFT); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 129, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_1, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 128, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_1, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 129, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
@@ -5102,7 +5107,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":127
+    /* "fastavro/_logical_writers.pyx":128
  *     if isinstance(data, datetime.date):
  *         return data.toordinal() - const.DAYS_SHIFT
  *     elif isinstance(data, str):             # <<<<<<<<<<<<<<
@@ -5111,7 +5116,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":130
+  /* "fastavro/_logical_writers.pyx":131
  *         return datetime.date.fromisoformat(data).toordinal() - const.DAYS_SHIFT
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -5131,7 +5136,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_date(PyObject *__p
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":124
+  /* "fastavro/_logical_writers.pyx":125
  * 
  * 
  * cpdef prepare_date(object data, schema):             # <<<<<<<<<<<<<<
@@ -5195,39 +5200,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 124, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 125, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 124, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 125, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 124, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 125, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_date", 0) < (0)) __PYX_ERR(0, 124, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_date", 0) < (0)) __PYX_ERR(0, 125, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_date", 1, 2, 2, i); __PYX_ERR(0, 124, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_date", 1, 2, 2, i); __PYX_ERR(0, 125, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 124, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 125, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 124, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 125, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_date", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 124, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_date", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 125, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5256,7 +5261,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_8prepare_date(CYTHON_UNUS
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_date", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_date(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 124, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_date(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 125, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -5280,7 +5285,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_8prepare_date(CYTHON_UNUS
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":133
+/* "fastavro/_logical_writers.pyx":134
  * 
  * 
  * cpdef prepare_bytes_decimal(object data, schema):             # <<<<<<<<<<<<<<
@@ -5323,19 +5328,19 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_bytes_decimal", 0);
 
-  /* "fastavro/_logical_writers.pyx":135
+  /* "fastavro/_logical_writers.pyx":136
  * cpdef prepare_bytes_decimal(object data, schema):
  *     """Convert decimal.Decimal to bytes"""
  *     if not isinstance(data, decimal.Decimal):             # <<<<<<<<<<<<<<
  *         return data
  *     scale = schema.get("scale", 0)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_decimal); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 135, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_decimal); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 136, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_Decimal); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 135, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_Decimal); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 136, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 135, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 136, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_t_4 = (!__pyx_t_3);
 
@@ -5343,7 +5348,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":136
+    /* "fastavro/_logical_writers.pyx":137
  *     """Convert decimal.Decimal to bytes"""
  *     if not isinstance(data, decimal.Decimal):
  *         return data             # <<<<<<<<<<<<<<
@@ -5361,7 +5366,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     }
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":135
+    /* "fastavro/_logical_writers.pyx":136
  * cpdef prepare_bytes_decimal(object data, schema):
  *     """Convert decimal.Decimal to bytes"""
  *     if not isinstance(data, decimal.Decimal):             # <<<<<<<<<<<<<<
@@ -5370,34 +5375,34 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":137
+  /* "fastavro/_logical_writers.pyx":138
  *     if not isinstance(data, decimal.Decimal):
  *         return data
  *     scale = schema.get("scale", 0)             # <<<<<<<<<<<<<<
  *     precision = schema["precision"]
  * 
 */
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 137, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 138, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[1], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 137, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[1], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 138, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_scale = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":138
+  /* "fastavro/_logical_writers.pyx":139
  *         return data
  *     scale = schema.get("scale", 0)
  *     precision = schema["precision"]             # <<<<<<<<<<<<<<
  * 
  *     sign, digits, exp = data.as_tuple()
 */
-  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 138, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 139, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_precision = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":140
+  /* "fastavro/_logical_writers.pyx":141
  *     precision = schema["precision"]
  * 
  *     sign, digits, exp = data.as_tuple()             # <<<<<<<<<<<<<<
@@ -5411,7 +5416,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_as_tuple, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 140, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 141, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   if ((likely(PyTuple_CheckExact(__pyx_t_1))) || (PyList_CheckExact(__pyx_t_1))) {
@@ -5420,7 +5425,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     if (unlikely(size != 3)) {
       if (size > 3) __Pyx_RaiseTooManyValuesError(3);
       else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-      __PYX_ERR(0, 140, __pyx_L1_error)
+      __PYX_ERR(0, 141, __pyx_L1_error)
     }
     #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
     if (likely(PyTuple_CheckExact(sequence))) {
@@ -5432,27 +5437,27 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
       __Pyx_INCREF(__pyx_t_7);
     } else {
       __pyx_t_2 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 140, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 141, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_2);
       __pyx_t_6 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 140, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 141, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_6);
       __pyx_t_7 = __Pyx_PyList_GET_ITEM_REF(sequence, 2, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 140, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 141, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_7);
     }
     #else
-    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 140, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 141, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 140, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 141, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 140, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 141, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     #endif
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   } else {
     Py_ssize_t index = -1;
-    __pyx_t_8 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 140, __pyx_L1_error)
+    __pyx_t_8 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 141, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __pyx_t_9 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_8);
@@ -5462,7 +5467,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     __Pyx_GOTREF(__pyx_t_6);
     index = 2; __pyx_t_7 = __pyx_t_9(__pyx_t_8); if (unlikely(!__pyx_t_7)) goto __pyx_L4_unpacking_failed;
     __Pyx_GOTREF(__pyx_t_7);
-    if (__Pyx_IternextUnpackEndCheck(__pyx_t_9(__pyx_t_8), 3) < (0)) __PYX_ERR(0, 140, __pyx_L1_error)
+    if (__Pyx_IternextUnpackEndCheck(__pyx_t_9(__pyx_t_8), 3) < (0)) __PYX_ERR(0, 141, __pyx_L1_error)
     __pyx_t_9 = NULL;
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     goto __pyx_L5_unpacking_done;
@@ -5470,7 +5475,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     __pyx_t_9 = NULL;
     if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-    __PYX_ERR(0, 140, __pyx_L1_error)
+    __PYX_ERR(0, 141, __pyx_L1_error)
     __pyx_L5_unpacking_done:;
   }
   __pyx_v_sign = __pyx_t_2;
@@ -5480,23 +5485,23 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   __pyx_v_exp = __pyx_t_7;
   __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":142
+  /* "fastavro/_logical_writers.pyx":143
  *     sign, digits, exp = data.as_tuple()
  * 
  *     if len(digits) > precision:             # <<<<<<<<<<<<<<
  *         raise ValueError(
  *             "The decimal precision is bigger than allowed by schema")
 */
-  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 142, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 142, __pyx_L1_error)
+  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 143, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 143, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_int_object(__pyx_t_1, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 142, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_int_object(__pyx_t_1, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 143, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":143
+    /* "fastavro/_logical_writers.pyx":144
  * 
  *     if len(digits) > precision:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -5509,14 +5514,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_The_decimal_precision_is_bigger};
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 143, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 144, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_Raise(__pyx_t_1, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __PYX_ERR(0, 143, __pyx_L1_error)
+    __PYX_ERR(0, 144, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":142
+    /* "fastavro/_logical_writers.pyx":143
  *     sign, digits, exp = data.as_tuple()
  * 
  *     if len(digits) > precision:             # <<<<<<<<<<<<<<
@@ -5525,30 +5530,30 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":146
+  /* "fastavro/_logical_writers.pyx":147
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     delta = exp + scale             # <<<<<<<<<<<<<<
  * 
  *     if delta < 0:
 */
-  __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_v_exp, __pyx_v_scale); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 146, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_v_exp, __pyx_v_scale); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 147, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_delta = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":148
+  /* "fastavro/_logical_writers.pyx":149
  *     delta = exp + scale
  * 
  *     if delta < 0:             # <<<<<<<<<<<<<<
  *         raise ValueError(
  *             "Scale provided in schema does not match the decimal")
 */
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_delta, __pyx_mstate_global->__pyx_int_0, Py_LT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 148, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_delta, __pyx_mstate_global->__pyx_int_0, Py_LT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 149, __pyx_L1_error)
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":149
+    /* "fastavro/_logical_writers.pyx":150
  * 
  *     if delta < 0:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -5561,14 +5566,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_Scale_provided_in_schema_does_no};
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 149, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 150, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_Raise(__pyx_t_1, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __PYX_ERR(0, 149, __pyx_L1_error)
+    __PYX_ERR(0, 150, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":148
+    /* "fastavro/_logical_writers.pyx":149
  *     delta = exp + scale
  * 
  *     if delta < 0:             # <<<<<<<<<<<<<<
@@ -5577,7 +5582,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":153
+  /* "fastavro/_logical_writers.pyx":154
  * 
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:             # <<<<<<<<<<<<<<
@@ -5590,10 +5595,10 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_digits};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_builtin_any, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 153, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 154, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 153, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 154, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (__pyx_t_3) {
 
@@ -5603,14 +5608,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 
     goto __pyx_L9_bool_binop_done;
   }
-  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 153, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 153, __pyx_L1_error)
+  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 154, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 154, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_7 = __Pyx_PyNumber_Add_int_object(__pyx_t_1, __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 153, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyNumber_Add_int_object(__pyx_t_1, __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 154, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_7, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 153, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_7, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 154, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
   __pyx_t_4 = __pyx_t_3;
@@ -5619,7 +5624,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":154
+    /* "fastavro/_logical_writers.pyx":155
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -5632,14 +5637,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_mstate_global->__pyx_kp_u_The_decimal_precision_is_bigger};
       __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 154, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 155, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
     }
     __Pyx_Raise(__pyx_t_7, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    __PYX_ERR(0, 154, __pyx_L1_error)
+    __PYX_ERR(0, 155, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":153
+    /* "fastavro/_logical_writers.pyx":154
  * 
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:             # <<<<<<<<<<<<<<
@@ -5648,7 +5653,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":157
+  /* "fastavro/_logical_writers.pyx":158
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     unscaled_datum = 0             # <<<<<<<<<<<<<<
@@ -5658,7 +5663,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   __Pyx_INCREF(__pyx_mstate_global->__pyx_int_0);
   __pyx_v_unscaled_datum = __pyx_mstate_global->__pyx_int_0;
 
-  /* "fastavro/_logical_writers.pyx":158
+  /* "fastavro/_logical_writers.pyx":159
  * 
  *     unscaled_datum = 0
  *     for digit in digits:             # <<<<<<<<<<<<<<
@@ -5670,9 +5675,9 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     __pyx_t_10 = 0;
     __pyx_t_11 = NULL;
   } else {
-    __pyx_t_10 = -1; __pyx_t_7 = PyObject_GetIter(__pyx_v_digits); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 158, __pyx_L1_error)
+    __pyx_t_10 = -1; __pyx_t_7 = PyObject_GetIter(__pyx_v_digits); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 159, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 158, __pyx_L1_error)
+    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 159, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_11)) {
@@ -5680,7 +5685,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_7);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 158, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 159, __pyx_L1_error)
           #endif
           if (__pyx_t_10 >= __pyx_temp) break;
         }
@@ -5690,7 +5695,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_7);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 158, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 159, __pyx_L1_error)
           #endif
           if (__pyx_t_10 >= __pyx_temp) break;
         }
@@ -5701,13 +5706,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
         #endif
         ++__pyx_t_10;
       }
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 158, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 159, __pyx_L1_error)
     } else {
       __pyx_t_1 = __pyx_t_11(__pyx_t_7);
       if (unlikely(!__pyx_t_1)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 158, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 159, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -5717,22 +5722,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     __Pyx_XDECREF_SET(__pyx_v_digit, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":159
+    /* "fastavro/_logical_writers.pyx":160
  *     unscaled_datum = 0
  *     for digit in digits:
  *         unscaled_datum = (unscaled_datum * 10) + digit             # <<<<<<<<<<<<<<
  * 
  *     unscaled_datum = 10**delta * unscaled_datum
 */
-    __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_v_unscaled_datum, __pyx_mstate_global->__pyx_int_10, 10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 159, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_v_unscaled_datum, __pyx_mstate_global->__pyx_int_10, 10, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 160, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_6 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_v_digit); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 159, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_v_digit); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 160, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_6);
     __pyx_t_6 = 0;
 
-    /* "fastavro/_logical_writers.pyx":158
+    /* "fastavro/_logical_writers.pyx":159
  * 
  *     unscaled_datum = 0
  *     for digit in digits:             # <<<<<<<<<<<<<<
@@ -5742,22 +5747,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   }
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":161
+  /* "fastavro/_logical_writers.pyx":162
  *         unscaled_datum = (unscaled_datum * 10) + digit
  * 
  *     unscaled_datum = 10**delta * unscaled_datum             # <<<<<<<<<<<<<<
  * 
  *     bytes_req = (unscaled_datum.bit_length() + 8) // 8
 */
-  __pyx_t_7 = PyNumber_Power(__pyx_mstate_global->__pyx_int_10, __pyx_v_delta, Py_None); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 161, __pyx_L1_error)
+  __pyx_t_7 = PyNumber_Power(__pyx_mstate_global->__pyx_int_10, __pyx_v_delta, Py_None); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 162, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __pyx_t_6 = __Pyx_PyNumber_Multiply_object_object(__pyx_t_7, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 161, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyNumber_Multiply_object_object(__pyx_t_7, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 162, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
   __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_6);
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":163
+  /* "fastavro/_logical_writers.pyx":164
  *     unscaled_datum = 10**delta * unscaled_datum
  * 
  *     bytes_req = (unscaled_datum.bit_length() + 8) // 8             # <<<<<<<<<<<<<<
@@ -5771,42 +5776,42 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_7, NULL};
     __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_bit_length, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 163, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 164, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
-  __pyx_t_7 = __Pyx_PyLong_AddObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 163, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyLong_AddObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 164, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-  __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_t_7, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 163, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_t_7, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 164, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
   __pyx_v_bytes_req = __pyx_t_6;
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":165
+  /* "fastavro/_logical_writers.pyx":166
  *     bytes_req = (unscaled_datum.bit_length() + 8) // 8
  * 
  *     if sign:             # <<<<<<<<<<<<<<
  *         unscaled_datum = -unscaled_datum
  * 
 */
-  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_sign); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 165, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_sign); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 166, __pyx_L1_error)
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":166
+    /* "fastavro/_logical_writers.pyx":167
  * 
  *     if sign:
  *         unscaled_datum = -unscaled_datum             # <<<<<<<<<<<<<<
  * 
  *     return unscaled_datum.to_bytes(bytes_req, byteorder="big", signed=True)
 */
-    __pyx_t_6 = PyNumber_Negative(__pyx_v_unscaled_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 166, __pyx_L1_error)
+    __pyx_t_6 = PyNumber_Negative(__pyx_v_unscaled_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 167, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_6);
     __pyx_t_6 = 0;
 
-    /* "fastavro/_logical_writers.pyx":165
+    /* "fastavro/_logical_writers.pyx":166
  *     bytes_req = (unscaled_datum.bit_length() + 8) // 8
  * 
  *     if sign:             # <<<<<<<<<<<<<<
@@ -5815,7 +5820,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":168
+  /* "fastavro/_logical_writers.pyx":169
  *         unscaled_datum = -unscaled_datum
  * 
  *     return unscaled_datum.to_bytes(bytes_req, byteorder="big", signed=True)             # <<<<<<<<<<<<<<
@@ -5831,13 +5836,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     PyObject *__pyx_callargs[4] = {__pyx_t_7, __pyx_v_bytes_req, __pyx_mstate_global->__pyx_n_u_big, Py_True};
     #if CYTHON_VECTORCALL
     __pyx_t_1 = __pyx_mstate_global->__pyx_tuple[2];
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 168, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 169, __pyx_L1_error)
     __Pyx_INCREF(__pyx_t_1);
     #else
     {
       PyObject *__pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_byteorder, __pyx_mstate_global->__pyx_n_u_signed};
       __pyx_t_1 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+2, 2);
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 168, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 169, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     #endif
@@ -5846,7 +5851,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
     #if CYTHON_VECTORCALL
     #endif
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 168, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 169, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
   {
@@ -5860,7 +5865,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(PyOb
   __pyx_t_6 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_logical_writers.pyx":133
+  /* "fastavro/_logical_writers.pyx":134
  * 
  * 
  * cpdef prepare_bytes_decimal(object data, schema):             # <<<<<<<<<<<<<<
@@ -5933,39 +5938,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 133, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 134, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 133, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 134, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 133, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 134, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_bytes_decimal", 0) < (0)) __PYX_ERR(0, 133, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_bytes_decimal", 0) < (0)) __PYX_ERR(0, 134, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_bytes_decimal", 1, 2, 2, i); __PYX_ERR(0, 133, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_bytes_decimal", 1, 2, 2, i); __PYX_ERR(0, 134, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 133, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 134, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 133, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 134, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_bytes_decimal", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 133, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_bytes_decimal", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 134, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5994,7 +5999,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_10prepare_bytes_decimal(C
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_bytes_decimal", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 133, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_bytes_decimal(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 134, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -6018,7 +6023,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_10prepare_bytes_decimal(C
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":171
+/* "fastavro/_logical_writers.pyx":172
  * 
  * 
  * cpdef prepare_fixed_decimal(object data, schema):             # <<<<<<<<<<<<<<
@@ -6071,19 +6076,19 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_fixed_decimal", 0);
 
-  /* "fastavro/_logical_writers.pyx":173
+  /* "fastavro/_logical_writers.pyx":174
  * cpdef prepare_fixed_decimal(object data, schema):
  *     cdef bytearray tmp
  *     if not isinstance(data, decimal.Decimal):             # <<<<<<<<<<<<<<
  *         return data
  *     scale = schema.get("scale", 0)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_decimal); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 173, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_decimal); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 174, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_Decimal); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 173, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_Decimal); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 174, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 173, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 174, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_t_4 = (!__pyx_t_3);
 
@@ -6091,7 +6096,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":174
+    /* "fastavro/_logical_writers.pyx":175
  *     cdef bytearray tmp
  *     if not isinstance(data, decimal.Decimal):
  *         return data             # <<<<<<<<<<<<<<
@@ -6109,7 +6114,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     }
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":173
+    /* "fastavro/_logical_writers.pyx":174
  * cpdef prepare_fixed_decimal(object data, schema):
  *     cdef bytearray tmp
  *     if not isinstance(data, decimal.Decimal):             # <<<<<<<<<<<<<<
@@ -6118,46 +6123,46 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":175
+  /* "fastavro/_logical_writers.pyx":176
  *     if not isinstance(data, decimal.Decimal):
  *         return data
  *     scale = schema.get("scale", 0)             # <<<<<<<<<<<<<<
  *     size = schema["size"]
  *     precision = schema["precision"]
 */
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 175, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 176, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[1], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 175, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[1], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 176, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_scale = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":176
+  /* "fastavro/_logical_writers.pyx":177
  *         return data
  *     scale = schema.get("scale", 0)
  *     size = schema["size"]             # <<<<<<<<<<<<<<
  *     precision = schema["precision"]
  * 
 */
-  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 176, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 177, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_size = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":177
+  /* "fastavro/_logical_writers.pyx":178
  *     scale = schema.get("scale", 0)
  *     size = schema["size"]
  *     precision = schema["precision"]             # <<<<<<<<<<<<<<
  * 
  *     # based on https://github.com/apache/avro/pull/82/
 */
-  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 177, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 178, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_precision = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":181
+  /* "fastavro/_logical_writers.pyx":182
  *     # based on https://github.com/apache/avro/pull/82/
  * 
  *     sign, digits, exp = data.as_tuple()             # <<<<<<<<<<<<<<
@@ -6171,7 +6176,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_as_tuple, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 181, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 182, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   if ((likely(PyTuple_CheckExact(__pyx_t_1))) || (PyList_CheckExact(__pyx_t_1))) {
@@ -6180,7 +6185,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     if (unlikely(size != 3)) {
       if (size > 3) __Pyx_RaiseTooManyValuesError(3);
       else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-      __PYX_ERR(0, 181, __pyx_L1_error)
+      __PYX_ERR(0, 182, __pyx_L1_error)
     }
     #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
     if (likely(PyTuple_CheckExact(sequence))) {
@@ -6192,27 +6197,27 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __Pyx_INCREF(__pyx_t_7);
     } else {
       __pyx_t_2 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 181, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 182, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_2);
       __pyx_t_6 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 181, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 182, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_6);
       __pyx_t_7 = __Pyx_PyList_GET_ITEM_REF(sequence, 2, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 181, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 182, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_7);
     }
     #else
-    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 181, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 182, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 181, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 182, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 181, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 182, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     #endif
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   } else {
     Py_ssize_t index = -1;
-    __pyx_t_8 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 181, __pyx_L1_error)
+    __pyx_t_8 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 182, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __pyx_t_9 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_8);
@@ -6222,7 +6227,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __Pyx_GOTREF(__pyx_t_6);
     index = 2; __pyx_t_7 = __pyx_t_9(__pyx_t_8); if (unlikely(!__pyx_t_7)) goto __pyx_L4_unpacking_failed;
     __Pyx_GOTREF(__pyx_t_7);
-    if (__Pyx_IternextUnpackEndCheck(__pyx_t_9(__pyx_t_8), 3) < (0)) __PYX_ERR(0, 181, __pyx_L1_error)
+    if (__Pyx_IternextUnpackEndCheck(__pyx_t_9(__pyx_t_8), 3) < (0)) __PYX_ERR(0, 182, __pyx_L1_error)
     __pyx_t_9 = NULL;
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     goto __pyx_L5_unpacking_done;
@@ -6230,7 +6235,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     __pyx_t_9 = NULL;
     if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-    __PYX_ERR(0, 181, __pyx_L1_error)
+    __PYX_ERR(0, 182, __pyx_L1_error)
     __pyx_L5_unpacking_done:;
   }
   __pyx_v_sign = __pyx_t_2;
@@ -6240,23 +6245,23 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   __pyx_v_exp = __pyx_t_7;
   __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":183
+  /* "fastavro/_logical_writers.pyx":184
  *     sign, digits, exp = data.as_tuple()
  * 
  *     if len(digits) > precision:             # <<<<<<<<<<<<<<
  *         raise ValueError(
  *             "The decimal precision is bigger than allowed by schema")
 */
-  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 183, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 183, __pyx_L1_error)
+  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 184, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 184, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_int_object(__pyx_t_1, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 183, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_int_object(__pyx_t_1, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 184, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":184
+    /* "fastavro/_logical_writers.pyx":185
  * 
  *     if len(digits) > precision:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -6269,14 +6274,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_The_decimal_precision_is_bigger};
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 184, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 185, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_Raise(__pyx_t_1, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __PYX_ERR(0, 184, __pyx_L1_error)
+    __PYX_ERR(0, 185, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":183
+    /* "fastavro/_logical_writers.pyx":184
  *     sign, digits, exp = data.as_tuple()
  * 
  *     if len(digits) > precision:             # <<<<<<<<<<<<<<
@@ -6285,21 +6290,21 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":187
+  /* "fastavro/_logical_writers.pyx":188
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     if -exp > scale:             # <<<<<<<<<<<<<<
  *         raise ValueError(
  *             "Scale provided in schema does not match the decimal")
 */
-  __pyx_t_1 = PyNumber_Negative(__pyx_v_exp); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 187, __pyx_L1_error)
+  __pyx_t_1 = PyNumber_Negative(__pyx_v_exp); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 188, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_1, __pyx_v_scale, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 187, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_1, __pyx_v_scale, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 188, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":188
+    /* "fastavro/_logical_writers.pyx":189
  * 
  *     if -exp > scale:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -6312,14 +6317,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_Scale_provided_in_schema_does_no};
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 188, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 189, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_Raise(__pyx_t_1, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __PYX_ERR(0, 188, __pyx_L1_error)
+    __PYX_ERR(0, 189, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":187
+    /* "fastavro/_logical_writers.pyx":188
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     if -exp > scale:             # <<<<<<<<<<<<<<
@@ -6328,19 +6333,19 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":191
+  /* "fastavro/_logical_writers.pyx":192
  *             "Scale provided in schema does not match the decimal")
  * 
  *     delta = exp + scale             # <<<<<<<<<<<<<<
  * 
  *     # the scaled (unscaled integer) value must also fit in the precision
 */
-  __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_v_exp, __pyx_v_scale); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 191, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Add_object_object(__pyx_v_exp, __pyx_v_scale); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 192, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_delta = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":194
+  /* "fastavro/_logical_writers.pyx":195
  * 
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:             # <<<<<<<<<<<<<<
@@ -6353,10 +6358,10 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_digits};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_builtin_any, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 194, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 195, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 194, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 195, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (__pyx_t_3) {
 
@@ -6366,14 +6371,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 
     goto __pyx_L9_bool_binop_done;
   }
-  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 194, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 194, __pyx_L1_error)
+  __pyx_t_10 = PyObject_Length(__pyx_v_digits); if (unlikely(__pyx_t_10 == ((Py_ssize_t)-1))) __PYX_ERR(0, 195, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_10); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 195, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_7 = __Pyx_PyNumber_Add_int_object(__pyx_t_1, __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 194, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyNumber_Add_int_object(__pyx_t_1, __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 195, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_7, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 194, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareBoolGt_object_object(__pyx_t_7, __pyx_v_precision, Py_GT); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 195, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
   __pyx_t_4 = __pyx_t_3;
@@ -6382,7 +6387,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   if (unlikely(__pyx_t_4)) {
 
 
-    /* "fastavro/_logical_writers.pyx":195
+    /* "fastavro/_logical_writers.pyx":196
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -6395,14 +6400,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_mstate_global->__pyx_kp_u_The_decimal_precision_is_bigger};
       __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 195, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 196, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
     }
     __Pyx_Raise(__pyx_t_7, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    __PYX_ERR(0, 195, __pyx_L1_error)
+    __PYX_ERR(0, 196, __pyx_L1_error)
 
-    /* "fastavro/_logical_writers.pyx":194
+    /* "fastavro/_logical_writers.pyx":195
  * 
  *     # the scaled (unscaled integer) value must also fit in the precision
  *     if any(digits) and len(digits) + delta > precision:             # <<<<<<<<<<<<<<
@@ -6411,33 +6416,33 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":198
+  /* "fastavro/_logical_writers.pyx":199
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     if delta > 0:             # <<<<<<<<<<<<<<
  *         digits = digits + (0,) * delta
  * 
 */
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_object_int(__pyx_v_delta, __pyx_mstate_global->__pyx_int_0, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 198, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolGt_object_int(__pyx_v_delta, __pyx_mstate_global->__pyx_int_0, Py_GT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 199, __pyx_L1_error)
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":199
+    /* "fastavro/_logical_writers.pyx":200
  * 
  *     if delta > 0:
  *         digits = digits + (0,) * delta             # <<<<<<<<<<<<<<
  * 
  *     unscaled_datum = 0
 */
-    __pyx_t_7 = PyNumber_Multiply(__pyx_mstate_global->__pyx_tuple[3], __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 199, __pyx_L1_error)
+    __pyx_t_7 = PyNumber_Multiply(__pyx_mstate_global->__pyx_tuple[3], __pyx_v_delta); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 200, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_1 = PyNumber_Add(__pyx_v_digits, __pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 199, __pyx_L1_error)
+    __pyx_t_1 = PyNumber_Add(__pyx_v_digits, __pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 200, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     __Pyx_DECREF_SET(__pyx_v_digits, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":198
+    /* "fastavro/_logical_writers.pyx":199
  *             "The decimal precision is bigger than allowed by schema")
  * 
  *     if delta > 0:             # <<<<<<<<<<<<<<
@@ -6446,7 +6451,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":201
+  /* "fastavro/_logical_writers.pyx":202
  *         digits = digits + (0,) * delta
  * 
  *     unscaled_datum = 0             # <<<<<<<<<<<<<<
@@ -6456,7 +6461,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   __Pyx_INCREF(__pyx_mstate_global->__pyx_int_0);
   __pyx_v_unscaled_datum = __pyx_mstate_global->__pyx_int_0;
 
-  /* "fastavro/_logical_writers.pyx":202
+  /* "fastavro/_logical_writers.pyx":203
  * 
  *     unscaled_datum = 0
  *     for digit in digits:             # <<<<<<<<<<<<<<
@@ -6468,9 +6473,9 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __pyx_t_10 = 0;
     __pyx_t_11 = NULL;
   } else {
-    __pyx_t_10 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_v_digits); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 202, __pyx_L1_error)
+    __pyx_t_10 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_v_digits); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 203, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 202, __pyx_L1_error)
+    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 203, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_11)) {
@@ -6478,7 +6483,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 202, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 203, __pyx_L1_error)
           #endif
           if (__pyx_t_10 >= __pyx_temp) break;
         }
@@ -6488,7 +6493,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 202, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 203, __pyx_L1_error)
           #endif
           if (__pyx_t_10 >= __pyx_temp) break;
         }
@@ -6499,13 +6504,13 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         #endif
         ++__pyx_t_10;
       }
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 202, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 203, __pyx_L1_error)
     } else {
       __pyx_t_7 = __pyx_t_11(__pyx_t_1);
       if (unlikely(!__pyx_t_7)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 202, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 203, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -6515,22 +6520,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __Pyx_XDECREF_SET(__pyx_v_digit, __pyx_t_7);
     __pyx_t_7 = 0;
 
-    /* "fastavro/_logical_writers.pyx":203
+    /* "fastavro/_logical_writers.pyx":204
  *     unscaled_datum = 0
  *     for digit in digits:
  *         unscaled_datum = (unscaled_datum * 10) + digit             # <<<<<<<<<<<<<<
  * 
  *     bits_req = unscaled_datum.bit_length() + 1
 */
-    __pyx_t_7 = __Pyx_PyLong_MultiplyObjC(__pyx_v_unscaled_datum, __pyx_mstate_global->__pyx_int_10, 10, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 203, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyLong_MultiplyObjC(__pyx_v_unscaled_datum, __pyx_mstate_global->__pyx_int_10, 10, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 204, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_6 = __Pyx_PyNumber_Add_object_object(__pyx_t_7, __pyx_v_digit); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 203, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyNumber_Add_object_object(__pyx_t_7, __pyx_v_digit); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 204, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_6);
     __pyx_t_6 = 0;
 
-    /* "fastavro/_logical_writers.pyx":202
+    /* "fastavro/_logical_writers.pyx":203
  * 
  *     unscaled_datum = 0
  *     for digit in digits:             # <<<<<<<<<<<<<<
@@ -6540,7 +6545,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   }
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":205
+  /* "fastavro/_logical_writers.pyx":206
  *         unscaled_datum = (unscaled_datum * 10) + digit
  * 
  *     bits_req = unscaled_datum.bit_length() + 1             # <<<<<<<<<<<<<<
@@ -6554,55 +6559,55 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_6, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_bit_length, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 205, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 206, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_6 = __Pyx_PyLong_AddObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 205, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyLong_AddObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 206, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_bits_req = __pyx_t_6;
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":207
+  /* "fastavro/_logical_writers.pyx":208
  *     bits_req = unscaled_datum.bit_length() + 1
  * 
  *     size_in_bits = size * 8             # <<<<<<<<<<<<<<
  *     offset_bits = size_in_bits - bits_req
  * 
 */
-  __pyx_t_6 = __Pyx_PyLong_MultiplyObjC(__pyx_v_size, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 207, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyLong_MultiplyObjC(__pyx_v_size, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 208, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __pyx_v_size_in_bits = __pyx_t_6;
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":208
+  /* "fastavro/_logical_writers.pyx":209
  * 
  *     size_in_bits = size * 8
  *     offset_bits = size_in_bits - bits_req             # <<<<<<<<<<<<<<
  * 
  *     mask = 2**size_in_bits - 1
 */
-  __pyx_t_6 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_size_in_bits, __pyx_v_bits_req); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 208, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyNumber_Subtract_object_object(__pyx_v_size_in_bits, __pyx_v_bits_req); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 209, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __pyx_v_offset_bits = __pyx_t_6;
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":210
+  /* "fastavro/_logical_writers.pyx":211
  *     offset_bits = size_in_bits - bits_req
  * 
  *     mask = 2**size_in_bits - 1             # <<<<<<<<<<<<<<
  *     bit = 1
  *     for i in range(bits_req):
 */
-  __pyx_t_6 = __Pyx_PyNumber_PowerOf2(__pyx_mstate_global->__pyx_int_2, __pyx_v_size_in_bits, Py_None); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 210, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyNumber_PowerOf2(__pyx_mstate_global->__pyx_int_2, __pyx_v_size_in_bits, Py_None); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 211, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
-  __pyx_t_1 = __Pyx_PyLong_SubtractObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 210, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyLong_SubtractObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 211, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
   __pyx_v_mask = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_writers.pyx":211
+  /* "fastavro/_logical_writers.pyx":212
  * 
  *     mask = 2**size_in_bits - 1
  *     bit = 1             # <<<<<<<<<<<<<<
@@ -6612,7 +6617,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   __Pyx_INCREF(__pyx_mstate_global->__pyx_int_1);
   __pyx_v_bit = __pyx_mstate_global->__pyx_int_1;
 
-  /* "fastavro/_logical_writers.pyx":212
+  /* "fastavro/_logical_writers.pyx":213
  *     mask = 2**size_in_bits - 1
  *     bit = 1
  *     for i in range(bits_req):             # <<<<<<<<<<<<<<
@@ -6625,12 +6630,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_6, __pyx_v_bits_req};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyRange_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 212, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 213, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_6 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 212, __pyx_L1_error)
+  __pyx_t_6 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 213, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
-  __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 212, __pyx_L1_error)
+  __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 213, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   for (;;) {
     {
@@ -6638,7 +6643,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       if (unlikely(!__pyx_t_1)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 212, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 213, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -6648,31 +6653,31 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __Pyx_XDECREF_SET(__pyx_v_i, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":213
+    /* "fastavro/_logical_writers.pyx":214
  *     bit = 1
  *     for i in range(bits_req):
  *         mask ^= bit             # <<<<<<<<<<<<<<
  *         bit <<= 1
  * 
 */
-    __pyx_t_1 = __Pyx_PyNumber_InPlaceXor_object_int(__pyx_v_mask, __pyx_v_bit); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 213, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_InPlaceXor_object_int(__pyx_v_mask, __pyx_v_bit); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 214, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF_SET(__pyx_v_mask, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":214
+    /* "fastavro/_logical_writers.pyx":215
  *     for i in range(bits_req):
  *         mask ^= bit
  *         bit <<= 1             # <<<<<<<<<<<<<<
  * 
  *     if bits_req < 8:
 */
-    __pyx_t_1 = __Pyx_PyLong_LshiftObjC(__pyx_v_bit, __pyx_mstate_global->__pyx_int_1, 1, 1, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 214, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyLong_LshiftObjC(__pyx_v_bit, __pyx_mstate_global->__pyx_int_1, 1, 1, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 215, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF_SET(__pyx_v_bit, ((PyObject*)__pyx_t_1));
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":212
+    /* "fastavro/_logical_writers.pyx":213
  *     mask = 2**size_in_bits - 1
  *     bit = 1
  *     for i in range(bits_req):             # <<<<<<<<<<<<<<
@@ -6682,18 +6687,18 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   }
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":216
+  /* "fastavro/_logical_writers.pyx":217
  *         bit <<= 1
  * 
  *     if bits_req < 8:             # <<<<<<<<<<<<<<
  *         bytes_req = 1
  *     else:
 */
-  __pyx_t_4 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, Py_LT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 216, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, Py_LT); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 217, __pyx_L1_error)
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":217
+    /* "fastavro/_logical_writers.pyx":218
  * 
  *     if bits_req < 8:
  *         bytes_req = 1             # <<<<<<<<<<<<<<
@@ -6703,7 +6708,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     __Pyx_INCREF(__pyx_mstate_global->__pyx_int_1);
     __pyx_v_bytes_req = __pyx_mstate_global->__pyx_int_1;
 
-    /* "fastavro/_logical_writers.pyx":216
+    /* "fastavro/_logical_writers.pyx":217
  *         bit <<= 1
  * 
  *     if bits_req < 8:             # <<<<<<<<<<<<<<
@@ -6713,7 +6718,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     goto __pyx_L18;
   }
 
-  /* "fastavro/_logical_writers.pyx":219
+  /* "fastavro/_logical_writers.pyx":220
  *         bytes_req = 1
  *     else:
  *         bytes_req = bits_req // 8             # <<<<<<<<<<<<<<
@@ -6721,38 +6726,38 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *             bytes_req += 1
 */
   /*else*/ {
-    __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 219, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 220, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __pyx_v_bytes_req = __pyx_t_6;
     __pyx_t_6 = 0;
 
-    /* "fastavro/_logical_writers.pyx":220
+    /* "fastavro/_logical_writers.pyx":221
  *     else:
  *         bytes_req = bits_req // 8
  *         if bits_req % 8 != 0:             # <<<<<<<<<<<<<<
  *             bytes_req += 1
  * 
 */
-    __pyx_t_6 = __Pyx_PyLong_RemainderObjC(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 220, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyLong_RemainderObjC(__pyx_v_bits_req, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 221, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_4 = (__Pyx_PyLong_BoolNeObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_0, 0, 0)); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 220, __pyx_L1_error)
+    __pyx_t_4 = (__Pyx_PyLong_BoolNeObjC(__pyx_t_6, __pyx_mstate_global->__pyx_int_0, 0, 0)); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 221, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     if (__pyx_t_4) {
 
 
-      /* "fastavro/_logical_writers.pyx":221
+      /* "fastavro/_logical_writers.pyx":222
  *         bytes_req = bits_req // 8
  *         if bits_req % 8 != 0:
  *             bytes_req += 1             # <<<<<<<<<<<<<<
  * 
  *     tmp = bytearray()
 */
-      __pyx_t_6 = __Pyx_PyLong_AddObjC(__pyx_v_bytes_req, __pyx_mstate_global->__pyx_int_1, 1, 1, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 221, __pyx_L1_error)
+      __pyx_t_6 = __Pyx_PyLong_AddObjC(__pyx_v_bytes_req, __pyx_mstate_global->__pyx_int_1, 1, 1, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 222, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
       __Pyx_DECREF_SET(__pyx_v_bytes_req, __pyx_t_6);
       __pyx_t_6 = 0;
 
-      /* "fastavro/_logical_writers.pyx":220
+      /* "fastavro/_logical_writers.pyx":221
  *     else:
  *         bytes_req = bits_req // 8
  *         if bits_req % 8 != 0:             # <<<<<<<<<<<<<<
@@ -6763,7 +6768,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   }
   __pyx_L18:;
 
-  /* "fastavro/_logical_writers.pyx":223
+  /* "fastavro/_logical_writers.pyx":224
  *             bytes_req += 1
  * 
  *     tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -6776,20 +6781,20 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     PyObject *__pyx_callargs[2] = {__pyx_t_1, NULL};
     __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 223, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 224, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_6);
   __pyx_t_6 = 0;
 
-  /* "fastavro/_logical_writers.pyx":226
+  /* "fastavro/_logical_writers.pyx":227
  * 
  *     # a negative zero (e.g. Decimal("-0.00")) is written as zero
  *     if sign and unscaled_datum:             # <<<<<<<<<<<<<<
  *         unscaled_datum = (1 << bits_req) - unscaled_datum
  *         unscaled_datum = mask | unscaled_datum
 */
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_sign); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 226, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_sign); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 227, __pyx_L1_error)
   if (__pyx_t_3) {
 
   } else {
@@ -6798,7 +6803,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 
     goto __pyx_L21_bool_binop_done;
   }
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_unscaled_datum); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 226, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_unscaled_datum); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 227, __pyx_L1_error)
 
   __pyx_t_4 = __pyx_t_3;
 
@@ -6806,34 +6811,34 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_logical_writers.pyx":227
+    /* "fastavro/_logical_writers.pyx":228
  *     # a negative zero (e.g. Decimal("-0.00")) is written as zero
  *     if sign and unscaled_datum:
  *         unscaled_datum = (1 << bits_req) - unscaled_datum             # <<<<<<<<<<<<<<
  *         unscaled_datum = mask | unscaled_datum
  *         for index in range(size - 1, -1, -1):
 */
-    __pyx_t_6 = PyNumber_Lshift(__pyx_mstate_global->__pyx_int_1, __pyx_v_bits_req); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 227, __pyx_L1_error)
+    __pyx_t_6 = PyNumber_Lshift(__pyx_mstate_global->__pyx_int_1, __pyx_v_bits_req); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 228, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_6, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 227, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Subtract_object_object(__pyx_t_6, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 228, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":228
+    /* "fastavro/_logical_writers.pyx":229
  *     if sign and unscaled_datum:
  *         unscaled_datum = (1 << bits_req) - unscaled_datum
  *         unscaled_datum = mask | unscaled_datum             # <<<<<<<<<<<<<<
  *         for index in range(size - 1, -1, -1):
  *             bits_to_write = unscaled_datum >> (8 * index)
 */
-    __pyx_t_1 = __Pyx_PyNumber_Or_object_object(__pyx_v_mask, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 228, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Or_object_object(__pyx_v_mask, __pyx_v_unscaled_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF_SET(__pyx_v_unscaled_datum, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":229
+    /* "fastavro/_logical_writers.pyx":230
  *         unscaled_datum = (1 << bits_req) - unscaled_datum
  *         unscaled_datum = mask | unscaled_datum
  *         for index in range(size - 1, -1, -1):             # <<<<<<<<<<<<<<
@@ -6841,7 +6846,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *             tmp += bytes([bits_to_write & 0xFF])
 */
     __pyx_t_6 = NULL;
-    __pyx_t_7 = __Pyx_PyLong_SubtractObjC(__pyx_v_size, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 229, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyLong_SubtractObjC(__pyx_v_size, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 230, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __pyx_t_5 = 1;
     {
@@ -6849,12 +6854,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyRange_Type), __pyx_callargs+__pyx_t_5, (4-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 230, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
-    __pyx_t_7 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 229, __pyx_L1_error)
+    __pyx_t_7 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 230, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 229, __pyx_L1_error)
+    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 230, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     for (;;) {
       {
@@ -6862,7 +6867,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         if (unlikely(!__pyx_t_1)) {
           PyObject* exc_type = PyErr_Occurred();
           if (exc_type) {
-            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 229, __pyx_L1_error)
+            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 230, __pyx_L1_error)
             PyErr_Clear();
           }
           break;
@@ -6872,22 +6877,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __Pyx_XDECREF_SET(__pyx_v_index, __pyx_t_1);
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":230
+      /* "fastavro/_logical_writers.pyx":231
  *         unscaled_datum = mask | unscaled_datum
  *         for index in range(size - 1, -1, -1):
  *             bits_to_write = unscaled_datum >> (8 * index)             # <<<<<<<<<<<<<<
  *             tmp += bytes([bits_to_write & 0xFF])
  *     else:
 */
-      __pyx_t_1 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_index, 8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 230, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_index, 8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 231, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
-      __pyx_t_6 = PyNumber_Rshift(__pyx_v_unscaled_datum, __pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 230, __pyx_L1_error)
+      __pyx_t_6 = PyNumber_Rshift(__pyx_v_unscaled_datum, __pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 231, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_XDECREF_SET(__pyx_v_bits_to_write, __pyx_t_6);
       __pyx_t_6 = 0;
 
-      /* "fastavro/_logical_writers.pyx":231
+      /* "fastavro/_logical_writers.pyx":232
  *         for index in range(size - 1, -1, -1):
  *             bits_to_write = unscaled_datum >> (8 * index)
  *             tmp += bytes([bits_to_write & 0xFF])             # <<<<<<<<<<<<<<
@@ -6895,12 +6900,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *         for i in range(offset_bits // 8):
 */
       __pyx_t_1 = NULL;
-      __pyx_t_2 = __Pyx_PyLong_AndObjC(__pyx_v_bits_to_write, __pyx_mstate_global->__pyx_int_255, 0xFF, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 231, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyLong_AndObjC(__pyx_v_bits_to_write, __pyx_mstate_global->__pyx_int_255, 0xFF, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 232, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_8 = PyList_New(1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 231, __pyx_L1_error)
+      __pyx_t_8 = PyList_New(1); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 232, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_8);
       __Pyx_GIVEREF(__pyx_t_2);
-      if (__Pyx_PyList_SET_ITEM(__pyx_t_8, 0, __pyx_t_2) != (0)) __PYX_ERR(0, 231, __pyx_L1_error);
+      if (__Pyx_PyList_SET_ITEM(__pyx_t_8, 0, __pyx_t_2) != (0)) __PYX_ERR(0, 232, __pyx_L1_error);
       __pyx_t_2 = 0;
       __pyx_t_5 = 1;
       {
@@ -6908,16 +6913,16 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)(&PyBytes_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
         __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 231, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 232, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
       }
-      __pyx_t_8 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_6); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 231, __pyx_L1_error)
+      __pyx_t_8 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_6); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 232, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_8);
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF_SET(__pyx_v_tmp, ((PyObject*)__pyx_t_8));
       __pyx_t_8 = 0;
 
-      /* "fastavro/_logical_writers.pyx":229
+      /* "fastavro/_logical_writers.pyx":230
  *         unscaled_datum = (1 << bits_req) - unscaled_datum
  *         unscaled_datum = mask | unscaled_datum
  *         for index in range(size - 1, -1, -1):             # <<<<<<<<<<<<<<
@@ -6927,7 +6932,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     }
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-    /* "fastavro/_logical_writers.pyx":226
+    /* "fastavro/_logical_writers.pyx":227
  * 
  *     # a negative zero (e.g. Decimal("-0.00")) is written as zero
  *     if sign and unscaled_datum:             # <<<<<<<<<<<<<<
@@ -6937,7 +6942,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     goto __pyx_L20;
   }
 
-  /* "fastavro/_logical_writers.pyx":233
+  /* "fastavro/_logical_writers.pyx":234
  *             tmp += bytes([bits_to_write & 0xFF])
  *     else:
  *         for i in range(offset_bits // 8):             # <<<<<<<<<<<<<<
@@ -6946,7 +6951,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
 */
   /*else*/ {
     __pyx_t_8 = NULL;
-    __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_v_offset_bits, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 233, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_v_offset_bits, __pyx_mstate_global->__pyx_int_8, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 234, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __pyx_t_5 = 1;
     {
@@ -6954,12 +6959,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(&PyRange_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 233, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 234, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
     }
-    __pyx_t_6 = PyObject_GetIter(__pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 233, __pyx_L1_error)
+    __pyx_t_6 = PyObject_GetIter(__pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 234, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 233, __pyx_L1_error)
+    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 234, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     for (;;) {
       {
@@ -6967,7 +6972,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         if (unlikely(!__pyx_t_7)) {
           PyObject* exc_type = PyErr_Occurred();
           if (exc_type) {
-            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 233, __pyx_L1_error)
+            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 234, __pyx_L1_error)
             PyErr_Clear();
           }
           break;
@@ -6977,7 +6982,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __Pyx_XDECREF_SET(__pyx_v_i, __pyx_t_7);
       __pyx_t_7 = 0;
 
-      /* "fastavro/_logical_writers.pyx":234
+      /* "fastavro/_logical_writers.pyx":235
  *     else:
  *         for i in range(offset_bits // 8):
  *             tmp += bytes([0])             # <<<<<<<<<<<<<<
@@ -6985,27 +6990,27 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *             bits_to_write = unscaled_datum >> (8 * index)
 */
       __pyx_t_8 = NULL;
-      __pyx_t_1 = PyList_New(1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 234, __pyx_L1_error)
+      __pyx_t_1 = PyList_New(1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 235, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_INCREF(__pyx_mstate_global->__pyx_int_0);
       __Pyx_GIVEREF(__pyx_mstate_global->__pyx_int_0);
-      if (__Pyx_PyList_SET_ITEM(__pyx_t_1, 0, __pyx_mstate_global->__pyx_int_0) != (0)) __PYX_ERR(0, 234, __pyx_L1_error);
+      if (__Pyx_PyList_SET_ITEM(__pyx_t_1, 0, __pyx_mstate_global->__pyx_int_0) != (0)) __PYX_ERR(0, 235, __pyx_L1_error);
       __pyx_t_5 = 1;
       {
         PyObject *__pyx_callargs[2] = {__pyx_t_8, __pyx_t_1};
         __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(&PyBytes_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
         __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-        if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 234, __pyx_L1_error)
+        if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 235, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
       }
-      __pyx_t_1 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 234, __pyx_L1_error)
+      __pyx_t_1 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 235, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_DECREF_SET(__pyx_v_tmp, ((PyObject*)__pyx_t_1));
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":233
+      /* "fastavro/_logical_writers.pyx":234
  *             tmp += bytes([bits_to_write & 0xFF])
  *     else:
  *         for i in range(offset_bits // 8):             # <<<<<<<<<<<<<<
@@ -7015,7 +7020,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
     }
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-    /* "fastavro/_logical_writers.pyx":235
+    /* "fastavro/_logical_writers.pyx":236
  *         for i in range(offset_bits // 8):
  *             tmp += bytes([0])
  *         for index in range(bytes_req - 1, -1, -1):             # <<<<<<<<<<<<<<
@@ -7023,7 +7028,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *             tmp += bytes([bits_to_write & 0xFF])
 */
     __pyx_t_1 = NULL;
-    __pyx_t_7 = __Pyx_PyLong_SubtractObjC(__pyx_v_bytes_req, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 235, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyLong_SubtractObjC(__pyx_v_bytes_req, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 236, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __pyx_t_5 = 1;
     {
@@ -7031,12 +7036,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)(&PyRange_Type), __pyx_callargs+__pyx_t_5, (4-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 235, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 236, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
-    __pyx_t_7 = PyObject_GetIter(__pyx_t_6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 235, __pyx_L1_error)
+    __pyx_t_7 = PyObject_GetIter(__pyx_t_6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 236, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 235, __pyx_L1_error)
+    __pyx_t_11 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 236, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     for (;;) {
       {
@@ -7044,7 +7049,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         if (unlikely(!__pyx_t_6)) {
           PyObject* exc_type = PyErr_Occurred();
           if (exc_type) {
-            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 235, __pyx_L1_error)
+            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 236, __pyx_L1_error)
             PyErr_Clear();
           }
           break;
@@ -7054,22 +7059,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
       __Pyx_XDECREF_SET(__pyx_v_index, __pyx_t_6);
       __pyx_t_6 = 0;
 
-      /* "fastavro/_logical_writers.pyx":236
+      /* "fastavro/_logical_writers.pyx":237
  *             tmp += bytes([0])
  *         for index in range(bytes_req - 1, -1, -1):
  *             bits_to_write = unscaled_datum >> (8 * index)             # <<<<<<<<<<<<<<
  *             tmp += bytes([bits_to_write & 0xFF])
  * 
 */
-      __pyx_t_6 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_index, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 236, __pyx_L1_error)
+      __pyx_t_6 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_index, 8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 237, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
-      __pyx_t_1 = PyNumber_Rshift(__pyx_v_unscaled_datum, __pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 236, __pyx_L1_error)
+      __pyx_t_1 = PyNumber_Rshift(__pyx_v_unscaled_datum, __pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 237, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_XDECREF_SET(__pyx_v_bits_to_write, __pyx_t_1);
       __pyx_t_1 = 0;
 
-      /* "fastavro/_logical_writers.pyx":237
+      /* "fastavro/_logical_writers.pyx":238
  *         for index in range(bytes_req - 1, -1, -1):
  *             bits_to_write = unscaled_datum >> (8 * index)
  *             tmp += bytes([bits_to_write & 0xFF])             # <<<<<<<<<<<<<<
@@ -7077,12 +7082,12 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
  *     return tmp
 */
       __pyx_t_6 = NULL;
-      __pyx_t_8 = __Pyx_PyLong_AndObjC(__pyx_v_bits_to_write, __pyx_mstate_global->__pyx_int_255, 0xFF, 0, 0); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 237, __pyx_L1_error)
+      __pyx_t_8 = __Pyx_PyLong_AndObjC(__pyx_v_bits_to_write, __pyx_mstate_global->__pyx_int_255, 0xFF, 0, 0); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 238, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_8);
-      __pyx_t_2 = PyList_New(1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 237, __pyx_L1_error)
+      __pyx_t_2 = PyList_New(1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 238, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_GIVEREF(__pyx_t_8);
-      if (__Pyx_PyList_SET_ITEM(__pyx_t_2, 0, __pyx_t_8) != (0)) __PYX_ERR(0, 237, __pyx_L1_error);
+      if (__Pyx_PyList_SET_ITEM(__pyx_t_2, 0, __pyx_t_8) != (0)) __PYX_ERR(0, 238, __pyx_L1_error);
       __pyx_t_8 = 0;
       __pyx_t_5 = 1;
       {
@@ -7090,16 +7095,16 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
         __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyBytes_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 237, __pyx_L1_error)
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 238, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_1);
       }
-      __pyx_t_2 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 237, __pyx_L1_error)
+      __pyx_t_2 = PyNumber_InPlaceAdd(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 238, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF_SET(__pyx_v_tmp, ((PyObject*)__pyx_t_2));
       __pyx_t_2 = 0;
 
-      /* "fastavro/_logical_writers.pyx":235
+      /* "fastavro/_logical_writers.pyx":236
  *         for i in range(offset_bits // 8):
  *             tmp += bytes([0])
  *         for index in range(bytes_req - 1, -1, -1):             # <<<<<<<<<<<<<<
@@ -7111,7 +7116,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   }
   __pyx_L20:;
 
-  /* "fastavro/_logical_writers.pyx":239
+  /* "fastavro/_logical_writers.pyx":240
  *             tmp += bytes([bits_to_write & 0xFF])
  * 
  *     return tmp             # <<<<<<<<<<<<<<
@@ -7129,7 +7134,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(PyOb
   }
   goto __pyx_L0;
 
-  /* "fastavro/_logical_writers.pyx":171
+  /* "fastavro/_logical_writers.pyx":172
  * 
  * 
  * cpdef prepare_fixed_decimal(object data, schema):             # <<<<<<<<<<<<<<
@@ -7211,39 +7216,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 171, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 172, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 171, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 172, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 171, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 172, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_fixed_decimal", 0) < (0)) __PYX_ERR(0, 171, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_fixed_decimal", 0) < (0)) __PYX_ERR(0, 172, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_fixed_decimal", 1, 2, 2, i); __PYX_ERR(0, 171, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_fixed_decimal", 1, 2, 2, i); __PYX_ERR(0, 172, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 171, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 172, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 171, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 172, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_fixed_decimal", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 171, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_fixed_decimal", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 172, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -7272,7 +7277,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_12prepare_fixed_decimal(C
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_fixed_decimal", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 171, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_fixed_decimal(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 172, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -7296,7 +7301,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_12prepare_fixed_decimal(C
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":242
+/* "fastavro/_logical_writers.pyx":243
  * 
  * 
  * cpdef prepare_uuid(object data, schema):             # <<<<<<<<<<<<<<
@@ -7317,36 +7322,39 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_uuid(PyObject *__p
   PyObject *__pyx_t_1 = NULL;
   PyObject *__pyx_t_2 = NULL;
   int __pyx_t_3;
+  PyObject *__pyx_t_4 = NULL;
+  PyObject *__pyx_t_5 = NULL;
+  size_t __pyx_t_6;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_uuid", 0);
 
-  /* "fastavro/_logical_writers.pyx":243
+  /* "fastavro/_logical_writers.pyx":244
  * 
  * cpdef prepare_uuid(object data, schema):
  *     if isinstance(data, uuid.UUID):             # <<<<<<<<<<<<<<
  *         return str(data)
- *     else:
+ *     elif isinstance(data, str):
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_uuid); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 243, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_uuid); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 244, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_UUID); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 243, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_UUID); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 244, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 243, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 244, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":244
+    /* "fastavro/_logical_writers.pyx":245
  * cpdef prepare_uuid(object data, schema):
  *     if isinstance(data, uuid.UUID):
  *         return str(data)             # <<<<<<<<<<<<<<
- *     else:
- *         return data
+ *     elif isinstance(data, str):
+ *         # Raises a ValueError for strings that the reader could not parse
 */
-    __pyx_t_2 = __Pyx_PyObject_Unicode(__pyx_v_data); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 244, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_Unicode(__pyx_v_data); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 245, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     {
       PyObject *__pyx_temp;
@@ -7359,17 +7367,90 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_uuid(PyObject *__p
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":243
+    /* "fastavro/_logical_writers.pyx":244
  * 
  * cpdef prepare_uuid(object data, schema):
  *     if isinstance(data, uuid.UUID):             # <<<<<<<<<<<<<<
  *         return str(data)
- *     else:
+ *     elif isinstance(data, str):
 */
   }
 
   /* "fastavro/_logical_writers.pyx":246
+ *     if isinstance(data, uuid.UUID):
  *         return str(data)
+ *     elif isinstance(data, str):             # <<<<<<<<<<<<<<
+ *         # Raises a ValueError for strings that the reader could not parse
+ *         uuid.UUID(data)
+*/
+  __pyx_t_3 = PyUnicode_Check(__pyx_v_data); 
+  if (__pyx_t_3) {
+
+
+    /* "fastavro/_logical_writers.pyx":248
+ *     elif isinstance(data, str):
+ *         # Raises a ValueError for strings that the reader could not parse
+ *         uuid.UUID(data)             # <<<<<<<<<<<<<<
+ *         return data
+ *     else:
+*/
+    __pyx_t_1 = NULL;
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_uuid); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 248, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_4);
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_UUID); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 248, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_5);
+    __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+    __pyx_t_6 = 1;
+    #if CYTHON_UNPACK_METHODS
+    if (unlikely(PyMethod_Check(__pyx_t_5))) {
+      __pyx_t_1 = PyMethod_GET_SELF(__pyx_t_5);
+      assert(__pyx_t_1);
+      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_5);
+      __Pyx_INCREF(__pyx_t_1);
+      __Pyx_INCREF(__pyx__function);
+      __Pyx_DECREF_SET(__pyx_t_5, __pyx__function);
+      __pyx_t_6 = 0;
+    }
+    #endif
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
+      __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
+      __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 248, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_2);
+    }
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+
+    /* "fastavro/_logical_writers.pyx":249
+ *         # Raises a ValueError for strings that the reader could not parse
+ *         uuid.UUID(data)
+ *         return data             # <<<<<<<<<<<<<<
+ *     else:
+ *         return data
+*/
+    {
+      PyObject *__pyx_temp;
+      {
+        __pyx_temp = __pyx_r;
+        __Pyx_INCREF(__pyx_v_data);
+        __pyx_r = __pyx_v_data;
+      }
+      __Pyx_XDECREF(__pyx_temp);
+    }
+    goto __pyx_L0;
+
+    /* "fastavro/_logical_writers.pyx":246
+ *     if isinstance(data, uuid.UUID):
+ *         return str(data)
+ *     elif isinstance(data, str):             # <<<<<<<<<<<<<<
+ *         # Raises a ValueError for strings that the reader could not parse
+ *         uuid.UUID(data)
+*/
+  }
+
+  /* "fastavro/_logical_writers.pyx":251
+ *         return data
  *     else:
  *         return data             # <<<<<<<<<<<<<<
  * 
@@ -7388,7 +7469,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_uuid(PyObject *__p
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":242
+  /* "fastavro/_logical_writers.pyx":243
  * 
  * 
  * cpdef prepare_uuid(object data, schema):             # <<<<<<<<<<<<<<
@@ -7400,6 +7481,8 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_uuid(PyObject *__p
   __pyx_L1_error:;
   __Pyx_XDECREF(__pyx_t_1);
   __Pyx_XDECREF(__pyx_t_2);
+  __Pyx_XDECREF(__pyx_t_4);
+  __Pyx_XDECREF(__pyx_t_5);
   __Pyx_AddTraceback("fastavro._logical_writers.prepare_uuid", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
@@ -7448,39 +7531,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 242, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 243, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 242, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 243, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 242, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 243, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_uuid", 0) < (0)) __PYX_ERR(0, 242, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_uuid", 0) < (0)) __PYX_ERR(0, 243, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_uuid", 1, 2, 2, i); __PYX_ERR(0, 242, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_uuid", 1, 2, 2, i); __PYX_ERR(0, 243, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 242, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 243, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 242, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 243, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_uuid", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 242, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_uuid", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 243, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -7509,7 +7592,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_14prepare_uuid(CYTHON_UNU
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_uuid", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_uuid(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 242, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_uuid(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 243, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -7533,7 +7616,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_14prepare_uuid(CYTHON_UNU
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":249
+/* "fastavro/_logical_writers.pyx":254
  * 
  * 
  * cpdef prepare_time_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -7561,91 +7644,91 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_millis(PyObje
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_time_millis", 0);
 
-  /* "fastavro/_logical_writers.pyx":250
+  /* "fastavro/_logical_writers.pyx":255
  * 
  * cpdef prepare_time_millis(object data, schema):
  *     if isinstance(data, datetime.time):             # <<<<<<<<<<<<<<
  *         return int(
  *             data.hour * MLS_PER_HOUR + data.minute * MLS_PER_MINUTE
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 250, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 255, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 250, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 255, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 250, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 255, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":252
+    /* "fastavro/_logical_writers.pyx":257
  *     if isinstance(data, datetime.time):
  *         return int(
  *             data.hour * MLS_PER_HOUR + data.minute * MLS_PER_MINUTE             # <<<<<<<<<<<<<<
  *             + data.second * MLS_PER_SECOND + int(data.microsecond / 1000))
  *     else:
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_hour); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_hour); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_minute); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_minute); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_MINUTE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_MINUTE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_5 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_logical_writers.pyx":253
+    /* "fastavro/_logical_writers.pyx":258
  *         return int(
  *             data.hour * MLS_PER_HOUR + data.minute * MLS_PER_MINUTE
  *             + data.second * MLS_PER_SECOND + int(data.microsecond / 1000))             # <<<<<<<<<<<<<<
  *     else:
  *         return data
 */
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_second); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_second); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MLS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_5, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_5, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_2 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_TrueDivideObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_int(__pyx_t_4, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_int(__pyx_t_4, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 258, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":251
+    /* "fastavro/_logical_writers.pyx":256
  * cpdef prepare_time_millis(object data, schema):
  *     if isinstance(data, datetime.time):
  *         return int(             # <<<<<<<<<<<<<<
  *             data.hour * MLS_PER_HOUR + data.minute * MLS_PER_MINUTE
  *             + data.second * MLS_PER_SECOND + int(data.microsecond / 1000))
 */
-    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 251, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 256, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     {
@@ -7659,7 +7742,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_millis(PyObje
     __pyx_t_1 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":250
+    /* "fastavro/_logical_writers.pyx":255
  * 
  * cpdef prepare_time_millis(object data, schema):
  *     if isinstance(data, datetime.time):             # <<<<<<<<<<<<<<
@@ -7668,7 +7751,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_millis(PyObje
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":255
+  /* "fastavro/_logical_writers.pyx":260
  *             + data.second * MLS_PER_SECOND + int(data.microsecond / 1000))
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -7688,7 +7771,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_millis(PyObje
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":249
+  /* "fastavro/_logical_writers.pyx":254
  * 
  * 
  * cpdef prepare_time_millis(object data, schema):             # <<<<<<<<<<<<<<
@@ -7750,39 +7833,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 249, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 254, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 249, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 254, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 249, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 254, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_time_millis", 0) < (0)) __PYX_ERR(0, 249, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_time_millis", 0) < (0)) __PYX_ERR(0, 254, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_time_millis", 1, 2, 2, i); __PYX_ERR(0, 249, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_time_millis", 1, 2, 2, i); __PYX_ERR(0, 254, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 249, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 254, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 249, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 254, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_time_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 249, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_time_millis", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 254, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -7811,7 +7894,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_16prepare_time_millis(CYT
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_time_millis", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_time_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 249, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_time_millis(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 254, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -7835,7 +7918,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_16prepare_time_millis(CYT
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":258
+/* "fastavro/_logical_writers.pyx":263
  * 
  * 
  * cpdef prepare_time_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -7863,85 +7946,85 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_micros(PyObje
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_time_micros", 0);
 
-  /* "fastavro/_logical_writers.pyx":259
+  /* "fastavro/_logical_writers.pyx":264
  * 
  * cpdef prepare_time_micros(object data, schema):
  *     if isinstance(data, datetime.time):             # <<<<<<<<<<<<<<
  *         return int(data.hour * MCS_PER_HOUR + data.minute * MCS_PER_MINUTE
  *                    + data.second * MCS_PER_SECOND + data.microsecond)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 259, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 264, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 259, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 264, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 259, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 264, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":260
+    /* "fastavro/_logical_writers.pyx":265
  * cpdef prepare_time_micros(object data, schema):
  *     if isinstance(data, datetime.time):
  *         return int(data.hour * MCS_PER_HOUR + data.minute * MCS_PER_MINUTE             # <<<<<<<<<<<<<<
  *                    + data.second * MCS_PER_SECOND + data.microsecond)
  *     else:
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_hour); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_hour); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_minute); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_minute); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_MINUTE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_MINUTE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_5 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_1, __pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_logical_writers.pyx":261
+    /* "fastavro/_logical_writers.pyx":266
  *     if isinstance(data, datetime.time):
  *         return int(data.hour * MCS_PER_HOUR + data.minute * MCS_PER_MINUTE
  *                    + data.second * MCS_PER_SECOND + data.microsecond)             # <<<<<<<<<<<<<<
  *     else:
  *         return data
 */
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_second); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_second); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_8fastavro_16_logical_writers_MCS_PER_SECOND); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_5, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Multiply_object_int(__pyx_t_5, __pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microsecond); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_4, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 266, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-    /* "fastavro/_logical_writers.pyx":260
+    /* "fastavro/_logical_writers.pyx":265
  * cpdef prepare_time_micros(object data, schema):
  *     if isinstance(data, datetime.time):
  *         return int(data.hour * MCS_PER_HOUR + data.minute * MCS_PER_MINUTE             # <<<<<<<<<<<<<<
  *                    + data.second * MCS_PER_SECOND + data.microsecond)
  *     else:
 */
-    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 260, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 265, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     {
@@ -7955,7 +8038,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_micros(PyObje
     __pyx_t_1 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":259
+    /* "fastavro/_logical_writers.pyx":264
  * 
  * cpdef prepare_time_micros(object data, schema):
  *     if isinstance(data, datetime.time):             # <<<<<<<<<<<<<<
@@ -7964,7 +8047,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_micros(PyObje
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":263
+  /* "fastavro/_logical_writers.pyx":268
  *                    + data.second * MCS_PER_SECOND + data.microsecond)
  *     else:
  *         return data             # <<<<<<<<<<<<<<
@@ -7984,7 +8067,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_time_micros(PyObje
     goto __pyx_L0;
   }
 
-  /* "fastavro/_logical_writers.pyx":258
+  /* "fastavro/_logical_writers.pyx":263
  * 
  * 
  * cpdef prepare_time_micros(object data, schema):             # <<<<<<<<<<<<<<
@@ -8046,39 +8129,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 258, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 263, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 258, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 263, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 258, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 263, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_time_micros", 0) < (0)) __PYX_ERR(0, 258, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_time_micros", 0) < (0)) __PYX_ERR(0, 263, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_time_micros", 1, 2, 2, i); __PYX_ERR(0, 258, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_time_micros", 1, 2, 2, i); __PYX_ERR(0, 263, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 258, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 263, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 258, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 263, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_time_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 258, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_time_micros", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 263, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -8107,7 +8190,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_18prepare_time_micros(CYT
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_time_micros", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_time_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 258, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_time_micros(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 263, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -8131,7 +8214,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_18prepare_time_micros(CYT
   return __pyx_r;
 }
 
-/* "fastavro/_logical_writers.pyx":265
+/* "fastavro/_logical_writers.pyx":270
  *         return data
  * 
  * cpdef prepare_duration(object data, schema):             # <<<<<<<<<<<<<<
@@ -8156,49 +8239,92 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
   PyObject *__pyx_t_1 = NULL;
   PyObject *__pyx_t_2 = NULL;
   int __pyx_t_3;
-  int __pyx_t_4;
-  PyObject *__pyx_t_5 = NULL;
+  size_t __pyx_t_4;
+  int __pyx_t_5;
   PyObject *__pyx_t_6 = NULL;
   PyObject *__pyx_t_7 = NULL;
   PyObject *__pyx_t_8 = NULL;
-  size_t __pyx_t_9;
+  PyObject *__pyx_t_9 = NULL;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_duration", 0);
 
-  /* "fastavro/_logical_writers.pyx":271
+  /* "fastavro/_logical_writers.pyx":276
  *     cdef int milliseconds
  * 
  *     if isinstance(data, datetime.timedelta):             # <<<<<<<<<<<<<<
- *         total_days = data.days
- *         months = total_days // DAYS_PER_MONTH
+ *         if data < ZERO_TIMEDELTA:
+ *             raise ValueError(
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 271, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 276, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_timedelta); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 271, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_timedelta); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 276, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 271, __pyx_L1_error)
+  __pyx_t_3 = PyObject_IsInstance(__pyx_v_data, __pyx_t_2); if (unlikely(__pyx_t_3 == ((int)-1))) __PYX_ERR(0, 276, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_3) {
 
 
-    /* "fastavro/_logical_writers.pyx":272
+    /* "fastavro/_logical_writers.pyx":277
  * 
  *     if isinstance(data, datetime.timedelta):
+ *         if data < ZERO_TIMEDELTA:             # <<<<<<<<<<<<<<
+ *             raise ValueError(
+ *                 "Negative timedelta cannot be written as an Avro duration")
+*/
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_ZERO_TIMEDELTA); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 277, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_2);
+    __pyx_t_3 = __Pyx_PyObject_CompareBoolLt_object_object(__pyx_v_data, __pyx_t_2, Py_LT); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 277, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+    if (unlikely(__pyx_t_3)) {
+
+
+      /* "fastavro/_logical_writers.pyx":278
+ *     if isinstance(data, datetime.timedelta):
+ *         if data < ZERO_TIMEDELTA:
+ *             raise ValueError(             # <<<<<<<<<<<<<<
+ *                 "Negative timedelta cannot be written as an Avro duration")
+ *         total_days = data.days
+*/
+      __pyx_t_1 = NULL;
+      __pyx_t_4 = 1;
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_mstate_global->__pyx_kp_u_Negative_timedelta_cannot_be_wri};
+        __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 278, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_2);
+      }
+      __Pyx_Raise(__pyx_t_2, 0, 0, 0);
+      __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+      __PYX_ERR(0, 278, __pyx_L1_error)
+
+      /* "fastavro/_logical_writers.pyx":277
+ * 
+ *     if isinstance(data, datetime.timedelta):
+ *         if data < ZERO_TIMEDELTA:             # <<<<<<<<<<<<<<
+ *             raise ValueError(
+ *                 "Negative timedelta cannot be written as an Avro duration")
+*/
+    }
+
+    /* "fastavro/_logical_writers.pyx":280
+ *             raise ValueError(
+ *                 "Negative timedelta cannot be written as an Avro duration")
  *         total_days = data.days             # <<<<<<<<<<<<<<
  *         months = total_days // DAYS_PER_MONTH
  *         days = total_days % DAYS_PER_MONTH
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 272, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_days); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 280, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_4 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_4 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 272, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_5 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 280, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_v_total_days = __pyx_t_4;
+    __pyx_v_total_days = __pyx_t_5;
 
-    /* "fastavro/_logical_writers.pyx":273
- *     if isinstance(data, datetime.timedelta):
+    /* "fastavro/_logical_writers.pyx":281
+ *                 "Negative timedelta cannot be written as an Avro duration")
  *         total_days = data.days
  *         months = total_days // DAYS_PER_MONTH             # <<<<<<<<<<<<<<
  *         days = total_days % DAYS_PER_MONTH
@@ -8206,11 +8332,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
 */
     if (unlikely(__pyx_v_8fastavro_16_logical_writers_DAYS_PER_MONTH == 0)) {
       PyErr_SetString(PyExc_ZeroDivisionError, "integer division or modulo by zero");
-      __PYX_ERR(0, 273, __pyx_L1_error)
+      __PYX_ERR(0, 281, __pyx_L1_error)
     }
     __pyx_v_months = (__pyx_v_total_days / __pyx_v_8fastavro_16_logical_writers_DAYS_PER_MONTH);
 
-    /* "fastavro/_logical_writers.pyx":274
+    /* "fastavro/_logical_writers.pyx":282
  *         total_days = data.days
  *         months = total_days // DAYS_PER_MONTH
  *         days = total_days % DAYS_PER_MONTH             # <<<<<<<<<<<<<<
@@ -8219,75 +8345,75 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
 */
     if (unlikely(__pyx_v_8fastavro_16_logical_writers_DAYS_PER_MONTH == 0)) {
       PyErr_SetString(PyExc_ZeroDivisionError, "integer division or modulo by zero");
-      __PYX_ERR(0, 274, __pyx_L1_error)
+      __PYX_ERR(0, 282, __pyx_L1_error)
     }
     __pyx_v_days = (__pyx_v_total_days % __pyx_v_8fastavro_16_logical_writers_DAYS_PER_MONTH);
 
-    /* "fastavro/_logical_writers.pyx":275
+    /* "fastavro/_logical_writers.pyx":283
  *         months = total_days // DAYS_PER_MONTH
  *         days = total_days % DAYS_PER_MONTH
  *         milliseconds = data.seconds * 1000 + data.microseconds // 1000             # <<<<<<<<<<<<<<
  *         return struct.pack('<III', months, days, milliseconds)
  *     return data
 */
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_seconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyLong_MultiplyObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_v_data, __pyx_mstate_global->__pyx_n_u_microseconds); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_5 = __Pyx_PyLong_FloorDivideObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 275, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_5);
+    __pyx_t_6 = __Pyx_PyLong_FloorDivideObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 283, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_5); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyNumber_Add_object_object(__pyx_t_1, __pyx_t_6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    __pyx_t_4 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_4 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 275, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __pyx_t_5 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_5 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __pyx_v_milliseconds = __pyx_t_4;
+    __pyx_v_milliseconds = __pyx_t_5;
 
-    /* "fastavro/_logical_writers.pyx":276
+    /* "fastavro/_logical_writers.pyx":284
  *         days = total_days % DAYS_PER_MONTH
  *         milliseconds = data.seconds * 1000 + data.microseconds // 1000
  *         return struct.pack('<III', months, days, milliseconds)             # <<<<<<<<<<<<<<
  *     return data
  * 
 */
-    __pyx_t_5 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_struct); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 276, __pyx_L1_error)
+    __pyx_t_6 = NULL;
+    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_struct); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 284, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_pack); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 276, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_6);
-    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyLong_From_int(__pyx_v_months); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 276, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_7 = __Pyx_PyLong_From_int(__pyx_v_days); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 276, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_pack); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 284, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_8 = __Pyx_PyLong_From_int(__pyx_v_milliseconds); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 276, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+    __pyx_t_1 = __Pyx_PyLong_From_int(__pyx_v_months); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 284, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_1);
+    __pyx_t_8 = __Pyx_PyLong_From_int(__pyx_v_days); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 284, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
-    __pyx_t_9 = 1;
+    __pyx_t_9 = __Pyx_PyLong_From_int(__pyx_v_milliseconds); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 284, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_9);
+    __pyx_t_4 = 1;
     #if CYTHON_UNPACK_METHODS
-    if (unlikely(PyMethod_Check(__pyx_t_6))) {
-      __pyx_t_5 = PyMethod_GET_SELF(__pyx_t_6);
-      assert(__pyx_t_5);
-      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_6);
-      __Pyx_INCREF(__pyx_t_5);
+    if (unlikely(PyMethod_Check(__pyx_t_7))) {
+      __pyx_t_6 = PyMethod_GET_SELF(__pyx_t_7);
+      assert(__pyx_t_6);
+      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_7);
+      __Pyx_INCREF(__pyx_t_6);
       __Pyx_INCREF(__pyx__function);
-      __Pyx_DECREF_SET(__pyx_t_6, __pyx__function);
-      __pyx_t_9 = 0;
+      __Pyx_DECREF_SET(__pyx_t_7, __pyx__function);
+      __pyx_t_4 = 0;
     }
     #endif
     {
-      PyObject *__pyx_callargs[5] = {__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_III, __pyx_t_1, __pyx_t_7, __pyx_t_8};
-      __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_9, (5-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
-      __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
+      PyObject *__pyx_callargs[5] = {__pyx_t_6, __pyx_mstate_global->__pyx_kp_u_III, __pyx_t_1, __pyx_t_8, __pyx_t_9};
+      __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_4, (5-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-      __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 276, __pyx_L1_error)
+      __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
+      __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 284, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     {
@@ -8301,16 +8427,16 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_logical_writers.pyx":271
+    /* "fastavro/_logical_writers.pyx":276
  *     cdef int milliseconds
  * 
  *     if isinstance(data, datetime.timedelta):             # <<<<<<<<<<<<<<
- *         total_days = data.days
- *         months = total_days // DAYS_PER_MONTH
+ *         if data < ZERO_TIMEDELTA:
+ *             raise ValueError(
 */
   }
 
-  /* "fastavro/_logical_writers.pyx":277
+  /* "fastavro/_logical_writers.pyx":285
  *         milliseconds = data.seconds * 1000 + data.microseconds // 1000
  *         return struct.pack('<III', months, days, milliseconds)
  *     return data             # <<<<<<<<<<<<<<
@@ -8328,7 +8454,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
   }
   goto __pyx_L0;
 
-  /* "fastavro/_logical_writers.pyx":265
+  /* "fastavro/_logical_writers.pyx":270
  *         return data
  * 
  * cpdef prepare_duration(object data, schema):             # <<<<<<<<<<<<<<
@@ -8340,10 +8466,10 @@ static PyObject *__pyx_f_8fastavro_16_logical_writers_prepare_duration(PyObject 
   __pyx_L1_error:;
   __Pyx_XDECREF(__pyx_t_1);
   __Pyx_XDECREF(__pyx_t_2);
-  __Pyx_XDECREF(__pyx_t_5);
   __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_7);
   __Pyx_XDECREF(__pyx_t_8);
+  __Pyx_XDECREF(__pyx_t_9);
   __Pyx_AddTraceback("fastavro._logical_writers.prepare_duration", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
@@ -8396,39 +8522,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 265, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 270, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 265, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 270, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 265, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 270, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_duration", 0) < (0)) __PYX_ERR(0, 265, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "prepare_duration", 0) < (0)) __PYX_ERR(0, 270, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_duration", 1, 2, 2, i); __PYX_ERR(0, 265, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("prepare_duration", 1, 2, 2, i); __PYX_ERR(0, 270, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 265, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 270, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 265, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 270, __pyx_L3_error)
     }
     __pyx_v_data = values[0];
     __pyx_v_schema = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("prepare_duration", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 265, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("prepare_duration", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 270, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -8457,7 +8583,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_writers_20prepare_duration(CYTHON
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("prepare_duration", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_duration(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 265, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_writers_prepare_duration(__pyx_v_data, __pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 270, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -8772,6 +8898,7 @@ static CYTHON_SMALL_CODE int __pyx_pymod_exec__logical_writers(PyObject *__pyx_p
   unsigned int __pyx_t_6;
   PyObject *__pyx_t_7 = NULL;
   PyObject *__pyx_t_8 = NULL;
+  size_t __pyx_t_9;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
@@ -9067,7 +9194,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_writers", 0);
  * 
  * cdef is_windows = os.name == "nt"             # <<<<<<<<<<<<<<
  * epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
- * epoch_naive = datetime.datetime(1970, 1, 1)
+ * ZERO_TIMEDELTA = datetime.timedelta(0)
 */
   __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_os); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 28, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
@@ -9085,8 +9212,8 @@ __Pyx_RefNannySetupContext("PyInit__logical_writers", 0);
  * 
  * cdef is_windows = os.name == "nt"
  * epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)             # <<<<<<<<<<<<<<
+ * ZERO_TIMEDELTA = datetime.timedelta(0)
  * epoch_naive = datetime.datetime(1970, 1, 1)
- * 
 */
   __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 29, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
@@ -9115,319 +9242,344 @@ __Pyx_RefNannySetupContext("PyInit__logical_writers", 0);
   /* "fastavro/_logical_writers.pyx":30
  * cdef is_windows = os.name == "nt"
  * epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+ * ZERO_TIMEDELTA = datetime.timedelta(0)             # <<<<<<<<<<<<<<
+ * epoch_naive = datetime.datetime(1970, 1, 1)
+ * 
+*/
+  __pyx_t_4 = NULL;
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_2);
+  __pyx_t_8 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_timedelta); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+  __pyx_t_9 = 1;
+  {
+    PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_mstate_global->__pyx_int_0};
+    __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_8, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+    __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
+    __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+    if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 30, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_7);
+  }
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_ZERO_TIMEDELTA, __pyx_t_7) < (0)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+
+  /* "fastavro/_logical_writers.pyx":31
+ * epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+ * ZERO_TIMEDELTA = datetime.timedelta(0)
  * epoch_naive = datetime.datetime(1970, 1, 1)             # <<<<<<<<<<<<<<
  * 
  * 
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 31, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 30, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
+  __pyx_t_8 = __Pyx_PyObject_GetAttrStr(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 31, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-  __pyx_t_7 = __Pyx_PyObject_Call(__pyx_t_4, __pyx_mstate_global->__pyx_tuple[4], NULL); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_Call(__pyx_t_8, __pyx_mstate_global->__pyx_tuple[4], NULL); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 31, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_epoch_naive, __pyx_t_7) < (0)) __PYX_ERR(0, 30, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_epoch_naive, __pyx_t_7) < (0)) __PYX_ERR(0, 31, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":33
+  /* "fastavro/_logical_writers.pyx":34
  * 
  * 
  * cpdef prepare_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
  *     cdef object tt
  *     cdef tm time_tuple
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_1prepare_timestamp_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 33, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_1prepare_timestamp_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 34, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 33, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 34, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":69
+  /* "fastavro/_logical_writers.pyx":70
  * 
  * 
  * cpdef prepare_local_timestamp_millis(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_3prepare_local_timestamp_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_3prepare_local_timestamp_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 69, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":80
+  /* "fastavro/_logical_writers.pyx":81
  * 
  * 
  * cpdef prepare_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
  *     cdef object tt
  *     cdef tm time_tuple
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_5prepare_timestamp_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 80, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_5prepare_timestamp_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 81, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 80, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 81, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":113
+  /* "fastavro/_logical_writers.pyx":114
  * 
  * 
  * cpdef prepare_local_timestamp_micros(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_7prepare_local_timestamp_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 113, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_7prepare_local_timestamp_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 114, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 113, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 114, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":124
+  /* "fastavro/_logical_writers.pyx":125
  * 
  * 
  * cpdef prepare_date(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, datetime.date):
  *         return data.toordinal() - const.DAYS_SHIFT
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_9prepare_date, 0, __pyx_mstate_global->__pyx_n_u_prepare_date, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[4])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 124, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_9prepare_date, 0, __pyx_mstate_global->__pyx_n_u_prepare_date, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[4])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 125, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_date, __pyx_t_7) < (0)) __PYX_ERR(0, 124, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_date, __pyx_t_7) < (0)) __PYX_ERR(0, 125, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":133
+  /* "fastavro/_logical_writers.pyx":134
  * 
  * 
  * cpdef prepare_bytes_decimal(object data, schema):             # <<<<<<<<<<<<<<
  *     """Convert decimal.Decimal to bytes"""
  *     if not isinstance(data, decimal.Decimal):
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_11prepare_bytes_decimal, 0, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[5])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 133, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_11prepare_bytes_decimal, 0, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[5])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 134, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 133, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 134, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":171
+  /* "fastavro/_logical_writers.pyx":172
  * 
  * 
  * cpdef prepare_fixed_decimal(object data, schema):             # <<<<<<<<<<<<<<
  *     cdef bytearray tmp
  *     if not isinstance(data, decimal.Decimal):
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_13prepare_fixed_decimal, 0, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 171, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_13prepare_fixed_decimal, 0, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 172, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 171, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 172, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":242
+  /* "fastavro/_logical_writers.pyx":243
  * 
  * 
  * cpdef prepare_uuid(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, uuid.UUID):
  *         return str(data)
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_15prepare_uuid, 0, __pyx_mstate_global->__pyx_n_u_prepare_uuid, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 242, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_15prepare_uuid, 0, __pyx_mstate_global->__pyx_n_u_prepare_uuid, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 243, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_uuid, __pyx_t_7) < (0)) __PYX_ERR(0, 242, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_uuid, __pyx_t_7) < (0)) __PYX_ERR(0, 243, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":249
+  /* "fastavro/_logical_writers.pyx":254
  * 
  * 
  * cpdef prepare_time_millis(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, datetime.time):
  *         return int(
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_17prepare_time_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_time_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 249, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_17prepare_time_millis, 0, __pyx_mstate_global->__pyx_n_u_prepare_time_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 254, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_time_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 249, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_time_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 254, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":258
+  /* "fastavro/_logical_writers.pyx":263
  * 
  * 
  * cpdef prepare_time_micros(object data, schema):             # <<<<<<<<<<<<<<
  *     if isinstance(data, datetime.time):
  *         return int(data.hour * MCS_PER_HOUR + data.minute * MCS_PER_MINUTE
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_19prepare_time_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_time_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 258, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_19prepare_time_micros, 0, __pyx_mstate_global->__pyx_n_u_prepare_time_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 263, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_time_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 258, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_time_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 263, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":265
+  /* "fastavro/_logical_writers.pyx":270
  *         return data
  * 
  * cpdef prepare_duration(object data, schema):             # <<<<<<<<<<<<<<
  *     cdef int total_days
  *     cdef int months
 */
-  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_21prepare_duration, 0, __pyx_mstate_global->__pyx_n_u_prepare_duration, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 265, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_writers_21prepare_duration, 0, __pyx_mstate_global->__pyx_n_u_prepare_duration, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_writers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 270, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_7);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_duration, __pyx_t_7) < (0)) __PYX_ERR(0, 265, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_prepare_duration, __pyx_t_7) < (0)) __PYX_ERR(0, 270, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_writers.pyx":281
+  /* "fastavro/_logical_writers.pyx":289
  * 
  * LOGICAL_WRITERS = {
  *     "long-timestamp-millis": prepare_timestamp_millis,             # <<<<<<<<<<<<<<
  *     "long-local-timestamp-millis": prepare_local_timestamp_millis,
  *     "long-timestamp-micros": prepare_timestamp_micros,
 */
-  __pyx_t_7 = __Pyx_PyDict_NewPresized(11); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 281, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyDict_NewPresized(11); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 289, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_timestamp_millis, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_millis); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_timestamp_millis, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":282
+  /* "fastavro/_logical_writers.pyx":290
  * LOGICAL_WRITERS = {
  *     "long-timestamp-millis": prepare_timestamp_millis,
  *     "long-local-timestamp-millis": prepare_local_timestamp_millis,             # <<<<<<<<<<<<<<
  *     "long-timestamp-micros": prepare_timestamp_micros,
  *     "long-local-timestamp-micros": prepare_local_timestamp_micros,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 282, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_millis, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_millis); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 290, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_millis, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":283
+  /* "fastavro/_logical_writers.pyx":291
  *     "long-timestamp-millis": prepare_timestamp_millis,
  *     "long-local-timestamp-millis": prepare_local_timestamp_millis,
  *     "long-timestamp-micros": prepare_timestamp_micros,             # <<<<<<<<<<<<<<
  *     "long-local-timestamp-micros": prepare_local_timestamp_micros,
  *     "int-date": prepare_date,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 283, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_timestamp_micros, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_timestamp_micros); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 291, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_timestamp_micros, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":284
+  /* "fastavro/_logical_writers.pyx":292
  *     "long-local-timestamp-millis": prepare_local_timestamp_millis,
  *     "long-timestamp-micros": prepare_timestamp_micros,
  *     "long-local-timestamp-micros": prepare_local_timestamp_micros,             # <<<<<<<<<<<<<<
  *     "int-date": prepare_date,
  *     "bytes-decimal": prepare_bytes_decimal,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 284, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_micros, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_local_timestamp_micros); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 292, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_micros, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":285
+  /* "fastavro/_logical_writers.pyx":293
  *     "long-timestamp-micros": prepare_timestamp_micros,
  *     "long-local-timestamp-micros": prepare_local_timestamp_micros,
  *     "int-date": prepare_date,             # <<<<<<<<<<<<<<
  *     "bytes-decimal": prepare_bytes_decimal,
  *     "fixed-decimal": prepare_fixed_decimal,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_date); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 285, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_int_date, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_date); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 293, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_int_date, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":286
+  /* "fastavro/_logical_writers.pyx":294
  *     "long-local-timestamp-micros": prepare_local_timestamp_micros,
  *     "int-date": prepare_date,
  *     "bytes-decimal": prepare_bytes_decimal,             # <<<<<<<<<<<<<<
  *     "fixed-decimal": prepare_fixed_decimal,
  *     "string-uuid": prepare_uuid,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 286, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_bytes_decimal, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_bytes_decimal); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 294, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_bytes_decimal, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":287
+  /* "fastavro/_logical_writers.pyx":295
  *     "int-date": prepare_date,
  *     "bytes-decimal": prepare_bytes_decimal,
  *     "fixed-decimal": prepare_fixed_decimal,             # <<<<<<<<<<<<<<
  *     "string-uuid": prepare_uuid,
  *     "int-time-millis": prepare_time_millis,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 287, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_fixed_decimal, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_fixed_decimal); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 295, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_fixed_decimal, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":288
+  /* "fastavro/_logical_writers.pyx":296
  *     "bytes-decimal": prepare_bytes_decimal,
  *     "fixed-decimal": prepare_fixed_decimal,
  *     "string-uuid": prepare_uuid,             # <<<<<<<<<<<<<<
  *     "int-time-millis": prepare_time_millis,
  *     "long-time-micros": prepare_time_micros,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_uuid); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 288, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_string_uuid, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_uuid); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 296, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_string_uuid, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":289
+  /* "fastavro/_logical_writers.pyx":297
  *     "fixed-decimal": prepare_fixed_decimal,
  *     "string-uuid": prepare_uuid,
  *     "int-time-millis": prepare_time_millis,             # <<<<<<<<<<<<<<
  *     "long-time-micros": prepare_time_micros,
  *     "fixed-duration": prepare_duration,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_time_millis); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 289, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_int_time_millis, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_time_millis); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 297, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_int_time_millis, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":290
+  /* "fastavro/_logical_writers.pyx":298
  *     "string-uuid": prepare_uuid,
  *     "int-time-millis": prepare_time_millis,
  *     "long-time-micros": prepare_time_micros,             # <<<<<<<<<<<<<<
  *     "fixed-duration": prepare_duration,
  * }
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_time_micros); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 290, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_time_micros, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_time_micros); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 298, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_long_time_micros, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_logical_writers.pyx":291
+  /* "fastavro/_logical_writers.pyx":299
  *     "int-time-millis": prepare_time_millis,
  *     "long-time-micros": prepare_time_micros,
  *     "fixed-duration": prepare_duration,             # <<<<<<<<<<<<<<
  * }
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_prepare_duration); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 291, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_4);
-  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_fixed_duration, __pyx_t_4) < (0)) __PYX_ERR(0, 281, __pyx_L1_error)
-  __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS, __pyx_t_7) < (0)) __PYX_ERR(0, 280, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_prepare_duration); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 299, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_8);
+  if (PyDict_SetItem(__pyx_t_7, __pyx_mstate_global->__pyx_kp_u_fixed_duration, __pyx_t_8) < (0)) __PYX_ERR(0, 289, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS, __pyx_t_7) < (0)) __PYX_ERR(0, 288, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
   /* "fastavro/_logical_writers.pyx":1
@@ -9482,7 +9634,7 @@ static int __Pyx_InitCachedBuiltins(__pyx_mstatetype *__pyx_mstate) {
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
-  __pyx_builtin_any = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_any); if (!__pyx_builtin_any) __PYX_ERR(0, 153, __pyx_L1_error)
+  __pyx_builtin_any = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_any); if (!__pyx_builtin_any) __PYX_ERR(0, 154, __pyx_L1_error)
 
   /* Cached unbound methods */
   __pyx_mstate->__pyx_umethod_PyDict_Type_items.type = (PyObject*)&PyDict_Type;
@@ -9505,7 +9657,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   __Pyx_RefNannySetupContext("__Pyx_InitCachedConstants", 0);
 
-  /* "fastavro/_logical_writers.pyx":71
+  /* "fastavro/_logical_writers.pyx":72
  * cpdef prepare_local_timestamp_millis(object data, schema):
  *     if isinstance(data, datetime.datetime):
  *         delta = data.replace(tzinfo=datetime.timezone.utc) - epoch             # <<<<<<<<<<<<<<
@@ -9514,12 +9666,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_tzinfo};
-    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 71, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 72, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[0]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[0]);
 
-  /* "fastavro/_logical_writers.pyx":137
+  /* "fastavro/_logical_writers.pyx":138
  *     if not isinstance(data, decimal.Decimal):
  *         return data
  *     scale = schema.get("scale", 0)             # <<<<<<<<<<<<<<
@@ -9528,12 +9680,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_scale, __pyx_mstate_global->__pyx_int_0};
-    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 137, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 138, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[1]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
 
-  /* "fastavro/_logical_writers.pyx":168
+  /* "fastavro/_logical_writers.pyx":169
  *         unscaled_datum = -unscaled_datum
  * 
  *     return unscaled_datum.to_bytes(bytes_req, byteorder="big", signed=True)             # <<<<<<<<<<<<<<
@@ -9542,31 +9694,31 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_byteorder, __pyx_mstate_global->__pyx_n_u_signed};
-    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 168, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 169, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[2]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[2]);
 
-  /* "fastavro/_logical_writers.pyx":199
+  /* "fastavro/_logical_writers.pyx":200
  * 
  *     if delta > 0:
  *         digits = digits + (0,) * delta             # <<<<<<<<<<<<<<
  * 
  *     unscaled_datum = 0
 */
-  __pyx_mstate_global->__pyx_tuple[3] = PyTuple_New(1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 199, __pyx_L1_error)
+  __pyx_mstate_global->__pyx_tuple[3] = PyTuple_New(1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 200, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[3]);
   __Pyx_INCREF(__pyx_mstate_global->__pyx_int_0);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_int_0);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_mstate_global->__pyx_tuple[3], 0, __pyx_mstate_global->__pyx_int_0) != (0)) __PYX_ERR(0, 199, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_mstate_global->__pyx_tuple[3], 0, __pyx_mstate_global->__pyx_int_0) != (0)) __PYX_ERR(0, 200, __pyx_L1_error);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[3]);
 
   /* "fastavro/_logical_writers.pyx":29
  * 
  * cdef is_windows = os.name == "nt"
  * epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)             # <<<<<<<<<<<<<<
+ * ZERO_TIMEDELTA = datetime.timedelta(0)
  * epoch_naive = datetime.datetime(1970, 1, 1)
- * 
 */
   {
     PyObject* __pyx_temp[3] = {__pyx_mstate_global->__pyx_int_1970, __pyx_mstate_global->__pyx_int_1, __pyx_mstate_global->__pyx_int_1};
@@ -9611,41 +9763,41 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 6; } str_length_index[] = {{1},{4},{1},{51},{54},{13},{29},{13},{14},{8},{15},{27},{27},{16},{21},{21},{11},{14},{10},{7},{15},{12},{14},{14},{12},{14},{14},{4},{20},{12},{8},{8},{10},{8},{12},{8},{13},{3},{8},{18},{3},{10},{9},{18},{5},{4},{4},{8},{4},{7},{5},{11},{8},{25},{13},{3},{4},{5},{11},{12},{6},{4},{2},{2},{4},{3},{9},{21},{12},{16},{21},{30},{30},{19},{19},{24},{24},{12},{7},{5},{6},{6},{7},{10},{6},{4},{6},{4},{9},{9},{8},{8},{9},{6},{3},{4},{6}};
-    const struct { const unsigned int length: 9; } bytes_length_index[] = {{29},{62},{71},{67},{86},{78},{479},{231},{340},{312},{85}};
+    const struct { const unsigned int length: 6; } str_length_index[] = {{1},{4},{1},{56},{51},{54},{13},{29},{13},{14},{8},{15},{27},{27},{16},{21},{21},{11},{14},{10},{7},{15},{12},{14},{14},{12},{14},{14},{4},{14},{20},{12},{8},{8},{10},{8},{12},{8},{13},{3},{8},{18},{3},{10},{9},{18},{5},{4},{4},{8},{4},{7},{5},{11},{8},{25},{13},{3},{4},{5},{11},{12},{6},{4},{2},{2},{4},{3},{9},{21},{12},{16},{21},{30},{30},{19},{19},{24},{24},{12},{7},{5},{6},{6},{7},{10},{6},{4},{6},{4},{9},{9},{8},{8},{9},{6},{3},{4},{6}};
+    const struct { const unsigned int length: 9; } bytes_length_index[] = {{52},{62},{71},{67},{86},{78},{479},{231},{340},{312},{104}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (1425 bytes) */
-static const char cstring[] = "x\332\325UMs\323F\030\306\301\200Cl\210\235\017JK\031;!\0358$\214M\222&i\007&\211C\342\231|\020\177\300\264\235\216f#\255\023\201,\331\322*\211C\313p\324q\217{\324q\217:\372\230\243\2179\352\350\237\300O\350\273\362\007\251\007S\230\341R\317\310\273z?\236}\367}\236]\315\375\232\313\345\236\025d\244\341d\3254\216U\005+IUOZ\362\021\256\240\244b`+\251\033$YAD>J\222#\234T\260\254V\220V\3748\205D\230X\252\241\047U+y\240\036\036b\023B\221\236D\232f\234\000\340A\275\003xP\047\330\232\355\344\225\221E\320\261i<\2264\343P\205\022\244\023S%\330\264\346\252\365\323\262z\212\225^d\373\3056\021\201UT\235\314*\210`1\022\265\202g+\252\246\251\226f\350\207\263\232\0018\201\025\260+Up\311\2461\310\325\313\352\240\364B?\231\337\237i\021S\005\263m\253Jv\365\267\202\364b#/\355\354\355\026\267\202\267\302V\356y1\333.\177{o3\267\276\272-\275\312\347\212\033\371\302\316z;xk\257\224\357\316wr\273\245\342F\367\255\260\261\276\267\233\335\331\276\024\267\375\257\270\355\313q\245R.+I/\352\247\360dU\231H\273\370\224\344qY\222\220\016\334A\247$\370\225m]\026c\005\251z0\032\212\255\005\036\035U\202\261f#\255;\007\232\010\014\252%\311\206i\330D\3251\322\353\310\222\210]\3250\262\352\272\254\032s=\237\005\254\037\250D\322\260~H\216\004\313\206\251`S\326\300\047\301z\304D2>@\362\033\331\320-\002\344!A\240xDW\025T\267:L\343\252\001B\021\177P\226z\214\273\032\351\216s\375Z)\233FE\265\214\262a\202D\017192l\341\250Xm\3460,\250\\\232\202Y\267\t\026\333\324\211aU\241\244\252Q\355\t\030&Udb)\320\251\324\251\251k\024\345\366\346\035-v\337\003\205\366\047\004\212\223z\272\221\332u\014\366\nUu\275\302\336\227\3201\365G}\n{\020\252\020+L5`\303\022g\276}*;\255i\377[\230(\320v[#\226z\250c\305R\317\000\312\264e\"@\003\272\260\006\242\022/B\013brf\350\230\030\355\256\021\003\250Wu\244\2213U/\203<d\261\3501\322ll\275\017\371\341\033\357\317h\234\376\304\302l\325\217\334v,\232\242\351\026Lj\227\235\0217\324u\316\323c\226g\177\3635\256x\017\033S\215U\177l\202\026\331wn\302}\346My\331F\3503\331~t\224^\247\007,\346""\346]\302\227\274\214\267\357Go9\n}\310\246\330\036\317\360\202\027\362\306\275?\317\247\316W\007\301\020\272\302\n\356\220;\343\326\374\3411\232\246\317YJ\330O\251\315vy\212/x7\033\323\215|\303\036\0041J\303t\213\255\262W\356\026\317y/\033\231\306\276\310\257\371\261\004\204\014\261i\330\237\355\256\271\230\257xy\257&\n\224!{\206\276\203\252k\037\256_\031\036\3756\250\230\246{h-@#\316\n\335\247e\266\351\246\333\251\341\250\363\234>\240\210\326a\205\360\210\263\010\313\245\374\260\350!\242\265\017\221+\327F\234\207\001w9w_ XN\312Y\242\031\nK\337r^\263\220\037\215\ts\315\t;k\016\272l\214:Y:DS\260\376\265H\047m\236Z,\305\226\334\214\373\022\230\350\2038v\362PP$N\357\260\253l\321\215\267\302\023\260J8\342\014\323\270\037\371\236=\346\t>\317M\017\034\267\235w\354\017~U`\264\302ct\0016\017E\047\350,3E\336\210\223\206b*,\303 \377\246\223\022 \327\234\222\320\235\350b\320\312\240\035uQ\240\037\031\247\300\3438\315\001\351\340\033q\226\351\032(\350*K\373\321\273\014\360n:\217\202>\302>l\330THT3\305\326\331\031T\004\210w\331\004;\020\231Q\047GK\260\301\005\320\316\003W\341 \306{\2409Qt\302\0030Qi\210\305\331\034\037\342\251\026\204o\320\th\363_\356\023\027}\364\246>\002\255\004\"\236\347\265\317\002\211\375~\021\275\035V\305\206\376\233\323\016}\227\230\351\372\276\220\321\201\354M\320<5\331d\233\2538\275\317\336\362i\236\347\2267\355\005\345\324DK\241\017bcO\331]7\345\376\302_7n4N\316\321\373P{\361K\247b\304\231\207\203y\302\240\203\343t\203%X\320\237\264\037\237\204F\2541\031n\215\005h\323\014?k$\032i\1774A\247\241G\230=\025\344\265b\267\00006\361\325\211\"+A\307\351\357\014\270\231\244\257\335\030\337\347\352\305\317\233\347\265f\270\271:\310\366\306\375\221#^\277X\332j\206\232\343\315\375A\266\276\334\215\213\375\302E\241\370\211\350\322E\276xQ,\t\217\346\316\362\2327|\261\234k\306\233\017\232\250\025\215\371\243\223@\270\311\356\211kE\354\340\021{\302\020#\356S\241\243\336\315\360\rz:\003\262\372\252^B\302\377\242\207ct\021\2648\305\266\241\374\307P\374\362y\266\331""\375\376|\210\366\365M|\246\342\342\n\373\001n\207\2328\202o!\025\276zw(a\313\301\325\234\341E\357~\303:\017>(\307\301)_r\227\370\242\027\027\327o\372\037\257W\216\216";
-    PyObject *data = __Pyx_DecompressString(cstring, 1425, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (1488 bytes) */
+static const char cstring[] = "x\332\325UMs\323F\030\306\301\024\2078\020;\037\224\2262rB:\320\231\204qH\322$\355\3008\261!\236\311\007\361\007L\351t4ki\355\010d\311\226VI\034Z\206\243\216{\334\243\216{\324\321\307\034}\314\321\307\374\004~B\337\225?HSLa\206K=c\355j\337}\237}\366}\236]\315\377\232\315f\037\357\340\n\"\332\001\226\210V\305*\326\t\222\024d\030&\221JX:\2644B\260!![B\206\224:\260LIu,\230o\032y\005\351X\252Y\346\201\246bU\322\014\311V\366q\025I\252\211mI\344W\021Q\366%\262\217%\025+Z\025\351\205\017]H\204\216\r8\222fK%\255R\301\026L\205E\220\256\233\207\000Xjt\001K\r\202\355\271n^\031\331\004\001\215\007\262nV4\240 \013\212\330\262\347k\215\243\262v\204\325\376\314\316K\227\255f\2209\025\021,Z\261\321\271\252\246\353\232\255\233FeN7\001\047\030\005\354j\rB\212e\016\n\365\263\272(\375\251\037\315\277\230i\023K\203a\307\321\324t\352\267\274\374,\223\223\267ww\n\233\301[~3\373\244\220\356\320\337\332}\232\335Hm\311/r\331B&\227\337\336\350L\336\334-\346z\375\355\354N\261\220\351\275\3453\033\273;\351\355\255s\363\266\3761o\353\374\274b1\233~\231\311\355\312\205\354v&\235\331*\244d\371Y\343\010\376iM!\362\016>\"9\\\226\345\300\tP7\031~e\307PD[E\232\021\264\246\352\350A\304@\325\240\255;H\357\365A4\002\215f\313\212i\231\016\321\014\214\214\006\262e\342\324t\214\354\206\241h\346|?f\203\007J\032\221ulT\310\276\320\334\264Tl):\304dX\217XH\301%\244\274VL\303& %\022r\212\177\340[\324\260\273\272\343\232\t\266\021\017\240\005\276\3569\246\327\316_tN\3312\253\232m\226M\013\014[\301d\337tD\240jwt\304\260\240z\256\013\303\206\003g\002\266i\020\323\256\001\245\232Y\353\333\031:5da9p\255\334\345\324\033\024t\373\375\2563{\357\201_/&\004\376\223\373.\222;<\006G\205\307zQ1~!\241;tq\326\307\260\007\241\n\353BW\0075lq\003t\316h\2674\235\247\215\211\newtbk\025\003\253\266v\014P\226\243\020\001\332\277f\202\027\341\005\32196\rL\314N\325\210\t\322k\006\322\311\261f\224\301\036\212X\364\000\351\016\266\337\205\332\341\253\357\216i\214\376\310\302,\325\216\334pm\232\240\311\366\3608M\322\047,q\026\211\272\031""\010\047D\250~&\036\347s\"^\250\227\263H\017X\216\375\305\327\271\352\337kN7S\355\361IZ`\337zq\357\261?\355\247\233\241Od\267\243c\364\033Zb\243^\316#|\305_\360\367\332\321\353\256J\357\261i\266\313\027x\336\017\371\023\376\037\047\323\047\251A0\204\256\261\2747\344\315z\365>}1~D\035\266\303\023|\311\277\326\234i\346\232\316 \2101\032\246\233,\305^x\233<\353?o.4\367\202]\267G\3430e\210\315\300\376\034o\335\303|\315\317\371uAP\201\354Y\372\026X\327\337\177six\354\353\240b\232\354\243\235\001\032q\327\350\036-\263\247^\262\223\032\216\272O\350]\212h\003V\010\217\270\313\201BaQCD\353\357#\227\256\214\270\367\002I\263\336\236@\260\335\204\273B\027(,}\335}\305B\355\350\250\030\256\273aw\335E\347\007\243n\232\016\321\004\254\177%\322M[\2446K\260\025o\301{\016J\\\2008ps@(\022\2437\331e\266\354\305\316\302\223\260J8\342\016\323X;\362\035{\300\343|\221[>\004n\270o\331\357\374\262\3008\013\217\323%\330<\220\216\3239f\211\274\0217\td\252l\201A\37657!@\256\270\305\300\216P\305\240\224A9\032\202`;2AA\307\t\232\005\321!6\342\256\322up\320e\226lGo1\300\273\346\336\017\352\010\373p`S!\301f\232m\260c`\004\210\267\330$+\211\314\250\233\245E\330\340\022x\347\256\247r0\343m\360\234 \035\367\001L0\r\261\030\233\347C\274{\036&\241\314\177z\017=\364!\232\370\000\264\026\230x\221\327?\t$\366\373Y\362vU\025\033\372oM\273\362\235S\246\027\373LE\007\2527Is\324bS\035\255b\364\016{\303gx\216\333\376\214\037\320\251\213\222B\035\304\306\036\261[^\302\373\205\277j^m\036\236\240w\241\316\342\347N\305\210\273\010\007\363\220A\005\047h\206\305YP\237d;6\005\205Xg\n\334\032KP\246Y~\334\2147\223\355\2618\235\201\032a\366H\210w6z\035\000G\047\2778Qd\305\351\004}\311@\233)\372\312\033\345{\\;\375\371\351I\275\025n\245\006\215\275\366~\340\2107NW6[\241\326Dko\320\330\205\334\314\351^\3764_\370\310\354\342i\256pZ(\212\210\356\315\361\272?|\272\232m\305Zw[\350,:\332\036\233\002\301-v[\\+b\007\367\331C\206\030\361\036\t\037\365o\206\257P\323Y\260\325\027\325\022\022\376\0275\034\247\313\340\305i\266\005\364""\037\000\371\325\223t\253\367\375y\037\375W\335\226\202\033%\032\247?\3017p\014\234/\276\\1q\253}\017\027F]\234\3127\200\006\337\307\233\224\260\325\340\266^\340\005\377N\323>\t\2761\007\301\301_\361V\370\262\037\0237r\362o\220\321\266V";
+    PyObject *data = __Pyx_DecompressString(cstring, 1488, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1801 bytes) */
-static const char cstring[] = "\377.<III?Sc\377ale prov\377ided in \377schema d\377oes not \377match th\377e decima\343lT\001\0076\000\021\000sio\377n is big\367ger(\000an aollowN\000byJ\004\277bytes-<\004f\377astavro/\337_logi\200\000_w\377riters.p\177yxfixed!\006\336\007\003uratc\000in\277t-date\004\001t\377ime-mill\377islong-leo\310\000-\022\001Y\000mp\030\000\007cro\003\025-\006?\004\"\006+\022\274I\tl\001strio\000u\377uidDAYS_\377PER_MONT\375H\t\002SHIFTD\376\246#LOGICAL\377_WRITERS{MC\047\003HOUR\004\005\277MINUTE\022\005S\177ECONDML\035\010\360\005\004!\004\023\004\"\003UUID\337__Pyx\001\000Di\377ct_NextR?ef__an\271@\247 \377____func\336\004\001main\003\002odwule\026\001nam\003\002Oqual\004\005\244@t3\000\377is_corou\377tineanya\377s_tuplea\177syncio.\023\006\375s\363@bit_le\357ngth\342Aord\257ercl5\000_m\000t\377raceback_const\272@a\275A\274\301A\275Adays\320de\363po\367`\001\001_nai\323ve\234e\244e.\234mfr\377omisofor\377matgetho\275u\301amsmi\366Ae\362n\000d\000\010\024\000nute\276\357\001ntosp\220\000p\317oppr\272\204\004\006\000pa\027re_\243\204\002_\344\204\004\r\005\360a@\003\006\205\204\004)\005\252\204\002!\r\210\204\002_\204\204\006\001_\215\003\\\005\014\017\302\204\001z\005\325\204\001\"\014\200\014\004\026\r\344\204\002\030\020\020\005J\t\251\204\001r\227epl\213@s\360\206\001\341\206\003s|\241\"\000\003ssetd\364 \377ultsigne\377dsizestr\347uct\350\205\001\252Belt\361a\010\002\210a\376\205\001zone\333to\260#to\370@in\177altzinf\270`\375c\236\205\001values\377\200\001\330\004\007\200z\220\377\021\220&\230\004\230A\330\377\010\017\210s\220!\2201u\340\006\000q\021\t\010\240\001\025\005\3774\220v\230R\230}\250\377B\250d\260(\270\"\270\377A\330\023\025\220T\230\030\377\240\022\240?\260\"\260D\373\270\001#\030\330\014\020\220\006\377\220b\230\r\240R\240t\377\2508\2602\260Q\330\014\377\016\210d\220(\230\"\230\377O\2502\250S\260\001\260\177\024\260]\300\"\300Am\025\377t\220:\230S\240\002\240\377%\240q\330\t\023\2201\357\220F\230!\266\001x\220u\377\230N\250!\2505\260\n\277\270#\270R""\270u+\025\020\377\220\004\220H\230A\230W\377\240H\250I\260V\2702{\270Q\366\001q\330\r\022\205 \367\002\230#\335\000u\240B\240\177e\250:\260R\260q\235\001\335c\240 %\220~\263\000q\360\237\006\000\t\020\210\214/#0e\353\2201E\006\340\206@t\210:\377\220Q\220f\230G\2401\376\213\003\004\014\210F\220$\220\367a\220y\375 \004\013\2106\356\247@!\330\004\300!a\220q\177\360\010\000\005\013\210(\267B\367I\240Q>\001s\210!\210\3578\2202\220\316\000\016\210j\337\230\001\330\014\rU\001q\210\177\004\210B\210a\330\010\013\007\177\014\210D\220\002\220!\313\000\367\005\010\2001\0034\220s\230\177!\2308\2402\240V\207@\3764\014v\210R\210q\330\010\377\021\220\027\230\003\2306\240\357\021\340\004\025c\000\004\010\210\377\t\220\021\330\010\032\230/\177\250\022\2504\250r\260\026\000\177\017\210~\230[\250\003@\001\177\340\004\023\2205\230\002\236@\277\004\022\220-\230r4\001\013\373\2101\212\000m\2302\230Q\357\330\004\n\210\315\000\010\210\005{\210U\364a\330\010\020\220\346`\364\002\000\213!y\235\001\330\010\024\220\356\210`\024\220I\362@\001\330\010\337\013\2109\220B\277`\003\230\3371\330\014\031\230\205\000\n\210\251)\303\"\305\000u\322\000\001\212\001\"\317\230C\230z\217\000\305 \031\230\367\025\230b\273\204\001\014\210I\220\365U\336\0005\271`$\240d\250\317!\330\014\034\361`\261\001\022\260\374J\000\246\001\001\230\021\230.\250\377\002\250!\340\010\014\210E\373\220\025\370 |\2403\240a\243\330\014\026\005\350`A\005:\300\204\0024s\250q,\032\264@1\200\001\274\202 \002\317D\340\221 \262_\270D\262a\223D\350E\374\253\202$\245V\025\220R\220r\230\375\026\246C\021\220\036\230{\250\377#\250R\250s\260#\260\370\336b\202`\364 \230!\340\004\013\377\210>\230\031\240!\240;\377\250j\270\007\270w\300a\343\200\001\311c\313\207\003\257\207\002\013\2104\337\210x\220w\230\277 \024\220\367E\230\022\262A\023\2201\330\377\021\026\220f\230B\230c\357\240\022\2405\355 %\250z\377\270\022\2701\330\020\022\220\177#\220Q\220e\230>\271A\377\340\r\016\360\006\000\r\025\374\010.2\001\022\220\024\220Z\230\377q\330\014\026\220j""\240\r\377\250Q\250i\3207G\300\237q\310\004\310A\000\021$\001k\377\240\035\250a\250y\3208\177H\310\001\310\024\310Q\000\021\376=\020E\320QS\320ST\376/\020U\320RT\320TU\376\200\001l\240-\250q\260\t\377\3209I\310\021\310$\310\377a\340\014\r\330\020\026\220\345a\351 \034\323\207\001\367\001)\2303\377\230a\230t\240>\260\0229\260\220\207\007\221\201@%\220q\236\201+.\000\376\237\200\242\023\2206\230\021\230\"\277\230L\250\002\250/\277`9\367\300D\310\370\213\005\360\014\000\005\323\010\200\201\204\010\243\214\001\021\277\210\001\033\230\375C\226`\010\017\210{\230\"\276\362\214\001\027\220t\2309\354\212\0022\177\250T\260\036\270s\300\314\213\002\375v\252\207\0028\2408\2506\260\003\021\330\304\206\001";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1801, 2974);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1885 bytes) */
+static const char cstring[] = "\377.<III?Ne\377gative t\377imedelta\377 cannot \377be writt\377en as an\377 Avro du\375r-\000onScal\377e provid\377ed in sc\377hema doe\373s <\001match\377 the dec\037imalT\001\0076\000\021\000\377sion is ?bigger(\000b\000\337allowN\000by~J\004bytes-<\004\337fasta\204\000/_\257logi\200\000_\237\001e\377rs.pyxfi\307xed!\006\007\003\247\004in?t-date\004\001\345\001\377-millisl\277ong-lo\310\000-\354\373\001Y\000mp\030\000cro\200\003\025-\006?\004\"\006+\022I\tl\001s\367trio\000uuid\377DAYS_PER\277_MONTH\t\002S\337HIFTD\246#LO\377GICAL_WR\177ITERSMC\047\003\357HOUR\004\005MIN\367UTE\022\005SECO\017NDML\035\010\005\004!\004\023\004\376\"\003UUIDZER\377O_TIMEDE\377LTA__Pyx\376\001\000Dict_Ne\177xtRef__\205b\376\265 ____fun\275c\004\001main\003\002o\357dule\026\001nam\236\003\002qual\004\005\262@t\3763\000is_coro\377utineany\377as_tuple\377asyncio.\372\023\006s\201`bit_l\337ength\360Aor_dercl5\000_m\000\377tracebac\277kconst\310@a\270\313A\317A\263\204\002ays\336de\357poch\000\002_na\247ive\252e\262e.\252mf\377romisofo\377rmatgeth\377ouritems+mi\204aen\000d\000\010\024\000\357nute\357\001nto\373sp\220\000poppr|\310\204\004\006\000pare_\261\204\002\001_\362\204\004\r\005\376a\003\006\301\205\004)\005\270\204\002\024!\r\226\204\002_\222\204\006_\215\003\\\005\014\017\000\320\204\001z\005\314\206\001\"\014\014\004\026\r\362\204\002\030\020x\020\005J\t\267\204\001repl\213@\311s\376\206\001\357\206\003s\241\"\000\003ss\367etd\364 ults\377ignedsiz\177estruct\337\207\001\360\336\207\006\010\002\210a\365\207\001zone\333to\260#to\370@in\177altzinf\270`\375c\254\205\001values\377\200\001\330\004\007\200z\220\377\021\220&\230\004\230A\330\377\010\017\210s\220!\2201\377\330\t\023\2201\220F\230\277!\340\010\014\210E\034\000!\326\027\001q\340\035\000q(\t\010\240\375\001,\0054\220v\230R\230\377}\250B\250d\260(\270\377\"\270A\330\023\025\220T\377\230\030\240\022\240?\260\"\357\260D\270\001#\030\330\014\020\377\220\006\220b\230\r\240R\377\240t\2508\2602\260Q\377\330\014\016\210d\220(""\230\377\"\230O\2502\250S\260\377\001\260\024\260]\300\"\300\375Am\025t\220:\230S\240\237\002\240%\240q\266\006\315\001x\377\220u\230N\250!\2505\377\260\n\270#\270R\270u\376+\025\020\220\004\220H\230A\377\230W\240H\250I\260V\357\2702\270Q\361\002\330\r\022\356\234 \002\230#\335\000u\240B\377\240e\250:\260R\260q\272\235\001c\267 %\220~\263\000q?\360\006\000\t\020\210\214/#0\327e\2201E\006\340\235@t\210\377:\220Q\220f\230G\240\3751\213\003\004\014\210F\220$\357\220a\220y\375 \004\013\210\3656\235B\004\300!a\220q\360\277\010\000\005\013\210(\316BI\373\240Q>\001s\210!\2108\367\2202\220\316\000\016\210j\230\357\001\330\014\rU\001q\210\004\277\210B\210a\330\010\013\007\014\277\210D\220\002\220!\313\000\005\373\010\2001\0034\220s\230!?\2308\2402\240V\207@4\014\377v\210R\210q\330\010\021\377\220\027\230\003\2306\240\021\367\340\004\025c\000\004\010\210\t\377\220\021\330\010\032\230/\250\277\022\2504\250r\260\026\000\017\277\210~\230[\250\003@\001\340\377\004\023\2205\230\002\230!\177\330\004\022\220-\230r4\001\367\013\2101\212\000m\2302\230\337Q\330\004\n\210\030\000\010\210w\005\210U\212\204\002\010\020\220\346`\364\002\000\213!y\235\001\330\010\024\220\356\210`\024\220I\362@\001\330\010\337\013\2109\220B\277`\003\230\3371\330\014\031\230\205\000\n\210\251)\303\"\305\000u\322\000\001\212\001\"\317\230C\230z\217\000\305 \031\230\367\025\230b\273\204\001\014\210I\220\365U\336\0005\271`$\240d\250\317!\330\014\034\361`\261\001\022\260\374J\000\246\001\001\230\021\230.\250\353\002\250\211\205\004\025\370 |\2403\357\240a\330\014\026\005!\330\010:A\005:\300\204\0024\250q,\032\264@\0471\200\001\274\202 \317D\340\221 \262_\300\270D\262a\223D\350E\253\202$\245V\025\220\337R\220r\230\026\246C\021\220\377\036\230{\250#\250R\250\217s\260#\260\336b\202`\364 \230\377!\340\004\013\210>\230\031\377\240!\240;\250j\270\007?\270w\300a\200\001\311c\342\207\003\376\257\207\002\013\2104\210x\220w}\230\277 \024\220E\230\022\262A\377\023\2201\330\021\026\220f\377\230B\230c\240\022\2405\376\355 %""\250z\270\022\2701\377\330\020\022\220#\220Q\220\367e\230>\271A\340\r\016\360\317\006\000\r\025\010.2\001\022\220\377\024\220Z\230q\330\014\026\377\220j\240\r\250Q\250i\377\3207G\300q\310\004\310\371A\000\021$\001k\240\035\250a\377\250y\3208H\310\001\310\347\024\310Q\000\021=\020E\320Q\357S\320ST/\020U\320R\357T\320TU\200\001l\240-\377\250q\260\t\3209I\310\377\021\310$\310a\340\014\r_\330\020\026\220a\351 \034\323\207\001\376\367\001)\2303\230a\230t\237\240>\260\022\260\220\207\007\221\201@%\343\220q\236\201+.\000\237\200\242\023\2206\377\230\021\230\"\230L\250\002{\250/\277`9\300D\310\370\213\005\277\360\014\000\005\010\200\377j5\376\315\207\002\014\022\220*\230A\330\257\020\021\330\010\266\214\001\021\322\210\001\033\373\230C\251`\010\017\210{\230}\"\234\215\001\027\220t\2309\377\212\002\3772\250T\260\036\270s\300\372\225\215\002v\275\207\0028\2408\2506\007\260\021\330\327\206\001";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1885, 3086);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (2974 bytes) */
-static const char bytes[] = ".<III?Scale provided in schema does not match the decimalThe decimal precision is bigger than allowed by schemabytes-decimalfastavro/_logical_writers.pyxfixed-decimalfixed-durationint-dateint-time-millislong-local-timestamp-microslong-local-timestamp-millislong-time-microslong-timestamp-microslong-timestamp-millisstring-uuidDAYS_PER_MONTHDAYS_SHIFTDecimalLOGICAL_WRITERSMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDUUID__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineanyas_tupleasyncio.coroutinesbigbit_lengthbyteordercline_in_tracebackconstdatadatedatetimedaysdecimalepochepoch_naivefastavrofastavro._logical_writersfromisoformatgethouritemsmicrosecondmicrosecondsminutenamentospackpopprecisionprepare_bytes_decimalprepare_dateprepare_durationprepare_fixed_decimalprepare_local_timestamp_microsprepare_local_timestamp_millisprepare_time_microsprepare_time_millisprepare_timestamp_microsprepare_timestamp_millisprepare_uuidreplacescaleschemasecondsecondssetdefaultsignedsizestructtimetimedeltatimetupletimezoneto_bytestoordinaltzinfoutcuuidvalues\200\001\330\004\007\200z\220\021\220&\230\004\230A\330\010\017\210s\220!\2201\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210s\220!\2204\220v\230R\230}\250B\250d\260(\270\"\270A\330\023\025\220T\230\030\240\022\240?\260\"\260D\270\001\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210s\220!\330\014\020\220\006\220b\230\r\240R\240t\2508\2602\260Q\330\014\016\210d\220(\230\"\230O\2502\250S\260\001\260\024\260]\300\"\300A\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210t\220:\230S\240\002\240%\240q\330\t\023\2201\220F\230!\330\010\017\210x\220u\230N\250!\2505\260\n\270#\270R\270u\300A\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\020\220\004\220H\230A\230W\240H\250I\260V\2702\270Q\330\010\017\210q\330\r\022\220&""\230\002\230#\230R\230u\240B\240e\250:\260R\260q\330\014\016\210c\220\021\220%\220~\240R\240q\360\006\000\t\020\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\020\220\004\220H\230A\230W\240H\250I\260V\2702\270Q\330\010\017\210q\330\r\022\220&\230\002\230#\230R\230u\240B\240e\250:\260R\260q\330\014\016\210e\2201\360\006\000\t\020\210q\200\001\340\004\007\200t\210:\220Q\220f\230G\2401\330\010\017\210q\330\004\014\210F\220$\220a\220y\240\001\330\004\013\2106\220\021\220!\330\004\020\220\006\220a\220q\360\010\000\005\013\210(\220&\230\004\230I\240Q\340\004\007\200s\210!\2108\2202\220Q\330\010\016\210j\230\001\330\014\r\340\004\007\200q\210\004\210B\210a\330\010\016\210j\230\001\330\014\r\340\004\014\210D\220\002\220!\360\006\000\005\010\200s\210!\2108\2204\220s\230!\2308\2402\240V\2502\250Q\330\010\016\210j\230\001\330\014\r\340\004\007\200v\210R\210q\330\010\021\220\027\230\003\2306\240\021\340\004\025\220Q\330\004\010\210\t\220\021\330\010\032\230/\250\022\2504\250r\260\021\340\004\017\210~\230[\250\003\2502\250Q\340\004\023\2205\230\002\230!\330\004\022\220-\230r\240\021\340\004\013\2101\210B\210m\2302\230Q\330\004\n\210!\330\004\010\210\005\210U\220!\2201\330\010\020\220\001\330\010\020\220\001\340\004\007\200y\220\002\220!\330\010\024\220A\340\010\024\220I\230S\240\001\330\010\013\2109\220B\220b\230\003\2301\330\014\031\230\021\340\004\n\210)\2201\360\006\000\005\010\200u\210D\220\001\330\010\032\230\"\230C\230z\250\022\2501\330\010\031\230\025\230b\240\001\330\010\014\210I\220U\230!\2305\240\002\240$\240d\250!\330\014\034\230O\2504\250r\260\022\2601\330\014\023\2205\230\001\230\021\230.\250\002\250!\340\010\014\210E\220\025\220a\220|\2403\240a\330\014\023\2205\230\001\230\021\230!\330\010\014\210I\220U\230!\230:\240R\240t\2504\250q\330\014\034\230O\2504\250r\260\022\2601\330\014\023\2205\230\001\230\021\230.\250\002\250!\340\004\013\2101\200\001\340\004\007\200t\210:\220Q\220f\230G\2401\330\010\017\210q\330\004\014\210F\220$\220a\220y\240\001""\330\004\020\220\006\220a\220q\340\004\n\210(\220&\230\004\230I\240Q\340\004\007\200s\210!\2108\2202\220Q\330\010\016\210j\230\001\330\014\r\340\004\014\210D\220\002\220!\340\004\007\200v\210R\210q\330\010\016\210j\230\001\330\014\r\360\006\000\005\010\200s\210!\2108\2204\220s\230!\2308\2402\240V\2502\250Q\330\010\016\210j\230\001\330\014\r\340\004\025\220Q\330\004\010\210\t\220\021\330\010\032\230/\250\022\2504\250r\260\021\340\004\025\220R\220r\230\026\230r\240\021\340\004\021\220\036\230{\250#\250R\250s\260#\260Q\340\004\007\200q\330\010\031\230\021\230!\340\004\013\210>\230\031\240!\240;\250j\270\007\270w\300a\200\001\360\006\000\005\010\200z\220\021\220&\230\010\240\001\330\010\013\2104\210x\220w\230a\330\014\024\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220#\220Q\220e\230>\250\022\2501\340\r\016\360\006\000\r\025\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220#\220Q\220e\230>\250\022\2501\360\006\000\r\022\220\024\220Z\230q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310E\320QS\320ST\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310U\320RT\320TU\330\014\026\220l\240-\250q\260\t\3209I\310\021\310$\310a\340\014\r\330\020\026\220a\220r\230\034\240R\240q\330\020\022\220)\2303\230a\230t\240>\260\022\2601\360\006\000\t\020\210q\200\001\360\006\000\005\010\200z\220\021\220&\230\010\240\001\330\010\013\2104\210x\220w\230a\330\014\024\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220%\220q\340\r\016\360\006\000\r\025\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002""\250%\250z\270\022\2701\330\020\022\220%\220q\360\006\000\r\022\220\024\220Z\230q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310E\320QS\320ST\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310U\320RT\320TU\330\014\026\220l\240-\250q\260\t\3209I\310\021\310$\310a\340\014\023\2206\230\021\230\"\230L\250\002\250/\270\022\2709\300D\310\001\340\010\017\210q\200\001\360\014\000\005\010\200z\220\021\220&\230\010\240\001\330\010\025\220T\230\021\330\010\021\220\033\230C\230q\330\010\017\210{\230\"\230A\330\010\027\220t\2309\240B\240e\2502\250T\260\036\270s\300!\330\010\017\210v\220U\230!\2308\2408\2506\260\021\330\004\013\2101";
+    #else /* compression: none (3086 bytes) */
+static const char bytes[] = ".<III?Negative timedelta cannot be written as an Avro durationScale provided in schema does not match the decimalThe decimal precision is bigger than allowed by schemabytes-decimalfastavro/_logical_writers.pyxfixed-decimalfixed-durationint-dateint-time-millislong-local-timestamp-microslong-local-timestamp-millislong-time-microslong-timestamp-microslong-timestamp-millisstring-uuidDAYS_PER_MONTHDAYS_SHIFTDecimalLOGICAL_WRITERSMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDUUIDZERO_TIMEDELTA__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineanyas_tupleasyncio.coroutinesbigbit_lengthbyteordercline_in_tracebackconstdatadatedatetimedaysdecimalepochepoch_naivefastavrofastavro._logical_writersfromisoformatgethouritemsmicrosecondmicrosecondsminutenamentospackpopprecisionprepare_bytes_decimalprepare_dateprepare_durationprepare_fixed_decimalprepare_local_timestamp_microsprepare_local_timestamp_millisprepare_time_microsprepare_time_millisprepare_timestamp_microsprepare_timestamp_millisprepare_uuidreplacescaleschemasecondsecondssetdefaultsignedsizestructtimetimedeltatimetupletimezoneto_bytestoordinaltzinfoutcuuidvalues\200\001\330\004\007\200z\220\021\220&\230\004\230A\330\010\017\210s\220!\2201\330\t\023\2201\220F\230!\340\010\014\210E\220\021\220!\330\010\017\210q\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210s\220!\2204\220v\230R\230}\250B\250d\260(\270\"\270A\330\023\025\220T\230\030\240\022\240?\260\"\260D\270\001\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210s\220!\330\014\020\220\006\220b\230\r\240R\240t\2508\2602\260Q\330\014\016\210d\220(\230\"\230O\2502\250S\260\001\260\024\260]\300\"\300A\340\010\017\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\017\210t\220:\230S\240\002\240%\240q\330\t\023\2201\220F\230!\330\010\017\210x\220u\230N\250!\2505\260\n\270#\270R\270u\300A\340\010\017\210q\200""\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\020\220\004\220H\230A\230W\240H\250I\260V\2702\270Q\330\010\017\210q\330\r\022\220&\230\002\230#\230R\230u\240B\240e\250:\260R\260q\330\014\016\210c\220\021\220%\220~\240R\240q\360\006\000\t\020\210q\200\001\330\004\007\200z\220\021\220&\230\010\240\001\330\010\020\220\004\220H\230A\230W\240H\250I\260V\2702\270Q\330\010\017\210q\330\r\022\220&\230\002\230#\230R\230u\240B\240e\250:\260R\260q\330\014\016\210e\2201\360\006\000\t\020\210q\200\001\340\004\007\200t\210:\220Q\220f\230G\2401\330\010\017\210q\330\004\014\210F\220$\220a\220y\240\001\330\004\013\2106\220\021\220!\330\004\020\220\006\220a\220q\360\010\000\005\013\210(\220&\230\004\230I\240Q\340\004\007\200s\210!\2108\2202\220Q\330\010\016\210j\230\001\330\014\r\340\004\007\200q\210\004\210B\210a\330\010\016\210j\230\001\330\014\r\340\004\014\210D\220\002\220!\360\006\000\005\010\200s\210!\2108\2204\220s\230!\2308\2402\240V\2502\250Q\330\010\016\210j\230\001\330\014\r\340\004\007\200v\210R\210q\330\010\021\220\027\230\003\2306\240\021\340\004\025\220Q\330\004\010\210\t\220\021\330\010\032\230/\250\022\2504\250r\260\021\340\004\017\210~\230[\250\003\2502\250Q\340\004\023\2205\230\002\230!\330\004\022\220-\230r\240\021\340\004\013\2101\210B\210m\2302\230Q\330\004\n\210!\330\004\010\210\005\210U\220!\2201\330\010\020\220\001\330\010\020\220\001\340\004\007\200y\220\002\220!\330\010\024\220A\340\010\024\220I\230S\240\001\330\010\013\2109\220B\220b\230\003\2301\330\014\031\230\021\340\004\n\210)\2201\360\006\000\005\010\200u\210D\220\001\330\010\032\230\"\230C\230z\250\022\2501\330\010\031\230\025\230b\240\001\330\010\014\210I\220U\230!\2305\240\002\240$\240d\250!\330\014\034\230O\2504\250r\260\022\2601\330\014\023\2205\230\001\230\021\230.\250\002\250!\340\010\014\210E\220\025\220a\220|\2403\240a\330\014\023\2205\230\001\230\021\230!\330\010\014\210I\220U\230!\230:\240R\240t\2504\250q\330\014\034\230O\2504\250r\260\022\2601\330\014\023\2205\230\001\230\021""\230.\250\002\250!\340\004\013\2101\200\001\340\004\007\200t\210:\220Q\220f\230G\2401\330\010\017\210q\330\004\014\210F\220$\220a\220y\240\001\330\004\020\220\006\220a\220q\340\004\n\210(\220&\230\004\230I\240Q\340\004\007\200s\210!\2108\2202\220Q\330\010\016\210j\230\001\330\014\r\340\004\014\210D\220\002\220!\340\004\007\200v\210R\210q\330\010\016\210j\230\001\330\014\r\360\006\000\005\010\200s\210!\2108\2204\220s\230!\2308\2402\240V\2502\250Q\330\010\016\210j\230\001\330\014\r\340\004\025\220Q\330\004\010\210\t\220\021\330\010\032\230/\250\022\2504\250r\260\021\340\004\025\220R\220r\230\026\230r\240\021\340\004\021\220\036\230{\250#\250R\250s\260#\260Q\340\004\007\200q\330\010\031\230\021\230!\340\004\013\210>\230\031\240!\240;\250j\270\007\270w\300a\200\001\360\006\000\005\010\200z\220\021\220&\230\010\240\001\330\010\013\2104\210x\220w\230a\330\014\024\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220#\220Q\220e\230>\250\022\2501\340\r\016\360\006\000\r\025\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220#\220Q\220e\230>\250\022\2501\360\006\000\r\022\220\024\220Z\230q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310E\320QS\320ST\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310U\320RT\320TU\330\014\026\220l\240-\250q\260\t\3209I\310\021\310$\310a\340\014\r\330\020\026\220a\220r\230\034\240R\240q\330\020\022\220)\2303\230a\230t\240>\260\022\2601\360\006\000\t\020\210q\200\001\360\006\000\005\010\200z\220\021\220&\230\010\240\001\330\010\013\2104\210x\220w\230a\330\014\024\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270""\022\2701\330\020\022\220%\220q\340\r\016\360\006\000\r\025\220E\230\022\2301\330\014\023\2201\330\021\026\220f\230B\230c\240\022\2405\250\002\250%\250z\270\022\2701\330\020\022\220%\220q\360\006\000\r\022\220\024\220Z\230q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310A\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310Q\330\014\026\220j\240\r\250Q\250i\3207G\300q\310\004\310E\320QS\320ST\330\014\026\220k\240\035\250a\250y\3208H\310\001\310\024\310U\320RT\320TU\330\014\026\220l\240-\250q\260\t\3209I\310\021\310$\310a\340\014\023\2206\230\021\230\"\230L\250\002\250/\270\022\2709\300D\310\001\340\010\017\210q\200\001\360\014\000\005\010\200z\220\021\220&\230\010\240\001\330\010\013\2105\220\002\220!\330\014\022\220*\230A\330\020\021\330\010\025\220T\230\021\330\010\021\220\033\230C\230q\330\010\017\210{\230\"\230A\330\010\027\220t\2309\240B\240e\2502\250T\260\036\270s\300!\330\010\017\210v\220U\230!\2308\2408\2506\260\021\330\004\013\2101";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 97; i++) {
+    for (int i = 0; i < 99; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
-      if (likely(string) && i >= 17) PyUnicode_InternInPlace(&string);
+      if (likely(string) && i >= 18) PyUnicode_InternInPlace(&string);
       if (unlikely(!string)) {
         Py_XDECREF(data);
         __PYX_ERR(0, 1, __pyx_L1_error)
@@ -9653,8 +9805,8 @@ static const char bytes[] = ".<III?Scale provided in schema does not match the d
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 97; i < 108; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-97].length;
+    for (int i = 99; i < 110; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-99].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -9664,14 +9816,14 @@ static const char bytes[] = ".<III?Scale provided in schema does not match the d
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 108; i++) {
+    for (Py_ssize_t i = 0; i < 110; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 97;
+      PyObject **table = stringtab + 99;
       for (Py_ssize_t i=0; i<11; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
@@ -9759,59 +9911,59 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   PyObject* tuple_dedup_map = PyDict_New();
   if (unlikely(!tuple_dedup_map)) return -1;
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 33};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 34};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_timestamp_millis, __pyx_mstate->__pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_Qe_1_E_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 69};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 70};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[1] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_local_timestamp_millis, __pyx_mstate->__pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_c_Rq_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[1])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 80};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 81};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[2] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_timestamp_micros, __pyx_mstate->__pyx_kp_b_iso88591_z_4xwa_E_1_1_fBc_5_z_1_q_E_1_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[2])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 113};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 114};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[3] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_local_timestamp_micros, __pyx_mstate->__pyx_kp_b_iso88591_z_HAWHIV2Q_q_RuBe_Rq_e1_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[3])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 124};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 125};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[4] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_date, __pyx_mstate->__pyx_kp_b_iso88591_z_t_S_q_1F_xuN_5_RuA_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[4])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 133};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 134};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[5] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_bytes_decimal, __pyx_mstate->__pyx_kp_b_iso88591_t_QfG1_q_F_ay_aq_IQ_s_82Q_j_D_v, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[5])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 171};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 172};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_fixed_decimal, __pyx_mstate->__pyx_kp_b_iso88591_t_QfG1_q_F_ay_6_aq_IQ_s_82Q_j_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 242};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 243};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_uuid, __pyx_mstate->__pyx_kp_b_iso88591_z_A_s_1_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_uuid, __pyx_mstate->__pyx_kp_b_iso88591_z_A_s_1_1F_E_q_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 249};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 254};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[8] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_time_millis, __pyx_mstate->__pyx_kp_b_iso88591_z_s_b_Rt82Q_d_O2S_A_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[8])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 258};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 263};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[9] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_time_micros, __pyx_mstate->__pyx_kp_b_iso88591_z_s_4vR_Bd_A_T_D_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[9])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 265};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 270};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[10] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_duration, __pyx_mstate->__pyx_kp_b_iso88591_z_T_Cq_A_t9Be2T_s_vU_886_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[10])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[10] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_writers_pyx, __pyx_mstate->__pyx_n_u_prepare_duration, __pyx_mstate->__pyx_kp_b_iso88591_z_5_A_T_Cq_A_t9Be2T_s_vU_886_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[10])) goto bad;
   }
   Py_DECREF(tuple_dedup_map);
   return 0;
@@ -14087,6 +14239,409 @@ static CYTHON_INLINE PyObject* __Pyx_PyLong_AndObjC(PyObject *op1, PyObject *op2
     return __Pyx_Fallback___Pyx_PyLong_AndObjC(op1, op2, inplace);
 }
 #endif
+
+/* PyObjectCompare */
+#ifndef __Pyx_DEFINED_PyObject_CompareStrStrBoolLt
+#define __Pyx_DEFINED_PyObject_CompareStrStrBoolLt
+static CYTHON_INLINE int __Pyx_PyObject_CompareStrStrBoolLt(PyObject* s1, PyObject* s2) {
+    int result = PyUnicode_Compare(s1, s2);
+    if (unlikely((result == -1) && PyErr_Occurred())) return -1;
+    if (result < 0) goto __pyx_return_true; else goto __pyx_return_false;
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+#ifndef __Pyx_DEFINED_PyObject_ComparePyBytesPyBytesBoolLt
+#define __Pyx_DEFINED_PyObject_ComparePyBytesPyBytesBoolLt
+static CYTHON_INLINE int __Pyx_PyObject_ComparePyBytesPyBytesBoolLt(PyObject* s1, PyObject* s2) {
+    Py_ssize_t cmp;
+    Py_ssize_t length1, length2, short_length;
+    #if CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
+    const char *ps1, *ps2;
+    length1 = __Pyx_PyBytes_GET_SIZE(s1);
+    length2 = __Pyx_PyBytes_GET_SIZE(s2);
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    ps1 = PyBytes_AS_STRING(s1);
+    ps2 = PyBytes_AS_STRING(s2);
+    #else
+    char *ps1, *ps2;
+    if (unlikely(PyBytes_AsStringAndSize(s1, &ps1, &length1) == -1)) return -1;
+    if (unlikely(PyBytes_AsStringAndSize(s2, &ps2, &length2) == -1)) return -1;
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    #endif
+    cmp = (Py_ssize_t) ((const unsigned char*) ps1)[0] - (Py_ssize_t) ((const unsigned char*) ps2)[0];
+    if (cmp == 0 && short_length > 1) {
+        cmp = memcmp(ps1, ps2, (size_t)short_length);
+    }
+    if (cmp == 0) cmp = (length1 - length2);
+    if (cmp < 0) goto __pyx_return_true; else goto __pyx_return_false;
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#endif
+#if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+#ifndef __Pyx_DEFINED_PyObject_ComparePyBytesPyByteArrayBoolLt
+#define __Pyx_DEFINED_PyObject_ComparePyBytesPyByteArrayBoolLt
+static CYTHON_INLINE int __Pyx_PyObject_ComparePyBytesPyByteArrayBoolLt(PyObject* s1, PyObject* s2) {
+    Py_ssize_t cmp;
+    Py_ssize_t length1, length2, short_length;
+    #if CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
+    const char *ps1, *ps2;
+    length1 = __Pyx_PyBytes_GET_SIZE(s1);
+    length2 = __Pyx_PyByteArray_GET_SIZE(s2);
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    ps1 = PyBytes_AS_STRING(s1);
+    ps2 = PyByteArray_AS_STRING(s2);
+    #else
+    char *ps1, *ps2;
+    if (unlikely(PyBytes_AsStringAndSize(s1, &ps1, &length1) == -1)) return -1;
+    ps2 = __Pyx_PyByteArray_AsString(s2); if (unlikely(!ps2)) return -1;
+    length2 = __Pyx_PyByteArray_GET_SIZE(s2); if (unlikely(length2 == -1)) return -1;
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    #endif
+    cmp = (Py_ssize_t) ((const unsigned char*) ps1)[0] - (Py_ssize_t) ((const unsigned char*) ps2)[0];
+    if (cmp == 0 && short_length > 1) {
+        cmp = memcmp(ps1, ps2, (size_t)short_length);
+    }
+    if (cmp == 0) cmp = (length1 - length2);
+    if (cmp < 0) goto __pyx_return_true; else goto __pyx_return_false;
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#endif
+#if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+#ifndef __Pyx_DEFINED_PyObject_ComparePyByteArrayPyBytesBoolLt
+#define __Pyx_DEFINED_PyObject_ComparePyByteArrayPyBytesBoolLt
+static CYTHON_INLINE int __Pyx_PyObject_ComparePyByteArrayPyBytesBoolLt(PyObject* s1, PyObject* s2) {
+    Py_ssize_t cmp;
+    Py_ssize_t length1, length2, short_length;
+    #if CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
+    const char *ps1, *ps2;
+    length1 = __Pyx_PyByteArray_GET_SIZE(s1);
+    length2 = __Pyx_PyBytes_GET_SIZE(s2);
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    ps1 = PyByteArray_AS_STRING(s1);
+    ps2 = PyBytes_AS_STRING(s2);
+    #else
+    char *ps1, *ps2;
+    ps1 = __Pyx_PyByteArray_AsString(s1); if (unlikely(!ps1)) return -1;
+    length1 = __Pyx_PyByteArray_GET_SIZE(s1); if (unlikely(length1 == -1)) return -1;
+    if (unlikely(PyBytes_AsStringAndSize(s2, &ps2, &length2) == -1)) return -1;
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    #endif
+    cmp = (Py_ssize_t) ((const unsigned char*) ps1)[0] - (Py_ssize_t) ((const unsigned char*) ps2)[0];
+    if (cmp == 0 && short_length > 1) {
+        cmp = memcmp(ps1, ps2, (size_t)short_length);
+    }
+    if (cmp == 0) cmp = (length1 - length2);
+    if (cmp < 0) goto __pyx_return_true; else goto __pyx_return_false;
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#endif
+#if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+#ifndef __Pyx_DEFINED_PyObject_ComparePyByteArrayPyByteArrayBoolLt
+#define __Pyx_DEFINED_PyObject_ComparePyByteArrayPyByteArrayBoolLt
+static CYTHON_INLINE int __Pyx_PyObject_ComparePyByteArrayPyByteArrayBoolLt(PyObject* s1, PyObject* s2) {
+    Py_ssize_t cmp;
+    Py_ssize_t length1, length2, short_length;
+    #if CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
+    const char *ps1, *ps2;
+    length1 = __Pyx_PyByteArray_GET_SIZE(s1);
+    length2 = __Pyx_PyByteArray_GET_SIZE(s2);
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    ps1 = PyByteArray_AS_STRING(s1);
+    ps2 = PyByteArray_AS_STRING(s2);
+    #else
+    char *ps1, *ps2;
+    ps1 = __Pyx_PyByteArray_AsString(s1); if (unlikely(!ps1)) return -1;
+    length1 = __Pyx_PyByteArray_GET_SIZE(s1); if (unlikely(length1 == -1)) return -1;
+    ps2 = __Pyx_PyByteArray_AsString(s2); if (unlikely(!ps2)) return -1;
+    length2 = __Pyx_PyByteArray_GET_SIZE(s2); if (unlikely(length2 == -1)) return -1;
+    short_length = (length1 < length2) ? length1 : length2;
+    if (short_length == 0) {
+        if (length1 == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    #endif
+    cmp = (Py_ssize_t) ((const unsigned char*) ps1)[0] - (Py_ssize_t) ((const unsigned char*) ps2)[0];
+    if (cmp == 0 && short_length > 1) {
+        cmp = memcmp(ps1, ps2, (size_t)short_length);
+    }
+    if (cmp == 0) cmp = (length1 - length2);
+    if (cmp < 0) goto __pyx_return_true; else goto __pyx_return_false;
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#endif
+#ifndef __Pyx_DEFINED_PyObject_CompareFloatIntBoolLt
+#define __Pyx_DEFINED_PyObject_CompareFloatIntBoolLt
+static int __Pyx_PyObject_CompareFloatIntBoolLt(PyObject *op1, PyObject *op2) {
+    double float_op1 = __Pyx_PyFloat_AS_DOUBLE(op1);
+    #if !CYTHON_ASSUME_SAFE_MACROS
+    if (unlikely(float_op1 == -1. && PyErr_Occurred())) return -1;
+    #endif
+    #if CYTHON_USE_PYLONG_INTERNALS
+    if (__Pyx_PyLong_IsCompact(op2)) {
+        Py_ssize_t iop2 = __Pyx_PyLong_CompactValue(op2);
+        if (float_op1 < ((double)iop2)) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    if (unlikely(!__Pyx_isfinite(float_op1))) {
+        if (float_op1 < 0.0) goto __pyx_return_true; else goto __pyx_return_false;
+    } else {
+        int sign2 = __Pyx_PyLong_Sign(op2);
+        if (float_op1 >= 0.) {
+            if (sign2 < 0) goto __pyx_return_false;
+            if (float_op1 < (double) (1L << PyLong_SHIFT)) goto __pyx_return_true;
+        } else {
+            if (sign2 > 0) goto __pyx_return_true;
+            if (float_op1 > -(double) (1L << PyLong_SHIFT)) goto __pyx_return_false;
+        }
+    }
+    #else
+    if (unlikely(!__Pyx_isfinite(float_op1))) {
+        if (float_op1 < 0.0) goto __pyx_return_true; else goto __pyx_return_false;
+    } else {
+        int overflow2;
+        long iop2 = PyLong_AsLongAndOverflow(op2, &overflow2);
+        if (likely(!overflow2)) {
+            if ((long long) iop2 >= (1LL << 53)) {
+                overflow2 = 1;
+            } else if ((long long) iop2 <= - (1LL << 53)) {
+                overflow2 = -1;
+            } else {
+                if (float_op1 < ((double) iop2)) goto __pyx_return_true; else goto __pyx_return_false;
+            }
+        }
+        if (overflow2 > 0) {
+            if (float_op1 < ((double) (1LL << 53))) goto __pyx_return_true;
+        } else {
+            if (float_op1 > - ((double) (1LL << 53))) goto __pyx_return_false;
+        }
+    }
+    #endif
+    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_LT);
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#ifndef __Pyx_DEFINED_PyObject_CompareIntFloatBoolLt
+#define __Pyx_DEFINED_PyObject_CompareIntFloatBoolLt
+static int __Pyx_PyObject_CompareIntFloatBoolLt(PyObject *op1, PyObject *op2) {
+    double float_op2 = __Pyx_PyFloat_AS_DOUBLE(op2);
+    #if !CYTHON_ASSUME_SAFE_MACROS
+    if (unlikely(float_op2 == -1. && PyErr_Occurred())) return -1;
+    #endif
+    #if CYTHON_USE_PYLONG_INTERNALS
+    if (__Pyx_PyLong_IsCompact(op1)) {
+        Py_ssize_t iop1 = __Pyx_PyLong_CompactValue(op1);
+        if (((double)iop1) < float_op2) goto __pyx_return_true; else goto __pyx_return_false;
+    }
+    if (unlikely(!__Pyx_isfinite(float_op2))) {
+        if (0.0 < float_op2) goto __pyx_return_true; else goto __pyx_return_false;
+    } else {
+        int sign1 = __Pyx_PyLong_Sign(op1);
+        if (float_op2 >= 0.) {
+            if (sign1 < 0) goto __pyx_return_true;
+            if (float_op2 < (double) (1L << PyLong_SHIFT)) goto __pyx_return_false;
+        } else {
+            if (sign1 > 0) goto __pyx_return_false;
+            if (float_op2 > -(double) (1L << PyLong_SHIFT)) goto __pyx_return_true;
+        }
+    }
+    #else
+    if (unlikely(!__Pyx_isfinite(float_op2))) {
+        if (0.0 < float_op2) goto __pyx_return_true; else goto __pyx_return_false;
+    } else {
+        int overflow1;
+        long iop1 = PyLong_AsLongAndOverflow(op1, &overflow1);
+        if (likely(!overflow1)) {
+            if ((long long) iop1 >= (1LL << 53)) {
+                overflow1 = 1;
+            } else if ((long long) iop1 <= - (1LL << 53)) {
+                overflow1 = -1;
+            } else {
+                if (((double) iop1) < float_op2) goto __pyx_return_true; else goto __pyx_return_false;
+            }
+        }
+        if (overflow1 < 0) {
+            if (float_op2 > ((double) (1LL << 53))) goto __pyx_return_true;
+        } else {
+            if (float_op2 < - ((double) (1LL << 53))) goto __pyx_return_false;
+        }
+    }
+    #endif
+    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_LT);
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#if CYTHON_USE_PYLONG_INTERNALS
+#ifndef __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+#define __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+static int __Pyx_PyObject_CompareIntIntBoolLt(PyObject *op1, PyObject *op2) {
+    Py_ssize_t cmp = __Pyx_PyLong_CompareSignAndSize(op1, op2);
+    if (cmp == 0) {
+        Py_ssize_t size = __Pyx_PyLong_DigitCount(op1);
+        if (size > 0) {
+            const digit* digits1 = __Pyx_PyLong_Digits(op1);
+            const digit* digits2 = __Pyx_PyLong_Digits(op2);
+            if (size == 1) {
+                cmp = (Py_ssize_t) digits1[0] - (Py_ssize_t) digits2[0];
+            } else if ((size == 2) && (8 * sizeof(Py_ssize_t) >= 2 * PyLong_SHIFT)) {
+                cmp = (Py_ssize_t) (((((size_t)digits1[1]) << PyLong_SHIFT) | (size_t)digits1[0])) - (Py_ssize_t) (((((size_t)digits2[1]) << PyLong_SHIFT) | (size_t)digits2[0]));
+            } else {
+                for (Py_ssize_t i=size-1; i >= 0 && !cmp; --i) {
+                    cmp = (Py_ssize_t) digits1[i] - (Py_ssize_t) digits2[i];
+                }
+            }
+        }
+        if (cmp == 0) return 0;
+        if (__Pyx_PyLong_IsNeg(op1)) cmp = -cmp;
+    }
+    return (cmp < 0);
+}
+#endif
+#ifndef __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+#define __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+static CYTHON_INLINE PyObject* __Pyx_PyObject_CompareIntIntLt(PyObject *op1, PyObject *op2) {
+    int result = __Pyx_PyObject_CompareIntIntBoolLt(op1, op2);
+    if (unlikely(result == -1)) return NULL;
+    return __Pyx_NewRef(result ? Py_True : Py_False);
+}
+#endif
+#else
+#ifndef __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+#define __Pyx_DEFINED_PyObject_CompareIntIntBoolLt
+static int __Pyx_PyObject_CompareIntIntBoolLt(PyObject *op1, PyObject *op2) {
+    int overflow1, overflow2;
+    long long iop1 = PyLong_AsLongLongAndOverflow(op1, &overflow1);
+    long long iop2 = PyLong_AsLongLongAndOverflow(op2, &overflow2);
+    if (likely(!(overflow1 | overflow2))) {
+        if (iop1 < iop2) goto __pyx_return_true; else goto __pyx_return_false;
+    } else if (overflow1 != overflow2) {
+        if (overflow1 < overflow2) goto __pyx_return_true; else goto __pyx_return_false;
+    } else {
+        return __Pyx_PyObject_RichCompareBool(op1, op2, Py_LT);
+    }
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+#endif
+static CYTHON_INLINE int __Pyx_PyObject_CompareBoolLt_object_object(PyObject *op1, PyObject *op2, int pyop) {
+    CYTHON_UNUSED_VAR(pyop);
+    if (PyFloat_CheckExact(op1)) {
+        if (PyFloat_CheckExact(op2)) {
+            double float_op1 = __Pyx_PyFloat_AS_DOUBLE(op1);
+            #if !CYTHON_ASSUME_SAFE_MACROS
+            if (unlikely(float_op1 == -1. && PyErr_Occurred())) return -1;
+            #endif
+            double float_op2 = __Pyx_PyFloat_AS_DOUBLE(op2);
+            #if !CYTHON_ASSUME_SAFE_MACROS
+            if (unlikely(float_op2 == -1. && PyErr_Occurred())) return -1;
+            #endif
+            if (float_op1 < float_op2) goto __pyx_return_true; else goto __pyx_return_false;
+        }
+        if (PyLong_CheckExact(op2)) {
+            return __Pyx_PyObject_CompareFloatIntBoolLt(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    if (PyLong_CheckExact(op1)) {
+        if (op1 == op2) goto __pyx_return_false;
+        if (PyLong_CheckExact(op2)) {
+            return __Pyx_PyObject_CompareIntIntBoolLt(op1, op2);
+        }
+        if (PyFloat_CheckExact(op2)) {
+            return __Pyx_PyObject_CompareIntFloatBoolLt(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    
+    if (PyUnicode_CheckExact(op1)) {
+        if (op1 == op2) goto __pyx_return_false;
+        if (PyUnicode_CheckExact(op2)) {
+            return __Pyx_PyObject_CompareStrStrBoolLt(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    
+    #if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+    if (PyBytes_CheckExact(op1)) {
+        if (op1 == op2) goto __pyx_return_false;
+        if (PyBytes_CheckExact(op2)) {
+            return __Pyx_PyObject_ComparePyBytesPyBytesBoolLt(op1, op2);
+        }
+        if (PyByteArray_CheckExact(op2)) {
+            return __Pyx_PyObject_ComparePyBytesPyByteArrayBoolLt(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    #endif
+    #if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
+    if (PyByteArray_CheckExact(op1)) {
+        if (op1 == op2) goto __pyx_return_false;
+        if (PyByteArray_CheckExact(op2)) {
+            return __Pyx_PyObject_ComparePyByteArrayPyByteArrayBoolLt(op1, op2);
+        }
+        if (PyBytes_CheckExact(op2)) {
+            return __Pyx_PyObject_ComparePyByteArrayPyBytesBoolLt(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    #endif
+    if ((0)) goto __pyx_richcmp;
+    if ((0)) goto __pyx_return_true;
+    if ((0)) goto __pyx_return_false;
+__pyx_richcmp:
+    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_LT);
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
 
 /* TypeImport */
 #ifndef __PYX_HAVE_RT_ImportType_3_3_1

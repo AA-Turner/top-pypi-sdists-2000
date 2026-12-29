@@ -141,6 +141,7 @@ def parse_schema(
                 named_schemas,
                 NO_DEFAULT,
                 _ignore_default_error,
+                "",
             )
 
     if _force or expand:
@@ -153,6 +154,7 @@ def parse_schema(
             named_schemas,
             NO_DEFAULT,
             _ignore_default_error,
+            "",
         )
     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:
         return schema
@@ -180,6 +182,7 @@ def parse_schema(
             named_schemas,
             NO_DEFAULT,
             _ignore_default_error,
+            "",
         )
 
 
@@ -227,6 +230,7 @@ cdef _parse_schema(
     named_schemas,
     default,
     ignore_default_error,
+    location,
 ):
     # union schemas
     if isinstance(schema, list):
@@ -240,6 +244,7 @@ cdef _parse_schema(
                 named_schemas,
                 NO_DEFAULT,
                 ignore_default_error,
+                location,
             )
             for s in schema
         ]
@@ -265,7 +270,7 @@ cdef _parse_schema(
             schema = namespace + "." + schema
 
         if schema not in named_schemas:
-            raise UnknownType(schema)
+            raise UnknownType(schema, location)
 
         if expand and "name" in named_schemas[schema]:
             # If `name` is in the schema, it has been fully resolved and so we
@@ -290,33 +295,45 @@ cdef _parse_schema(
         if "doc" in schema:
             parsed_schema["doc"] = schema["doc"]
 
+        if schema_type == "fixed":
+            size = schema.get("size")
+            if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+                raise SchemaParseException(
+                    f"fixed size must be a positive integer, not {size}"
+                )
+
         # Correctness checks for logical types
         logical_type = parsed_schema.get("logicalType")
         if logical_type == "decimal":
-            scale = parsed_schema.get("scale")
-            if scale and (not isinstance(scale, int) or scale < 0):
+            scale = parsed_schema.get("scale", 0)
+            if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
                 raise SchemaParseException(
                     f"decimal scale must be a positive integer, not {scale}"
                 )
 
             precision = parsed_schema.get("precision")
-            if precision:
-                if not isinstance(precision, int) or precision <= 0:
+            if (
+                not isinstance(precision, int)
+                or isinstance(precision, bool)
+                or precision <= 0
+            ):
+                raise SchemaParseException(
+                    "decimal precision must be a positive integer, "
+                    + f"not {precision}"
+                )
+            if schema_type == "fixed":
+                # Avro spec, decimal logical type: a fixed of size n
+                # can store at most floor(log10(2) * (8 * n - 1)) digits.
+                size = schema["size"]
+                max_precision = int(floor(log10(2) * (8 * size - 1)))
+                if precision > max_precision:
                     raise SchemaParseException(
-                        "decimal precision must be a positive integer, "
-                        + f"not {precision}"
+                        f"decimal precision of {precision} doesn't fit "
+                        + f"into array of length {size} which has a "
+                        + f"max precision of {max_precision}"
                     )
-                if schema_type == "fixed":
-                    # https://avro.apache.org/docs/current/spec.html#Decimal
-                    size = schema["size"]
-                    max_precision = int(floor(log10(2) * (8 * size - 1)))
-                    if precision > max_precision:
-                        raise SchemaParseException(
-                            f"decimal precision of {precision} doesn't fit "
-                            + f"into array of length {size}"
-                        )
 
-            if scale and precision and precision < scale:
+            if precision < scale:
                 raise SchemaParseException(
                     "decimal scale must be less than or equal to "
                     + f"the precision of {precision}"
@@ -332,6 +349,7 @@ cdef _parse_schema(
                 named_schemas,
                 NO_DEFAULT,
                 ignore_default_error,
+                location + "[]",
             )
             if default is not NO_DEFAULT and not isinstance(default, list):
                 _raise_default_value_error(
@@ -348,6 +366,7 @@ cdef _parse_schema(
                 named_schemas,
                 NO_DEFAULT,
                 ignore_default_error,
+                location + "{}",
             )
             if default is not NO_DEFAULT and not isinstance(default, dict):
                 _raise_default_value_error(
@@ -402,6 +421,12 @@ cdef _parse_schema(
 
             named_schemas[fullname] = parsed_schema
 
+            record_name = fullname.rpartition(".")[2]
+            if location:
+                location = f"{location}.{record_name}"
+            else:
+                location = record_name
+
             fields = []
             for field in schema.get("fields", []):
                 fields.append(
@@ -412,6 +437,7 @@ cdef _parse_schema(
                         names,
                         named_schemas,
                         ignore_default_error,
+                        location,
                     )
                 )
 
@@ -448,12 +474,14 @@ cdef _parse_schema(
                     )
 
         else:
-            raise UnknownType(schema)
+            raise UnknownType(schema, location)
 
         return parsed_schema
 
 
-cdef parse_field(field, namespace, expand, names, named_schemas, ignore_default_error):
+cdef parse_field(
+    field, namespace, expand, names, named_schemas, ignore_default_error, location
+):
     if not isinstance(field, dict):
         raise SchemaParseException(
             f"Record field must be a dict, not {type(field).__name__}: {field}"
@@ -492,6 +520,7 @@ cdef parse_field(field, namespace, expand, names, named_schemas, ignore_default_
         named_schemas,
         default,
         ignore_default_error,
+        f"{location}.{field['name']}",
     )
 
     return parsed_field

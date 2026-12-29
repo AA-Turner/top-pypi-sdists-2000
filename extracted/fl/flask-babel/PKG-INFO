@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: flask-babel
-Version: 5.0.0
+Version: 5.1.0
 Summary: Adds i18n/l10n support for Flask applications.
 Project-URL: Repository, https://github.com/python-babel/flask-babel
 Project-URL: Documentation, https://python-babel.github.io/flask-babel/

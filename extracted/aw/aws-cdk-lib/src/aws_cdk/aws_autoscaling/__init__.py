@@ -288,7 +288,7 @@ Balancers):
 
 
 auto_scaling_group.scale_on_request_count("LimitRPS",
-    target_requests_per_second=1000
+    target_requests_per_minute=60000
 )
 ```
 
@@ -2333,7 +2333,7 @@ class BindHookTargetOptions:
         [disable-awslint:ref-via-interface] The lifecycle hook to attach to and an IRole to use
 
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
 
         :exampleMetadata: fixture=_generated
 
@@ -2380,7 +2380,7 @@ class BindHookTargetOptions:
 
         [disable-awslint:ref-via-interface]
 
-        :default: : a role is not created unless the target arn is specified
+        :default: a role is not created unless the target arn is specified
         '''
         result = self._values.get("role")
         return typing.cast(typing.Optional["_aws_iam_1f54b5e8.IRole"], result)
@@ -2538,7 +2538,7 @@ class BlockDeviceVolume(
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__1285ed0c0610fe02eac319ca1d52bf7e091b1afa9d904036d608a853471ca5bd)
@@ -2575,7 +2575,7 @@ class BlockDeviceVolume(
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__41abea557528986e2f931c9dc068840019d81ce3ad4978c166925d5b707ebfb2)
@@ -2596,7 +2596,7 @@ class BlockDeviceVolume(
     def ephemeral(cls, volume_index: jsii.Number) -> "BlockDeviceVolume":
         '''Creates a virtual, ephemeral device.
 
-        The name will be in the form ephemeral{volumeIndex}.
+        The name will be in the form ``ephemeral{volumeIndex}``.
 
         :param volume_index: the volume index. Must be equal or greater than 0
         '''
@@ -15138,7 +15138,7 @@ class EbsDeviceOptionsBase:
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
 
         :exampleMetadata: fixture=_generated
 
@@ -15232,7 +15232,7 @@ class EbsDeviceOptionsBase:
     def volume_type(self) -> typing.Optional["EbsDeviceVolumeType"]:
         '''The EBS volume type.
 
-        :default: ``EbsDeviceVolumeType.GP2``
+        :default: EbsDeviceVolumeType.GP2
 
         :see: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSVolumeTypes.html
         '''
@@ -15280,7 +15280,7 @@ class EbsDeviceSnapshotOptions(EbsDeviceOptionsBase):
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
         :param volume_size: The volume size, in Gibibytes (GiB). If you specify volumeSize, it must be equal or greater than the size of the snapshot. Default: - The snapshot size
 
         :exampleMetadata: fixture=_generated
@@ -15379,7 +15379,7 @@ class EbsDeviceSnapshotOptions(EbsDeviceOptionsBase):
     def volume_type(self) -> typing.Optional["EbsDeviceVolumeType"]:
         '''The EBS volume type.
 
-        :default: ``EbsDeviceVolumeType.GP2``
+        :default: EbsDeviceVolumeType.GP2
 
         :see: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSVolumeTypes.html
         '''
@@ -16554,7 +16554,7 @@ class ILifecycleHookTarget(typing_extensions.Protocol):
 
         :param scope: -
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
         '''
         ...
 
@@ -16576,7 +16576,7 @@ class _ILifecycleHookTargetProxy:
 
         :param scope: -
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c9770cd60cfc69f2c7d108523545fc5de207bca98daae82701548d55bbefb0c5)
@@ -16969,7 +16969,7 @@ class InstancesDistribution:
 
         https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-purchase-options.html
 
-        :param on_demand_allocation_strategy: Indicates how to allocate instance types to fulfill On-Demand capacity. The only valid value is prioritized, which is also the default value. Default: OnDemandAllocationStrategy.PRIORITIZED
+        :param on_demand_allocation_strategy: The allocation strategy to apply to your On-Demand Instances when they are launched. Default: OnDemandAllocationStrategy.PRIORITIZED
         :param on_demand_base_capacity: The minimum amount of the Auto Scaling group's capacity that must be fulfilled by On-Demand Instances. This base portion is provisioned first as your group scales. Defaults to 0 if not specified. If you specify weights for the instance types in the overrides, set the value of OnDemandBaseCapacity in terms of the number of capacity units, and not the number of instances. Default: 0
         :param on_demand_percentage_above_base_capacity: Controls the percentages of On-Demand Instances and Spot Instances for your additional capacity beyond OnDemandBaseCapacity. Expressed as a number (for example, 20 specifies 20% On-Demand Instances, 80% Spot Instances). Defaults to 100 if not specified. If set to 100, only On-Demand Instances are provisioned. Default: 100
         :param spot_allocation_strategy: If the allocation strategy is lowest-price, the Auto Scaling group launches instances using the Spot pools with the lowest price, and evenly allocates your instances across the number of Spot pools that you specify. Defaults to lowest-price if not specified. If the allocation strategy is capacity-optimized (recommended), the Auto Scaling group launches instances using Spot pools that are optimally chosen based on the available Spot capacity. Alternatively, you can use capacity-optimized-prioritized and set the order of instance types in the list of launch template overrides from highest to lowest priority (from first to last in the list). Amazon EC2 Auto Scaling honors the instance type priorities on a best-effort basis but optimizes for capacity first. Default: SpotAllocationStrategy.LOWEST_PRICE
@@ -17022,12 +17022,11 @@ class InstancesDistribution:
     def on_demand_allocation_strategy(
         self,
     ) -> typing.Optional["OnDemandAllocationStrategy"]:
-        '''Indicates how to allocate instance types to fulfill On-Demand capacity.
-
-        The only valid value is prioritized,
-        which is also the default value.
+        '''The allocation strategy to apply to your On-Demand Instances when they are launched.
 
         :default: OnDemandAllocationStrategy.PRIORITIZED
+
+        :see: https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_InstancesDistribution.html
         '''
         result = self._values.get("on_demand_allocation_strategy")
         return typing.cast(typing.Optional["OnDemandAllocationStrategy"], result)
@@ -18311,7 +18310,7 @@ class RequestCountScalingProps(BaseTargetTrackingProps):
         :param cooldown: Period after a scaling completes before another scaling activity can start. Default: - The default cooldown configured on the AutoScalingGroup.
         :param disable_scale_in: Indicates whether scale in by the target tracking policy is disabled. If the value is true, scale in is disabled and the target tracking policy won't remove capacity from the autoscaling group. Otherwise, scale in is enabled and the target tracking policy can remove capacity from the group. Default: false
         :param estimated_instance_warmup: Estimated time until a newly launched instance can send metrics to CloudWatch. Default: - Same as the cooldown.
-        :param target_requests_per_minute: Target average requests/minute on each instance. Default: - Specify exactly one of 'targetRequestsPerMinute' and 'targetRequestsPerSecond'
+        :param target_requests_per_minute: Target average requests/minute on each instance. Default: - this property is required
 
         :exampleMetadata: infused
 
@@ -18321,7 +18320,7 @@ class RequestCountScalingProps(BaseTargetTrackingProps):
             
             
             auto_scaling_group.scale_on_request_count("LimitRPS",
-                target_requests_per_second=1000
+                target_requests_per_minute=60000
             )
         '''
         if __debug__:
@@ -18378,7 +18377,7 @@ class RequestCountScalingProps(BaseTargetTrackingProps):
     def target_requests_per_minute(self) -> typing.Optional[jsii.Number]:
         '''Target average requests/minute on each instance.
 
-        :default: - Specify exactly one of 'targetRequestsPerMinute' and 'targetRequestsPerSecond'
+        :default: - this property is required
         '''
         result = self._values.get("target_requests_per_minute")
         return typing.cast(typing.Optional[jsii.Number], result)
@@ -21145,7 +21144,7 @@ class AutoScalingGroup(
     ) -> None:
         '''Add the security group to all instances via the launch template security groups array.
 
-        :param security_group: : The security group to add.
+        :param security_group: The security group to add.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e28d9e26085163f0b24ac816182898f734baa3c473b01cb16e483fd36d21e6c4)
@@ -21451,7 +21450,7 @@ class AutoScalingGroup(
         in order to be able to call this.
 
         :param id: -
-        :param target_requests_per_minute: Target average requests/minute on each instance. Default: - Specify exactly one of 'targetRequestsPerMinute' and 'targetRequestsPerSecond'
+        :param target_requests_per_minute: Target average requests/minute on each instance. Default: - this property is required
         :param cooldown: Period after a scaling completes before another scaling activity can start. Default: - The default cooldown configured on the AutoScalingGroup.
         :param disable_scale_in: Indicates whether scale in by the target tracking policy is disabled. If the value is true, scale in is disabled and the target tracking policy won't remove capacity from the autoscaling group. Otherwise, scale in is enabled and the target tracking policy can remove capacity from the group. Default: false
         :param estimated_instance_warmup: Estimated time until a newly launched instance can send metrics to CloudWatch. Default: - Same as the cooldown.
@@ -22612,7 +22611,7 @@ class EbsDeviceOptions(EbsDeviceOptionsBase):
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
         :param encrypted: Specifies whether the EBS volume is encrypted. Encrypted EBS volumes can only be attached to instances that support Amazon EBS encryption Default: false
 
         :exampleMetadata: infused
@@ -22714,7 +22713,7 @@ class EbsDeviceOptions(EbsDeviceOptionsBase):
     def volume_type(self) -> typing.Optional["EbsDeviceVolumeType"]:
         '''The EBS volume type.
 
-        :default: ``EbsDeviceVolumeType.GP2``
+        :default: EbsDeviceVolumeType.GP2
 
         :see: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSVolumeTypes.html
         '''
@@ -22777,7 +22776,7 @@ class EbsDeviceProps(EbsDeviceSnapshotOptions):
         :param iops: The number of I/O operations per second (IOPS) to provision for the volume. Must only be set for ``volumeType``: ``EbsDeviceVolumeType.IO1`` The maximum ratio of IOPS to volume size (in GiB) is 50:1, so for 5,000 provisioned IOPS, you need at least 100 GiB storage on the volume. Default: - none, required for ``EbsDeviceVolumeType.IO1``
         :param throughput: The throughput that the volume supports, in MiB/s Takes a minimum of 125 and maximum of 2000. Default: - 125 MiB/s. Only valid on gp3 volumes.
         :param volume_initialization_rate: The Amazon EBS Provisioned Rate for Volume Initialization, at which to download the snapshot blocks from Amazon S3 to the volume. Valid range is between 100 and 300 MiB/s. This parameter is supported only for volumes created from snapshots. Default: undefined - The volume initialization rate is not set.
-        :param volume_type: The EBS volume type. Default: ``EbsDeviceVolumeType.GP2``
+        :param volume_type: The EBS volume type. Default: EbsDeviceVolumeType.GP2
         :param volume_size: The volume size, in Gibibytes (GiB). If you specify volumeSize, it must be equal or greater than the size of the snapshot. Default: - The snapshot size
         :param snapshot_id: The snapshot ID of the volume to use. Default: - No snapshot will be used
 
@@ -22881,7 +22880,7 @@ class EbsDeviceProps(EbsDeviceSnapshotOptions):
     def volume_type(self) -> typing.Optional["EbsDeviceVolumeType"]:
         '''The EBS volume type.
 
-        :default: ``EbsDeviceVolumeType.GP2``
+        :default: EbsDeviceVolumeType.GP2
 
         :see: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSVolumeTypes.html
         '''

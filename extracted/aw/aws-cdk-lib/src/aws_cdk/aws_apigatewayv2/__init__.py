@@ -1002,7 +1002,7 @@ class ApiKeyOptions:
 
         :default: automatically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1013,7 +1013,7 @@ class ApiKeyOptions:
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1026,7 +1026,7 @@ class ApiKeyOptions:
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1118,7 +1118,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: automatically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1129,7 +1129,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1142,7 +1142,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1153,7 +1153,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
         '''
         result = self._values.get("customer_id")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -1164,7 +1164,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: true
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
         '''
         result = self._values.get("enabled")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -1175,7 +1175,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: false
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
         '''
         result = self._values.get("generate_distinct_id")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -11416,7 +11416,7 @@ class HttpApiProps:
         :param description: The description of the API. Default: - none
         :param disable_execute_api_endpoint: Specifies whether clients can invoke your API using the default endpoint. By default, clients can invoke your API with the default ``https://{api_id}.execute-api.{region}.amazonaws.com`` endpoint. Set this to true if you would like clients to use your custom domain name. Default: false execute-api endpoint enabled.
         :param ip_address_type: The IP address types that can invoke the API. Default: undefined - AWS default is IPV4
-        :param route_selection_expression: Whether to set the default route selection expression for the API. When enabled, "${request.method} ${request.path}" is set as the default route selection expression. Default: false
+        :param route_selection_expression: Whether to set the default route selection expression for the API. When enabled, "``${request.method}`` ``${request.path}``" is set as the default route selection expression. Default: false
 
         :exampleMetadata: infused
 
@@ -11584,7 +11584,7 @@ class HttpApiProps:
     def route_selection_expression(self) -> typing.Optional[builtins.bool]:
         '''Whether to set the default route selection expression for the API.
 
-        When enabled, "${request.method} ${request.path}" is set as the default route selection expression.
+        When enabled, "``${request.method}`` ``${request.path}``" is set as the default route selection expression.
 
         :default: false
         '''
@@ -11978,7 +11978,7 @@ class HttpIntegrationProps:
         :param integration_uri: Integration URI. This will be the function ARN in the case of ``HttpIntegrationType.AWS_PROXY``, or HTTP URL in the case of ``HttpIntegrationType.HTTP_PROXY``. Default: - none, required if no ``integrationSubtype`` is defined.
         :param method: The HTTP method to use when calling the underlying HTTP proxy. Default: - none. required if the integration type is ``HttpIntegrationType.HTTP_PROXY``.
         :param parameter_mapping: Specifies how to transform HTTP requests before sending them to the backend. Default: undefined requests are sent to the backend unmodified
-        :param payload_format_version: The version of the payload format. Default: - defaults to latest in the case of HttpIntegrationType.AWS_PROXY`, irrelevant otherwise.
+        :param payload_format_version: The version of the payload format. Default: - defaults to latest in the case of ``HttpIntegrationType.AWS_PROXY``, irrelevant otherwise.
         :param secure_server_name: Specifies the TLS configuration for a private integration. Default: undefined private integration traffic will use HTTP protocol
         :param timeout: The maximum amount of time an integration will run before it returns without a response. Must be between 50 milliseconds and 29 seconds. Default: Duration.seconds(29)
 
@@ -12142,7 +12142,7 @@ class HttpIntegrationProps:
     def payload_format_version(self) -> typing.Optional["PayloadFormatVersion"]:
         '''The version of the payload format.
 
-        :default: - defaults to latest in the case of HttpIntegrationType.AWS_PROXY`, irrelevant otherwise.
+        :default: - defaults to latest in the case of ``HttpIntegrationType.AWS_PROXY``, irrelevant otherwise.
 
         :see: https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html
         '''
@@ -15301,7 +15301,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: automatically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -15312,7 +15312,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -15325,7 +15325,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -15336,7 +15336,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
         '''
         result = self._values.get("customer_id")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -15347,7 +15347,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: true
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
         '''
         result = self._values.get("enabled")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -15358,7 +15358,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: false
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
         '''
         result = self._values.get("generate_distinct_id")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -21917,7 +21917,7 @@ class HttpApi(
         :param description: The description of the API. Default: - none
         :param disable_execute_api_endpoint: Specifies whether clients can invoke your API using the default endpoint. By default, clients can invoke your API with the default ``https://{api_id}.execute-api.{region}.amazonaws.com`` endpoint. Set this to true if you would like clients to use your custom domain name. Default: false execute-api endpoint enabled.
         :param ip_address_type: The IP address types that can invoke the API. Default: undefined - AWS default is IPV4
-        :param route_selection_expression: Whether to set the default route selection expression for the API. When enabled, "${request.method} ${request.path}" is set as the default route selection expression. Default: false
+        :param route_selection_expression: Whether to set the default route selection expression for the API. When enabled, "``${request.method}`` ``${request.path}``" is set as the default route selection expression. Default: false
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__2805f7eeb5fa5bd355806013fdce32506e639134d31910f71d0b86917f2a6cd4)
@@ -22597,7 +22597,7 @@ class HttpIntegration(
         :param integration_uri: Integration URI. This will be the function ARN in the case of ``HttpIntegrationType.AWS_PROXY``, or HTTP URL in the case of ``HttpIntegrationType.HTTP_PROXY``. Default: - none, required if no ``integrationSubtype`` is defined.
         :param method: The HTTP method to use when calling the underlying HTTP proxy. Default: - none. required if the integration type is ``HttpIntegrationType.HTTP_PROXY``.
         :param parameter_mapping: Specifies how to transform HTTP requests before sending them to the backend. Default: undefined requests are sent to the backend unmodified
-        :param payload_format_version: The version of the payload format. Default: - defaults to latest in the case of HttpIntegrationType.AWS_PROXY`, irrelevant otherwise.
+        :param payload_format_version: The version of the payload format. Default: - defaults to latest in the case of ``HttpIntegrationType.AWS_PROXY``, irrelevant otherwise.
         :param secure_server_name: Specifies the TLS configuration for a private integration. Default: undefined private integration traffic will use HTTP protocol
         :param timeout: The maximum amount of time an integration will run before it returns without a response. Must be between 50 milliseconds and 29 seconds. Default: Duration.seconds(29)
         '''

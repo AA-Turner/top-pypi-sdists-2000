@@ -5317,7 +5317,10 @@ class CfnEvaluationForm(
                 value="value"
             )],
             target_configuration=connect.CfnEvaluationForm.EvaluationFormTargetConfigurationProperty(
-                contact_interaction_type="contactInteractionType"
+                contact_interaction_type="contactInteractionType",
+        
+                # the properties below are optional
+                automated_participant_role="automatedParticipantRole"
             )
         )
     '''
@@ -9639,13 +9642,22 @@ class CfnEvaluationForm(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_connect.CfnEvaluationForm.EvaluationFormTargetConfigurationProperty",
         jsii_struct_bases=[],
-        name_mapping={"contact_interaction_type": "contactInteractionType"},
+        name_mapping={
+            "contact_interaction_type": "contactInteractionType",
+            "automated_participant_role": "automatedParticipantRole",
+        },
     )
     class EvaluationFormTargetConfigurationProperty:
-        def __init__(self, *, contact_interaction_type: builtins.str) -> None:
+        def __init__(
+            self,
+            *,
+            contact_interaction_type: builtins.str,
+            automated_participant_role: typing.Optional[builtins.str] = None,
+        ) -> None:
             '''Configuration that specifies the target for an evaluation form.
 
             :param contact_interaction_type: The contact interaction type for this evaluation form.
+            :param automated_participant_role: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformtargetconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -9657,15 +9669,21 @@ class CfnEvaluationForm(
                 from aws_cdk import aws_connect as connect
                 
                 evaluation_form_target_configuration_property = connect.CfnEvaluationForm.EvaluationFormTargetConfigurationProperty(
-                    contact_interaction_type="contactInteractionType"
+                    contact_interaction_type="contactInteractionType",
+                
+                    # the properties below are optional
+                    automated_participant_role="automatedParticipantRole"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__3a4f561e74643508e28b119f0630dcc366182788d3d5c80d3842dd0ffce9c9f5)
                 check_type(argname="argument contact_interaction_type", value=contact_interaction_type, expected_type=type_hints["contact_interaction_type"])
+                check_type(argname="argument automated_participant_role", value=automated_participant_role, expected_type=type_hints["automated_participant_role"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "contact_interaction_type": contact_interaction_type,
             }
+            if automated_participant_role is not None:
+                self._values["automated_participant_role"] = automated_participant_role
 
         @builtins.property
         def contact_interaction_type(self) -> builtins.str:
@@ -9676,6 +9694,14 @@ class CfnEvaluationForm(
             result = self._values.get("contact_interaction_type")
             assert result is not None, "Required property 'contact_interaction_type' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def automated_participant_role(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-evaluationform-evaluationformtargetconfiguration.html#cfn-connect-evaluationform-evaluationformtargetconfiguration-automatedparticipantrole
+            '''
+            result = self._values.get("automated_participant_role")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -10834,7 +10860,10 @@ class CfnEvaluationFormProps:
                     value="value"
                 )],
                 target_configuration=connect.CfnEvaluationForm.EvaluationFormTargetConfigurationProperty(
-                    contact_interaction_type="contactInteractionType"
+                    contact_interaction_type="contactInteractionType",
+            
+                    # the properties below are optional
+                    automated_participant_role="automatedParticipantRole"
                 )
             )
         '''
@@ -20479,7 +20508,7 @@ class CfnRule(
         :param name: The name of the rule.
         :param publish_status: The publish status of the rule. *Allowed values* : ``DRAFT`` | ``PUBLISHED``
         :param trigger_event_source: The event source to trigger the rule.
-        :param pre_evaluation_filters: 
+        :param pre_evaluation_filters: The pre-evaluation filters for a rule, that restrict a rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact. The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
         '''
         if __debug__:
@@ -20685,6 +20714,7 @@ class CfnRule(
     def pre_evaluation_filters(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]]:
+        '''The pre-evaluation filters for a rule, that restrict a rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]], jsii.get(self, "preEvaluationFilters"))
 
     @pre_evaluation_filters.setter
@@ -21579,8 +21609,8 @@ class CfnRule(
             user_tags: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
         ) -> None:
             '''
-            :param user_arns: The list of recipients by user arns.
-            :param user_tags: The collection of recipients who are identified by user tags.
+            :param user_arns: 
+            :param user_tags: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-inappnotificationrecipienttype.html
             :exampleMetadata: fixture=_generated
@@ -21610,8 +21640,7 @@ class CfnRule(
 
         @builtins.property
         def user_arns(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''The list of recipients by user arns.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-inappnotificationrecipienttype.html#cfn-connect-rule-inappnotificationrecipienttype-userarns
             '''
             result = self._values.get("user_arns")
@@ -21621,8 +21650,7 @@ class CfnRule(
         def user_tags(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]]:
-            '''The collection of recipients who are identified by user tags.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-inappnotificationrecipienttype.html#cfn-connect-rule-inappnotificationrecipienttype-usertags
             '''
             result = self._values.get("user_tags")
@@ -21672,7 +21700,10 @@ class CfnRule(
             zh_cn: typing.Optional[builtins.str] = None,
             zh_tw: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''
+            '''A map of localized notification content where keys are locale codes and values are the notification text in that locale.
+
+            Each localized string can be 0-500 visible characters.
+
             :param de_de: Localized notification content.
             :param en_us: Localized notification content.
             :param es_es: Localized notification content.
@@ -21952,12 +21983,15 @@ class CfnRule(
             operator: builtins.str,
             resource_type: builtins.str,
         ) -> None:
-            '''
-            :param filter_key: The key of the filter.
-            :param filter_type: The type of the filter.
-            :param filter_value: The value of the filter.
-            :param operator: The comparison operator for the filter.
-            :param resource_type: The type of resource the filter applies to.
+            '''A single pre-evaluation filter condition.
+
+            Specifies a resource type, filter type, key, value, and operator to match against a resource attribute.
+
+            :param filter_key: The key of the attribute to filter on. For tag filters, this is the tag key.
+            :param filter_type: The type of filter to apply. Valid values: ``TAG``.
+            :param filter_value: The value to match against. For tag filters, this is the tag value.
+            :param operator: The comparison operator for the filter condition. Valid values: ``EQUALS``.
+            :param resource_type: The type of resource to filter on. Valid values: - ``CONTACT`` - Filter on attributes of the contact, such as tags assigned to the contact. - ``CONTACT_EVALUATION`` - Filter on attributes of the contact evaluation, such as tags assigned to the contact evaluation, for rules triggered on the ``OnContactEvaluationSubmit`` event source.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html
             :exampleMetadata: fixture=_generated
@@ -21993,7 +22027,9 @@ class CfnRule(
 
         @builtins.property
         def filter_key(self) -> builtins.str:
-            '''The key of the filter.
+            '''The key of the attribute to filter on.
+
+            For tag filters, this is the tag key.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filterkey
             '''
@@ -22003,7 +22039,9 @@ class CfnRule(
 
         @builtins.property
         def filter_type(self) -> builtins.str:
-            '''The type of the filter.
+            '''The type of filter to apply.
+
+            Valid values: ``TAG``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filtertype
             '''
@@ -22013,7 +22051,9 @@ class CfnRule(
 
         @builtins.property
         def filter_value(self) -> builtins.str:
-            '''The value of the filter.
+            '''The value to match against.
+
+            For tag filters, this is the tag value.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-filtervalue
             '''
@@ -22023,7 +22063,9 @@ class CfnRule(
 
         @builtins.property
         def operator(self) -> builtins.str:
-            '''The comparison operator for the filter.
+            '''The comparison operator for the filter condition.
+
+            Valid values: ``EQUALS``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-operator
             '''
@@ -22033,7 +22075,12 @@ class CfnRule(
 
         @builtins.property
         def resource_type(self) -> builtins.str:
-            '''The type of resource the filter applies to.
+            '''The type of resource to filter on.
+
+            Valid values:
+
+            - ``CONTACT`` - Filter on attributes of the contact, such as tags assigned to the contact.
+            - ``CONTACT_EVALUATION`` - Filter on attributes of the contact evaluation, such as tags assigned to the contact evaluation, for rules triggered on the ``OnContactEvaluationSubmit`` event source.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilter.html#cfn-connect-rule-preevaluationfilter-resourcetype
             '''
@@ -22063,8 +22110,11 @@ class CfnRule(
             *,
             and_conditions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRule.PreEvaluationFilterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         ) -> None:
-            '''
-            :param and_conditions: A list of filter conditions that are combined with AND logic.
+            '''The pre-evaluation filters for a rule, that restrict a rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact.
+
+            The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.
+
+            :param and_conditions: A list of conditions that the rule evaluates together using AND logic. All conditions must be met for the event to be evaluated by the rule.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilters.html
             :exampleMetadata: fixture=_generated
@@ -22096,7 +22146,9 @@ class CfnRule(
         def and_conditions(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFilterProperty"]]]]:
-            '''A list of filter conditions that are combined with AND logic.
+            '''A list of conditions that the rule evaluates together using AND logic.
+
+            All conditions must be met for the event to be evaluated by the rule.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-preevaluationfilters.html#cfn-connect-rule-preevaluationfilters-andconditions
             '''
@@ -22284,10 +22336,10 @@ class CfnRule(
             priority: typing.Optional[builtins.str] = None,
         ) -> None:
             '''
-            :param content: 
+            :param content: A map of localized notification content where keys are locale codes and values are the notification text in that locale. Each localized string can be 0-500 visible characters.
             :param recipient: 
             :param exclusion: 
-            :param priority: The priority of the notification.
+            :param priority: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-sendinappnotificationaction.html
             :exampleMetadata: fixture=_generated
@@ -22348,7 +22400,10 @@ class CfnRule(
         def content(
             self,
         ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.NotificationContentProperty"]:
-            '''
+            '''A map of localized notification content where keys are locale codes and values are the notification text in that locale.
+
+            Each localized string can be 0-500 visible characters.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-sendinappnotificationaction.html#cfn-connect-rule-sendinappnotificationaction-content
             '''
             result = self._values.get("content")
@@ -22378,8 +22433,7 @@ class CfnRule(
 
         @builtins.property
         def priority(self) -> typing.Optional[builtins.str]:
-            '''The priority of the notification.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-connect-rule-sendinappnotificationaction.html#cfn-connect-rule-sendinappnotificationaction-priority
             '''
             result = self._values.get("priority")
@@ -22887,7 +22941,7 @@ class CfnRuleProps:
         :param name: The name of the rule.
         :param publish_status: The publish status of the rule. *Allowed values* : ``DRAFT`` | ``PUBLISHED``
         :param trigger_event_source: The event source to trigger the rule.
-        :param pre_evaluation_filters: 
+        :param pre_evaluation_filters: The pre-evaluation filters for a rule, that restrict a rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact. The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connect-rule.html
@@ -23135,7 +23189,10 @@ class CfnRuleProps:
     def pre_evaluation_filters(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRule.PreEvaluationFiltersProperty"]]:
-        '''
+        '''The pre-evaluation filters for a rule, that restrict a rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact.
+
+        The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-connect-rule.html#cfn-connect-rule-preevaluationfilters
         '''
         result = self._values.get("pre_evaluation_filters")
@@ -34540,6 +34597,7 @@ def _typecheckingstub__45e8b8c481c725b1ed84e34212cf426ea008289d40995f757fe99cb6f
 def _typecheckingstub__3a4f561e74643508e28b119f0630dcc366182788d3d5c80d3842dd0ffce9c9f5(
     *,
     contact_interaction_type: builtins.str,
+    automated_participant_role: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

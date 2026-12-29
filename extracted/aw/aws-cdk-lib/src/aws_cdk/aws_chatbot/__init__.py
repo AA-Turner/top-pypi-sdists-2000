@@ -2004,7 +2004,7 @@ class ISlackChannelConfiguration(
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationArn")
     def slack_channel_configuration_arn(self) -> builtins.str:
-        '''The ARN of the Slack channel configuration In the form of arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}.
+        '''The ARN of the Slack channel configuration In the form of ``arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}``.
 
         :attribute: true
         '''
@@ -2091,7 +2091,7 @@ class _ISlackChannelConfigurationProxy(
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationArn")
     def slack_channel_configuration_arn(self) -> builtins.str:
-        '''The ARN of the Slack channel configuration In the form of arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}.
+        '''The ARN of the Slack channel configuration In the form of ``arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}``.
 
         :attribute: true
         '''
@@ -2469,7 +2469,7 @@ class SlackChannelConfiguration(
     @builtins.property
     @jsii.member(jsii_name="slackChannelConfigurationArn")
     def slack_channel_configuration_arn(self) -> builtins.str:
-        '''The ARN of the Slack channel configuration In the form of arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}.'''
+        '''The ARN of the Slack channel configuration In the form of ``arn:aws:chatbot:{region}:{account}:chat-configuration/slack-channel/{slackChannelName}``.'''
         return typing.cast(builtins.str, jsii.get(self, "slackChannelConfigurationArn"))
 
     @builtins.property

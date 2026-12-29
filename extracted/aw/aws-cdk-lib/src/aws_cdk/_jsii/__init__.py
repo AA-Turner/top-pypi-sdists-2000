@@ -62,6 +62,7 @@ _SUBMODULE_FQN_MAP = {
     "aws-cdk-lib.aws_awsexternalanthropic": "aws_cdk.aws_awsexternalanthropic",
     "aws-cdk-lib.aws_b2bi": "aws_cdk.aws_b2bi",
     "aws-cdk-lib.aws_backup": "aws_cdk.aws_backup",
+    "aws-cdk-lib.aws_backupexternal": "aws_cdk.aws_backupexternal",
     "aws-cdk-lib.aws_backupgateway": "aws_cdk.aws_backupgateway",
     "aws-cdk-lib.aws_batch": "aws_cdk.aws_batch",
     "aws-cdk-lib.aws_bcmdataexports": "aws_cdk.aws_bcmdataexports",
@@ -416,6 +417,7 @@ _SUBMODULE_FQN_MAP = {
     "aws-cdk-lib.interfaces.aws_awsexternalanthropic": "aws_cdk.interfaces.aws_awsexternalanthropic",
     "aws-cdk-lib.interfaces.aws_b2bi": "aws_cdk.interfaces.aws_b2bi",
     "aws-cdk-lib.interfaces.aws_backup": "aws_cdk.interfaces.aws_backup",
+    "aws-cdk-lib.interfaces.aws_backupexternal": "aws_cdk.interfaces.aws_backupexternal",
     "aws-cdk-lib.interfaces.aws_backupgateway": "aws_cdk.interfaces.aws_backupgateway",
     "aws-cdk-lib.interfaces.aws_batch": "aws_cdk.interfaces.aws_batch",
     "aws-cdk-lib.interfaces.aws_bcm": "aws_cdk.interfaces.aws_bcm",
@@ -711,7 +713,7 @@ _SUBMODULE_FQN_MAP = {
 }
 
 __jsii_assembly__ = jsii.JSIIAssembly.load(
-    "aws-cdk-lib", "2.279.0", __name__[0:-6], "aws-cdk-lib@2.279.0.jsii.tgz"
+    "aws-cdk-lib", "2.280.0", __name__[0:-6], "aws-cdk-lib@2.280.0.jsii.tgz"
 )
 
 __all__ = [

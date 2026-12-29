@@ -17740,12 +17740,12 @@ class EksContainerDefinitionProps:
         :param image_pull_policy: The image pull policy for this container. Default: - ``ALWAYS`` if the ``:latest`` tag is specified, ``IF_NOT_PRESENT`` otherwise
         :param memory_limit: The amount (in MiB) of memory to present to the container. If your container attempts to exceed the allocated memory, it will be terminated. Must be larger that 4 MiB At least one of ``memoryLimit`` and ``memoryReservation`` is required *Note*: To maximize your resource utilization, provide your jobs with as much memory as possible for the specific instance type that you are using. Default: - No memory limit
         :param memory_reservation: The soft limit (in MiB) of memory to reserve for the container. Your container will be given at least this much memory, but may consume more. Must be larger that 4 MiB When system memory is under heavy contention, Docker attempts to keep the container memory to this soft limit. However, your container can consume more memory when it needs to, up to either the hard limit specified with the memory parameter (if applicable), or all of the available memory on the container instance, whichever comes first. At least one of ``memoryLimit`` and ``memoryReservation`` is required. If both are specified, then ``memoryLimit`` must be equal to ``memoryReservation`` *Note*: To maximize your resource utilization, provide your jobs with as much memory as possible for the specific instance type that you are using. Default: - No memory reserved
-        :param name: The name of this container. Default: : ``'Default'``
-        :param privileged: If specified, gives this container elevated permissions on the host container instance. The level of permissions are similar to the root user permissions. This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: false
-        :param readonly_root_filesystem: If specified, gives this container readonly access to its root file system. This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: false
-        :param run_as_group: If specified, the container is run as the specified group ID (``gid``). If this parameter isn't specified, the default is the group that's specified in the image metadata. This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: none
-        :param run_as_root: If specified, the container is run as a user with a ``uid`` other than 0. Otherwise, no such rule is enforced. This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: - the container is *not* required to run as a non-root user
-        :param run_as_user: If specified, this container is run as the specified user ID (``uid``). This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: - the user that is specified in the image metadata.
+        :param name: The name of this container. Default: 'Default'
+        :param privileged: If specified, gives this container elevated permissions on the host container instance. The level of permissions are similar to the root user permissions. This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: false
+        :param readonly_root_filesystem: If specified, gives this container readonly access to its root file system. This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: false
+        :param run_as_group: If specified, the container is run as the specified group ID (``gid``). If this parameter isn't specified, the default is the group that's specified in the image metadata. This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: none
+        :param run_as_root: If specified, the container is run as a user with a ``uid`` other than 0. Otherwise, no such rule is enforced. This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: - the container is *not* required to run as a non-root user
+        :param run_as_user: If specified, this container is run as the specified user ID (``uid``). This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: - the user that is specified in the image metadata.
         :param volumes: The Volumes to mount to this container. Automatically added to the Pod. Default: - no volumes
 
         :exampleMetadata: infused
@@ -18006,7 +18006,7 @@ class EksContainerDefinitionProps:
     def name(self) -> typing.Optional[builtins.str]:
         '''The name of this container.
 
-        :default: : ``'Default'``
+        :default: 'Default'
         '''
         result = self._values.get("name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -18019,7 +18019,7 @@ class EksContainerDefinitionProps:
 
         This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -18034,7 +18034,7 @@ class EksContainerDefinitionProps:
 
         This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -18050,7 +18050,7 @@ class EksContainerDefinitionProps:
         If this parameter isn't specified, the default is the group that's specified in the image metadata.
         This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: none
 
@@ -18066,7 +18066,7 @@ class EksContainerDefinitionProps:
         Otherwise, no such rule is enforced.
         This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the container is *not* required to run as a non-root user
 
@@ -18081,7 +18081,7 @@ class EksContainerDefinitionProps:
 
         This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the user that is specified in the image metadata.
 
@@ -18258,7 +18258,7 @@ class EksVolume(
     ) -> "EmptyDirVolume":
         '''Creates a Kubernetes EmptyDir volume.
 
-        :param medium: The storage type to use for this Volume. Default: ``EmptyDirMediumType.DISK``
+        :param medium: The storage type to use for this Volume. Default: EmptyDirMediumType.DISK
         :param size_limit: The maximum size for this Volume. Default: - no size limit
         :param name: The name of this volume. The name must be a valid DNS subdomain name.
         :param mount_path: The path on the container where the volume is mounted. Default: - the volume is not mounted
@@ -18537,7 +18537,7 @@ class EmptyDirVolume(
         readonly: typing.Optional[builtins.bool] = None,
     ) -> None:
         '''
-        :param medium: The storage type to use for this Volume. Default: ``EmptyDirMediumType.DISK``
+        :param medium: The storage type to use for this Volume. Default: EmptyDirMediumType.DISK
         :param size_limit: The maximum size for this Volume. Default: - no size limit
         :param name: The name of this volume. The name must be a valid DNS subdomain name.
         :param mount_path: The path on the container where the volume is mounted. Default: - the volume is not mounted
@@ -18570,7 +18570,7 @@ class EmptyDirVolume(
     def medium(self) -> typing.Optional["EmptyDirMediumType"]:
         '''The storage type to use for this Volume.
 
-        :default: ``EmptyDirMediumType.DISK``
+        :default: EmptyDirMediumType.DISK
         '''
         return typing.cast(typing.Optional["EmptyDirMediumType"], jsii.get(self, "medium"))
 
@@ -18610,7 +18610,7 @@ class EmptyDirVolumeOptions(EksVolumeOptions):
         :param name: The name of this volume. The name must be a valid DNS subdomain name.
         :param mount_path: The path on the container where the volume is mounted. Default: - the volume is not mounted
         :param readonly: If specified, the container has readonly access to the volume. Otherwise, the container has read/write access. Default: false
-        :param medium: The storage type to use for this Volume. Default: ``EmptyDirMediumType.DISK``
+        :param medium: The storage type to use for this Volume. Default: EmptyDirMediumType.DISK
         :param size_limit: The maximum size for this Volume. Default: - no size limit
 
         :see: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir
@@ -18686,7 +18686,7 @@ class EmptyDirVolumeOptions(EksVolumeOptions):
     def medium(self) -> typing.Optional["EmptyDirMediumType"]:
         '''The storage type to use for this Volume.
 
-        :default: ``EmptyDirMediumType.DISK``
+        :default: EmptyDirMediumType.DISK
         '''
         result = self._values.get("medium")
         return typing.cast(typing.Optional["EmptyDirMediumType"], result)
@@ -20118,7 +20118,7 @@ class IEksContainerDefinition(
     def name(self) -> typing.Optional[builtins.str]:
         '''The name of this container.
 
-        :default: : ``'Default'``
+        :default: 'Default'
         '''
         ...
 
@@ -20131,7 +20131,7 @@ class IEksContainerDefinition(
 
         This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -20146,7 +20146,7 @@ class IEksContainerDefinition(
 
         This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -20162,7 +20162,7 @@ class IEksContainerDefinition(
         If this parameter isn't specified, the default is the group that's specified in the image metadata.
         This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: none
 
@@ -20178,7 +20178,7 @@ class IEksContainerDefinition(
         Otherwise, no such rule is enforced.
         This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the container is *not* required to run as a non-root user
 
@@ -20193,7 +20193,7 @@ class IEksContainerDefinition(
 
         This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the user that is specified in the image metadata.
 
@@ -20407,7 +20407,7 @@ class _IEksContainerDefinitionProxy(
     def name(self) -> typing.Optional[builtins.str]:
         '''The name of this container.
 
-        :default: : ``'Default'``
+        :default: 'Default'
         '''
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "name"))
 
@@ -20420,7 +20420,7 @@ class _IEksContainerDefinitionProxy(
 
         This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -20435,7 +20435,7 @@ class _IEksContainerDefinitionProxy(
 
         This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: false
 
@@ -20451,7 +20451,7 @@ class _IEksContainerDefinitionProxy(
         If this parameter isn't specified, the default is the group that's specified in the image metadata.
         This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: none
 
@@ -20467,7 +20467,7 @@ class _IEksContainerDefinitionProxy(
         Otherwise, no such rule is enforced.
         This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the container is *not* required to run as a non-root user
 
@@ -20482,7 +20482,7 @@ class _IEksContainerDefinitionProxy(
 
         This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
 
         :default: - the user that is specified in the image metadata.
 
@@ -23340,6 +23340,25 @@ class ManagedEc2EcsComputeEnvironment(
 
         jsii.create(self.__class__, self, [scope, id, props])
 
+    @builtins.property
+    @jsii.member(jsii_name="useOptimalInstanceClasses")
+    def use_optimal_instance_classes(self) -> typing.Optional[builtins.bool]:
+        '''Whether or not to use batch's optimal instance type.
+
+        The optimal instance type is equivalent to adding the
+        C4, M4, and R4 instance classes. You can specify other instance classes
+        (of the same architecture) in addition to the optimal instance classes.
+
+        :default: true
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="vpcSubnets")
+    def vpc_subnets(self) -> typing.Optional["_aws_ec2_09840e12.SubnetSelection"]:
+        '''The VPC Subnets this Compute Environment will launch instances in.'''
+        return None
+
     @jsii.member(jsii_name="fromManagedEc2EcsComputeEnvironmentArn")
     @builtins.classmethod
     def from_managed_ec2_ecs_compute_environment_arn(
@@ -24300,6 +24319,12 @@ class ManagedEc2EksComputeEnvironment(
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
+
+    @builtins.property
+    @jsii.member(jsii_name="vpcSubnets")
+    def vpc_subnets(self) -> typing.Optional["_aws_ec2_09840e12.SubnetSelection"]:
+        '''The VPC Subnets this Compute Environment will launch instances in.'''
+        return None
 
     @jsii.member(jsii_name="addInstanceClass")
     def add_instance_class(
@@ -28148,12 +28173,12 @@ class EksContainerDefinition(
         :param image_pull_policy: The image pull policy for this container. Default: - ``ALWAYS`` if the ``:latest`` tag is specified, ``IF_NOT_PRESENT`` otherwise
         :param memory_limit: The amount (in MiB) of memory to present to the container. If your container attempts to exceed the allocated memory, it will be terminated. Must be larger that 4 MiB At least one of ``memoryLimit`` and ``memoryReservation`` is required *Note*: To maximize your resource utilization, provide your jobs with as much memory as possible for the specific instance type that you are using. Default: - No memory limit
         :param memory_reservation: The soft limit (in MiB) of memory to reserve for the container. Your container will be given at least this much memory, but may consume more. Must be larger that 4 MiB When system memory is under heavy contention, Docker attempts to keep the container memory to this soft limit. However, your container can consume more memory when it needs to, up to either the hard limit specified with the memory parameter (if applicable), or all of the available memory on the container instance, whichever comes first. At least one of ``memoryLimit`` and ``memoryReservation`` is required. If both are specified, then ``memoryLimit`` must be equal to ``memoryReservation`` *Note*: To maximize your resource utilization, provide your jobs with as much memory as possible for the specific instance type that you are using. Default: - No memory reserved
-        :param name: The name of this container. Default: : ``'Default'``
-        :param privileged: If specified, gives this container elevated permissions on the host container instance. The level of permissions are similar to the root user permissions. This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: false
-        :param readonly_root_filesystem: If specified, gives this container readonly access to its root file system. This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: false
-        :param run_as_group: If specified, the container is run as the specified group ID (``gid``). If this parameter isn't specified, the default is the group that's specified in the image metadata. This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: none
-        :param run_as_root: If specified, the container is run as a user with a ``uid`` other than 0. Otherwise, no such rule is enforced. This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: - the container is *not* required to run as a non-root user
-        :param run_as_user: If specified, this container is run as the specified user ID (``uid``). This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes < v1.25 Default: - the user that is specified in the image metadata.
+        :param name: The name of this container. Default: 'Default'
+        :param privileged: If specified, gives this container elevated permissions on the host container instance. The level of permissions are similar to the root user permissions. This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: false
+        :param readonly_root_filesystem: If specified, gives this container readonly access to its root file system. This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: false
+        :param run_as_group: If specified, the container is run as the specified group ID (``gid``). If this parameter isn't specified, the default is the group that's specified in the image metadata. This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: none
+        :param run_as_root: If specified, the container is run as a user with a ``uid`` other than 0. Otherwise, no such rule is enforced. This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: - the container is *not* required to run as a non-root user
+        :param run_as_user: If specified, this container is run as the specified user ID (``uid``). This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation. *Note*: this is only compatible with Kubernetes ``<`` v1.25 Default: - the user that is specified in the image metadata.
         :param volumes: The Volumes to mount to this container. Automatically added to the Pod. Default: - no volumes
         '''
         if __debug__:
@@ -28366,7 +28391,7 @@ class EksContainerDefinition(
 
         This parameter maps to ``privileged`` policy in the Privileged pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
         '''
         return typing.cast(typing.Optional[builtins.bool], jsii.get(self, "privileged"))
 
@@ -28377,7 +28402,7 @@ class EksContainerDefinition(
 
         This parameter maps to ``ReadOnlyRootFilesystem`` policy in the Volumes and file systems pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
         '''
         return typing.cast(typing.Optional[builtins.bool], jsii.get(self, "readonlyRootFilesystem"))
 
@@ -28389,7 +28414,7 @@ class EksContainerDefinition(
         If this parameter isn't specified, the default is the group that's specified in the image metadata.
         This parameter maps to ``RunAsGroup`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
         '''
         return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "runAsGroup"))
 
@@ -28401,7 +28426,7 @@ class EksContainerDefinition(
         Otherwise, no such rule is enforced.
         This parameter maps to ``RunAsUser`` and ``MustRunAsNonRoot`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
         '''
         return typing.cast(typing.Optional[builtins.bool], jsii.get(self, "runAsRoot"))
 
@@ -28412,7 +28437,7 @@ class EksContainerDefinition(
 
         This parameter maps to ``RunAsUser`` and ``MustRunAs`` policy in the Users and groups pod security policies in the Kubernetes documentation.
 
-        *Note*: this is only compatible with Kubernetes < v1.25
+        *Note*: this is only compatible with Kubernetes ``<`` v1.25
         '''
         return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "runAsUser"))
 
@@ -28460,7 +28485,7 @@ class EksJobDefinitionProps(JobDefinitionProps):
         :param skip_deregister_on_update: Specifies whether the previous revision of the job definition is retained in an active status after UPDATE events for the resource. When the property is set to false, the previous revision of the job definition is de-registered after a new revision is created. When the property is set to true, the previous revision of the job definition is not de-registered. Default: undefined - AWS Batch default is false
         :param timeout: The timeout time for jobs that are submitted with this job definition. After the amount of time you specify passes, Batch terminates your jobs if they aren't finished. Default: - no timeout
         :param container: The container this Job Definition will run.
-        :param dns_policy: The DNS Policy of the pod used by this Job Definition. Default: ``DnsPolicy.CLUSTER_FIRST``
+        :param dns_policy: The DNS Policy of the pod used by this Job Definition. Default: DnsPolicy.CLUSTER_FIRST
         :param service_account: The name of the service account that's used to run the container. service accounts are Kubernetes method of identification and authentication, roughly analogous to IAM users. Default: - the default service account of the container
         :param use_host_network: If specified, the Pod used by this Job Definition will use the host's network IP address. Otherwise, the Kubernetes pod networking model is enabled. Most AWS Batch workloads are egress-only and don't require the overhead of IP allocation for each pod for incoming connections. Default: true
 
@@ -28606,7 +28631,7 @@ class EksJobDefinitionProps(JobDefinitionProps):
     def dns_policy(self) -> typing.Optional["DnsPolicy"]:
         '''The DNS Policy of the pod used by this Job Definition.
 
-        :default: ``DnsPolicy.CLUSTER_FIRST``
+        :default: DnsPolicy.CLUSTER_FIRST
 
         :see: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-s-dns-policy
         '''
@@ -28951,7 +28976,7 @@ class IEksJobDefinition(IJobDefinition, typing_extensions.Protocol):
     def dns_policy(self) -> typing.Optional["DnsPolicy"]:
         '''The DNS Policy of the pod used by this Job Definition.
 
-        :default: ``DnsPolicy.CLUSTER_FIRST``
+        :default: DnsPolicy.CLUSTER_FIRST
 
         :see: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-s-dns-policy
         '''
@@ -29004,7 +29029,7 @@ class _IEksJobDefinitionProxy(
     def dns_policy(self) -> typing.Optional["DnsPolicy"]:
         '''The DNS Policy of the pod used by this Job Definition.
 
-        :default: ``DnsPolicy.CLUSTER_FIRST``
+        :default: DnsPolicy.CLUSTER_FIRST
 
         :see: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-s-dns-policy
         '''
@@ -29236,7 +29261,7 @@ class EksJobDefinition(
         :param scope: -
         :param id: -
         :param container: The container this Job Definition will run.
-        :param dns_policy: The DNS Policy of the pod used by this Job Definition. Default: ``DnsPolicy.CLUSTER_FIRST``
+        :param dns_policy: The DNS Policy of the pod used by this Job Definition. Default: DnsPolicy.CLUSTER_FIRST
         :param service_account: The name of the service account that's used to run the container. service accounts are Kubernetes method of identification and authentication, roughly analogous to IAM users. Default: - the default service account of the container
         :param use_host_network: If specified, the Pod used by this Job Definition will use the host's network IP address. Otherwise, the Kubernetes pod networking model is enabled. Most AWS Batch workloads are egress-only and don't require the overhead of IP allocation for each pod for incoming connections. Default: true
         :param job_definition_name: The name of this job definition. Default: - generated by CloudFormation
@@ -29662,6 +29687,12 @@ class FargateComputeEnvironment(
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
+
+    @builtins.property
+    @jsii.member(jsii_name="vpcSubnets")
+    def vpc_subnets(self) -> typing.Optional["_aws_ec2_09840e12.SubnetSelection"]:
+        '''The VPC Subnets this Compute Environment will launch instances in.'''
+        return None
 
     @jsii.member(jsii_name="fromFargateComputeEnvironmentArn")
     @builtins.classmethod

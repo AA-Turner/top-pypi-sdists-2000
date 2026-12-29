@@ -9,7 +9,6 @@ import traceback
 import uuid
 import warnings
 
-from collections import deque
 from functools import partial
 from functools import wraps
 
@@ -453,6 +452,8 @@ class Huey(object):
         exception = None
         retry_eta = None
         task_value = None
+        result = None
+        store = self.results and not isinstance(task, PeriodicTask)
 
         if task.timeout:
             task._deadline = start + task.timeout
@@ -466,6 +467,10 @@ class Huey(object):
                 # notify_interrupted_tasks() may have already popped it.
                 self._tasks_in_flight.discard(task)
                 duration = time.monotonic() - start
+
+            # Task fails if the return value cannot be serialized.
+            if store and (task_value is not None or self.store_none):
+                result = self.serializer.serialize(task_value)
         except TaskTimeout as exc:
             logger.warning('Task %s timed out after %ss.', task.id,
                            task.timeout)
@@ -523,10 +528,9 @@ class Huey(object):
         if final and not isinstance(task, PeriodicTask):
             self.delete(task.revoke_id)
 
-        store = self.results and not isinstance(task, PeriodicTask)
         if exception is None:
-            if store and (task_value is not None or self.store_none):
-                self.put_result(task.id, task_value)
+            if result is not None:
+                self.storage.put_data(task.id, result, is_result=True)
             self._run_post_execute(task, task_value, exception)
             self._emit(S.SIGNAL_COMPLETE, task)
             if task.on_complete:
@@ -535,6 +539,7 @@ class Huey(object):
             if task.chord_config is not None:
                 self._check_chord(task.chord_config, task_value)
         else:
+            task_value = None
             surface = final or (self.store_intermediate_errors and
                                 not isinstance(exception, RETRYING_EXCEPTIONS))
             if surface:
@@ -547,8 +552,15 @@ class Huey(object):
             if surface and task.on_error:
                 # Copy, as on_error is shared across retries.
                 handler = copy.copy(task.on_error)
+                if not self.serializer.exceptions:
+                    exception = TaskException(error.metadata)
                 handler.extend_data(exception)
-                self.enqueue(handler)
+                try:
+                    self.enqueue(handler)
+                except Exception:
+                    # The exception may not be serializable.
+                    logger.exception('Unable to enqueue error handler for '
+                                     'task %s.', task.id)
             if final:
                 self._abort_chord_member(task, error)
             else:
@@ -1125,36 +1137,44 @@ class RateLimit(object):
         self._limit = limit
         self._per = per
         self._retry = retry
-        self._counter_key = '%s.rl.%s' % (self._huey.name, self._name)
-        self._window_key = '%s.rl.%s.w' % (self._huey.name, self._name)
+        self._key = '%s.rl.%s' % (self._huey.name, self._name)
+        self._window_key = '%s.w' % self._key
 
     def _current_window(self, now):
-        return int(now) // self._per
+        # Timestamp of the start of the window.
+        return (int(now) // self._per) * self._per
 
-    def _time_until_reset(self, now):
-        window_end = (self._current_window(now) + 1) * self._per
-        return window_end - now
+    def _counter_key(self, window):
+        return '%s.%s' % (self._key, window)
+
+    def _last_window(self):
+        return self._huey.get(self._window_key, peek=True) or 0
 
     def reset(self):
+        key = self._counter_key(self._last_window())
+        self._huey.storage.delete_counter(key)
         self._huey.delete(self._window_key)
-        self._huey.storage.delete_counter(self._counter_key)
 
     def acquire(self):
         now = time.time()
         window = self._current_window(now)
 
-        stored = self._huey.get(self._window_key, peek=True)
-        if stored != window:
-            self._huey.storage.delete_counter(self._counter_key)
-            self._huey.put(self._window_key, window)
+        count = self._huey.storage.incr(self._counter_key(window))
+        if count == 1:
+            last = self._last_window()
+            if last < window:
+                self._huey.put(self._window_key, window)
+                self._huey.storage.delete_counter(self._counter_key(last))
 
-        count = self._huey.storage.incr(self._counter_key)
         if count > self._limit:
-            ttr = self._time_until_reset(now)
+            ttr = window + self._per - now
             raise RateLimitExceeded(self._name, ttr, retry=self._retry)
 
     def current_usage(self):
-        return self._huey.storage.incr(self._counter_key, 0)
+        window = self._current_window(time.time())
+        if window != self._last_window():
+            return 0
+        return self._huey.storage.incr(self._counter_key(window), 0)
 
     def __call__(self, fn):
         @wraps(fn)
@@ -1292,7 +1312,6 @@ class Result(object):
         # is done to check if the task has already run, however). Then the
         # original task's data is used to enqueue a new task with a new task ID
         # and execution_time.
-        self.revoke()
         if eta is not None or delay is not None:
             eta = normalize_time(eta, delay, self.huey.utc)
         if preserve_pipeline:
@@ -1314,6 +1333,8 @@ class Result(object):
             chord_config=self.task.chord_config,
             on_complete=on_complete,
             on_error=on_error)
+
+        self.revoke()
         return self.huey.enqueue(task)
 
     def reset(self):
@@ -1335,17 +1356,21 @@ class ResultGroup(object):
     def __len__(self):
         return len(self._results)
     def as_completed(self, backoff=1.15, max_delay=1.0):
-        res = deque(self._results)
-        delay = {r.id: 0. for r in res}
-        while res:
-            r = res.popleft()
-            if delay[r.id]:
-                time.sleep(delay[r.id])
-            if r._get() is EmptyData:
-                res.append(r)
-                delay[r.id] = min((delay[r.id] or 0.1) * backoff, max_delay)
-            else:
-                yield r.get()
+        pending = self._results
+        delay = 0.1
+        while pending:
+            waiting = []
+            for r in pending:
+                if r._get() is EmptyData:
+                    waiting.append(r)
+                else:
+                    yield r.get()
+
+            pending = waiting
+            if pending:
+                delay = min(delay, max_delay)
+                time.sleep(delay)
+                delay *= backoff
 
 
 class ChordResult(object):

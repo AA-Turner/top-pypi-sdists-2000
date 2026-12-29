@@ -5,7 +5,7 @@ import types
 import unittest
 import warnings
 from _typeshed import ConvertibleToFloat, GenericPath, StrOrBytesPath, StrPath, Unused
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import _GeneratorContextManager
 from pathlib import Path
 from re import Pattern
@@ -39,6 +39,7 @@ from numpy._typing import (
 
 __all__ = [
     "IS_EDITABLE",
+    "IS_IOS",
     "IS_MUSL",
     "IS_PYPY",
     "IS_PYSTON",
@@ -47,6 +48,7 @@ __all__ = [
     "IS_64BIT",
     "HAS_LAPACK64",
     "HAS_REFCOUNT",
+    "HAS_SUBPROCESSES",
     "BLAS_SUPPORTS_FPE",
     "NOGIL_BUILD",
     "NUMPY_ROOT",
@@ -123,12 +125,14 @@ verbose: int = 0
 NUMPY_ROOT: Final[Path] = ...
 IS_INSTALLED: Final[bool] = ...
 IS_EDITABLE: Final[bool] = ...
+IS_IOS: Final[bool] = ...
 IS_MUSL: Final[bool] = ...
 IS_PYPY: Final[bool] = ...
 IS_PYSTON: Final[bool] = ...
 IS_WASM: Final[bool] = ...
 IS_64BIT: Final[bool] = ...
 HAS_REFCOUNT: Final[bool] = ...
+HAS_SUBPROCESSES: Final[bool] = ...
 HAS_LAPACK64: Final[bool] = ...
 BLAS_SUPPORTS_FPE: Final[bool] = ...
 NOGIL_BUILD: Final[bool] = ...
@@ -526,6 +530,22 @@ def run_threaded(
     pass_barrier: L[True],
     outer_iterations: int = 1,
     prepare_args: None = None,
+) -> None: ...
+
+#
+def run_with_memory_limit(
+    func: Callable[..., Unused],
+    make_args: Callable[[], Mapping[str, tuple[Any, ...]]],
+    limit: int,
+) -> None: ...
+
+#
+def trace_memory_growth() -> _GeneratorContextManager[Callable[[], int]]: ...
+def assert_memory_growth_below(
+    func: Callable[..., Unused],
+    limit: int,
+    repeat: int = 10,
+    make_args: Callable[[], tuple[Any, ...]] | None = None,
 ) -> None: ...
 
 #

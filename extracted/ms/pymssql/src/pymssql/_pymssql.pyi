@@ -146,6 +146,19 @@ class Connection(Generic[_Row]):
     Raises:
         ValueError: The new value is less than 0.
     """
+    server_side_params: bool
+    """bool: Whether query parameters are sent separately from the SQL text.
+
+    It is the *server_side_params* argument of :func:`connect` and applies to
+    all cursors of the connection, for the queries sent after it is set.
+    Read/write.
+
+    Raises:
+        InterfaceError: The connection is closed, or it is set to true and the
+            connection uses a TDS version below 7.2.
+
+    .. versionadded:: 2.5.1
+    """
     def __init__(
         self,
         conn: _mssql.MSSQLConnection,
@@ -296,6 +309,8 @@ class Connection(Generic[_Row]):
             ValueError: A temporal value is out of range or not a whole minute
                 for ``SMALLDATETIME``, or a row has more values than *column_ids*.
             ProgrammingError: The columns of the table cannot be determined.
+            _mssql.MSSQLDriverException: A value cannot be converted, for example a
+                ``Decimal`` that is not finite or has more than 38 digits.
             _mssql.MSSQLDatabaseException: The server rejected the data.
 
         .. versionadded:: 2.2.0
@@ -330,7 +345,17 @@ class Cursor(Generic[_Row]):
         ``None`` if the previous operation did not insert a row into a table with
         an identity column.
 
+        If :attr:`Connection.server_side_params` is true, it is also ``None`` if
+        the query runs ``RETURN``, or if another query is run before the rows
+        returned by the ``INSERT`` are read.
+
         A pymssql extension to the DB-API 2.0.
+
+        Raises:
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed.
+            OperationalError: The server reported an error. Reading the value can
+                read the remaining results of the query.
         """
         ...
 
@@ -485,6 +510,9 @@ class Cursor(Generic[_Row]):
         With *params*, placeholders inside string literals, quoted names and
         comments are left alone, so ``LIKE '%summary%'`` works there too.
 
+        The values are quoted and put into the SQL text or, if
+        :attr:`Connection.server_side_params` is true, sent separately from it.
+
         You must call :meth:`Connection.commit` after ``execute()`` or your data
         will not be persisted in the database, unless autocommit is on (see
         :meth:`Connection.autocommit`). This behaviour is required by DB-API; if
@@ -522,6 +550,10 @@ class Cursor(Generic[_Row]):
         string reach :attr:`_mssql.MSSQLConnection.max_query_size` (by default the
         server's batch limit for the connection's packet size).
 
+        If :attr:`Connection.server_side_params` is true, the values are not put into
+        the string. The size then includes the values and the declarations of the
+        parameters, and a batch has at most 2097 parameters.
+
         If *operation* is a ``SELECT`` query, all results except the result of the
         last batch are discarded.
 
@@ -537,7 +569,8 @@ class Cursor(Generic[_Row]):
                 affected rows; otherwise :attr:`rowcount` is -1.
 
         Raises:
-            InterfaceError: The cursor or its connection is closed.
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed.
             _mssql.MSSQLDatabaseException: The server reported an error and
                 *batch_size* is not 1. With *batch_size* 1 the exceptions of
                 :meth:`execute` are raised.
@@ -659,6 +692,7 @@ def connect(
     use_datetime2: bool = ...,
     arraysize: int = ...,
     packet_size: int | None = ...,
+    server_side_params: bool = ...,
 ) -> Connection[TupleRow]:
     r"""Open a connection to the database.
 
@@ -704,17 +738,26 @@ def connect(
         port (str): The TCP port to use to connect to the server.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt the login if the server supports it) and
-            ``'require'`` (encrypt everything, or fail to connect). With
-            ``'request'`` queries and results are **not** encrypted, unless the
-            server requires encryption. ``'default'`` selects the FreeTDS default,
-            which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
-            When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
-            applies. The setting applies to this connection only and does not
+            ``'request'`` (encrypt the login if the server supports it),
+            ``'require'`` (encrypt everything, or fail to connect) and
+            ``'strict'`` (as ``'require'``, but with TDS 8.0 and a checked
+            certificate). With ``'request'`` queries and results are **not**
+            encrypted, unless the server requires encryption.
+            When ``None`` or ``'default'``, the FreeTDS configuration (e.g.
+            ``freetds.conf``) applies. If it does not set ``encryption``, FreeTDS
+            uses ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
+            The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
             The certificate of the server is **not** checked, even with
-            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
-            :doc:`FAQ </faq>`.
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``. With
+            ``'strict'`` it is always checked, by default against the CA
+            certificates of the system. It must also match the host name, unless
+            ``check certificate hostname`` is off in ``freetds.conf``. The whole
+            connection is encrypted from its first byte. This needs SQL Server 2022
+            or newer; see the :doc:`FAQ </faq>`.
+            ``tds version = 8.0`` in ``freetds.conf`` turns on strict encryption
+            as well, whatever is given here, even ``'off'``, unless *tds_version*
+            is given, which overrides it.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
@@ -724,6 +767,8 @@ def connect(
             default) a transaction is started right away.
         tds_version (str): TDS protocol version to use, e.g. ``'7.4'``. When
             ``None`` (the default), the version configured in FreeTDS is used.
+            ``encryption='strict'`` always uses TDS 8.0. Without it ``'8.0'``
+            means ``'7.1'``.
         use_datetime2 (bool): Whether :class:`datetime.datetime` query
             parameters are sent with microseconds, as ``DATETIME2`` accepts,
             instead of milliseconds, as ``DATETIME`` accepts. See
@@ -740,6 +785,13 @@ def connect(
         arraysize (int): The number of rows that
             :meth:`Cursor.fetchmany` fetches at a time by default. See
             :attr:`Connection.arraysize`.
+        server_side_params (bool): Whether the parameters of a query are sent
+            separately from the SQL text, through ``sp_executesql``, so that the
+            server never reads them as SQL. When ``False`` (the default), pymssql
+            quotes the values and puts them into the SQL text. It needs TDS 7.2 or
+            later. Some queries behave differently with it; see the
+            :doc:`examples </pymssql_examples>`. It can be changed later with
+            :attr:`Connection.server_side_params`.
 
     Returns:
         Connection: The new connection.
@@ -748,7 +800,8 @@ def connect(
         OperationalError: The server reported an error while connecting, or the
             first transaction could not be started.
         InterfaceError: The driver failed, e.g. DB-Library could not set up the
-            login, or the connection failed and the server gave no error message.
+            login, the connection failed and the server gave no error message, or
+            *server_side_params* is true and the TDS version is below 7.2.
         ValueError: *encryption* is not one of the supported values, or
             *packet_size* is out of range.
 
@@ -782,6 +835,12 @@ def connect(
 
     .. versionadded:: 2.4.9
         The *packet_size* parameter.
+
+    .. versionchanged:: 2.5.1
+        *encryption* accepts ``'strict'``.
+
+    .. versionadded:: 2.5.1
+        The *server_side_params* parameter.
     """
     ...
 
@@ -806,6 +865,7 @@ def connect(
     use_datetime2: bool = ...,
     arraysize: int = ...,
     packet_size: int | None = ...,
+    server_side_params: bool = ...,
 ) -> Connection[DictRow]: ...
 @overload
 def connect(
@@ -829,6 +889,7 @@ def connect(
     use_datetime2: bool = ...,
     arraysize: int = ...,
     packet_size: int | None = ...,
+    server_side_params: bool = ...,
 ) -> Connection[DictRow]: ...
 
 def get_max_connections() -> int:

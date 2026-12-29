@@ -520,7 +520,7 @@ class CfnRegistry(
         :param approval_configuration: Configuration for the registry's record approval workflow.
         :param authorizer_type: The type of authorizer that controls how consumers access the registry's search and MCP invoke operations.
         :param auto_detection_enabled: Specifies whether auto-detection is requested for the registry. Must be specified together with AutoDetectionScope. Setting this to true is necessary but not sufficient for auto-detection to become active; the preconditions of the configured scope must also be met. To turn auto-detection off, explicitly set this to false - removing AutoDetectionEnabled and AutoDetectionScope from the template is a no-op and leaves the existing auto-detection settings unchanged. A registry cannot be deleted while auto-detection is enabled: set this to false and update the stack before deleting the registry.
-        :param auto_detection_scope: The source from which resources are detected. ORGANIZATION sources resources from all member accounts of an AWS Organization.
+        :param auto_detection_scope: The source from which resources are detected. ORGANIZATION sources resources from the management account and all member accounts of an AWS Organization. ACCOUNT sources resources from only the AWS account that owns the registry, and doesn't require an organization. An account can have one ACCOUNT-scoped registry per Region, including one with auto-detection disabled, so replacing it requires deleting the existing registry first. The scope can't be changed after it is set.
         :param custom_metadata_schema_configuration: Configuration that defines a typed metadata schema for a registry. A default schema and per-record-type schema overrides are both optional. Schema evolution is additive only: you can add fields and enum values, but you cannot remove fields, change types, or remove enum values.
         :param description: The description of the registry.
         :param discovery_configuration: Discovery configuration for the registry. Controls how consumers are authorized to search the registry and invoke its MCP endpoint.
@@ -1686,7 +1686,7 @@ class CfnRegistryProps:
         :param approval_configuration: Configuration for the registry's record approval workflow.
         :param authorizer_type: The type of authorizer that controls how consumers access the registry's search and MCP invoke operations.
         :param auto_detection_enabled: Specifies whether auto-detection is requested for the registry. Must be specified together with AutoDetectionScope. Setting this to true is necessary but not sufficient for auto-detection to become active; the preconditions of the configured scope must also be met. To turn auto-detection off, explicitly set this to false - removing AutoDetectionEnabled and AutoDetectionScope from the template is a no-op and leaves the existing auto-detection settings unchanged. A registry cannot be deleted while auto-detection is enabled: set this to false and update the stack before deleting the registry.
-        :param auto_detection_scope: The source from which resources are detected. ORGANIZATION sources resources from all member accounts of an AWS Organization.
+        :param auto_detection_scope: The source from which resources are detected. ORGANIZATION sources resources from the management account and all member accounts of an AWS Organization. ACCOUNT sources resources from only the AWS account that owns the registry, and doesn't require an organization. An account can have one ACCOUNT-scoped registry per Region, including one with auto-detection disabled, so replacing it requires deleting the existing registry first. The scope can't be changed after it is set.
         :param custom_metadata_schema_configuration: Configuration that defines a typed metadata schema for a registry. A default schema and per-record-type schema overrides are both optional. Schema evolution is additive only: you can add fields and enum values, but you cannot remove fields, change types, or remove enum values.
         :param description: The description of the registry.
         :param discovery_configuration: Discovery configuration for the registry. Controls how consumers are authorized to search the registry and invoke its MCP endpoint.
@@ -1834,7 +1834,7 @@ class CfnRegistryProps:
     def auto_detection_scope(self) -> typing.Optional[builtins.str]:
         '''The source from which resources are detected.
 
-        ORGANIZATION sources resources from all member accounts of an AWS Organization.
+        ORGANIZATION sources resources from the management account and all member accounts of an AWS Organization. ACCOUNT sources resources from only the AWS account that owns the registry, and doesn't require an organization. An account can have one ACCOUNT-scoped registry per Region, including one with auto-detection disabled, so replacing it requires deleting the existing registry first. The scope can't be changed after it is set.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-agentregistry-registry.html#cfn-agentregistry-registry-autodetectionscope
         '''
@@ -2202,6 +2202,33 @@ class CfnRegistryRecord(
         :cloudformationAttribute: CreatedBy
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrCreatedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQuarantinedAt")
+    def attr_quarantined_at(self) -> builtins.str:
+        '''The timestamp when the workload was quarantined.
+
+        :cloudformationAttribute: QuarantinedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQuarantinedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQuarantinedBy")
+    def attr_quarantined_by(self) -> builtins.str:
+        '''The AWS account ID that quarantined the workload.
+
+        :cloudformationAttribute: QuarantinedBy
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQuarantinedBy"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrQuarantineStatus")
+    def attr_quarantine_status(self) -> builtins.str:
+        '''The quarantine status of the workload that the record describes.
+
+        :cloudformationAttribute: QuarantineStatus
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrQuarantineStatus"))
 
     @builtins.property
     @jsii.member(jsii_name="attrRecordArn")

@@ -1885,8 +1885,8 @@ class AddBehaviorOptions:
         :param cached_methods: HTTP methods to cache for this behavior. Default: CachedMethods.CACHE_GET_HEAD
         :param cache_policy: The cache policy for this behavior. The cache policy determines what values are included in the cache key, and the time-to-live (TTL) values for the cache. Default: CachePolicy.CACHING_OPTIMIZED
         :param compress: Whether you want CloudFront to automatically compress certain files for this cache behavior. See https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html#compressed-content-cloudfront-file-types for file types CloudFront will compress. Default: true
-        :param edge_lambdas: The Lambda@Edge functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
-        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with Lambda@Edge. Default: false
+        :param edge_lambdas: The ``Lambda@Edge`` functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
+        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with ``Lambda@Edge``. Default: false
         :param function_associations: The CloudFront functions to invoke before serving the contents. Default: - no functions will be invoked
         :param origin_request_policy: The origin request policy for this behavior. The origin request policy determines which values (e.g., headers, cookies) are included in requests that CloudFront sends to the origin. Default: - none
         :param realtime_log_config: The real-time log configuration to be attached to this cache behavior. Default: - none
@@ -1998,7 +1998,7 @@ class AddBehaviorOptions:
 
     @builtins.property
     def edge_lambdas(self) -> typing.Optional[typing.List["EdgeLambda"]]:
-        '''The Lambda@Edge functions to invoke before serving the contents.
+        '''The ``Lambda@Edge`` functions to invoke before serving the contents.
 
         :default: - no Lambda functions will be invoked
 
@@ -2015,7 +2015,7 @@ class AddBehaviorOptions:
 
         - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method.
         - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2.
-        - The ``edgeLambdas`` property can't be specified because gRPC is not supported with Lambda@Edge.
+        - The ``edgeLambdas`` property can't be specified because gRPC is not supported with ``Lambda@Edge``.
 
         :default: false
 
@@ -2218,7 +2218,7 @@ class Behavior:
         :param forwarded_values: The values CloudFront will forward to the origin when making a request. Default: none (no cookies - no headers)
         :param function_associations: The CloudFront functions to invoke before serving the contents. Default: - no functions will be invoked
         :param is_default_behavior: If this behavior is the default behavior for the distribution. You must specify exactly one default distribution per CloudFront distribution. The default behavior is allowed to omit the "path" property.
-        :param lambda_function_associations: Declares associated lambda@edge functions for this distribution behaviour. Default: No lambda function associated
+        :param lambda_function_associations: Declares associated ``lambda@edge`` functions for this distribution behaviour. Default: No lambda function associated
         :param max_ttl: The max amount of time you want objects to stay in the cache before CloudFront queries your origin. Default: Duration.seconds(31536000) (one year)
         :param min_ttl: The minimum amount of time that you want objects to stay in the cache before CloudFront queries your origin.
         :param path_pattern: The path this behavior responds to. Required for all non-default behaviors. (The default behavior implicitly has "*" as the path pattern. )
@@ -2402,7 +2402,7 @@ class Behavior:
     def lambda_function_associations(
         self,
     ) -> typing.Optional[typing.List["LambdaFunctionAssociation"]]:
-        '''Declares associated lambda@edge functions for this distribution behaviour.
+        '''Declares associated ``lambda@edge`` functions for this distribution behaviour.
 
         :default: No lambda function associated
         '''
@@ -2527,8 +2527,8 @@ class BehaviorOptions(AddBehaviorOptions):
         :param cached_methods: HTTP methods to cache for this behavior. Default: CachedMethods.CACHE_GET_HEAD
         :param cache_policy: The cache policy for this behavior. The cache policy determines what values are included in the cache key, and the time-to-live (TTL) values for the cache. Default: CachePolicy.CACHING_OPTIMIZED
         :param compress: Whether you want CloudFront to automatically compress certain files for this cache behavior. See https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html#compressed-content-cloudfront-file-types for file types CloudFront will compress. Default: true
-        :param edge_lambdas: The Lambda@Edge functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
-        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with Lambda@Edge. Default: false
+        :param edge_lambdas: The ``Lambda@Edge`` functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
+        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with ``Lambda@Edge``. Default: false
         :param function_associations: The CloudFront functions to invoke before serving the contents. Default: - no functions will be invoked
         :param origin_request_policy: The origin request policy for this behavior. The origin request policy determines which values (e.g., headers, cookies) are included in requests that CloudFront sends to the origin. Default: - none
         :param realtime_log_config: The real-time log configuration to be attached to this cache behavior. Default: - none
@@ -2542,18 +2542,20 @@ class BehaviorOptions(AddBehaviorOptions):
 
         Example::
 
-            # Creates a distribution from a Network Load Balancer
-            # vpc: ec2.Vpc
-            
-            # Create a network load balancer in a VPC. 'internetFacing' can be 'false'.
-            nlb = elbv2.NetworkLoadBalancer(self, "NLB",
-                vpc=vpc,
-                internet_facing=False,
-                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_ISOLATED),
-                security_groups=[ec2.SecurityGroup(self, "NLB-SG", vpc=vpc)]
+            # s3_bucket: s3.Bucket
+            # Add a cloudfront Function to a Distribution
+            cf_function = cloudfront.Function(self, "Function",
+                code=cloudfront.FunctionCode.from_inline("function handler(event) { return event.request }"),
+                runtime=cloudfront.FunctionRuntime.JS_2_0
             )
-            cloudfront.Distribution(self, "myDist",
-                default_behavior=cloudfront.BehaviorOptions(origin=origins.VpcOrigin.with_network_load_balancer(nlb))
+            cloudfront.Distribution(self, "distro",
+                default_behavior=cloudfront.BehaviorOptions(
+                    origin=origins.S3Origin(s3_bucket),
+                    function_associations=[cloudfront.FunctionAssociation(
+                        function=cf_function,
+                        event_type=cloudfront.FunctionEventType.VIEWER_REQUEST
+                    )]
+                )
             )
         '''
         if __debug__:
@@ -2650,7 +2652,7 @@ class BehaviorOptions(AddBehaviorOptions):
 
     @builtins.property
     def edge_lambdas(self) -> typing.Optional[typing.List["EdgeLambda"]]:
-        '''The Lambda@Edge functions to invoke before serving the contents.
+        '''The ``Lambda@Edge`` functions to invoke before serving the contents.
 
         :default: - no Lambda functions will be invoked
 
@@ -2667,7 +2669,7 @@ class BehaviorOptions(AddBehaviorOptions):
 
         - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method.
         - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2.
-        - The ``edgeLambdas`` property can't be specified because gRPC is not supported with Lambda@Edge.
+        - The ``edgeLambdas`` property can't be specified because gRPC is not supported with ``Lambda@Edge``.
 
         :default: false
 
@@ -13848,8 +13850,8 @@ class CfnDistributionTenant(
     class DomainMappingProperty:
         def __init__(self, *, domain: builtins.str, serve_on: builtins.str) -> None:
             '''
-            :param domain: The domain to serve only on the Anycast IP list. Must be lowercase and must also be listed in ``Domains``.
-            :param serve_on: Set to ``anycast-ip-list-only`` to serve the domain only on the Anycast IP list of the tenant's connection group. To serve a domain normally, on all CloudFront IP addresses, omit it from ``DomainMappings``.
+            :param domain: 
+            :param serve_on: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html
             :exampleMetadata: fixture=_generated
@@ -13876,10 +13878,7 @@ class CfnDistributionTenant(
 
         @builtins.property
         def domain(self) -> builtins.str:
-            '''The domain to serve only on the Anycast IP list.
-
-            Must be lowercase and must also be listed in ``Domains``.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html#cfn-cloudfront-distributiontenant-domainmapping-domain
             '''
             result = self._values.get("domain")
@@ -13888,10 +13887,7 @@ class CfnDistributionTenant(
 
         @builtins.property
         def serve_on(self) -> builtins.str:
-            '''Set to ``anycast-ip-list-only`` to serve the domain only on the Anycast IP list of the tenant's connection group.
-
-            To serve a domain normally, on all CloudFront IP addresses, omit it from ``DomainMappings``.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cloudfront-distributiontenant-domainmapping.html#cfn-cloudfront-distributiontenant-domainmapping-serveon
             '''
             result = self._values.get("serve_on")
@@ -23464,7 +23460,7 @@ class CloudFrontWebDistributionProps:
         :param error_configurations: How CloudFront should handle requests that are not successful (eg PageNotFound). By default, CloudFront does not replace HTTP status codes in the 4xx and 5xx range with custom error messages. CloudFront does not cache HTTP status codes. Default: - No custom error configuration.
         :param geo_restriction: Controls the countries in which your content is distributed. Default: No geo restriction
         :param http_version: The HTTP version(s) to enable for viewers communicating with CloudFront. Default: HttpVersion.HTTP2
-        :param logging_config: Optional - if we should enable logging. You can pass an empty object ({}) to have us auto create a bucket for logging. Omission of this property indicates no logging is to be enabled. Default: - no logging is enabled by default.
+        :param logging_config: Optional - if we should enable logging. You can pass an empty object ``({})`` to have us auto create a bucket for logging. Omission of this property indicates no logging is to be enabled. Default: - no logging is enabled by default.
         :param price_class: The price class for the distribution (this impacts how many locations CloudFront uses for your distribution, and billing). Default: PriceClass.PRICE_CLASS_100 the cheapest option for CloudFront is picked by default.
         :param viewer_certificate: Specifies whether you want viewers to use HTTP or HTTPS to request your objects, whether you're using an alternate domain name with HTTPS, and if so, if you're using AWS Certificate Manager (ACM) or a third-party certificate authority. Default: ViewerCertificate.fromCloudFrontDefaultCertificate()
         :param viewer_protocol_policy: The default viewer policy for incoming clients. Default: RedirectToHTTPs
@@ -23618,7 +23614,7 @@ class CloudFrontWebDistributionProps:
     def logging_config(self) -> typing.Optional["LoggingConfiguration"]:
         '''Optional - if we should enable logging.
 
-        You can pass an empty object ({}) to have us auto create a bucket for logging.
+        You can pass an empty object ``({})`` to have us auto create a bucket for logging.
         Omission of this property indicates no logging is to be enabled.
 
         :default: - no logging is enabled by default.
@@ -24115,18 +24111,20 @@ class DistributionProps:
 
         Example::
 
-            # Creates a distribution from a Network Load Balancer
-            # vpc: ec2.Vpc
-            
-            # Create a network load balancer in a VPC. 'internetFacing' can be 'false'.
-            nlb = elbv2.NetworkLoadBalancer(self, "NLB",
-                vpc=vpc,
-                internet_facing=False,
-                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_ISOLATED),
-                security_groups=[ec2.SecurityGroup(self, "NLB-SG", vpc=vpc)]
+            # s3_bucket: s3.Bucket
+            # Add a cloudfront Function to a Distribution
+            cf_function = cloudfront.Function(self, "Function",
+                code=cloudfront.FunctionCode.from_inline("function handler(event) { return event.request }"),
+                runtime=cloudfront.FunctionRuntime.JS_2_0
             )
-            cloudfront.Distribution(self, "myDist",
-                default_behavior=cloudfront.BehaviorOptions(origin=origins.VpcOrigin.with_network_load_balancer(nlb))
+            cloudfront.Distribution(self, "distro",
+                default_behavior=cloudfront.BehaviorOptions(
+                    origin=origins.S3Origin(s3_bucket),
+                    function_associations=[cloudfront.FunctionAssociation(
+                        function=cf_function,
+                        event_type=cloudfront.FunctionEventType.VIEWER_REQUEST
+                    )]
+                )
             )
         '''
         if isinstance(default_behavior, dict):
@@ -24450,12 +24448,12 @@ class EdgeLambda:
         function_version: "_aws_lambda_b8f2f472.IVersion",
         include_body: typing.Optional[builtins.bool] = None,
     ) -> None:
-        '''Represents a Lambda function version and event type when using Lambda@Edge.
+        '''Represents a Lambda function version and event type when using ``Lambda@Edge``.
 
         The type of the ``AddBehaviorOptions.edgeLambdas`` property.
 
         :param event_type: The type of event in response to which should the function be invoked.
-        :param function_version: The version of the Lambda function that will be invoked. **Note**: it's not possible to use the '$LATEST' function version for Lambda@Edge!
+        :param function_version: The version of the Lambda function that will be invoked. **Note**: it's not possible to use the '$LATEST' function version for ``Lambda@Edge``!
         :param include_body: Allows a Lambda function to have read access to the body content. Only valid for "request" event types (``ORIGIN_REQUEST`` or ``VIEWER_REQUEST``). See https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/lambda-include-body-access.html Default: false
 
         :exampleMetadata: fixture=_generated
@@ -24500,7 +24498,7 @@ class EdgeLambda:
     def function_version(self) -> "_aws_lambda_b8f2f472.IVersion":
         '''The version of the Lambda function that will be invoked.
 
-        **Note**: it's not possible to use the '$LATEST' function version for Lambda@Edge!
+        **Note**: it's not possible to use the '$LATEST' function version for ``Lambda@Edge``!
         '''
         result = self._values.get("function_version")
         assert result is not None, "Required property 'function_version' is missing"
@@ -26242,45 +26240,48 @@ class ImportSource(
         cls,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "ImportSource":
         '''An import source that exists as a local file.
 
         :param path: the path to the local file.
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f5d4750ca4d7703f815ca46be8b91e46ea0b813f42846026dff63e00f3b01302)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         return typing.cast("ImportSource", jsii.sinvoke(cls, "fromAsset", [path, options]))
@@ -26347,6 +26348,7 @@ class InlineImportSource(
         # local_bundling: cdk.ILocalBundling
         
         inline_import_source = cloudfront.InlineImportSource.from_asset("path",
+            allow_external_symlinks=False,
             asset_hash="assetHash",
             asset_hash_type=cdk.AssetHashType.SOURCE,
             bundling=cdk.BundlingOptions(
@@ -26807,7 +26809,7 @@ class KeyValueStoreProps:
 
 @jsii.enum(jsii_type="aws-cdk-lib.aws_cloudfront.LambdaEdgeEventType")
 class LambdaEdgeEventType(enum.Enum):
-    '''The type of events that a Lambda@Edge function can be invoked in response to.
+    '''The type of events that a ``Lambda@Edge`` function can be invoked in response to.
 
     :exampleMetadata: infused
 
@@ -30913,6 +30915,7 @@ class S3ImportSource(
         # local_bundling: cdk.ILocalBundling
         
         s3_import_source = cloudfront.S3ImportSource.from_asset("path",
+            allow_external_symlinks=False,
             asset_hash="assetHash",
             asset_hash_type=cdk.AssetHashType.SOURCE,
             bundling=cdk.BundlingOptions(
@@ -32706,6 +32709,7 @@ class AssetImportSource(
         # local_bundling: cdk.ILocalBundling
         
         asset_import_source = cloudfront.AssetImportSource.from_asset("path",
+            allow_external_symlinks=False,
             asset_hash="assetHash",
             asset_hash_type=cdk.AssetHashType.SOURCE,
             bundling=cdk.BundlingOptions(
@@ -32748,44 +32752,47 @@ class AssetImportSource(
         self,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param path: the path to the local file.
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__62441d3d3228ae5fb69aaca12e603944f07f9335dae80f70ce3b04e8e353f020)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         jsii.create(self.__class__, self, [path, options])
@@ -32805,7 +32812,7 @@ class CachePolicy(
 ):
     '''A Cache Policy configuration.
 
-    :link: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html
+    :see: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html
     :resource: AWS::CloudFront::CachePolicy
     :exampleMetadata: infused
 
@@ -33118,7 +33125,7 @@ class CloudFrontWebDistribution(
         :param error_configurations: How CloudFront should handle requests that are not successful (eg PageNotFound). By default, CloudFront does not replace HTTP status codes in the 4xx and 5xx range with custom error messages. CloudFront does not cache HTTP status codes. Default: - No custom error configuration.
         :param geo_restriction: Controls the countries in which your content is distributed. Default: No geo restriction
         :param http_version: The HTTP version(s) to enable for viewers communicating with CloudFront. Default: HttpVersion.HTTP2
-        :param logging_config: Optional - if we should enable logging. You can pass an empty object ({}) to have us auto create a bucket for logging. Omission of this property indicates no logging is to be enabled. Default: - no logging is enabled by default.
+        :param logging_config: Optional - if we should enable logging. You can pass an empty object ``({})`` to have us auto create a bucket for logging. Omission of this property indicates no logging is to be enabled. Default: - no logging is enabled by default.
         :param price_class: The price class for the distribution (this impacts how many locations CloudFront uses for your distribution, and billing). Default: PriceClass.PRICE_CLASS_100 the cheapest option for CloudFront is picked by default.
         :param viewer_certificate: Specifies whether you want viewers to use HTTP or HTTPS to request your objects, whether you're using an alternate domain name with HTTPS, and if so, if you're using AWS Certificate Manager (ACM) or a third-party certificate authority. Default: ViewerCertificate.fromCloudFrontDefaultCertificate()
         :param viewer_protocol_policy: The default viewer policy for incoming clients. Default: RedirectToHTTPs
@@ -33298,18 +33305,20 @@ class Distribution(
 
     Example::
 
-        # Creates a distribution from a Network Load Balancer
-        # vpc: ec2.Vpc
-        
-        # Create a network load balancer in a VPC. 'internetFacing' can be 'false'.
-        nlb = elbv2.NetworkLoadBalancer(self, "NLB",
-            vpc=vpc,
-            internet_facing=False,
-            vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_ISOLATED),
-            security_groups=[ec2.SecurityGroup(self, "NLB-SG", vpc=vpc)]
+        # s3_bucket: s3.Bucket
+        # Add a cloudfront Function to a Distribution
+        cf_function = cloudfront.Function(self, "Function",
+            code=cloudfront.FunctionCode.from_inline("function handler(event) { return event.request }"),
+            runtime=cloudfront.FunctionRuntime.JS_2_0
         )
-        cloudfront.Distribution(self, "myDist",
-            default_behavior=cloudfront.BehaviorOptions(origin=origins.VpcOrigin.with_network_load_balancer(nlb))
+        cloudfront.Distribution(self, "distro",
+            default_behavior=cloudfront.BehaviorOptions(
+                origin=origins.S3Origin(s3_bucket),
+                function_associations=[cloudfront.FunctionAssociation(
+                    function=cf_function,
+                    event_type=cloudfront.FunctionEventType.VIEWER_REQUEST
+                )]
+            )
         )
     '''
 
@@ -33447,8 +33456,8 @@ class Distribution(
         :param cached_methods: HTTP methods to cache for this behavior. Default: CachedMethods.CACHE_GET_HEAD
         :param cache_policy: The cache policy for this behavior. The cache policy determines what values are included in the cache key, and the time-to-live (TTL) values for the cache. Default: CachePolicy.CACHING_OPTIMIZED
         :param compress: Whether you want CloudFront to automatically compress certain files for this cache behavior. See https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html#compressed-content-cloudfront-file-types for file types CloudFront will compress. Default: true
-        :param edge_lambdas: The Lambda@Edge functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
-        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with Lambda@Edge. Default: false
+        :param edge_lambdas: The ``Lambda@Edge`` functions to invoke before serving the contents. Default: - no Lambda functions will be invoked
+        :param enable_grpc: Enables your CloudFront distribution to receive gRPC requests and to proxy them directly to your origins. If the ``enableGrpc`` is set to true, the following restrictions apply: - The ``allowedMethods`` property must be ``AllowedMethods.ALLOW_ALL`` to include POST method because gRPC only supports POST method. - The ``httpVersion`` property must be ``HttpVersion.HTTP2`` or ``HttpVersion.HTTP2_AND_3`` because gRPC only supports versions including HTTP/2. - The ``edgeLambdas`` property can't be specified because gRPC is not supported with ``Lambda@Edge``. Default: false
         :param function_associations: The CloudFront functions to invoke before serving the contents. Default: - no functions will be invoked
         :param origin_request_policy: The origin request policy for this behavior. The origin request policy determines which values (e.g., headers, cookies) are included in requests that CloudFront sends to the origin. Default: - none
         :param realtime_log_config: The real-time log configuration to be attached to this cache behavior. Default: - none
@@ -34349,7 +34358,13 @@ class Distribution(
     @builtins.property
     @jsii.member(jsii_name="domainName")
     def domain_name(self) -> builtins.str:
-        '''The domain name of the Distribution, such as d111111abcdef8.cloudfront.net.'''
+        '''(deprecated) The domain name of the Distribution, such as d111111abcdef8.cloudfront.net.
+
+        :deprecated: - Use ``distributionDomainName`` instead.
+
+        :stability: deprecated
+        :attribute: true
+        '''
         return typing.cast(builtins.str, jsii.get(self, "domainName"))
 
     @builtins.property
@@ -37670,16 +37685,17 @@ def _typecheckingstub__88031486a507fddae1a9cd6ed970521f2a57d7953a1e564c2c5d97b85
 def _typecheckingstub__f5d4750ca4d7703f815ca46be8b91e46ea0b813f42846026dff63e00f3b01302(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -38372,16 +38388,17 @@ def _typecheckingstub__b3781ce8dabcabae80ad6471ada771087884081a0e2fb504e9e94b69b
 def _typecheckingstub__62441d3d3228ae5fb69aaca12e603944f07f9335dae80f70ce3b04e8e353f020(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

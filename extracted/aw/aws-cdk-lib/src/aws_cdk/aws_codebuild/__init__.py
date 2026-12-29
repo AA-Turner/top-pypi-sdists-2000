@@ -419,7 +419,7 @@ You can specify one of the predefined Windows/Linux images by using one
 of the constants such as `WindowsBuildImage.WIN_SERVER_CORE_2019_BASE`,
 `WindowsBuildImage.WINDOWS_BASE_2_0`, `LinuxBuildImage.STANDARD_2_0`,
 `LinuxBuildImage.AMAZON_LINUX_2_5`, `LinuxBuildImage.AMAZON_LINUX_2023_6`, `LinuxBuildImage.STANDARD_7_0`, `LinuxBuildImage.STANDARD_8_0`, `MacBuildImage.BASE_14`, `MacBuildImage.BASE_15`, `MacBuildImage.BASE_26`, `LinuxArmBuildImage.AMAZON_LINUX_2_ARM`, `LinuxArmBuildImage.AMAZON_LINUX_2023_STANDARD_4_0`,
-`LinuxLambdaBuildImage.AMAZON_LINUX_2_NODE_18`, `LinuxLambdaBuildImage.AMAZON_LINUX_2023_NODE_24`, `LinuxArmLambdaBuildImage.AMAZON_LINUX_2_NODE_18` or `LinuxArmLambdaBuildImage.AMAZON_LINUX_2023_NODE_24`.
+`LinuxLambdaBuildImage.AMAZON_LINUX_2_NODE_18`, `LinuxLambdaBuildImage.AMAZON_LINUX_2023_NODE_26`, `LinuxArmLambdaBuildImage.AMAZON_LINUX_2_NODE_18` or `LinuxArmLambdaBuildImage.AMAZON_LINUX_2023_NODE_26`.
 
 Alternatively, you can specify a custom image using one of the static methods on
 `LinuxBuildImage`:
@@ -1739,7 +1739,7 @@ class BuildEnvironment:
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -1841,12 +1841,10 @@ class BuildEnvironment:
     def docker_server(self) -> typing.Optional["DockerServerOptions"]:
         '''The Docker server configuration CodeBuild use to build your Docker image.
 
-        :default: - Doesn't use remote docker server
-
-        :note:
-
         Security groups configured for Docker servers should allow ingress network traffic
         from the VPC configured in the project. They should allow ingress on port 9876.
+
+        :default: - Doesn't use remote docker server
         '''
         result = self._values.get("docker_server")
         return typing.cast(typing.Optional["DockerServerOptions"], result)
@@ -2025,7 +2023,7 @@ class BuildEnvironmentVariable:
                         },
                         "phases": {
                             "build": {
-                                "commands": "export MY_VAR=\"some value\""
+                                "commands": "export MY_VAR=\\"some value\\""
                             }
                         }
                     })
@@ -2105,7 +2103,7 @@ class BuildEnvironmentVariableType(enum.Enum):
                 "version": "0.2",
                 "phases": {
                     "build": {
-                        "commands": ["echo \"Hello, CodeBuild!\""
+                        "commands": ["echo \\"Hello, CodeBuild!\\""
                         ]
                     }
                 }
@@ -2217,7 +2215,7 @@ class BuildSpec(
                 "version": "0.2",
                 "phases": {
                     "build": {
-                        "commands": ["echo \"Hello, CodeBuild!\""
+                        "commands": ["echo \\"Hello, CodeBuild!\\""
                         ]
                     }
                 }
@@ -2287,7 +2285,7 @@ class BuildSpec(
     def from_source_filename(cls, filename: builtins.str) -> "BuildSpec":
         '''Use a file from the source as buildspec.
 
-        Use this if you want to use a file different from 'buildspec.yml'`
+        Use this if you want to use a file different from ``buildspec.yml``
 
         :param filename: -
         '''
@@ -10039,7 +10037,7 @@ class DockerServerOptions:
         '''The Docker server configuration CodeBuild use to build your Docker image.
 
         :param compute_type: The type of compute to use for the docker server. See the ``DockerServerComputeType`` enum for the possible values.
-        :param security_groups: A list of maximum 5 security groups. Default: - no security group
+        :param security_groups: A list of maximum 5 security groups. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - no security group
 
         :exampleMetadata: infused
 
@@ -10124,12 +10122,10 @@ class DockerServerOptions:
     ) -> typing.Optional[typing.List["_aws_ec2_09840e12.ISecurityGroup"]]:
         '''A list of maximum 5 security groups.
 
-        :default: - no security group
-
-        :note:
-
         Security groups configured for Docker servers should allow ingress network traffic
         from the VPC configured in the project. They should allow ingress on port 9876.
+
+        :default: - no security group
         '''
         result = self._values.get("security_groups")
         return typing.cast(typing.Optional[typing.List["_aws_ec2_09840e12.ISecurityGroup"]], result)
@@ -11452,7 +11448,7 @@ class IBuildImage(typing_extensions.Protocol):
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -11549,7 +11545,7 @@ class _IBuildImageProxy:
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -12166,19 +12162,19 @@ class IProject(
         '''Defines a CloudWatch event rule triggered when the build project state changes.
 
         You can filter specific build status events using an event
-        pattern filter on the ``build-status`` detail field:
+        pattern filter on the ``build-status`` detail field::
 
-        const rule = project.onStateChange('OnBuildStarted', { target });
-        rule.addEventPattern({
-        detail: {
-        'build-status': [
-        "IN_PROGRESS",
-        "SUCCEEDED",
-        "FAILED",
-        "STOPPED"
-        ]
-        }
-        });
+              const rule = project.onStateChange('OnBuildStarted', { target });
+              rule.addEventPattern({
+                detail: {
+                  'build-status': [
+                    "IN_PROGRESS",
+                    "SUCCEEDED",
+                    "FAILED",
+                    "STOPPED"
+                  ]
+                }
+              });
 
         You can also use the methods ``onBuildFailed`` and ``onBuildSucceeded`` to define rules for
         these specific state changes.
@@ -12821,19 +12817,19 @@ class _IProjectProxy(
         '''Defines a CloudWatch event rule triggered when the build project state changes.
 
         You can filter specific build status events using an event
-        pattern filter on the ``build-status`` detail field:
+        pattern filter on the ``build-status`` detail field::
 
-        const rule = project.onStateChange('OnBuildStarted', { target });
-        rule.addEventPattern({
-        detail: {
-        'build-status': [
-        "IN_PROGRESS",
-        "SUCCEEDED",
-        "FAILED",
-        "STOPPED"
-        ]
-        }
-        });
+              const rule = project.onStateChange('OnBuildStarted', { target });
+              rule.addEventPattern({
+                detail: {
+                  'build-status': [
+                    "IN_PROGRESS",
+                    "SUCCEEDED",
+                    "FAILED",
+                    "STOPPED"
+                  ]
+                }
+              });
 
         You can also use the methods ``onBuildFailed`` and ``onBuildSucceeded`` to define rules for
         these specific state changes.
@@ -13057,7 +13053,7 @@ class LinuxArmBuildImage(
     You can also specify a custom image using the static method:
 
     - LinuxBuildImage.fromEcrRepository(repo[, tag])
-    - LinuxBuildImage.fromDockerRegistry(image[, { secretsManagerCredentials }])
+    - LinuxBuildImage.fromDockerRegistry(image[, ``{ secretsManagerCredentials }``])
 
     :see: https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-available.html
     :exampleMetadata: fixture=_generated
@@ -13168,7 +13164,7 @@ class LinuxArmBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -13193,7 +13189,7 @@ class LinuxArmBuildImage(
     def AMAZON_LINUX_2_STANDARD_1_0(cls) -> "IBuildImage":
         '''(deprecated) Image "aws/codebuild/amazonlinux2-aarch64-standard:1.0".
 
-        :deprecated: Use {@link LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_3_0 } instead.
+        :deprecated: Use {@link LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_3_0} instead.
 
         :stability: deprecated
         '''
@@ -13294,6 +13290,35 @@ class LinuxArmLambdaBuildImage(
         linux_arm_lambda_build_image = codebuild.LinuxArmLambdaBuildImage.AMAZON_LINUX_2_CORRETTO_11
     '''
 
+    @builtins.property
+    @jsii.member(jsii_name="imagePullPrincipalType")
+    def image_pull_principal_type(self) -> typing.Optional["ImagePullPrincipalType"]:
+        '''The type of principal that CodeBuild will use to pull this build Docker image.
+
+        :default: ImagePullPrincipalType.SERVICE_ROLE
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="repository")
+    def repository(self) -> typing.Optional["_aws_ecr_7549cade.IRepository"]:
+        '''An optional ECR repository that the image is hosted in.
+
+        :default: no repository
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="secretsManagerCredentials")
+    def secrets_manager_credentials(
+        self,
+    ) -> typing.Optional["_aws_secretsmanager_64b8a1c5.ISecret"]:
+        '''The secretsManagerCredentials for access to a private registry.
+
+        :default: no credentials will be used
+        '''
+        return None
+
     @jsii.member(jsii_name="runScriptBuildspec")
     def run_script_buildspec(self, entrypoint: builtins.str) -> "BuildSpec":
         '''Make a buildspec to run the indicated script.
@@ -13323,7 +13348,7 @@ class LinuxArmLambdaBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -13434,6 +13459,13 @@ class LinuxArmLambdaBuildImage(
         return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2023_NODE_24"))
 
     @jsii.python.classproperty
+    @jsii.member(jsii_name="AMAZON_LINUX_2023_NODE_26")
+    @builtins.classmethod
+    def AMAZON_LINUX_2023_NODE_26(cls) -> "IBuildImage":
+        '''The ``aws/codebuild/amazonlinux-aarch64-lambda-standard:nodejs26`` build image.'''
+        return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2023_NODE_26"))
+
+    @jsii.python.classproperty
     @jsii.member(jsii_name="AMAZON_LINUX_2023_PYTHON_3_12")
     @builtins.classmethod
     def AMAZON_LINUX_2023_PYTHON_3_12(cls) -> "IBuildImage":
@@ -13484,7 +13516,7 @@ class LinuxBuildImage(
 
     You can also specify a custom image using one of the static methods:
 
-    - LinuxBuildImage.fromDockerRegistry(image[, { secretsManagerCredentials }])
+    - LinuxBuildImage.fromDockerRegistry(image[, ``{ secretsManagerCredentials }``])
     - LinuxBuildImage.fromEcrRepository(repo[, tag])
     - LinuxBuildImage.fromAsset(parent, id, props)
 
@@ -13571,7 +13603,7 @@ class LinuxBuildImage(
         :param target: Docker target to build to. Default: - no target
         :param extra_hash: Extra information to encode into the fingerprint (e.g. build instructions and other inputs). Default: - hash is only based on the file fingerprint
         :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
         :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
@@ -13701,7 +13733,7 @@ class LinuxBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -13725,7 +13757,7 @@ class LinuxBuildImage(
     @builtins.classmethod
     def AMAZON_LINUX_2(cls) -> "IBuildImage":
         '''
-        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5 } instead.
+        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5} instead.
 
         :stability: deprecated
         '''
@@ -13736,7 +13768,7 @@ class LinuxBuildImage(
     @builtins.classmethod
     def AMAZON_LINUX_2_2(cls) -> "IBuildImage":
         '''
-        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5 } instead.
+        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5} instead.
 
         :stability: deprecated
         '''
@@ -13748,7 +13780,7 @@ class LinuxBuildImage(
     def AMAZON_LINUX_2_3(cls) -> "IBuildImage":
         '''(deprecated) The Amazon Linux 2 x86_64 standard image, version ``3.0``.
 
-        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5 } instead.
+        :deprecated: Use {@link LinuxBuildImage.AMAZON_LINUX_2_5} instead.
 
         :stability: deprecated
         '''
@@ -13774,9 +13806,9 @@ class LinuxBuildImage(
     def AMAZON_LINUX_2_ARM(cls) -> "IBuildImage":
         '''(deprecated) Image "aws/codebuild/amazonlinux2-aarch64-standard:1.0".
 
-        :deprecated: Use {@link LinuxArmBuildImage.AMAZON_LINUX_2_ARM_3 } instead.
+        :deprecated: Use {@link LinuxArmBuildImage.AMAZON_LINUX_2_ARM_3} instead.
 
-        :see: {LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_1_0}
+        :see: ``{LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_1_0}``
         :stability: deprecated
         '''
         return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2_ARM"))
@@ -13787,7 +13819,7 @@ class LinuxBuildImage(
     def AMAZON_LINUX_2_ARM_2(cls) -> "IBuildImage":
         '''Image "aws/codebuild/amazonlinux2-aarch64-standard:2.0".
 
-        :see: {LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_2_0}
+        :see: ``{LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_2_0}``
         '''
         return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2_ARM_2"))
 
@@ -13797,7 +13829,7 @@ class LinuxBuildImage(
     def AMAZON_LINUX_2_ARM_3(cls) -> "IBuildImage":
         '''Image "aws/codebuild/amazonlinux2-aarch64-standard:3.0".
 
-        :see: {LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_3_0}
+        :see: ``{LinuxArmBuildImage.AMAZON_LINUX_2_STANDARD_3_0}``
         '''
         return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2_ARM_3"))
 
@@ -13855,7 +13887,7 @@ class LinuxBuildImage(
     @builtins.classmethod
     def STANDARD_1_0(cls) -> "IBuildImage":
         '''
-        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0 } instead.
+        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0} instead.
 
         :stability: deprecated
         '''
@@ -13866,7 +13898,7 @@ class LinuxBuildImage(
     @builtins.classmethod
     def STANDARD_2_0(cls) -> "IBuildImage":
         '''
-        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0 } instead.
+        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0} instead.
 
         :stability: deprecated
         '''
@@ -13877,7 +13909,7 @@ class LinuxBuildImage(
     @builtins.classmethod
     def STANDARD_3_0(cls) -> "IBuildImage":
         '''
-        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0 } instead.
+        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0} instead.
 
         :stability: deprecated
         '''
@@ -13889,7 +13921,7 @@ class LinuxBuildImage(
     def STANDARD_4_0(cls) -> "IBuildImage":
         '''(deprecated) The ``aws/codebuild/standard:4.0`` build image.
 
-        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0 } instead.
+        :deprecated: Use {@link LinuxBuildImage.STANDARD_7_0} instead.
 
         :stability: deprecated
         '''
@@ -13983,6 +14015,35 @@ class LinuxLambdaBuildImage(
         )
     '''
 
+    @builtins.property
+    @jsii.member(jsii_name="imagePullPrincipalType")
+    def image_pull_principal_type(self) -> typing.Optional["ImagePullPrincipalType"]:
+        '''The type of principal that CodeBuild will use to pull this build Docker image.
+
+        :default: ImagePullPrincipalType.SERVICE_ROLE
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="repository")
+    def repository(self) -> typing.Optional["_aws_ecr_7549cade.IRepository"]:
+        '''An optional ECR repository that the image is hosted in.
+
+        :default: no repository
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="secretsManagerCredentials")
+    def secrets_manager_credentials(
+        self,
+    ) -> typing.Optional["_aws_secretsmanager_64b8a1c5.ISecret"]:
+        '''The secretsManagerCredentials for access to a private registry.
+
+        :default: no credentials will be used
+        '''
+        return None
+
     @jsii.member(jsii_name="runScriptBuildspec")
     def run_script_buildspec(self, entrypoint: builtins.str) -> "BuildSpec":
         '''Make a buildspec to run the indicated script.
@@ -14012,7 +14073,7 @@ class LinuxLambdaBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -14121,6 +14182,13 @@ class LinuxLambdaBuildImage(
     def AMAZON_LINUX_2023_NODE_24(cls) -> "IBuildImage":
         '''The ``aws/codebuild/amazonlinux-x86_64-lambda-standard:nodejs24`` build image.'''
         return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2023_NODE_24"))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="AMAZON_LINUX_2023_NODE_26")
+    @builtins.classmethod
+    def AMAZON_LINUX_2023_NODE_26(cls) -> "IBuildImage":
+        '''The ``aws/codebuild/amazonlinux-x86_64-lambda-standard:nodejs26`` build image.'''
+        return typing.cast("IBuildImage", jsii.sget(cls, "AMAZON_LINUX_2023_NODE_26"))
 
     @jsii.python.classproperty
     @jsii.member(jsii_name="AMAZON_LINUX_2023_PYTHON_3_12")
@@ -14289,7 +14357,7 @@ class MacBuildImage(
 
     You can also specify a custom image using one of the static methods:
 
-    - MacBuildImage.fromDockerRegistry(image[, { secretsManagerCredentials }])
+    - MacBuildImage.fromDockerRegistry(image[, ``{ secretsManagerCredentials }``])
     - MacBuildImage.fromEcrRepository(repo[, tag])
     - MacBuildImage.fromAsset(parent, id, props)
 
@@ -14415,7 +14483,7 @@ class MacBuildImage(
         :param target: Docker target to build to. Default: - no target
         :param extra_hash: Extra information to encode into the fingerprint (e.g. build instructions and other inputs). Default: - hash is only based on the file fingerprint
         :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
         :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
@@ -14516,7 +14584,7 @@ class MacBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -14774,7 +14842,7 @@ class PipelineProjectProps(CommonProjectProps):
                     "version": "0.2",
                     "phases": {
                         "build": {
-                            "commands": ["aws cloudfront create-invalidation --distribution-id ${CLOUDFRONT_ID} --paths \"/*\""
+                            "commands": ["aws cloudfront create-invalidation --distribution-id ${CLOUDFRONT_ID} --paths \\"/*\\""
                             ]
                         }
                     }
@@ -15346,18 +15414,16 @@ class Project(
     ) -> "IProject":
         '''Import a Project defined either outside the CDK, or in a different CDK Stack (and exported using the ``export`` method).
 
+        If you're importing a CodeBuild Project for use
+        in a CodePipeline, make sure the existing Project
+        has permissions to access the S3 Bucket of that Pipeline -
+        otherwise, builds in that Pipeline will always fail.
+
         :param scope: the parent Construct for this Construct.
         :param id: the logical name of this Construct.
         :param project_name: the name of the project to import.
 
         :return: a reference to the existing Project
-
-        :note:
-
-        if you're importing a CodeBuild Project for use
-        in a CodePipeline, make sure the existing Project
-        has permissions to access the S3 Bucket of that Pipeline -
-        otherwise, builds in that Pipeline will always fail.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__6338b19f2d49c3cfdb5ba3adc93d6a519431139a2e333b7372041af94fe9227f)
@@ -16057,19 +16123,19 @@ class Project(
         '''Defines a CloudWatch event rule triggered when the build project state changes.
 
         You can filter specific build status events using an event
-        pattern filter on the ``build-status`` detail field:
+        pattern filter on the ``build-status`` detail field::
 
-        const rule = project.onStateChange('OnBuildStarted', { target });
-        rule.addEventPattern({
-        detail: {
-        'build-status': [
-        "IN_PROGRESS",
-        "SUCCEEDED",
-        "FAILED",
-        "STOPPED"
-        ]
-        }
-        });
+              const rule = project.onStateChange('OnBuildStarted', { target });
+              rule.addEventPattern({
+                detail: {
+                  'build-status': [
+                    "IN_PROGRESS",
+                    "SUCCEEDED",
+                    "FAILED",
+                    "STOPPED"
+                  ]
+                }
+              });
 
         You can also use the methods ``onBuildFailed`` and ``onBuildSucceeded`` to define rules for
         these specific state changes.
@@ -18134,7 +18200,7 @@ class WindowsBuildImage(
 
     You can also specify a custom image using one of the static methods:
 
-    - WindowsBuildImage.fromDockerRegistry(image[, { secretsManagerCredentials }, imageType])
+    - WindowsBuildImage.fromDockerRegistry(image[, ``{ secretsManagerCredentials }``, imageType])
     - WindowsBuildImage.fromEcrRepository(repo[, tag, imageType])
     - WindowsBuildImage.fromAsset(parent, id, props, [, imageType])
 
@@ -18262,7 +18328,7 @@ class WindowsBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -18320,7 +18386,7 @@ class WindowsBuildImage(
     def WINDOWS_BASE_2_0(cls) -> "IBuildImage":
         '''(deprecated) The standard CodeBuild image ``aws/codebuild/windows-base:2.0``, which is based off Windows Server Core 2016.
 
-        :deprecated: {@link WindowsBuildImage.WIN_SERVER_CORE_2019_BASE_3_0 } should be used instead.
+        :deprecated: {@link WindowsBuildImage.WIN_SERVER_CORE_2019_BASE_3_0} should be used instead.
 
         :stability: deprecated
         '''
@@ -19644,6 +19710,26 @@ class LinuxGpuBuildImage(
         )
     '''
 
+    @builtins.property
+    @jsii.member(jsii_name="repository")
+    def repository(self) -> typing.Optional["_aws_ecr_7549cade.IRepository"]:
+        '''An optional ECR repository that the image is hosted in.
+
+        :default: no repository
+        '''
+        return None
+
+    @builtins.property
+    @jsii.member(jsii_name="secretsManagerCredentials")
+    def secrets_manager_credentials(
+        self,
+    ) -> typing.Optional["_aws_secretsmanager_64b8a1c5.ISecret"]:
+        '''The secretsManagerCredentials for access to a private registry.
+
+        :default: no credentials will be used
+        '''
+        return None
+
     @jsii.member(jsii_name="awsDeepLearningContainersImage")
     @builtins.classmethod
     def aws_deep_learning_containers_image(
@@ -19738,7 +19824,7 @@ class LinuxGpuBuildImage(
         :param build_image: The image used for the builds. Default: LinuxBuildImage.STANDARD_7_0
         :param certificate: The location of the PEM-encoded certificate for the build project. Default: - No external certificate is added to the project
         :param compute_type: The type of compute to use for this build. See the ``ComputeType`` enum for the possible values. Default: taken from ``#buildImage#defaultComputeType``
-        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Default: - Doesn't use remote docker server
+        :param docker_server: The Docker server configuration CodeBuild use to build your Docker image. Security groups configured for Docker servers should allow ingress network traffic from the VPC configured in the project. They should allow ingress on port 9876. Default: - Doesn't use remote docker server
         :param environment_variables: The environment variables that your builds can use.
         :param fleet: Fleet resource for a reserved capacity CodeBuild project. Fleets allow for process builds or tests to run immediately and reduces build durations, by reserving compute resources for your projects. You will be charged for the resources in the fleet, even if they are idle. Default: - No fleet will be attached to the project, which will remain on-demand.
         :param host_kernel: The host operating system kernel used for the builds. The host kernel does not affect the build environment operating system, which is determined by the ``buildImage``. Only supported by the ``LINUX_CONTAINER``, ``ARM_CONTAINER``, ``LINUX_EC2`` and ``ARM_EC2`` environment types. Not supported by Windows, Lambda or Mac build images. Default: - the default host kernel chosen by CodeBuild for the build image
@@ -19923,7 +20009,7 @@ class PipelineProject(
                 "version": "0.2",
                 "phases": {
                     "build": {
-                        "commands": ["aws cloudfront create-invalidation --distribution-id ${CLOUDFRONT_ID} --paths \"/*\""
+                        "commands": ["aws cloudfront create-invalidation --distribution-id ${CLOUDFRONT_ID} --paths \\"/*\\""
                         ]
                     }
                 }

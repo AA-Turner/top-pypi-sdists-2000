@@ -15693,7 +15693,7 @@ class TableOptions(SchemaOptions):
 
         :default: false
 
-        :deprecated: use `contributorInsightsSpecification instead
+        :deprecated: use ``contributorInsightsSpecification`` instead
 
         :stability: deprecated
         '''
@@ -16479,7 +16479,7 @@ class TableProps(TableOptions):
 
         :default: false
 
-        :deprecated: use `contributorInsightsSpecification instead
+        :deprecated: use ``contributorInsightsSpecification`` instead
 
         :stability: deprecated
         '''

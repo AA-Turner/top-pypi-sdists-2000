@@ -656,7 +656,7 @@ class CloudFrontTarget(
     ) -> builtins.str:
         '''Get the hosted zone id for the current scope.
 
-        :param scope: - scope in which this resource is defined.
+        :param scope: scope in which this resource is defined.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e952cb31d689e0424d3f21de36bba9e037a41b28afb935bda9111a47be9b9afb)

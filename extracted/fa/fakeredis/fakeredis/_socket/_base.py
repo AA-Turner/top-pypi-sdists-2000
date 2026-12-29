@@ -13,7 +13,7 @@ import redis
 from fakeredis import _msgs as msgs
 from fakeredis._commands import SUPPORTED_COMMANDS, Signature
 from fakeredis._core import CommandItem, FakeServer
-from fakeredis._helpers import QUEUED, NoResponse, SimpleError, SimpleString
+from fakeredis._helpers import QUEUED, NoResponse, PushMessage, SimpleError, SimpleString, decode_command_bytes
 from fakeredis._socket._dragonfly import (
     DRAGONFLY_NO_SCRIPT_COMMANDS,
     DRAGONFLY_NO_TRANSACTION_COMMANDS,
@@ -30,6 +30,18 @@ _file_no_counter = itertools.count(8)
 # Exact types (not subclasses) of reply elements that `_decode_result` has nothing to do for.
 _PLAIN_RESULT_TYPES = frozenset((bytes, int, float, type(None)))
 
+_UNKNOWN_SUBCOMMAND_MSG = "ERR unknown subcommand '{}'. Try {} HELP."
+# Redis 6 and Dragonfly do not tell an unknown subcommand from a wrong number of arguments.
+_UNKNOWN_SUBCOMMAND_MSG6 = "ERR Unknown subcommand or wrong number of arguments for '{}'. Try {} HELP."
+# The container commands that name an unknown subcommand in their error. Those left out answer in some other way.
+_REDIS_CONTAINERS = frozenset(("acl", "client", "command", "config", "pubsub", "script", "xgroup", "xinfo"))
+_CONTAINERS_NAMING_SUBCOMMAND: dict[ServerType, frozenset[str]] = {
+    "redis": _REDIS_CONTAINERS,
+    "valkey": _REDIS_CONTAINERS,
+    "dragonfly": frozenset(("client", "config", "function", "pubsub", "script", "xinfo")),
+    "kividb": frozenset(("acl", "client", "command", "config")),
+}
+
 
 def _get_next_file_no() -> int:
     return next(_file_no_counter)
@@ -38,6 +50,7 @@ def _get_next_file_no() -> int:
 class BaseFakeSocket(NotificationsMixin):
     abort_transaction: Callable[[], None]
     _forget_transaction: Callable[[], None]
+    _clear_watches: Callable[[], None]
     _queueing: bool
     ACCEPTED_COMMANDS_WHILE_PUBSUB: ClassVar[set[str]] = {
         "ping",
@@ -88,6 +101,7 @@ class BaseFakeSocket(NotificationsMixin):
         self._blocked = False
         self._unblock_reason: bytes | None = None
         self._subkey_events = []
+        self._key_events = []
         self._fieldsets = {}
         self._parser = self._parse_commands()
         self._parser.send(None)
@@ -124,6 +138,10 @@ class BaseFakeSocket(NotificationsMixin):
         if responses:
             responses.put(msg)
             self.response_ready.set()
+
+    def put_push(self, msg: list[Any]) -> None:
+        """Queue a pub/sub message. RESP2 has no push type, so there it is a response like any other."""
+        self.put_response(PushMessage(msg) if self._client_info.protocol_version == 3 else msg)
 
     def pause(self) -> None:
         self._paused = True
@@ -181,6 +199,22 @@ class BaseFakeSocket(NotificationsMixin):
             msg += f"'{args}' "
         return SimpleError(msg)
 
+    def _unknown_subcommand(self, fields: list[bytes]) -> SimpleError | None:
+        """The error for a subcommand that its container command does not have, or None if `fields` is not that."""
+        if len(fields) < 2:
+            return None
+        container = decode_command_bytes(fields[0])
+        is_function = container == "function" and self.server_type in ("redis", "valkey") and self.version >= (7,)
+        if container not in _CONTAINERS_NAMING_SUBCOMMAND[self.server_type] and not is_function:
+            return None
+        # redis remaps \r or \n in an error to ' ' to make it legal protocol
+        subcommand = fields[1].decode(errors="replace").replace("\r", " ").replace("\n", " ")
+        if self.server_type == "dragonfly":
+            subcommand = subcommand.upper()
+        names_only_unknown = self.server_type == "kividb" or (self.server_type != "dragonfly" and self.version >= (7,))
+        msg = _UNKNOWN_SUBCOMMAND_MSG if names_only_unknown else _UNKNOWN_SUBCOMMAND_MSG6
+        return SimpleError(msg.format(subcommand[:128], container.upper()))
+
     def _extract_line(self, buf: bytes) -> tuple[bytes, bytes]:
         pos = buf.find(b"\n") + 1
         if pos <= 0:
@@ -232,11 +266,11 @@ class BaseFakeSocket(NotificationsMixin):
         try:
             try:
                 func, sig = self._name_to_func(cmd)
-            except SimpleError:
+            except SimpleError as exc:
                 unknown_command = True
-                raise
+                raise self._unknown_subcommand(fields) or exc from None
             # ACL check
-            self._server.acl.validate_command(self._client_info.user, self._client_info, fields)
+            self._server.acl.validate_command(self._client_info.user, self._client_info, sig, cmd_arguments)
             with self._server.lock:
                 # Clean out old connections
                 while True:
@@ -251,7 +285,9 @@ class BaseFakeSocket(NotificationsMixin):
                 now = time.time()
                 for db in self._server.dbs.values():
                     db.time = now
-                sig.check_arity(cmd_arguments, self.version)
+                if self._server.subscribers or self._server.psubscribers:
+                    self._server.remove_expired_keys()  # so that their events come before those of this command
+                sig.check_arity(cmd_arguments)
                 if self._queueing and self._transaction is not None and msgs.FLAG_TRANSACTION not in sig.flags:
                     if self.server_type == "dragonfly" and cmd in DRAGONFLY_NO_TRANSACTION_COMMANDS:
                         raise SimpleError(msgs.DRAGONFLY_NOT_IN_TRANSACTION_MSG.format(cmd.upper()))
@@ -287,9 +323,10 @@ class BaseFakeSocket(NotificationsMixin):
     ) -> Any:
         command_items: list[CommandItem] = []
         self._subkey_events = []
+        self._key_events = []
         is_dragonfly = self.server_type == "dragonfly"
         try:
-            ret = sig.apply(args, self._db, self.version)
+            ret = sig.apply(args, self._db)
             if from_script and (
                 msgs.FLAG_NO_SCRIPT in sig.flags or (is_dragonfly and sig.name in DRAGONFLY_NO_SCRIPT_COMMANDS)
             ):
@@ -319,6 +356,8 @@ class BaseFakeSocket(NotificationsMixin):
         if is_dragonfly:
             dirty_watched_keys(self._db, sig, command_items)
         self._keyspace_notifications(command_items, sig.name.encode())
+        for event, key in self._key_events:
+            self._server.publish_key_event(self._db_num, event, key)
         self._subkey_notifications(command_items)
         return result
 

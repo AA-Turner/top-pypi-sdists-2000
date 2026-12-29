@@ -28,8 +28,10 @@ def cross_origin(*args: Any, **kwargs: Unpack[CrossOriginOptionsInput]) -> Calla
 
     :param origins:
         The origin, or list of origins to allow requests from.
-        The origin(s) may be regular expressions, case-sensitive strings,
-        or else an asterisk
+        The origin(s) may be regular expressions, case-insensitive strings,
+        or else an asterisk. Regular expressions must match the entire
+        ``Origin`` header (not just a prefix); remember to escape literal dots
+        (e.g., ``r"https://.*\\.example\\.com"``).
 
         Default : '*'
     :type origins: list, string or regex
@@ -61,7 +63,10 @@ def cross_origin(*args: Any, **kwargs: Unpack[CrossOriginOptionsInput]) -> Calla
         `Access-Control-Allow-Credentials` header in responses. This allows
         cookies and credentials to be submitted across domains.
 
-        :note: This option cannot be used in conjunction with a '*' origin
+        **Warning:** Always specify an explicit ``origins`` allowlist when
+        enabling ``supports_credentials=True``. Leaving ``origins`` at the
+        default ``'*'`` reflects arbitrary request ``Origin`` headers with
+        credentials (and raises ``ValueError`` if ``send_wildcard=True``).
 
         Default : False
     :type supports_credentials: bool

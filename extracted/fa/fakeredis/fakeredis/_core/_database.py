@@ -11,8 +11,15 @@ from typing import Any, Callable
 
 
 class Database(MutableMapping):  # type: ignore
-    def __init__(self, lock: threading.Lock | None, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        lock: threading.Lock | None,
+        *args: Any,
+        on_expired: Callable[[bytes], None] | None = None,
+        **kwargs: Any,
+    ) -> None:
         self._dict: dict[bytes, Any] = dict(*args, **kwargs)
+        self._on_expired = on_expired  # called with each key that expires
         self.time = 0.0
         # (expiry, key) for every expiry ever stored, soonest first, so sweeping out expired keys only looks at the
         # ones that are due rather than at every key. Entries are not removed when a key is deleted or its expiry
@@ -24,13 +31,23 @@ class Database(MutableMapping):  # type: ignore
         self._change_callbacks: set[Callable[[], None]] = set()
 
     def swap(self, other: Database) -> None:
+        """Exchange the data of two databases. A key that is in either of them changes for whoever watches it."""
+        for db in (self, other):
+            for key in list(db._watches):
+                if key in self or key in other:
+                    db._mark_watchers(key)
         self._dict, other._dict = other._dict, self._dict
         self._expiry_heap, other._expiry_heap = other._expiry_heap, self._expiry_heap
         self.time, other.time = other.time, self.time
+        self.wake_all()
+        other.wake_all()
 
-    def notify_watch(self, key: bytes) -> None:
+    def _mark_watchers(self, key: bytes) -> None:
         for sock in self._watches.get(key, set()):
             sock.notify_watch()
+
+    def notify_watch(self, key: bytes) -> None:
+        self._mark_watchers(key)
         self.wake_all()
 
     def wake_all(self) -> None:
@@ -71,7 +88,7 @@ class Database(MutableMapping):  # type: ignore
         return item.expireat is not None and item.expireat < self.time
 
     def schedule_expiry(self, key: bytes, expireat: float | None) -> None:
-        """Record that the item stored at `key` now expires at `expireat`, so `_remove_expired` will find it."""
+        """Record that the item stored at `key` now expires at `expireat`, so `remove_expired` will find it."""
         if expireat is None:
             return
         heap = self._expiry_heap
@@ -81,17 +98,25 @@ class Database(MutableMapping):  # type: ignore
             heapq.heapify(heap)
         heapq.heappush(heap, (expireat, key))
 
-    def _remove_expired(self) -> None:
+    def remove_expired(self) -> None:
+        """Remove every key that is due, the one that expired first going first."""
         heap = self._expiry_heap
         while heap and heap[0][0] < self.time:
             _, key = heapq.heappop(heap)
             item = self._dict.get(key)
             if item is not None and self.expired(item):
-                del self._dict[key]
+                self._expire(key)
+
+    def _expire(self, key: bytes) -> None:
+        """Delete a key whose time has come."""
+        del self._dict[key]
+        self._mark_watchers(key)
+        if self._on_expired is not None:
+            self._on_expired(key)
 
     def random_key(self) -> bytes | None:
         """A random live key, or None if there are none, without copying the keys."""
-        self._remove_expired()
+        self.remove_expired()
         if not self._dict:
             return None
         index = random.randrange(len(self._dict))
@@ -100,7 +125,7 @@ class Database(MutableMapping):  # type: ignore
     def __getitem__(self, key: bytes) -> Any:
         item = self._dict[key]
         if self.expired(item):
-            del self._dict[key]
+            self._expire(key)
             raise KeyError(key)
         return item
 
@@ -112,11 +137,11 @@ class Database(MutableMapping):  # type: ignore
         del self._dict[key]
 
     def __iter__(self) -> Iterator[bytes]:
-        self._remove_expired()
+        self.remove_expired()
         return iter(self._dict)
 
     def __len__(self) -> int:
-        self._remove_expired()
+        self.remove_expired()
         return len(self._dict)
 
     # Databases use identity semantics: they are mutable and are keyed by index on the server, never compared by
@@ -144,14 +169,23 @@ class CommandItem:
     It wraps an Item but has extra fields to manage updates and notifications.
     """
 
-    def __init__(self, key: bytes, db: Database, item: CommandItem | None = None, default: Any = None) -> None:
+    def __init__(
+        self,
+        key: bytes,
+        db: Database,
+        item: CommandItem | None = None,
+        default: Any = None,
+        view: bytes | None = None,
+    ) -> None:
+        """`view` is what the command sees in place of the value of `item`, which stays until the command changes it."""
         self._expireat: float | None
         if item is None:
             self._value = default
             self._expireat = None
         else:
-            self._value = item.value
+            self._value = item.value if view is None else view
             self._expireat = item.expireat
+        self._view = view
         self.key = key
         self.db = db
         self._modified = False
@@ -198,7 +232,8 @@ class CommandItem:
                 self.db.pop(self.key, None)
                 return
             item = self.db.setdefault(self.key, Item(None))
-            item.value = self.value
+            if self._view is None or self.value is not self._view:
+                item.value = self.value
             item.expireat = self.expireat
             self.db.schedule_expiry(self.key, self.expireat)
             return

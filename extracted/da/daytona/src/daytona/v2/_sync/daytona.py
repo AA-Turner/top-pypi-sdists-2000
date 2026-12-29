@@ -650,7 +650,11 @@ class Daytona:
         when it is unavailable. With no reservation
         to use it raises :class:`ConflictError` (``NO_ACTIVE_RESERVATION``,
         ``NO_FREE_SLOT``, ``MAC_DISK_FULL``, ``AUTO_RESERVE_LIMIT_REACHED``,
-        ``NO_MAC_AVAILABLE``). ``name``, ``idempotency_key``, ``wait_seconds``
+        ``NO_MAC_AVAILABLE``). ``RESERVATION_UNAVAILABLE``, also a
+        :class:`ConflictError`, means that the Mac of the reservation you named
+        isn't starting sandboxes at the moment: create without ``reservation``
+        to use another of your Macs, or name another reservation.
+        ``name``, ``idempotency_key``, ``wait_seconds``
         and ``create_timeout_seconds`` behave as on :meth:`create`, and like
         :meth:`create` this raises :class:`SandboxTerminalStateError` for a
         terminal response or wait, with ``operation="create"``.
@@ -672,8 +676,12 @@ class Daytona:
 
         ``network_policy`` sets the sandbox's egress policy, as on
         :meth:`create`: it applies from the sandbox's first boot. If the policy
-        cannot be enforced, the API answers ``503``. Change it later with
-        :meth:`Sandbox.update_network_policy`.
+        cannot be enforced, the API answers ``503``. Set ``transparent_tcp=True``
+        in ``outbound_proxy`` to proxy all outbound TCP instead of just web
+        traffic. When enabled, or when creating from an image that received
+        stand-in addresses, use an existing reservation on a supported Mac
+        and omit ``volumes``. Neither ``reservation="new"`` nor auto-reserve
+        is available. Change the policy later with :meth:`Sandbox.update_network_policy`.
 
         ``ca_certificates`` lists CA certificates to trust for TLS in the
         sandbox, each one PEM-encoded X.509 certificate, at most 4. Processes

@@ -542,7 +542,7 @@ class EventBridgePutEventsEntry:
 
         Example::
 
-            ScheduleTargetInput.from_text("{\"instance-id\": \"i-1234567890abcdef0\", \"state\": \"terminated\"}")
+            ScheduleTargetInput.from_text("{\\"instance-id\\": \\"i-1234567890abcdef0\\", \\"state\\": \\"terminated\\"}")
             ScheduleTargetInput.from_object({"Message": "Hello from a friendly event :)"})
         '''
         result = self._values.get("detail")

@@ -490,6 +490,7 @@ class Fingerprint:
     http2_settings: str = ""
     http2_window_update: int = 0
     http2_pseudo_headers_order: str = ""
+    http2_streams: str = ""
     http2_stream_weight: int | None = None
     http2_stream_exclusive: int | None = None
     http2_no_priority: bool = False
@@ -510,13 +511,15 @@ class Fingerprint:
     ws_tls_cert_compression: list[str] | None = None
 
     header_lang: str = ""
+    redirect_header_order: str = ""
+    http3_tls_signature_hashes: list[str] = field(default_factory=list)
 
 
 # fmt: off
 ClientLiteral = Literal[
     # browsers
     "chrome", "firefox", "edge", "brave", "opera", "operamini",
-    "qihoo", "qq", "quark", "safari", "samsung", "sogou", "sogou_ie", "tor"
+    "qihoo", "qq", "quark", "safari", "samsung", "sogou", "sogou_ie", "tor",
     # http client
     "volley", "okhttp", "webview",
     # app with general web view

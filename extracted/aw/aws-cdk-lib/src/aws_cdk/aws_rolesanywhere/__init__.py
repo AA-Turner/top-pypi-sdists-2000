@@ -93,6 +93,7 @@ class CfnCRL(
             name="name",
         
             # the properties below are optional
+            alias_name="aliasName",
             enabled=False,
             tags=[CfnTag(
                 key="key",
@@ -109,6 +110,7 @@ class CfnCRL(
         *,
         crl_data: builtins.str,
         name: builtins.str,
+        alias_name: typing.Optional[builtins.str] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         trust_anchor_arn: typing.Optional[builtins.str] = None,
@@ -119,6 +121,7 @@ class CfnCRL(
         :param id: Construct identifier for this resource (unique in its scope).
         :param crl_data: The x509 v3 specified certificate revocation list (CRL).
         :param name: The name of the certificate revocation list (CRL).
+        :param alias_name: The alias name of the CRL. It must be unique among the CRLs in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param enabled: Specifies whether the certificate revocation list (CRL) is enabled.
         :param tags: A list of tags to attach to the certificate revocation list (CRL).
         :param trust_anchor_arn: The ARN of the TrustAnchor the certificate revocation list (CRL) will provide revocation for.
@@ -130,6 +133,7 @@ class CfnCRL(
         props = CfnCRLProps(
             crl_data=crl_data,
             name=name,
+            alias_name=alias_name,
             enabled=enabled,
             tags=tags,
             trust_anchor_arn=trust_anchor_arn,
@@ -216,6 +220,14 @@ class CfnCRL(
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrAliasArn")
+    def attr_alias_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: AliasArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAliasArn"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrCrlId")
     def attr_crl_id(self) -> builtins.str:
         '''The unique primary identifier of the Crl.
@@ -273,6 +285,19 @@ class CfnCRL(
         jsii.set(self, "name", value)
 
     @builtins.property
+    @jsii.member(jsii_name="aliasName")
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the CRL.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "aliasName"))
+
+    @alias_name.setter
+    def alias_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__95c2d91e3db3b26fa3d2877cc5085067bf010665c580d693b0b52380d526e97b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "aliasName", value)
+
+    @builtins.property
     @jsii.member(jsii_name="enabled")
     def enabled(
         self,
@@ -326,6 +351,7 @@ class CfnCRL(
     name_mapping={
         "crl_data": "crlData",
         "name": "name",
+        "alias_name": "aliasName",
         "enabled": "enabled",
         "tags": "tags",
         "trust_anchor_arn": "trustAnchorArn",
@@ -337,6 +363,7 @@ class CfnCRLProps:
         *,
         crl_data: builtins.str,
         name: builtins.str,
+        alias_name: typing.Optional[builtins.str] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         trust_anchor_arn: typing.Optional[builtins.str] = None,
@@ -345,6 +372,7 @@ class CfnCRLProps:
 
         :param crl_data: The x509 v3 specified certificate revocation list (CRL).
         :param name: The name of the certificate revocation list (CRL).
+        :param alias_name: The alias name of the CRL. It must be unique among the CRLs in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param enabled: Specifies whether the certificate revocation list (CRL) is enabled.
         :param tags: A list of tags to attach to the certificate revocation list (CRL).
         :param trust_anchor_arn: The ARN of the TrustAnchor the certificate revocation list (CRL) will provide revocation for.
@@ -364,6 +392,7 @@ class CfnCRLProps:
                 name="name",
             
                 # the properties below are optional
+                alias_name="aliasName",
                 enabled=False,
                 tags=[CfnTag(
                     key="key",
@@ -376,6 +405,7 @@ class CfnCRLProps:
             type_hints = cached_type_hints(_typecheckingstub__26ed3f37f3e9f738359624c3a5f785fbec8dcaa72621769f31c49a2195c66440)
             check_type(argname="argument crl_data", value=crl_data, expected_type=type_hints["crl_data"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument alias_name", value=alias_name, expected_type=type_hints["alias_name"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument trust_anchor_arn", value=trust_anchor_arn, expected_type=type_hints["trust_anchor_arn"])
@@ -383,6 +413,8 @@ class CfnCRLProps:
             "crl_data": crl_data,
             "name": name,
         }
+        if alias_name is not None:
+            self._values["alias_name"] = alias_name
         if enabled is not None:
             self._values["enabled"] = enabled
         if tags is not None:
@@ -409,6 +441,17 @@ class CfnCRLProps:
         result = self._values.get("name")
         assert result is not None, "Required property 'name' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the CRL.
+
+        It must be unique among the CRLs in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rolesanywhere-crl.html#cfn-rolesanywhere-crl-aliasname
+        '''
+        result = self._values.get("alias_name")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def enabled(
@@ -476,6 +519,7 @@ class CfnProfile(
         
             # the properties below are optional
             accept_role_session_name=False,
+            alias_name="aliasName",
             attribute_mappings=[rolesanywhere.CfnProfile.AttributeMappingProperty(
                 certificate_field="certificateField",
                 mapping_rules=[rolesanywhere.CfnProfile.MappingRuleProperty(
@@ -502,6 +546,7 @@ class CfnProfile(
         name: builtins.str,
         role_arns: typing.Sequence[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]],
         accept_role_session_name: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        alias_name: typing.Optional[builtins.str] = None,
         attribute_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnProfile.AttributeMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         duration_seconds: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
@@ -517,6 +562,7 @@ class CfnProfile(
         :param name: The customer specified name of the resource.
         :param role_arns: A list of IAM role ARNs that can be assumed when this profile is specified in a CreateSession request.
         :param accept_role_session_name: Used to determine if a custom role session name will be accepted in a temporary credential request.
+        :param alias_name: The alias name of the profile. It must be unique among the profiles in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param attribute_mappings: A mapping applied to the authenticating end-entity certificate.
         :param duration_seconds: The number of seconds vended session credentials will be valid for.
         :param enabled: The enabled status of the resource.
@@ -533,6 +579,7 @@ class CfnProfile(
             name=name,
             role_arns=role_arns,
             accept_role_session_name=accept_role_session_name,
+            alias_name=alias_name,
             attribute_mappings=attribute_mappings,
             duration_seconds=duration_seconds,
             enabled=enabled,
@@ -644,6 +691,14 @@ class CfnProfile(
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrAliasArn")
+    def attr_alias_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: AliasArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAliasArn"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrProfileArn")
     def attr_profile_arn(self) -> builtins.str:
         '''The ARN of the profile.
@@ -726,6 +781,19 @@ class CfnProfile(
             type_hints = cached_type_hints(_typecheckingstub__b73e942d39a5b84fc4c5c5ea2f2c292a52e77c9c53c9877b433b70fea88f171d)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "acceptRoleSessionName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="aliasName")
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the profile.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "aliasName"))
+
+    @alias_name.setter
+    def alias_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6751123d113863cf1d38c524b315bbde6f72bc1b236416ffa08f28c86f55d447)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "aliasName", value)
 
     @builtins.property
     @jsii.member(jsii_name="attributeMappings")
@@ -977,6 +1045,7 @@ class CfnProfile(
         "name": "name",
         "role_arns": "roleArns",
         "accept_role_session_name": "acceptRoleSessionName",
+        "alias_name": "aliasName",
         "attribute_mappings": "attributeMappings",
         "duration_seconds": "durationSeconds",
         "enabled": "enabled",
@@ -993,6 +1062,7 @@ class CfnProfileProps:
         name: builtins.str,
         role_arns: typing.Sequence[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]],
         accept_role_session_name: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        alias_name: typing.Optional[builtins.str] = None,
         attribute_mappings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnProfile.AttributeMappingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         duration_seconds: typing.Optional[jsii.Number] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
@@ -1006,6 +1076,7 @@ class CfnProfileProps:
         :param name: The customer specified name of the resource.
         :param role_arns: A list of IAM role ARNs that can be assumed when this profile is specified in a CreateSession request.
         :param accept_role_session_name: Used to determine if a custom role session name will be accepted in a temporary credential request.
+        :param alias_name: The alias name of the profile. It must be unique among the profiles in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param attribute_mappings: A mapping applied to the authenticating end-entity certificate.
         :param duration_seconds: The number of seconds vended session credentials will be valid for.
         :param enabled: The enabled status of the resource.
@@ -1030,6 +1101,7 @@ class CfnProfileProps:
             
                 # the properties below are optional
                 accept_role_session_name=False,
+                alias_name="aliasName",
                 attribute_mappings=[rolesanywhere.CfnProfile.AttributeMappingProperty(
                     certificate_field="certificateField",
                     mapping_rules=[rolesanywhere.CfnProfile.MappingRuleProperty(
@@ -1052,6 +1124,7 @@ class CfnProfileProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument role_arns", value=role_arns, expected_type=type_hints["role_arns"])
             check_type(argname="argument accept_role_session_name", value=accept_role_session_name, expected_type=type_hints["accept_role_session_name"])
+            check_type(argname="argument alias_name", value=alias_name, expected_type=type_hints["alias_name"])
             check_type(argname="argument attribute_mappings", value=attribute_mappings, expected_type=type_hints["attribute_mappings"])
             check_type(argname="argument duration_seconds", value=duration_seconds, expected_type=type_hints["duration_seconds"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
@@ -1065,6 +1138,8 @@ class CfnProfileProps:
         }
         if accept_role_session_name is not None:
             self._values["accept_role_session_name"] = accept_role_session_name
+        if alias_name is not None:
+            self._values["alias_name"] = alias_name
         if attribute_mappings is not None:
             self._values["attribute_mappings"] = attribute_mappings
         if duration_seconds is not None:
@@ -1112,6 +1187,17 @@ class CfnProfileProps:
         '''
         result = self._values.get("accept_role_session_name")
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the profile.
+
+        It must be unique among the profiles in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rolesanywhere-profile.html#cfn-rolesanywhere-profile-aliasname
+        '''
+        result = self._values.get("alias_name")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def attribute_mappings(
@@ -1226,6 +1312,7 @@ class CfnTrustAnchor(
             ),
         
             # the properties below are optional
+            alias_name="aliasName",
             crl_dp_revocation_enabled=False,
             enabled=False,
             notification_settings=[rolesanywhere.CfnTrustAnchor.NotificationSettingProperty(
@@ -1250,6 +1337,7 @@ class CfnTrustAnchor(
         *,
         name: builtins.str,
         source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTrustAnchor.SourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        alias_name: typing.Optional[builtins.str] = None,
         crl_dp_revocation_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         notification_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTrustAnchor.NotificationSettingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -1261,6 +1349,7 @@ class CfnTrustAnchor(
         :param id: Construct identifier for this resource (unique in its scope).
         :param name: The name of the trust anchor.
         :param source: The trust anchor type and its related certificate data.
+        :param alias_name: The alias name of the trust anchor. It must be unique among the trust anchors in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param crl_dp_revocation_enabled: 
         :param enabled: Indicates whether the trust anchor is enabled.
         :param notification_settings: A list of notification settings to be associated to the trust anchor.
@@ -1273,6 +1362,7 @@ class CfnTrustAnchor(
         props = CfnTrustAnchorProps(
             name=name,
             source=source,
+            alias_name=alias_name,
             crl_dp_revocation_enabled=crl_dp_revocation_enabled,
             enabled=enabled,
             notification_settings=notification_settings,
@@ -1381,6 +1471,14 @@ class CfnTrustAnchor(
         return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrAliasArn")
+    def attr_alias_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: AliasArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrAliasArn"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrTrustAnchorArn")
     def attr_trust_anchor_arn(self) -> builtins.str:
         '''The ARN of the trust anchor.
@@ -1450,6 +1548,19 @@ class CfnTrustAnchor(
             type_hints = cached_type_hints(_typecheckingstub__b96b35b1c2f1a1254cda56368cc47ef0b688766951d9ea203e33c12867524fc6)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "source", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="aliasName")
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the trust anchor.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "aliasName"))
+
+    @alias_name.setter
+    def alias_name(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__c4d53cc2c5bfa07f79b4bf91c442bc935a7d088723e56215dd0771989d6459ff)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "aliasName", value)
 
     @builtins.property
     @jsii.member(jsii_name="crlDpRevocationEnabled")
@@ -1802,6 +1913,7 @@ class CfnTrustAnchor(
     name_mapping={
         "name": "name",
         "source": "source",
+        "alias_name": "aliasName",
         "crl_dp_revocation_enabled": "crlDpRevocationEnabled",
         "enabled": "enabled",
         "notification_settings": "notificationSettings",
@@ -1814,6 +1926,7 @@ class CfnTrustAnchorProps:
         *,
         name: builtins.str,
         source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTrustAnchor.SourceProperty", typing.Dict[builtins.str, typing.Any]]],
+        alias_name: typing.Optional[builtins.str] = None,
         crl_dp_revocation_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         notification_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTrustAnchor.NotificationSettingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -1823,6 +1936,7 @@ class CfnTrustAnchorProps:
 
         :param name: The name of the trust anchor.
         :param source: The trust anchor type and its related certificate data.
+        :param alias_name: The alias name of the trust anchor. It must be unique among the trust anchors in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
         :param crl_dp_revocation_enabled: 
         :param enabled: Indicates whether the trust anchor is enabled.
         :param notification_settings: A list of notification settings to be associated to the trust anchor.
@@ -1849,6 +1963,7 @@ class CfnTrustAnchorProps:
                 ),
             
                 # the properties below are optional
+                alias_name="aliasName",
                 crl_dp_revocation_enabled=False,
                 enabled=False,
                 notification_settings=[rolesanywhere.CfnTrustAnchor.NotificationSettingProperty(
@@ -1869,6 +1984,7 @@ class CfnTrustAnchorProps:
             type_hints = cached_type_hints(_typecheckingstub__aecfaf7030b586bd60e26cea2bf3123c06c4f75b114eeece3ea9fa0b08526da7)
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+            check_type(argname="argument alias_name", value=alias_name, expected_type=type_hints["alias_name"])
             check_type(argname="argument crl_dp_revocation_enabled", value=crl_dp_revocation_enabled, expected_type=type_hints["crl_dp_revocation_enabled"])
             check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
             check_type(argname="argument notification_settings", value=notification_settings, expected_type=type_hints["notification_settings"])
@@ -1877,6 +1993,8 @@ class CfnTrustAnchorProps:
             "name": name,
             "source": source,
         }
+        if alias_name is not None:
+            self._values["alias_name"] = alias_name
         if crl_dp_revocation_enabled is not None:
             self._values["crl_dp_revocation_enabled"] = crl_dp_revocation_enabled
         if enabled is not None:
@@ -1907,6 +2025,17 @@ class CfnTrustAnchorProps:
         result = self._values.get("source")
         assert result is not None, "Required property 'source' is missing"
         return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTrustAnchor.SourceProperty"], result)
+
+    @builtins.property
+    def alias_name(self) -> typing.Optional[builtins.str]:
+        '''The alias name of the trust anchor.
+
+        It must be unique among the trust anchors in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rolesanywhere-trustanchor.html#cfn-rolesanywhere-trustanchor-aliasname
+        '''
+        result = self._values.get("alias_name")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def crl_dp_revocation_enabled(
@@ -1978,6 +2107,7 @@ def _typecheckingstub__f35b45debe8136e3de3e7d231f09e2d880d31e3c89eb1adb6a8c5613d
     *,
     crl_data: builtins.str,
     name: builtins.str,
+    alias_name: typing.Optional[builtins.str] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     trust_anchor_arn: typing.Optional[builtins.str] = None,
@@ -2029,6 +2159,12 @@ def _typecheckingstub__f1d928fdb432014275751561985f35592cf848df677c7665616a8cf2f
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__95c2d91e3db3b26fa3d2877cc5085067bf010665c580d693b0b52380d526e97b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__67f67da1cd6496f50acb69ea70845c06791dc58959676ea4d9ad986cf862e13d(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
 ) -> None:
@@ -2051,6 +2187,7 @@ def _typecheckingstub__26ed3f37f3e9f738359624c3a5f785fbec8dcaa72621769f31c49a219
     *,
     crl_data: builtins.str,
     name: builtins.str,
+    alias_name: typing.Optional[builtins.str] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     trust_anchor_arn: typing.Optional[builtins.str] = None,
@@ -2065,6 +2202,7 @@ def _typecheckingstub__15739ec913066dea67815f6297a7c4e3ed351b4df22323a7b46fa138a
     name: builtins.str,
     role_arns: typing.Sequence[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]],
     accept_role_session_name: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    alias_name: typing.Optional[builtins.str] = None,
     attribute_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnProfile.AttributeMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     duration_seconds: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -2134,6 +2272,12 @@ def _typecheckingstub__b73e942d39a5b84fc4c5c5ea2f2c292a52e77c9c53c9877b433b70fea
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__6751123d113863cf1d38c524b315bbde6f72bc1b236416ffa08f28c86f55d447(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a933bc8a589ca2e29de261062eefb4537f3f9eee0b743f26a28b8b55ea20b163(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnProfile.AttributeMappingProperty]]]],
 ) -> None:
@@ -2196,6 +2340,7 @@ def _typecheckingstub__cc8a99a4d25c139ca779820c498d07ef2292a040188712d06b21830cb
     name: builtins.str,
     role_arns: typing.Sequence[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]],
     accept_role_session_name: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    alias_name: typing.Optional[builtins.str] = None,
     attribute_mappings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnProfile.AttributeMappingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     duration_seconds: typing.Optional[jsii.Number] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -2213,6 +2358,7 @@ def _typecheckingstub__0fba7372f75a907053dd110f3529fe09fcae6182a22a6de9556840fb3
     *,
     name: builtins.str,
     source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTrustAnchor.SourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    alias_name: typing.Optional[builtins.str] = None,
     crl_dp_revocation_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     notification_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTrustAnchor.NotificationSettingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -2273,6 +2419,12 @@ def _typecheckingstub__b96b35b1c2f1a1254cda56368cc47ef0b688766951d9ea203e33c1286
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__c4d53cc2c5bfa07f79b4bf91c442bc935a7d088723e56215dd0771989d6459ff(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2fdd0ba0c7856d4881b740db08e06b9203d05e63b10676cf31a8b4caa0438515(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
 ) -> None:
@@ -2327,6 +2479,7 @@ def _typecheckingstub__aecfaf7030b586bd60e26cea2bf3123c06c4f75b114eeece3ea9fa0b0
     *,
     name: builtins.str,
     source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTrustAnchor.SourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    alias_name: typing.Optional[builtins.str] = None,
     crl_dp_revocation_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     notification_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTrustAnchor.NotificationSettingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,

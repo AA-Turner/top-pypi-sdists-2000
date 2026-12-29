@@ -857,7 +857,7 @@ rds.DatabaseInstance(self, "InstanceWithUsernameAndPassword",
     credentials=rds.Credentials.from_password("postgres", SecretValue.ssm_secure("/dbPassword", "1"))
 )
 
-my_secret = secretsmanager.Secret.from_secret_name(self, "DBSecret", "myDBLoginInfo")
+my_secret = secretsmanager.Secret.from_secret_name_v2(self, "DBSecret", "myDBLoginInfo")
 rds.DatabaseInstance(self, "InstanceWithSecretLogin",
     engine=engine,
     vpc=vpc,
@@ -5243,7 +5243,7 @@ class CaCertificate(
     def of(cls, identifier: builtins.str) -> "CaCertificate":
         '''Custom CA certificate.
 
-        :param identifier: - CA certificate identifier.
+        :param identifier: CA certificate identifier.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__5900c7f8a03fc12ffd195c0127ea0596682d0c181849883945d3acd11f44c98f)
@@ -22242,6 +22242,7 @@ class CfnIntegration(
                 "additional_encryption_context_key": "additionalEncryptionContext"
             },
             data_filter="dataFilter",
+            data_rules="dataRules",
             description="description",
             integration_name="integrationName",
             kms_key_id="kmsKeyId",
@@ -22261,6 +22262,7 @@ class CfnIntegration(
         target_arn: builtins.str,
         additional_encryption_context: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
         data_filter: typing.Optional[builtins.str] = None,
+        data_rules: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         integration_name: typing.Optional[builtins.str] = None,
         kms_key_id: typing.Optional[builtins.str] = None,
@@ -22274,6 +22276,7 @@ class CfnIntegration(
         :param target_arn: The ARN of the Redshift data warehouse to use as the target for replication.
         :param additional_encryption_context: An optional set of non-secret key–value pairs that contains additional contextual information about the data. For more information, see `Encryption context <https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#encrypt_context>`_ in the *AWS Key Management Service Developer Guide* . You can only include this parameter if you specify the ``KMSKeyId`` parameter.
         :param data_filter: Data filters for the integration. These filters determine which tables from the source database are sent to the target Amazon Redshift data warehouse.
+        :param data_rules: 
         :param description: A description of the integration.
         :param integration_name: The name of the integration.
         :param kms_key_id: The AWS Key Management System ( AWS KMS) key identifier for the key to use to encrypt the integration. If you don't specify an encryption key, RDS uses a default AWS owned key.
@@ -22288,6 +22291,7 @@ class CfnIntegration(
             target_arn=target_arn,
             additional_encryption_context=additional_encryption_context,
             data_filter=data_filter,
+            data_rules=data_rules,
             description=description,
             integration_name=integration_name,
             kms_key_id=kms_key_id,
@@ -22372,6 +22376,50 @@ class CfnIntegration(
         return typing.cast(builtins.str, jsii.get(self, "attrIntegrationArn"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrStatistics")
+    def attr_statistics(self) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''
+        :cloudformationAttribute: Statistics
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrStatistics"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatisticsReplicationLagMilliseconds")
+    def attr_statistics_replication_lag_milliseconds(self) -> jsii.Number:
+        '''The replication lag of the integration, in milliseconds.
+
+        :cloudformationAttribute: Statistics.ReplicationLagMilliseconds
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrStatisticsReplicationLagMilliseconds"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatisticsTablesDropped")
+    def attr_statistics_tables_dropped(self) -> jsii.Number:
+        '''The number of tables that have been dropped from replication.
+
+        :cloudformationAttribute: Statistics.TablesDropped
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrStatisticsTablesDropped"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatisticsTablesErrored")
+    def attr_statistics_tables_errored(self) -> jsii.Number:
+        '''The number of tables that are in an error state.
+
+        :cloudformationAttribute: Statistics.TablesErrored
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrStatisticsTablesErrored"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrStatisticsTablesReplicating")
+    def attr_statistics_tables_replicating(self) -> jsii.Number:
+        '''The number of tables that are replicating.
+
+        :cloudformationAttribute: Statistics.TablesReplicating
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrStatisticsTablesReplicating"))
+
+    @builtins.property
     @jsii.member(jsii_name="cdkTagManager")
     def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
         '''Tag Manager which manages the tags for this resource.'''
@@ -22451,6 +22499,18 @@ class CfnIntegration(
         jsii.set(self, "dataFilter", value)
 
     @builtins.property
+    @jsii.member(jsii_name="dataRules")
+    def data_rules(self) -> typing.Optional[builtins.str]:
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "dataRules"))
+
+    @data_rules.setter
+    def data_rules(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__321a9ae01c52588ac5c6e0ccda1c6f14d57e23284e0b71db6df6b944dcc5810b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dataRules", value)
+
+    @builtins.property
     @jsii.member(jsii_name="description")
     def description(self) -> typing.Optional[builtins.str]:
         '''A description of the integration.'''
@@ -22505,6 +22565,110 @@ class CfnIntegration(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tags", value)
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_rds.CfnIntegration.IntegrationStatisticsProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "replication_lag_milliseconds": "replicationLagMilliseconds",
+            "tables_dropped": "tablesDropped",
+            "tables_errored": "tablesErrored",
+            "tables_replicating": "tablesReplicating",
+        },
+    )
+    class IntegrationStatisticsProperty:
+        def __init__(
+            self,
+            *,
+            replication_lag_milliseconds: typing.Optional[jsii.Number] = None,
+            tables_dropped: typing.Optional[jsii.Number] = None,
+            tables_errored: typing.Optional[jsii.Number] = None,
+            tables_replicating: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''
+            :param replication_lag_milliseconds: The replication lag of the integration, in milliseconds.
+            :param tables_dropped: The number of tables that have been dropped from replication.
+            :param tables_errored: The number of tables that are in an error state.
+            :param tables_replicating: The number of tables that are replicating.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-rds-integration-integrationstatistics.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_rds as rds
+                
+                integration_statistics_property = rds.CfnIntegration.IntegrationStatisticsProperty(
+                    replication_lag_milliseconds=123,
+                    tables_dropped=123,
+                    tables_errored=123,
+                    tables_replicating=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__dca13b1c809e2fcece8ea9459b1b93611ec38a8fc7371c7e83aa21c2bbdfc0b7)
+                check_type(argname="argument replication_lag_milliseconds", value=replication_lag_milliseconds, expected_type=type_hints["replication_lag_milliseconds"])
+                check_type(argname="argument tables_dropped", value=tables_dropped, expected_type=type_hints["tables_dropped"])
+                check_type(argname="argument tables_errored", value=tables_errored, expected_type=type_hints["tables_errored"])
+                check_type(argname="argument tables_replicating", value=tables_replicating, expected_type=type_hints["tables_replicating"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if replication_lag_milliseconds is not None:
+                self._values["replication_lag_milliseconds"] = replication_lag_milliseconds
+            if tables_dropped is not None:
+                self._values["tables_dropped"] = tables_dropped
+            if tables_errored is not None:
+                self._values["tables_errored"] = tables_errored
+            if tables_replicating is not None:
+                self._values["tables_replicating"] = tables_replicating
+
+        @builtins.property
+        def replication_lag_milliseconds(self) -> typing.Optional[jsii.Number]:
+            '''The replication lag of the integration, in milliseconds.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-rds-integration-integrationstatistics.html#cfn-rds-integration-integrationstatistics-replicationlagmilliseconds
+            '''
+            result = self._values.get("replication_lag_milliseconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def tables_dropped(self) -> typing.Optional[jsii.Number]:
+            '''The number of tables that have been dropped from replication.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-rds-integration-integrationstatistics.html#cfn-rds-integration-integrationstatistics-tablesdropped
+            '''
+            result = self._values.get("tables_dropped")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def tables_errored(self) -> typing.Optional[jsii.Number]:
+            '''The number of tables that are in an error state.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-rds-integration-integrationstatistics.html#cfn-rds-integration-integrationstatistics-tableserrored
+            '''
+            result = self._values.get("tables_errored")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def tables_replicating(self) -> typing.Optional[jsii.Number]:
+            '''The number of tables that are replicating.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-rds-integration-integrationstatistics.html#cfn-rds-integration-integrationstatistics-tablesreplicating
+            '''
+            result = self._values.get("tables_replicating")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IntegrationStatisticsProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_rds.CfnIntegrationProps",
@@ -22514,6 +22678,7 @@ class CfnIntegration(
         "target_arn": "targetArn",
         "additional_encryption_context": "additionalEncryptionContext",
         "data_filter": "dataFilter",
+        "data_rules": "dataRules",
         "description": "description",
         "integration_name": "integrationName",
         "kms_key_id": "kmsKeyId",
@@ -22528,6 +22693,7 @@ class CfnIntegrationProps:
         target_arn: builtins.str,
         additional_encryption_context: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, builtins.str]]] = None,
         data_filter: typing.Optional[builtins.str] = None,
+        data_rules: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         integration_name: typing.Optional[builtins.str] = None,
         kms_key_id: typing.Optional[builtins.str] = None,
@@ -22539,6 +22705,7 @@ class CfnIntegrationProps:
         :param target_arn: The ARN of the Redshift data warehouse to use as the target for replication.
         :param additional_encryption_context: An optional set of non-secret key–value pairs that contains additional contextual information about the data. For more information, see `Encryption context <https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#encrypt_context>`_ in the *AWS Key Management Service Developer Guide* . You can only include this parameter if you specify the ``KMSKeyId`` parameter.
         :param data_filter: Data filters for the integration. These filters determine which tables from the source database are sent to the target Amazon Redshift data warehouse.
+        :param data_rules: 
         :param description: A description of the integration.
         :param integration_name: The name of the integration.
         :param kms_key_id: The AWS Key Management System ( AWS KMS) key identifier for the key to use to encrypt the integration. If you don't specify an encryption key, RDS uses a default AWS owned key.
@@ -22563,6 +22730,7 @@ class CfnIntegrationProps:
                     "additional_encryption_context_key": "additionalEncryptionContext"
                 },
                 data_filter="dataFilter",
+                data_rules="dataRules",
                 description="description",
                 integration_name="integrationName",
                 kms_key_id="kmsKeyId",
@@ -22578,6 +22746,7 @@ class CfnIntegrationProps:
             check_type(argname="argument target_arn", value=target_arn, expected_type=type_hints["target_arn"])
             check_type(argname="argument additional_encryption_context", value=additional_encryption_context, expected_type=type_hints["additional_encryption_context"])
             check_type(argname="argument data_filter", value=data_filter, expected_type=type_hints["data_filter"])
+            check_type(argname="argument data_rules", value=data_rules, expected_type=type_hints["data_rules"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument integration_name", value=integration_name, expected_type=type_hints["integration_name"])
             check_type(argname="argument kms_key_id", value=kms_key_id, expected_type=type_hints["kms_key_id"])
@@ -22590,6 +22759,8 @@ class CfnIntegrationProps:
             self._values["additional_encryption_context"] = additional_encryption_context
         if data_filter is not None:
             self._values["data_filter"] = data_filter
+        if data_rules is not None:
+            self._values["data_rules"] = data_rules
         if description is not None:
             self._values["description"] = description
         if integration_name is not None:
@@ -22643,6 +22814,14 @@ class CfnIntegrationProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rds-integration.html#cfn-rds-integration-datafilter
         '''
         result = self._values.get("data_filter")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def data_rules(self) -> typing.Optional[builtins.str]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rds-integration.html#cfn-rds-integration-datarules
+        '''
+        result = self._values.get("data_rules")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -24734,7 +24913,7 @@ class CommonRotationUserOptions:
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -24821,7 +25000,7 @@ class CommonRotationUserOptions:
     def exclude_characters(self) -> typing.Optional[builtins.str]:
         '''Specifies characters to not include in generated passwords.
 
-        :default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -24889,7 +25068,7 @@ class Credentials(
             generate_secret_string=secretsmanager.SecretStringGenerator(
                 secret_string_template=JSON.stringify({"username": "postgres"}),
                 generate_string_key="password",
-                exclude_characters="/@\""
+                exclude_characters="/@\\""
             )
         )
         # Using the templated secret as credentials
@@ -24921,7 +25100,7 @@ class Credentials(
 
         :param username: -
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         :param secret_name: The name of the secret. Default: - A name is generated by CloudFormation.
         '''
@@ -25002,7 +25181,7 @@ class Credentials(
         :param username: -
         :param password: Password. Do not put passwords in your CDK code directly. Default: - a Secrets Manager generated password
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         :param secret_name: The name of the secret. Default: - A name is generated by CloudFormation.
         '''
@@ -25044,7 +25223,7 @@ class Credentials(
 
         Only used if ``password`` has not been set.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         ...
 
@@ -25126,7 +25305,7 @@ class _CredentialsProxy(Credentials):
 
         Only used if ``password`` has not been set.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "excludeCharacters"))
 
@@ -25205,7 +25384,7 @@ class CredentialsBaseOptions:
         '''Base options for creating Credentials.
 
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         :param secret_name: The name of the secret. Default: - A name is generated by CloudFormation.
 
@@ -25260,7 +25439,7 @@ class CredentialsBaseOptions:
 
         Has no effect if ``password`` has been provided.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -25321,7 +25500,7 @@ class CredentialsFromUsernameOptions(CredentialsBaseOptions):
         '''Options for creating Credentials from a username.
 
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Has no effect if ``password`` has been provided. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         :param secret_name: The name of the secret. Default: - A name is generated by CloudFormation.
         :param password: Password. Do not put passwords in your CDK code directly. Default: - a Secrets Manager generated password
@@ -25382,7 +25561,7 @@ class CredentialsFromUsernameOptions(CredentialsBaseOptions):
 
         Has no effect if ``password`` has been provided.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -33514,7 +33693,7 @@ class DatabaseSecret(
         :param username: The username.
         :param dbname: The database name, if not using the default one. Default: - whatever the secret generates after the attach method is run
         :param encryption_key: The KMS key to use to encrypt the secret. Default: default master key
-        :param exclude_characters: Characters to not include in the generated password. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Characters to not include in the generated password. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param master_secret: The master secret which will be used to rotate this secret. Default: - no master secret information will be included
         :param replace_on_password_criteria_changes: Whether to replace this secret when the criteria for the password change. This is achieved by overriding the logical id of the AWS::SecretsManager::Secret with a hash of the options that influence the password generation. This way a new secret will be created when the password is regenerated and the cluster or instance consuming this secret will have its credentials updated. Default: false
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
@@ -33577,7 +33756,7 @@ class DatabaseSecretProps:
         :param username: The username.
         :param dbname: The database name, if not using the default one. Default: - whatever the secret generates after the attach method is run
         :param encryption_key: The KMS key to use to encrypt the secret. Default: default master key
-        :param exclude_characters: Characters to not include in the generated password. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Characters to not include in the generated password. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param master_secret: The master secret which will be used to rotate this secret. Default: - no master secret information will be included
         :param replace_on_password_criteria_changes: Whether to replace this secret when the criteria for the password change. This is achieved by overriding the logical id of the AWS::SecretsManager::Secret with a hash of the options that influence the password generation. This way a new secret will be created when the password is regenerated and the cluster or instance consuming this secret will have its credentials updated. Default: false
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
@@ -33703,7 +33882,7 @@ class DatabaseSecretProps:
     def exclude_characters(self) -> typing.Optional[builtins.str]:
         '''Characters to not include in the generated password.
 
-        :default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -45156,7 +45335,7 @@ class RotationMultiUserOptions(CommonRotationUserOptions):
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -45227,7 +45406,7 @@ class RotationMultiUserOptions(CommonRotationUserOptions):
     def exclude_characters(self) -> typing.Optional[builtins.str]:
         '''Specifies characters to not include in generated passwords.
 
-        :default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -45318,7 +45497,7 @@ class RotationSingleUserOptions(CommonRotationUserOptions):
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -45333,7 +45512,7 @@ class RotationSingleUserOptions(CommonRotationUserOptions):
             
             instance.add_rotation_single_user(
                 automatically_after=Duration.days(7),  # defaults to 30 days
-                exclude_characters="!@#$%^&*",  # defaults to the set " %+~`#/// here*()|[]{}:;<>?!'/@\"\\"
+                exclude_characters="!@#$%^&*",  # defaults to the set " %+~`#/// here*()|[]{}:;<>?!'/@\\"\\\\"
                 security_group=my_security_group
             )
         '''
@@ -45388,7 +45567,7 @@ class RotationSingleUserOptions(CommonRotationUserOptions):
     def exclude_characters(self) -> typing.Optional[builtins.str]:
         '''Specifies characters to not include in generated passwords.
 
-        :default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -45631,7 +45810,7 @@ class ServerlessCluster(
         :param secret: The secret to rotate. It must be a JSON string with the following format:: { "engine": <required: database engine>, "host": <required: instance host name>, "username": <required: username>, "password": <required: password>, "dbname": <optional: database name>, "port": <optional: if not specified, default port will be used>, "masterarn": <required: the arn of the master secret which will be used to create users/change passwords> }
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -45666,7 +45845,7 @@ class ServerlessCluster(
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -47367,7 +47546,7 @@ class SnapshotCredentials(
 
         :param username: -
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         '''
         if __debug__:
@@ -47399,7 +47578,7 @@ class SnapshotCredentials(
 
         :param username: -
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
         '''
         if __debug__:
@@ -47475,7 +47654,7 @@ class SnapshotCredentials(
 
         Only used if ``generatePassword`` if true.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         ...
 
@@ -47560,7 +47739,7 @@ class _SnapshotCredentialsProxy(SnapshotCredentials):
 
         Only used if ``generatePassword`` if true.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "excludeCharacters"))
 
@@ -47640,7 +47819,7 @@ class SnapshotCredentialsFromGeneratedPasswordOptions:
         '''Options used in the ``SnapshotCredentials.fromGeneratedPassword`` method.
 
         :param encryption_key: KMS encryption key to encrypt the generated secret. Default: - default master key
-        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :param exclude_characters: The characters to exclude from the generated password. Default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         :param replica_regions: A list of regions where to replicate this secret. Default: - Secret is not replicated
 
         :exampleMetadata: infused
@@ -47689,7 +47868,7 @@ class SnapshotCredentialsFromGeneratedPasswordOptions:
     def exclude_characters(self) -> typing.Optional[builtins.str]:
         '''The characters to exclude from the generated password.
 
-        :default: - the DatabaseSecret default exclude character set (" %+~`#$&*()|[]{}:;<>?!'/@"\\")
+        :default: - the DatabaseSecret default exclude character set (a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``)
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -50926,7 +51105,7 @@ class DatabaseClusterFromSnapshot(
         :param secret: The secret to rotate. It must be a JSON string with the following format:: { "engine": <required: database engine>, "host": <required: instance host name>, "username": <required: username>, "password": <required: password>, "dbname": <optional: database name>, "port": <optional: if not specified, default port will be used>, "masterarn": <required: the arn of the master secret which will be used to create users/change passwords> }
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -50963,7 +51142,7 @@ class DatabaseClusterFromSnapshot(
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -52413,7 +52592,7 @@ class DatabaseInstanceFromSnapshot(
         :param secret: The secret to rotate. It must be a JSON string with the following format:: { "engine": <required: database engine>, "host": <required: instance host name>, "username": <required: username>, "password": <required: password>, "dbname": <optional: database name>, "port": <optional: if not specified, default port will be used>, "masterarn": <required: the arn of the master secret which will be used to create users/change passwords> }
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -52448,7 +52627,7 @@ class DatabaseInstanceFromSnapshot(
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -55819,7 +55998,7 @@ class DatabaseCluster(
         :param secret: The secret to rotate. It must be a JSON string with the following format:: { "engine": <required: database engine>, "host": <required: instance host name>, "username": <required: username>, "password": <required: password>, "dbname": <optional: database name>, "port": <optional: if not specified, default port will be used>, "masterarn": <required: the arn of the master secret which will be used to create users/change passwords> }
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -55856,7 +56035,7 @@ class DatabaseCluster(
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -56539,7 +56718,7 @@ class DatabaseInstance(
         :param secret: The secret to rotate. It must be a JSON string with the following format:: { "engine": <required: database engine>, "host": <required: instance host name>, "username": <required: username>, "password": <required: password>, "dbname": <optional: database name>, "port": <optional: if not specified, default port will be used>, "masterarn": <required: the arn of the master secret which will be used to create users/change passwords> }
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -56574,7 +56753,7 @@ class DatabaseInstance(
 
         :param automatically_after: Specifies the number of days after the previous rotation before Secrets Manager triggers the next automatic rotation. Default: - 30 days
         :param endpoint: The VPC interface endpoint to use for the Secrets Manager API. If you enable private DNS hostnames for your VPC private endpoint (the default), you don't need to specify an endpoint. The standard Secrets Manager DNS hostname the Secrets Manager CLI and SDKs use by default (https://secretsmanager..amazonaws.com) automatically resolves to your VPC endpoint. Default: https://secretsmanager..amazonaws.com
-        :param exclude_characters: Specifies characters to not include in generated passwords. Default: " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: Specifies characters to not include in generated passwords. Default: a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param rotate_immediately_on_update: Specifies whether to rotate the secret immediately or wait until the next scheduled rotation window. Default: true
         :param security_group: The security group for the Lambda rotation function. Default: - a new security group is created
         :param vpc_subnets: Where to place the rotation Lambda function. Default: - same placement as instance or cluster
@@ -59866,6 +60045,7 @@ def _typecheckingstub__0596ec891883071cc8cc2bad7e4e8120eefe68f759bfc17fdbfc1a525
     target_arn: builtins.str,
     additional_encryption_context: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
     data_filter: typing.Optional[builtins.str] = None,
+    data_rules: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     integration_name: typing.Optional[builtins.str] = None,
     kms_key_id: typing.Optional[builtins.str] = None,
@@ -59922,6 +60102,12 @@ def _typecheckingstub__8f252e37d51ec7f1680d3efcea4e0b7e52aad4f42ab7602e3513cfddd
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__321a9ae01c52588ac5c6e0ccda1c6f14d57e23284e0b71db6df6b944dcc5810b(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__f153335081bdb228cf54af39607edd8cc138405105c83cea1f20045a38af6740(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -59946,12 +60132,23 @@ def _typecheckingstub__a6b4346bf0db7d57b333211f6a259203a41499bb6b5a1a17f43f88ba7
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__dca13b1c809e2fcece8ea9459b1b93611ec38a8fc7371c7e83aa21c2bbdfc0b7(
+    *,
+    replication_lag_milliseconds: typing.Optional[jsii.Number] = None,
+    tables_dropped: typing.Optional[jsii.Number] = None,
+    tables_errored: typing.Optional[jsii.Number] = None,
+    tables_replicating: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__69f4caa1fd2b447a305e7c18241756ad629a86b97bd052f17e677fc8465d82e9(
     *,
     source_arn: builtins.str,
     target_arn: builtins.str,
     additional_encryption_context: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, builtins.str]]] = None,
     data_filter: typing.Optional[builtins.str] = None,
+    data_rules: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     integration_name: typing.Optional[builtins.str] = None,
     kms_key_id: typing.Optional[builtins.str] = None,

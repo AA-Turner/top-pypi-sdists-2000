@@ -3,8 +3,6 @@ r'''
 
 This module contains a set of classes whose goal is to facilitate working
 with existing CloudFormation templates in the CDK.
-It can be thought of as an extension of the capabilities of the
-[`CfnInclude` class](https://docs.aws.amazon.com/cdk/api/latest/docs/@aws-cdk_core.CfnInclude.html).
 
 ## Basic usage
 
@@ -101,7 +99,7 @@ cfn_bucket = cfn_template.get_resource("Bucket")
 role = iam.Role(self, "Role",
     assumed_by=iam.AnyPrincipal()
 )
-role.add_to_policy(iam.PolicyStatement(
+role.add_to_principal_policy(iam.PolicyStatement(
     actions=["s3:*"],
     resources=[cfn_bucket.attr_arn]
 ))
@@ -420,7 +418,7 @@ role = iam.Role(self, "MyRole",
     assumed_by=iam.AccountRootPrincipal()
 )
 
-role.add_to_policy(iam.PolicyStatement(
+role.add_to_principal_policy(iam.PolicyStatement(
     actions=["s3:GetObject*", "s3:GetBucket*", "s3:List*"
     ],
     resources=[cfn_bucket.attr_arn]
@@ -521,6 +519,9 @@ class CfnInclude(
 
     Example::
 
+        import aws_cdk.cloudformation_include as cfn_inc
+        
+        
         cfn_template = cfn_inc.CfnInclude(self, "Template",
             template_file="my-template.json"
         )
@@ -783,13 +784,11 @@ class CfnIncludeProps:
 
         Example::
 
-            parent_template = cfn_inc.CfnInclude(self, "ParentStack",
-                template_file="path/to/my-parent-template.json",
-                load_nested_stacks={
-                    "ChildStack": cfn_inc.CfnIncludeProps(
-                        template_file="path/to/my-nested-template.json"
-                    )
-                }
+            import aws_cdk.cloudformation_include as cfn_inc
+            
+            
+            cfn_template = cfn_inc.CfnInclude(self, "Template",
+                template_file="my-template.json"
             )
         '''
         if __debug__:

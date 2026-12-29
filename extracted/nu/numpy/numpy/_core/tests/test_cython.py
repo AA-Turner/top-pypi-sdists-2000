@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 
 import numpy as np
-from numpy.testing import IS_EDITABLE, IS_WASM, assert_array_equal
+from numpy.testing import HAS_SUBPROCESSES, IS_64BIT, IS_EDITABLE, assert_array_equal
 from numpy.testing._private.utils import run_subprocess
 
 # This import is copied from random.tests.test_extending
@@ -35,12 +35,11 @@ if IS_EDITABLE:
         allow_module_level=True
     )
 
-
 @pytest.fixture(scope='module')
 def install_temp(tmpdir_factory):
     # Based in part on test_cython from random.tests.test_extending
-    if IS_WASM:
-        pytest.skip("No subprocess")
+    if not HAS_SUBPROCESSES:
+        pytest.skip("platform cannot start subprocesses")
 
     # Build against a copy of the sources placed next to the build dir:
     # meson refers to sources via paths relative to the build dir, and on
@@ -316,7 +315,14 @@ def test_npystring_pack(install_temp):
     """Check that the cython API can write to a vstring array."""
     import checks
 
-    arr = np.array(['a', 'b', 'c'], dtype='T')
+    arr = np.array(['a' * 20, 'b', 'c'], dtype='T')
+    # Exceeds StringDType's per-string size limit.
+    assert checks.npystring_pack(arr, sys.maxsize) == -1
+    assert_array_equal(arr, ['a' * 20, 'b', 'c'])
+    if IS_64BIT:
+        # Requests an impossible allocation below the per-string size limit.
+        assert checks.npystring_pack(arr, 2**55) == -1
+        assert_array_equal(arr, ['a' * 20, 'b', 'c'])
     assert checks.npystring_pack(arr) == 0
 
     # checks.npystring_pack writes to the beginning of the array
@@ -329,6 +335,20 @@ def test_npystring_load(install_temp):
     arr = np.array(['abcd', 'b', 'c'], dtype='T')
     result = checks.npystring_load(arr)
     assert result == 'abcd'
+
+
+def test_npystring_pack_invalid_utf8_width_inference(install_temp):
+    # NpyString_pack does not validate, so width inference can see bytes
+    # that do not decode
+    import checks
+
+    arr = np.array(["abc"], dtype="T")
+    assert checks.npystring_pack_invalid_utf8(arr, b"\xffbc") == 0
+    with pytest.raises(UnicodeDecodeError) as excinfo:
+        arr.astype("U")
+    exc = excinfo.value
+    assert (exc.encoding, exc.object, exc.start, exc.end) == (
+        "utf-8", b"\xffbc", 0, 1)
 
 
 def test_npystring_multiple_allocators(install_temp):

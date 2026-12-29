@@ -2336,6 +2336,7 @@ class CfnCertificateAuthority(
         csr_extensions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.CsrExtensionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         key_storage_security_standard: typing.Optional[builtins.str] = None,
         revocation_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.RevocationConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        service_affiliation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.ServiceAffiliationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         usage_mode: typing.Optional[builtins.str] = None,
     ) -> None:
@@ -2350,6 +2351,7 @@ class CfnCertificateAuthority(
         :param csr_extensions: Specifies information to be added to the extension section of the certificate signing request (CSR).
         :param key_storage_security_standard: Specifies a cryptographic key management compliance standard for handling and protecting CA keys. Default: FIPS_140_2_LEVEL_3_OR_HIGHER .. epigraph:: Some AWS Regions don't support the default value. When you create a CA in these Regions, you must use ``CCPC_LEVEL_1_OR_HIGHER`` for the ``KeyStorageSecurityStandard`` parameter. If you don't, the operation returns an ``InvalidArgsException`` with this message: "A certificate authority cannot be created in this region with the specified security standard." For information about security standard support in different AWS Regions, see `Storage and security compliance of AWS Private CA private keys <https://docs.aws.amazon.com/privateca/latest/userguide/data-protection.html#private-keys>`_ .
         :param revocation_configuration: Information about the Online Certificate Status Protocol (OCSP) configuration or certificate revocation list (CRL) created and maintained by your private CA.
+        :param service_affiliation: The service affiliation of a service-affiliated certificate authority. A service-affiliated certificate authority issues certificates only for the single AWS service named by its affiliation, and requires UsageMode to be set to SERVICE_AFFILIATED at creation. A certificate authority whose affiliation requires multiple Regions (for example, IAM_WORKLOAD_IDENTITY) is created as a multi-Region primary; its Region replicas are created and managed outside CloudFormation, and while any replica exists the certificate authority cannot be deleted, so stack deletion fails until every replica is removed.
         :param tags: Key-value pairs that will be attached to the new private CA. You can associate up to 50 tags with a private CA. For information using tags with IAM to manage permissions, see `Controlling Access Using IAM Tags <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_iam-tags.html>`_ .
         :param usage_mode: Specifies whether the CA issues general-purpose certificates that typically require a revocation mechanism, or short-lived certificates that may optionally omit revocation because they expire quickly. Short-lived certificate validity is limited to seven days. The default value is GENERAL_PURPOSE.
         '''
@@ -2365,6 +2367,7 @@ class CfnCertificateAuthority(
             csr_extensions=csr_extensions,
             key_storage_security_standard=key_storage_security_standard,
             revocation_configuration=revocation_configuration,
+            service_affiliation=service_affiliation,
             tags=tags,
             usage_mode=usage_mode,
         )
@@ -2578,6 +2581,24 @@ class CfnCertificateAuthority(
             type_hints = cached_type_hints(_typecheckingstub__203567ece18e0659c536811874601c021c570afc77b0834d25d2e06ac2849f57)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "revocationConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="serviceAffiliation")
+    def service_affiliation(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.ServiceAffiliationProperty"]]:
+        '''The service affiliation of a service-affiliated certificate authority.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.ServiceAffiliationProperty"]], jsii.get(self, "serviceAffiliation"))
+
+    @service_affiliation.setter
+    def service_affiliation(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.ServiceAffiliationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aa84910e7de0d7cb822ad40db5047335aafcba86367e3b52d92de40d4b7346d3)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "serviceAffiliation", value)
 
     @builtins.property
     @jsii.member(jsii_name="tagsRaw")
@@ -4064,6 +4085,60 @@ class CfnCertificateAuthority(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_acmpca.CfnCertificateAuthority.ServiceAffiliationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"service_affiliation_code": "serviceAffiliationCode"},
+    )
+    class ServiceAffiliationProperty:
+        def __init__(self, *, service_affiliation_code: builtins.str) -> None:
+            '''The service affiliation of a service-affiliated certificate authority.
+
+            A service-affiliated certificate authority issues certificates only for the single AWS service named by its affiliation, and requires UsageMode to be set to SERVICE_AFFILIATED at creation. A certificate authority whose affiliation requires multiple Regions (for example, IAM_WORKLOAD_IDENTITY) is created as a multi-Region primary; its Region replicas are created and managed outside CloudFormation, and while any replica exists the certificate authority cannot be deleted, so stack deletion fails until every replica is removed.
+
+            :param service_affiliation_code: The token that names the single AWS service permitted to issue from the CA.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-acmpca-certificateauthority-serviceaffiliation.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_acmpca as acmpca
+                
+                service_affiliation_property = acmpca.CfnCertificateAuthority.ServiceAffiliationProperty(
+                    service_affiliation_code="serviceAffiliationCode"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__4f483f2569d85d3ce227c2578d3fc5544a05a26e3301959b7ee5e8a31ed52c44)
+                check_type(argname="argument service_affiliation_code", value=service_affiliation_code, expected_type=type_hints["service_affiliation_code"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "service_affiliation_code": service_affiliation_code,
+            }
+
+        @builtins.property
+        def service_affiliation_code(self) -> builtins.str:
+            '''The token that names the single AWS service permitted to issue from the CA.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-acmpca-certificateauthority-serviceaffiliation.html#cfn-acmpca-certificateauthority-serviceaffiliation-serviceaffiliationcode
+            '''
+            result = self._values.get("service_affiliation_code")
+            assert result is not None, "Required property 'service_affiliation_code' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ServiceAffiliationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_acmpca.CfnCertificateAuthority.SubjectProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -4665,6 +4740,7 @@ class CfnCertificateAuthorityActivationProps:
         "csr_extensions": "csrExtensions",
         "key_storage_security_standard": "keyStorageSecurityStandard",
         "revocation_configuration": "revocationConfiguration",
+        "service_affiliation": "serviceAffiliation",
         "tags": "tags",
         "usage_mode": "usageMode",
     },
@@ -4680,6 +4756,7 @@ class CfnCertificateAuthorityProps:
         csr_extensions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.CsrExtensionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         key_storage_security_standard: typing.Optional[builtins.str] = None,
         revocation_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.RevocationConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        service_affiliation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCertificateAuthority.ServiceAffiliationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         usage_mode: typing.Optional[builtins.str] = None,
     ) -> None:
@@ -4692,6 +4769,7 @@ class CfnCertificateAuthorityProps:
         :param csr_extensions: Specifies information to be added to the extension section of the certificate signing request (CSR).
         :param key_storage_security_standard: Specifies a cryptographic key management compliance standard for handling and protecting CA keys. Default: FIPS_140_2_LEVEL_3_OR_HIGHER .. epigraph:: Some AWS Regions don't support the default value. When you create a CA in these Regions, you must use ``CCPC_LEVEL_1_OR_HIGHER`` for the ``KeyStorageSecurityStandard`` parameter. If you don't, the operation returns an ``InvalidArgsException`` with this message: "A certificate authority cannot be created in this region with the specified security standard." For information about security standard support in different AWS Regions, see `Storage and security compliance of AWS Private CA private keys <https://docs.aws.amazon.com/privateca/latest/userguide/data-protection.html#private-keys>`_ .
         :param revocation_configuration: Information about the Online Certificate Status Protocol (OCSP) configuration or certificate revocation list (CRL) created and maintained by your private CA.
+        :param service_affiliation: The service affiliation of a service-affiliated certificate authority. A service-affiliated certificate authority issues certificates only for the single AWS service named by its affiliation, and requires UsageMode to be set to SERVICE_AFFILIATED at creation. A certificate authority whose affiliation requires multiple Regions (for example, IAM_WORKLOAD_IDENTITY) is created as a multi-Region primary; its Region replicas are created and managed outside CloudFormation, and while any replica exists the certificate authority cannot be deleted, so stack deletion fails until every replica is removed.
         :param tags: Key-value pairs that will be attached to the new private CA. You can associate up to 50 tags with a private CA. For information using tags with IAM to manage permissions, see `Controlling Access Using IAM Tags <https://docs.aws.amazon.com/IAM/latest/UserGuide/access_iam-tags.html>`_ .
         :param usage_mode: Specifies whether the CA issues general-purpose certificates that typically require a revocation mechanism, or short-lived certificates that may optionally omit revocation because they expire quickly. Short-lived certificate validity is limited to seven days. The default value is GENERAL_PURPOSE.
 
@@ -4731,6 +4809,7 @@ class CfnCertificateAuthorityProps:
             check_type(argname="argument csr_extensions", value=csr_extensions, expected_type=type_hints["csr_extensions"])
             check_type(argname="argument key_storage_security_standard", value=key_storage_security_standard, expected_type=type_hints["key_storage_security_standard"])
             check_type(argname="argument revocation_configuration", value=revocation_configuration, expected_type=type_hints["revocation_configuration"])
+            check_type(argname="argument service_affiliation", value=service_affiliation, expected_type=type_hints["service_affiliation"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument usage_mode", value=usage_mode, expected_type=type_hints["usage_mode"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -4745,6 +4824,8 @@ class CfnCertificateAuthorityProps:
             self._values["key_storage_security_standard"] = key_storage_security_standard
         if revocation_configuration is not None:
             self._values["revocation_configuration"] = revocation_configuration
+        if service_affiliation is not None:
+            self._values["service_affiliation"] = service_affiliation
         if tags is not None:
             self._values["tags"] = tags
         if usage_mode is not None:
@@ -4833,6 +4914,19 @@ class CfnCertificateAuthorityProps:
         '''
         result = self._values.get("revocation_configuration")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.RevocationConfigurationProperty"]], result)
+
+    @builtins.property
+    def service_affiliation(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.ServiceAffiliationProperty"]]:
+        '''The service affiliation of a service-affiliated certificate authority.
+
+        A service-affiliated certificate authority issues certificates only for the single AWS service named by its affiliation, and requires UsageMode to be set to SERVICE_AFFILIATED at creation. A certificate authority whose affiliation requires multiple Regions (for example, IAM_WORKLOAD_IDENTITY) is created as a multi-Region primary; its Region replicas are created and managed outside CloudFormation, and while any replica exists the certificate authority cannot be deleted, so stack deletion fails until every replica is removed.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-acmpca-certificateauthority.html#cfn-acmpca-certificateauthority-serviceaffiliation
+        '''
+        result = self._values.get("service_affiliation")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCertificateAuthority.ServiceAffiliationProperty"]], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -5740,6 +5834,7 @@ def _typecheckingstub__a6947ebcc03e9e02f9fc5dee73eaa3cd88dd10713851f61d2ce61f621
     csr_extensions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.CsrExtensionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     key_storage_security_standard: typing.Optional[builtins.str] = None,
     revocation_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.RevocationConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    service_affiliation: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.ServiceAffiliationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     usage_mode: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -5808,6 +5903,12 @@ def _typecheckingstub__be8e4d5ae1e7416c87aef05e06dfd53984f27b32f1d6ac821bb176da7
 
 def _typecheckingstub__203567ece18e0659c536811874601c021c570afc77b0834d25d2e06ac2849f57(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnCertificateAuthority.RevocationConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aa84910e7de0d7cb822ad40db5047335aafcba86367e3b52d92de40d4b7346d3(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnCertificateAuthority.ServiceAffiliationProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -5938,6 +6039,13 @@ def _typecheckingstub__3b8bd7c76f7f0154f73285d0a3cebdc5be93c7168017624ee216b2e39
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__4f483f2569d85d3ce227c2578d3fc5544a05a26e3301959b7ee5e8a31ed52c44(
+    *,
+    service_affiliation_code: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2fe22c69366f0a777e4079f3471779342ff021a43565fd6a2cc33bd8cb705970(
     *,
     common_name: typing.Optional[builtins.str] = None,
@@ -6032,6 +6140,7 @@ def _typecheckingstub__052831322c2ba10fea8b5f47de894be5f1f8c54474bf38a71f380e37f
     csr_extensions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.CsrExtensionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     key_storage_security_standard: typing.Optional[builtins.str] = None,
     revocation_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.RevocationConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    service_affiliation: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCertificateAuthority.ServiceAffiliationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     usage_mode: typing.Optional[builtins.str] = None,
 ) -> None:

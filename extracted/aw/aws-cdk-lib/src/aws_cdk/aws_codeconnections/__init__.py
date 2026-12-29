@@ -103,6 +103,7 @@ class CfnConnection(
         
             # the properties below are optional
             host_arn="hostArn",
+            provider_endpoint="providerEndpoint",
             provider_type="providerType",
             tags=[CfnTag(
                 key="key",
@@ -118,6 +119,7 @@ class CfnConnection(
         *,
         connection_name: builtins.str,
         host_arn: typing.Optional[builtins.str] = None,
+        provider_endpoint: typing.Optional[builtins.str] = None,
         provider_type: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -127,6 +129,7 @@ class CfnConnection(
         :param id: Construct identifier for this resource (unique in its scope).
         :param connection_name: The name of the connection. Connection names must be unique in an AWS account .
         :param host_arn: The Amazon Resource Name (ARN) of the host associated with the connection.
+        :param provider_endpoint: The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.
         :param provider_type: The name of the external provider where your third-party code repository is configured.
         :param tags: Specifies the tags applied to a connection.
         '''
@@ -137,6 +140,7 @@ class CfnConnection(
         props = CfnConnectionProps(
             connection_name=connection_name,
             host_arn=host_arn,
+            provider_endpoint=provider_endpoint,
             provider_type=provider_type,
             tags=tags,
         )
@@ -283,6 +287,19 @@ class CfnConnection(
         jsii.set(self, "hostArn", value)
 
     @builtins.property
+    @jsii.member(jsii_name="providerEndpoint")
+    def provider_endpoint(self) -> typing.Optional[builtins.str]:
+        '''The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "providerEndpoint"))
+
+    @provider_endpoint.setter
+    def provider_endpoint(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__85f1b4505bc4aa34366281e6e6d9828ad564bd17ce6241893211280618f2f6ac)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "providerEndpoint", value)
+
+    @builtins.property
     @jsii.member(jsii_name="providerType")
     def provider_type(self) -> typing.Optional[builtins.str]:
         '''The name of the external provider where your third-party code repository is configured.'''
@@ -318,6 +335,7 @@ class CfnConnection(
     name_mapping={
         "connection_name": "connectionName",
         "host_arn": "hostArn",
+        "provider_endpoint": "providerEndpoint",
         "provider_type": "providerType",
         "tags": "tags",
     },
@@ -328,6 +346,7 @@ class CfnConnectionProps:
         *,
         connection_name: builtins.str,
         host_arn: typing.Optional[builtins.str] = None,
+        provider_endpoint: typing.Optional[builtins.str] = None,
         provider_type: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
@@ -335,6 +354,7 @@ class CfnConnectionProps:
 
         :param connection_name: The name of the connection. Connection names must be unique in an AWS account .
         :param host_arn: The Amazon Resource Name (ARN) of the host associated with the connection.
+        :param provider_endpoint: The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.
         :param provider_type: The name of the external provider where your third-party code repository is configured.
         :param tags: Specifies the tags applied to a connection.
 
@@ -353,6 +373,7 @@ class CfnConnectionProps:
             
                 # the properties below are optional
                 host_arn="hostArn",
+                provider_endpoint="providerEndpoint",
                 provider_type="providerType",
                 tags=[CfnTag(
                     key="key",
@@ -364,6 +385,7 @@ class CfnConnectionProps:
             type_hints = cached_type_hints(_typecheckingstub__4ac62d1262e0fc9d7647548096d4e83c0367271b1f1be70c2119c14ec99b3dde)
             check_type(argname="argument connection_name", value=connection_name, expected_type=type_hints["connection_name"])
             check_type(argname="argument host_arn", value=host_arn, expected_type=type_hints["host_arn"])
+            check_type(argname="argument provider_endpoint", value=provider_endpoint, expected_type=type_hints["provider_endpoint"])
             check_type(argname="argument provider_type", value=provider_type, expected_type=type_hints["provider_type"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -371,6 +393,8 @@ class CfnConnectionProps:
         }
         if host_arn is not None:
             self._values["host_arn"] = host_arn
+        if provider_endpoint is not None:
+            self._values["provider_endpoint"] = provider_endpoint
         if provider_type is not None:
             self._values["provider_type"] = provider_type
         if tags is not None:
@@ -395,6 +419,15 @@ class CfnConnectionProps:
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-codeconnections-connection.html#cfn-codeconnections-connection-hostarn
         '''
         result = self._values.get("host_arn")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def provider_endpoint(self) -> typing.Optional[builtins.str]:
+        '''The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-codeconnections-connection.html#cfn-codeconnections-connection-providerendpoint
+        '''
+        result = self._values.get("provider_endpoint")
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
@@ -945,6 +978,7 @@ def _typecheckingstub__da00c1ce515c51afa7843809dadd2cb48a76e0e91dd2a8096cc430768
     *,
     connection_name: builtins.str,
     host_arn: typing.Optional[builtins.str] = None,
+    provider_endpoint: typing.Optional[builtins.str] = None,
     provider_type: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
@@ -987,6 +1021,12 @@ def _typecheckingstub__6c6c22c4d5132fe518d2a74aed1b6d9c89f7a2fbb163195a459d8af87
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__85f1b4505bc4aa34366281e6e6d9828ad564bd17ce6241893211280618f2f6ac(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2ec396e84dc4ee92669ed87aa685780cf9af74b974c8d0d7f12b0c1196dc17d6(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -1003,6 +1043,7 @@ def _typecheckingstub__4ac62d1262e0fc9d7647548096d4e83c0367271b1f1be70c2119c14ec
     *,
     connection_name: builtins.str,
     host_arn: typing.Optional[builtins.str] = None,
+    provider_endpoint: typing.Optional[builtins.str] = None,
     provider_type: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

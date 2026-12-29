@@ -595,6 +595,39 @@ class _IFunctionRefProxy(
 typing.cast(typing.Any, IFunctionRef).__jsii_proxy_class__ = lambda : _IFunctionRefProxy
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_lambda.ILayerRef")
+class ILayerRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a Layer.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="layerRef")
+    def layer_ref(self) -> "LayerReference":
+        '''A reference to a Layer resource.'''
+        ...
+
+
+class _ILayerRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a Layer.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_lambda.ILayerRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="layerRef")
+    def layer_ref(self) -> "LayerReference":
+        '''A reference to a Layer resource.'''
+        return typing.cast("LayerReference", jsii.get(self, "layerRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ILayerRef).__jsii_proxy_class__ = lambda : _ILayerRefProxy
+
+
 @jsii.interface(
     jsii_type="aws-cdk-lib.interfaces.aws_lambda.ILayerVersionPermissionRef"
 )
@@ -1057,6 +1090,55 @@ class _IWebFunctionRevisionRefProxy(
 
 # Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
 typing.cast(typing.Any, IWebFunctionRevisionRef).__jsii_proxy_class__ = lambda : _IWebFunctionRevisionRefProxy
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_lambda.LayerReference",
+    jsii_struct_bases=[],
+    name_mapping={"layer_arn": "layerArn"},
+)
+class LayerReference:
+    def __init__(self, *, layer_arn: builtins.str) -> None:
+        '''A reference to a Layer resource.
+
+        :param layer_arn: The Arn of the Layer resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_lambda as interfaces_lambda
+            
+            layer_reference = interfaces_lambda.LayerReference(
+                layer_arn="layerArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__f23316066bb0df472048cbbd965d4935ed609f6c8d7342abfd3a7fe051a48a2d)
+            check_type(argname="argument layer_arn", value=layer_arn, expected_type=type_hints["layer_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "layer_arn": layer_arn,
+        }
+
+    @builtins.property
+    def layer_arn(self) -> builtins.str:
+        '''The Arn of the Layer resource.'''
+        result = self._values.get("layer_arn")
+        assert result is not None, "Required property 'layer_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "LayerReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
 
 
 @jsii.data_type(
@@ -1790,6 +1872,7 @@ __all__ = [
     "IEventInvokeConfigRef",
     "IEventSourceMappingRef",
     "IFunctionRef",
+    "ILayerRef",
     "ILayerVersionPermissionRef",
     "ILayerVersionRef",
     "IMicrovmImageRef",
@@ -1804,6 +1887,7 @@ __all__ = [
     "IWebFunctionEndpointRef",
     "IWebFunctionRef",
     "IWebFunctionRevisionRef",
+    "LayerReference",
     "LayerVersionPermissionReference",
     "LayerVersionReference",
     "MicrovmImageReference",
@@ -1864,6 +1948,13 @@ def _typecheckingstub__2622d2568fff85e244bc224e1e86796ca1a12d869401ce912f5ed6c1b
     *,
     function_arn: builtins.str,
     function_name: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f23316066bb0df472048cbbd965d4935ed609f6c8d7342abfd3a7fe051a48a2d(
+    *,
+    layer_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1968,5 +2059,5 @@ def _typecheckingstub__07297b4f50f251ad77c407dbd8fb66167d358dac1ef6778d68cb3008a
     """Type checking stubs"""
     pass
 
-for cls in [IAliasRef, ICapacityProviderRef, ICodeSigningConfigRef, IEventInvokeConfigRef, IEventSourceMappingRef, IFunctionRef, ILayerVersionPermissionRef, ILayerVersionRef, IMicrovmImageRef, INetworkConnectorRef, IPermissionRef, IResourcePolicyRef, IRuntimeAliasRef, IRuntimeRef, IRuntimeVersionRef, IUrlRef, IVersionRef, IWebFunctionEndpointRef, IWebFunctionRef, IWebFunctionRevisionRef]:
+for cls in [IAliasRef, ICapacityProviderRef, ICodeSigningConfigRef, IEventInvokeConfigRef, IEventSourceMappingRef, IFunctionRef, ILayerRef, ILayerVersionPermissionRef, ILayerVersionRef, IMicrovmImageRef, INetworkConnectorRef, IPermissionRef, IResourcePolicyRef, IRuntimeAliasRef, IRuntimeRef, IRuntimeVersionRef, IUrlRef, IVersionRef, IWebFunctionEndpointRef, IWebFunctionRef, IWebFunctionRevisionRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

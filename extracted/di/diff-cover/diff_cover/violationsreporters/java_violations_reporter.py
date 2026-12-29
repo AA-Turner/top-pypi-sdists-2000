@@ -101,11 +101,13 @@ class FindbugsXmlDriver(QualityDriver):
             xml_document = etree.fromstring("".join(report))
             bugs = xml_document.findall(".//BugInstance")
             for bug in bugs:
-                category = bug.get("category")
-                short_message = bug.find("ShortMessage").text
                 line = bug.find("SourceLine")
+                if line is None:
+                    continue
                 if line.get("start") is None or line.get("end") is None:
                     continue
+                category = bug.get("category")
+                short_message = bug.findtext("ShortMessage") or bug.get("type")
                 start = int(line.get("start"))
                 end = int(line.get("end"))
                 for line_number in range(start, end + 1):
@@ -127,6 +129,8 @@ class FindbugsXmlDriver(QualityDriver):
 
 
 class PmdXmlDriver(QualityDriver):
+    REPORT_NAMESPACE = "http://pmd.sourceforge.net/report/2.0.0"
+
     def __init__(self):
         """
         See super for args
@@ -144,9 +148,16 @@ class PmdXmlDriver(QualityDriver):
         violations_dict = defaultdict(list)
         for report in reports:
             xml_document = etree.fromstring("".join(report))
-            node_files = xml_document.findall(".//file")
+            if xml_document.tag == "pmd":
+                namespaces = {}
+            elif xml_document.tag == f"{{{self.REPORT_NAMESPACE}}}pmd":
+                namespaces = {"": self.REPORT_NAMESPACE}
+            else:
+                continue
+
+            node_files = xml_document.findall(".//file", namespaces)
             for node_file in node_files:
-                for error in node_file.findall("violation"):
+                for error in node_file.findall("violation", namespaces):
                     line_number = error.get("beginline")
                     rule = error.get("rule")
                     message = error.text.strip()

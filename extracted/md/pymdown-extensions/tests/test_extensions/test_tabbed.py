@@ -1,5 +1,8 @@
 """Test cases for Tabbed."""
 from .. import util
+import markdown
+import unittest
+from unittest import mock
 from pymdownx.slugs import slugify
 
 
@@ -758,3 +761,85 @@ class TestLegacyTabGroupDetection(util.MdCase):
             ''',  # noqa: E501
             True
         )
+
+
+class TestTabSlugsGroupDetection(util.MdCase):
+    """Test that the tab slugger only processes groups created by Tabbed."""
+
+    extension = ['pymdownx.tabbed', 'pymdownx.blocks.html', 'toc']
+    extension_configs = {'pymdownx.tabbed': {'slugify': slugify(case='lower')}}
+
+    def test_manual_tabbed_class_with_label(self):
+        """An unrelated container may share the tab CSS class."""
+
+        self.check_markdown(
+            R'''
+            //// html | div.tabbed-set
+            /// html | label
+            Manual choice
+            ///
+            ////
+
+            === "Automatic"
+                Content
+            ''',
+            R'''
+            <div class="tabbed-set"><label>Manual choice</label></div>
+            <div class="tabbed-set" data-tabs="1:1"><input checked="checked" id="automatic" name="__tabbed_1" type="radio" /><label for="automatic">Automatic</label><div class="tabbed-content">
+            <p>Content</p>
+            </div>
+            </div>
+            ''',  # noqa: E501
+            True
+        )
+
+    def test_html_ids_preserved(self):
+        """Test that the IDs of HTML using the tab classes are not replaced."""
+
+        self.check_markdown(
+            R'''
+            ///// html | div.tabbed-set
+            /// html | input#mine[type=radio]
+            ///
+            /// html | label[for=mine]
+            Manual choice
+            ///
+            /////
+
+            === "Automatic"
+                Content
+            ''',
+            R'''
+            <div class="tabbed-set"><input id="mine" type="radio" /><label for="mine">Manual choice</label></div>
+            <div class="tabbed-set" data-tabs="1:1"><input checked="checked" id="automatic" name="__tabbed_1" type="radio" /><label for="automatic">Automatic</label><div class="tabbed-content">
+            <p>Content</p>
+            </div>
+            </div>
+            ''',  # noqa: E501
+            True
+        )
+
+
+class TestRepeatedTests(unittest.TestCase):
+    """Test blocks of text that are tested again for every line that is removed from the start."""
+
+    def test_lines(self):
+        """Test that the remaining lines are not searched again."""
+
+        for line in ('# a\n', '***\n', '---\n'):
+            for end in ('', 'x ==='):
+                with self.subTest(line=line, end=end):
+                    md = markdown.Markdown(extensions=['pymdownx.tabbed'])
+                    search = md.parser.blockprocessors['tabbed'].start_search
+                    search.pattern = mock.Mock(wraps=search.pattern)
+                    md.convert(line * 200 + end)
+                    self.assertLess(search.pattern.search.call_count, 10)
+
+    def test_found_after_lines(self):
+        """Test that the syntax is still found after other lines and across documents."""
+
+        md = markdown.Markdown(extensions=['pymdownx.tabbed'])
+        for text in ('# a\n# b\nx === "Title"', '# a\n# b\n=== "Title"\n    text', '=== "Title"\n    text'):
+            with self.subTest(text=text):
+                html = md.reset().convert(text)
+                self.assertEqual('<div class="tabbed-set"' in html, 'x ===' not in text)

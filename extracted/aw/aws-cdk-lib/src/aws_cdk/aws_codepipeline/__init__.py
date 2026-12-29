@@ -10928,7 +10928,7 @@ class Rule(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_codepipeline.Rule
     ) -> None:
         '''Creates a new Rule instance.
 
-        :param commands: The shell commands to run with your commands rule in CodePipeline. All commands are supported except multi-line formats. While CodeBuild logs and permissions are used, you do not need to create any resources in CodeBuild. Default: - No commands
+        :param commands: The shell commands to run with your commands rule in CodePipeline. All commands are supported except multi-line formats. While CodeBuild logs and permissions are used, you do not need to create any resources in CodeBuild. Using compute time for this action will incur separate charges in AWS CodeBuild. Default: - No commands
         :param configuration: The action configuration fields for the rule. This can include custom parameters specific to the rule type. Default: - No configuration
         :param input_artifacts: The input artifacts fields for the rule, such as specifying an input file for the rule. Each string in the array represents an artifact name that this rule will use as input. Default: - No input artifacts
         :param name: The name of the rule that is created for the condition. Must be unique within the pipeline. Default: - A unique name will be generated
@@ -10937,7 +10937,7 @@ class Rule(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_codepipeline.Rule
         :param role: The IAM role that the rule will use to execute its actions. The role must have sufficient permissions to perform the rule's tasks. Default: - A new role will be created
         :param version: The version of the rule to use. Different versions may have different features or behaviors. Default: '1'
 
-        :throws: {Error} If the rule name is invalid
+        :throws: If the rule name is invalid
         '''
         props = RuleProps(
             commands=commands,
@@ -10956,7 +10956,7 @@ class Rule(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_codepipeline.Rule
     def reference(self) -> builtins.str:
         '''Returns a reference to the rule that can be used in pipeline stage conditions.
 
-        :return: A string in the format "#{rule.ruleName}" that can be used to reference this rule
+        :return: A string in the format ``"#{rule.ruleName}"`` that can be used to reference this rule
         '''
         return typing.cast(builtins.str, jsii.invoke(self, "reference", []))
 
@@ -10996,7 +10996,7 @@ class RuleProps:
     ) -> None:
         '''Properties for defining a CodePipeline Rule.
 
-        :param commands: The shell commands to run with your commands rule in CodePipeline. All commands are supported except multi-line formats. While CodeBuild logs and permissions are used, you do not need to create any resources in CodeBuild. Default: - No commands
+        :param commands: The shell commands to run with your commands rule in CodePipeline. All commands are supported except multi-line formats. While CodeBuild logs and permissions are used, you do not need to create any resources in CodeBuild. Using compute time for this action will incur separate charges in AWS CodeBuild. Default: - No commands
         :param configuration: The action configuration fields for the rule. This can include custom parameters specific to the rule type. Default: - No configuration
         :param input_artifacts: The input artifacts fields for the rule, such as specifying an input file for the rule. Each string in the array represents an artifact name that this rule will use as input. Default: - No input artifacts
         :param name: The name of the rule that is created for the condition. Must be unique within the pipeline. Default: - A unique name will be generated
@@ -11106,9 +11106,9 @@ class RuleProps:
         All commands are supported except multi-line formats. While CodeBuild logs and permissions are used,
         you do not need to create any resources in CodeBuild.
 
-        :default: - No commands
+        Using compute time for this action will incur separate charges in AWS CodeBuild.
 
-        :remarks: Using compute time for this action will incur separate charges in AWS CodeBuild.
+        :default: - No commands
         '''
         result = self._values.get("commands")
         return typing.cast(typing.Optional[typing.List[builtins.str]], result)

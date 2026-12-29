@@ -89,14 +89,10 @@ class CfnNamespace(
 
     - **Permissions** - You must have the ``s3tables:CreateNamespace`` permission to use this operation.
     - **Cloud Development Kit** - To use S3 Tables AWS CDK constructs, add the ``@aws-cdk/aws-s3tables-alpha`` dependency with one of the following options:
-    - NPM: `npm i
+    - NPM: ``npm i @aws-cdk/aws-s3tables-alpha``
+    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-namespace.html
-    :aws-cdk:
-
-    /aws-s3tables-alpha`
-
-    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
     :cloudformationResource: AWS::S3Tables::Namespace
     :exampleMetadata: fixture=_generated
 
@@ -1495,14 +1491,10 @@ class CfnTable(
        Additionally, If you choose SSE-KMS encryption you must grant the S3 Tables maintenance principal access to your KMS key. For more information, see `Permissions requirements for S3 Tables SSE-KMS encryption <https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables-kms-permissions.html>`_ .
 
     - **Cloud Development Kit** - To use S3 Tables AWS CDK constructs, add the ``@aws-cdk/aws-s3tables-alpha`` dependency with one of the following options:
-    - NPM: `npm i
+    - NPM: ``npm i @aws-cdk/aws-s3tables-alpha``
+    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-table.html
-    :aws-cdk:
-
-    /aws-s3tables-alpha`
-
-    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
     :cloudformationResource: AWS::S3Tables::Table
     :exampleMetadata: fixture=_generated
 
@@ -3131,14 +3123,10 @@ class CfnTableBucket(
     - **Permissions** - - You must have the ``s3tables:CreateTableBucket`` permission to use this operation.
     - If you use this operation with the optional ``encryptionConfiguration`` parameter you must have the ``s3tables:PutTableBucketEncryption`` permission.
     - **Cloud Development Kit** - To use S3 Tables AWS CDK constructs, add the ``@aws-cdk/aws-s3tables-alpha`` dependency with one of the following options:
-    - NPM: `npm i
+    - NPM: ``npm i @aws-cdk/aws-s3tables-alpha``
+    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-tablebucket.html
-    :aws-cdk:
-
-    /aws-s3tables-alpha`
-
-    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
     :cloudformationResource: AWS::S3Tables::TableBucket
     :exampleMetadata: fixture=_generated
 
@@ -3173,7 +3161,12 @@ class CfnTableBucket(
                 role="role",
                 rules=[s3tables.CfnTableBucket.ReplicationRuleProperty(
                     destinations=[s3tables.CfnTableBucket.ReplicationDestinationProperty(
-                        destination_table_bucket_arn="destinationTableBucketArn"
+                        destination_table_bucket_arn="destinationTableBucketArn",
+        
+                        # the properties below are optional
+                        metrics=s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                            status="status"
+                        )
                     )]
                 )]
             ),
@@ -3774,7 +3767,12 @@ class CfnTableBucket(
                     role="role",
                     rules=[s3tables.CfnTableBucket.ReplicationRuleProperty(
                         destinations=[s3tables.CfnTableBucket.ReplicationDestinationProperty(
-                            destination_table_bucket_arn="destinationTableBucketArn"
+                            destination_table_bucket_arn="destinationTableBucketArn",
+                
+                            # the properties below are optional
+                            metrics=s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                                status="status"
+                            )
                         )]
                     )]
                 )
@@ -3824,13 +3822,22 @@ class CfnTableBucket(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_s3tables.CfnTableBucket.ReplicationDestinationProperty",
         jsii_struct_bases=[],
-        name_mapping={"destination_table_bucket_arn": "destinationTableBucketArn"},
+        name_mapping={
+            "destination_table_bucket_arn": "destinationTableBucketArn",
+            "metrics": "metrics",
+        },
     )
     class ReplicationDestinationProperty:
-        def __init__(self, *, destination_table_bucket_arn: builtins.str) -> None:
+        def __init__(
+            self,
+            *,
+            destination_table_bucket_arn: builtins.str,
+            metrics: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTableBucket.ReplicationMetricsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
             '''A replication destination.
 
             :param destination_table_bucket_arn: The ARN of the destination table bucket.
+            :param metrics: Specifies the replication metrics configuration for a destination.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-tablebucket-replicationdestination.html
             :exampleMetadata: fixture=_generated
@@ -3842,15 +3849,23 @@ class CfnTableBucket(
                 from aws_cdk import aws_s3tables as s3tables
                 
                 replication_destination_property = s3tables.CfnTableBucket.ReplicationDestinationProperty(
-                    destination_table_bucket_arn="destinationTableBucketArn"
+                    destination_table_bucket_arn="destinationTableBucketArn",
+                
+                    # the properties below are optional
+                    metrics=s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                        status="status"
+                    )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__c8497604e9271923eb6550061b92e02210ba5c01bac7953fee25f6924d5ead53)
                 check_type(argname="argument destination_table_bucket_arn", value=destination_table_bucket_arn, expected_type=type_hints["destination_table_bucket_arn"])
+                check_type(argname="argument metrics", value=metrics, expected_type=type_hints["metrics"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "destination_table_bucket_arn": destination_table_bucket_arn,
             }
+            if metrics is not None:
+                self._values["metrics"] = metrics
 
         @builtins.property
         def destination_table_bucket_arn(self) -> builtins.str:
@@ -3862,6 +3877,17 @@ class CfnTableBucket(
             assert result is not None, "Required property 'destination_table_bucket_arn' is missing"
             return typing.cast(builtins.str, result)
 
+        @builtins.property
+        def metrics(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTableBucket.ReplicationMetricsProperty"]]:
+            '''Specifies the replication metrics configuration for a destination.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-tablebucket-replicationdestination.html#cfn-s3tables-tablebucket-replicationdestination-metrics
+            '''
+            result = self._values.get("metrics")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTableBucket.ReplicationMetricsProperty"]], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -3870,6 +3896,58 @@ class CfnTableBucket(
 
         def __repr__(self) -> str:
             return "ReplicationDestinationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3tables.CfnTableBucket.ReplicationMetricsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"status": "status"},
+    )
+    class ReplicationMetricsProperty:
+        def __init__(self, *, status: builtins.str) -> None:
+            '''Specifies the replication metrics configuration for a destination.
+
+            :param status: The status of the replication metrics configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-tablebucket-replicationmetrics.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3tables as s3tables
+                
+                replication_metrics_property = s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                    status="status"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d97c2a3187eec986088918a7af325c42db6c783e1c4654daebc2e3c7b313061a)
+                check_type(argname="argument status", value=status, expected_type=type_hints["status"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "status": status,
+            }
+
+        @builtins.property
+        def status(self) -> builtins.str:
+            '''The status of the replication metrics configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3tables-tablebucket-replicationmetrics.html#cfn-s3tables-tablebucket-replicationmetrics-status
+            '''
+            result = self._values.get("status")
+            assert result is not None, "Required property 'status' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ReplicationMetricsProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -3899,7 +3977,12 @@ class CfnTableBucket(
                 
                 replication_rule_property = s3tables.CfnTableBucket.ReplicationRuleProperty(
                     destinations=[s3tables.CfnTableBucket.ReplicationDestinationProperty(
-                        destination_table_bucket_arn="destinationTableBucketArn"
+                        destination_table_bucket_arn="destinationTableBucketArn",
+                
+                        # the properties below are optional
+                        metrics=s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                            status="status"
+                        )
                     )]
                 )
             '''
@@ -4158,14 +4241,10 @@ class CfnTableBucketPolicy(
 
     - **Permissions** - You must have the ``s3tables:PutTableBucketPolicy`` permission to use this operation.
     - **Cloud Development Kit** - To use S3 Tables AWS CDK constructs, add the ``@aws-cdk/aws-s3tables-alpha`` dependency with one of the following options:
-    - NPM: `npm i
+    - NPM: ``npm i @aws-cdk/aws-s3tables-alpha``
+    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-tablebucketpolicy.html
-    :aws-cdk:
-
-    /aws-s3tables-alpha`
-
-    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
     :cloudformationResource: AWS::S3Tables::TableBucketPolicy
     :exampleMetadata: fixture=_generated
 
@@ -4445,7 +4524,12 @@ class CfnTableBucketProps:
                     role="role",
                     rules=[s3tables.CfnTableBucket.ReplicationRuleProperty(
                         destinations=[s3tables.CfnTableBucket.ReplicationDestinationProperty(
-                            destination_table_bucket_arn="destinationTableBucketArn"
+                            destination_table_bucket_arn="destinationTableBucketArn",
+            
+                            # the properties below are optional
+                            metrics=s3tables.CfnTableBucket.ReplicationMetricsProperty(
+                                status="status"
+                            )
                         )]
                     )]
                 ),
@@ -4606,14 +4690,10 @@ class CfnTablePolicy(
 
     - **Permissions** - You must have the ``s3tables:PutTablePolicy`` permission to use this operation.
     - **Cloud Development Kit** - To use S3 Tables AWS CDK constructs, add the ``@aws-cdk/aws-s3tables-alpha`` dependency with one of the following options:
-    - NPM: `npm i
+    - NPM: ``npm i @aws-cdk/aws-s3tables-alpha``
+    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3tables-tablepolicy.html
-    :aws-cdk:
-
-    /aws-s3tables-alpha`
-
-    - Yarn: ``yarn add @aws-cdk/aws-s3tables-alpha``
     :cloudformationResource: AWS::S3Tables::TablePolicy
     :exampleMetadata: fixture=_generated
 
@@ -5691,6 +5771,14 @@ def _typecheckingstub__e2186ff62db969914d25b4efdb80b80293d6f5f158f0ba2791c2ab968
 def _typecheckingstub__c8497604e9271923eb6550061b92e02210ba5c01bac7953fee25f6924d5ead53(
     *,
     destination_table_bucket_arn: builtins.str,
+    metrics: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnTableBucket.ReplicationMetricsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d97c2a3187eec986088918a7af325c42db6c783e1c4654daebc2e3c7b313061a(
+    *,
+    status: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

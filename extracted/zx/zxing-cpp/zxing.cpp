@@ -91,12 +91,12 @@ static PyType_Slot ImageView_slots[] = {
 
 // MARK: - Reader
 
-auto read_barcodes_impl(nb::object _image, const BarcodeFormats& formats, bool try_rotate, bool try_invert, bool try_downscale,
+auto read_barcodes_impl(nb::object _image, const BarcodeFormats* formats, bool try_rotate, bool try_invert, bool try_downscale,
 						bool try_denoise, TextMode text_mode, Binarizer binarizer, bool is_pure, EanAddOnSymbol ean_add_on_symbol,
 						bool return_errors, uint8_t max_number_of_symbols = 0xff)
 {
 	const auto opts = ReaderOptions()
-		.formats(formats)
+		.formats(formats ? *formats : BarcodeFormats{})
 		.tryRotate(try_rotate)
 		.tryInvert(try_invert)
 		.tryDownscale(try_downscale)
@@ -235,7 +235,7 @@ auto read_barcodes_impl(nb::object _image, const BarcodeFormats& formats, bool t
 	return ReadBarcodes({bytes, width, height, imgfmt, rowStride, pixStride}, opts);
 }
 
-std::optional<Barcode> read_barcode(nb::object _image, const BarcodeFormats& formats, bool try_rotate, bool try_downscale,
+std::optional<Barcode> read_barcode(nb::object _image, const BarcodeFormats* formats, bool try_rotate, bool try_downscale,
 									bool try_invert, TextMode text_mode, Binarizer binarizer, bool is_pure,
 									EanAddOnSymbol ean_add_on_symbol, bool return_errors, bool try_denoise)
 {
@@ -244,7 +244,7 @@ std::optional<Barcode> read_barcode(nb::object _image, const BarcodeFormats& for
 	return res.empty() ? std::nullopt : std::optional(res.front());
 }
 
-Barcodes read_barcodes(nb::object _image, const BarcodeFormats& formats, bool try_rotate, bool try_downscale, bool try_invert,
+Barcodes read_barcodes(nb::object _image, const BarcodeFormats* formats, bool try_rotate, bool try_downscale, bool try_invert,
 					   TextMode text_mode, Binarizer binarizer, bool is_pure, EanAddOnSymbol ean_add_on_symbol, bool return_errors,
 					   bool try_denoise)
 {
@@ -263,7 +263,7 @@ Barcode create_barcode(nb::object content, BarcodeFormat format, const nb::kwarg
 	else if (nb::isinstance<nb::bytes>(content)) {
 		// TODO: fix CreateBarcodeFromBytes overload
 		auto content_bytes = nb::cast<nb::bytes>(content);
-		return CreateBarcodeFromBytes(content_bytes.data(), content_bytes.size(), cOpts);
+		return CreateBarcodeFromBytes(content_bytes.data(), Size(content_bytes), cOpts);
 	} else
 		nb::raise_type_error("Invalid input: only 'str' and 'bytes' supported.");
 }
@@ -521,7 +521,7 @@ NB_MODULE(zxingcpp, m)
 		":rtype: list[zxingcpp.BarcodeFormat]");
 	m.def("read_barcode", &read_barcode,
 		nb::arg("image"),
-		nb::arg("formats") = BarcodeFormats{},
+		nb::arg("formats").none() = nb::none(),
 		nb::arg("try_rotate") = true,
 		nb::arg("try_downscale") = true,
 		nb::arg("try_invert") = true,
@@ -571,7 +571,7 @@ NB_MODULE(zxingcpp, m)
 	);
 	m.def("read_barcodes", &read_barcodes,
 		nb::arg("image"),
-		nb::arg("formats") = BarcodeFormats{},
+		nb::arg("formats").none() = nb::none(),
 		nb::arg("try_rotate") = true,
 		nb::arg("try_downscale") = true,
 		nb::arg("try_invert") = true,
@@ -657,7 +657,7 @@ NB_MODULE(zxingcpp, m)
 				if (buffer.dtype() != nb::dtype<uint8_t>())
 					nb::raise_type_error("Incompatible buffer format '%s': expected a uint8_t array.", ToString(buffer.dtype()).c_str());
 
-				new (self) ImageView(static_cast<const uint8_t*>(buffer.data()), buffer.size(), width, height, format, rowStride, pixStride);
+				new (self) ImageView(static_cast<const uint8_t*>(buffer.data()), Size(buffer), width, height, format, rowStride, pixStride);
 			},
 			nb::arg("buffer"),
 			nb::arg("width"),

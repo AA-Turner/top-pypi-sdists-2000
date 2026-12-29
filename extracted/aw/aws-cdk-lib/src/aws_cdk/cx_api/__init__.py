@@ -995,7 +995,7 @@ class CloudArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AssetManifestProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
@@ -1020,7 +1020,7 @@ class CloudArtifact(
                     trace=["trace"]
                 )]
             },
-            properties=AwsCloudFormationStackProperties(
+            properties=AssetManifestProperties(
                 file="file",
         
                 # the properties below are optional
@@ -1087,8 +1087,8 @@ class CloudArtifact(
     ) -> typing.Optional["CloudArtifact"]:
         '''Returns a subclass of ``CloudArtifact`` based on the artifact type defined in the artifact manifest.
 
-        :param assembly: - The cloud assembly from which to load the artifact.
-        :param id: - The artifact ID.
+        :param assembly: The cloud assembly from which to load the artifact.
+        :param id: The artifact ID.
         :param type: The type of artifact.
         :param additional_metadata_file: A file with additional metadata entries. The schema of this file is exactly the same as the type of the ``metadata`` field. In other words, that file contains an object mapping construct paths to arrays of metadata entries. Default: - no additional metadata
         :param dependencies: IDs of artifacts that must be deployed before this artifact. Default: - no dependencies.
@@ -1211,7 +1211,7 @@ class CloudAssembly(
     ) -> None:
         '''Reads a cloud assembly from the specified directory.
 
-        :param directory: - The root directory of the assembly.
+        :param directory: The root directory of the assembly.
         :param skip_enum_check: Skip enum checks. This means you may read enum values you don't know about yet. Make sure to always check the values of enums you encounter in the manifest. Default: false
         :param skip_version_check: Skip the version check. This means you may read a newer cloud assembly than the CX API is designed to support, and your application may not be aware of all features that in use in the Cloud Assembly. Default: false
         :param topo_sort: Topologically sort all artifacts. This parameter is only respected by the constructor of ``CloudAssembly``. The property lives here for backwards compatibility reasons. Default: true
@@ -1241,7 +1241,7 @@ class CloudAssembly(
         This function will normally be called automatically during Node process
         exit and so you don't need to call this. However, some test environments do
         not properly trigger Node's ``exit`` event. Notably: Jest does not trigger
-        the ``exit`` event (`https://github.com/jestjs/jest/issues/10927 <https://github.com/jestjs/jest/issues/10927>`_).
+        the ``exit`` event (https://github.com/jestjs/jest/issues/10927).
 
 
         Cleaning up temporary directories in jest
@@ -1286,7 +1286,7 @@ class CloudAssembly(
     def get_nested_assembly(self, artifact_id: builtins.str) -> "CloudAssembly":
         '''Returns a nested assembly.
 
-        :param artifact_id: - The artifact ID of the nested assembly.
+        :param artifact_id: The artifact ID of the nested assembly.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f303b13d87775fd1d362c0be6661fb685434df6fe5e86613a878ccc458c13c4a)
@@ -1300,7 +1300,7 @@ class CloudAssembly(
     ) -> "NestedCloudAssemblyArtifact":
         '''Returns a nested assembly artifact.
 
-        :param artifact_id: - The artifact ID of the nested assembly.
+        :param artifact_id: The artifact ID of the nested assembly.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__ca1be00ea6d5a6a3181e15cd3a7f56176d04c8f133fb678d50aac534642ef410)
@@ -1314,7 +1314,7 @@ class CloudAssembly(
     ) -> "CloudFormationStackArtifact":
         '''Returns a CloudFormation stack artifact from this assembly.
 
-        :param artifact_id: - the artifact id of the stack (can be obtained through ``stack.artifactId``).
+        :param artifact_id: the artifact id of the stack (can be obtained through ``stack.artifactId``).
 
         :return: a ``CloudFormationStackArtifact`` object.
 
@@ -1334,7 +1334,7 @@ class CloudAssembly(
 
         Will only search the current assembly.
 
-        :param stack_name: - the name of the CloudFormation stack.
+        :param stack_name: the name of the CloudFormation stack.
 
         :return: a ``CloudFormationStackArtifact`` object.
 
@@ -1362,7 +1362,7 @@ class CloudAssembly(
     def try_get_artifact(self, id: builtins.str) -> typing.Optional["CloudArtifact"]:
         '''Attempts to find an artifact with a specific identity.
 
-        :param id: - The artifact ID.
+        :param id: The artifact ID.
 
         :return: A ``CloudArtifact`` object or ``undefined`` if the artifact does not exist in this assembly.
         '''
@@ -1453,7 +1453,7 @@ class CloudAssemblyBuilder(
     ) -> None:
         '''Initializes a cloud assembly builder.
 
-        :param outdir: - The output directory, uses temporary directory if undefined.
+        :param outdir: The output directory, uses temporary directory if undefined.
         :param asset_outdir: Use the given asset output directory. Default: - Same as the manifest outdir
         :param parent_builder: If this builder is for a nested assembly, the parent assembly builder. Default: - This is a root assembly
         '''
@@ -1481,7 +1481,7 @@ class CloudAssemblyBuilder(
     ) -> None:
         '''Adds an artifact into the cloud assembly.
 
-        :param id: - The ID of the artifact.
+        :param id: The ID of the artifact.
         :param type: The type of artifact.
         :param additional_metadata_file: A file with additional metadata entries. The schema of this file is exactly the same as the type of the ``metadata`` field. In other words, that file contains an object mapping construct paths to arrays of metadata entries. Default: - no additional metadata
         :param dependencies: IDs of artifacts that must be deployed before this artifact. Default: - no dependencies.
@@ -1649,7 +1649,7 @@ class CloudFormationStackArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AssetManifestProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
@@ -1674,7 +1674,7 @@ class CloudFormationStackArtifact(
                     trace=["trace"]
                 )]
             },
-            properties=AwsCloudFormationStackProperties(
+            properties=AssetManifestProperties(
                 file="file",
         
                 # the properties below are optional
@@ -2874,7 +2874,7 @@ class NestedCloudAssemblyArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AssetManifestProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
@@ -2899,7 +2899,7 @@ class NestedCloudAssemblyArtifact(
                     trace=["trace"]
                 )]
             },
-            properties=AwsCloudFormationStackProperties(
+            properties=AssetManifestProperties(
                 file="file",
         
                 # the properties below are optional
@@ -3207,7 +3207,7 @@ class TreeCloudArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AssetManifestProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
@@ -3232,7 +3232,7 @@ class TreeCloudArtifact(
                     trace=["trace"]
                 )]
             },
-            properties=AwsCloudFormationStackProperties(
+            properties=AssetManifestProperties(
                 file="file",
         
                 # the properties below are optional
@@ -3919,7 +3919,7 @@ class AssetManifestArtifact(
 
     Example::
 
-        from aws_cdk.cloud_assembly_schema import MetadataEntry, AwsCloudFormationStackProperties
+        from aws_cdk.cloud_assembly_schema import MetadataEntry, AssetManifestProperties
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import cloud_assembly_schema
@@ -3944,7 +3944,7 @@ class AssetManifestArtifact(
                     trace=["trace"]
                 )]
             },
-            properties=AwsCloudFormationStackProperties(
+            properties=AssetManifestProperties(
                 file="file",
         
                 # the properties below are optional

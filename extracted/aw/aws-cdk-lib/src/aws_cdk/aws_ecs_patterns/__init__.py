@@ -272,7 +272,7 @@ queue_processing_ec2_service = ecs_patterns.QueueProcessingEc2Service(self, "Ser
     image=ecs.ContainerImage.from_registry("test"),
     command=["-c", "4", "amazon.com"],
     enable_logging=False,
-    desired_task_count=2,
+    min_scaling_capacity=2,
     environment={
         "TEST_ENVIRONMENT_VARIABLE1": "test environment variable 1 value",
         "TEST_ENVIRONMENT_VARIABLE2": "test environment variable 2 value"
@@ -294,7 +294,7 @@ queue_processing_fargate_service = ecs_patterns.QueueProcessingFargateService(se
     image=ecs.ContainerImage.from_registry("test"),
     command=["-c", "4", "amazon.com"],
     enable_logging=False,
-    desired_task_count=2,
+    min_scaling_capacity=2,
     environment={
         "TEST_ENVIRONMENT_VARIABLE1": "test environment variable 1 value",
         "TEST_ENVIRONMENT_VARIABLE2": "test environment variable 2 value"
@@ -318,7 +318,7 @@ queue_processing_fargate_service = ecs_patterns.QueueProcessingFargateService(se
     image=ecs.ContainerImage.from_registry("test"),
     command=["-c", "4", "amazon.com"],
     enable_logging=False,
-    desired_task_count=2,
+    min_scaling_capacity=2,
     environment={
         "TEST_ENVIRONMENT_VARIABLE1": "test environment variable 1 value",
         "TEST_ENVIRONMENT_VARIABLE2": "test environment variable 2 value"
@@ -341,7 +341,7 @@ queue_processing_fargate_service = ecs_patterns.QueueProcessingFargateService(se
     image=ecs.ContainerImage.from_registry("test"),
     command=["-c", "4", "amazon.com"],
     enable_logging=False,
-    desired_task_count=2,
+    min_scaling_capacity=2,
     environment={},
     max_scaling_capacity=5,
     container_name="test",
@@ -563,7 +563,7 @@ queue_processing_fargate_service = ecs_patterns.QueueProcessingFargateService(se
     image=ecs.ContainerImage.from_registry("test"),
     command=["-c", "4", "amazon.com"],
     enable_logging=False,
-    desired_task_count=2,
+    min_scaling_capacity=2,
     environment={},
     max_scaling_capacity=5,
     max_healthy_percent=200,
@@ -1601,7 +1601,7 @@ class ApplicationLoadBalancedServiceBase(
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -1851,7 +1851,7 @@ class ApplicationLoadBalancedServiceBaseProps:
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -2359,7 +2359,7 @@ class ApplicationLoadBalancedServiceBaseProps:
 
     @builtins.property
     def redirect_http(self) -> typing.Optional[builtins.bool]:
-        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects.
+        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects.
 
         This is only valid if the protocol of the ALB is HTTPS.
 
@@ -3916,7 +3916,7 @@ class FargateServiceBaseProps:
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
 
         :exampleMetadata: fixture=_generated
 
@@ -4086,7 +4086,10 @@ class FargateServiceBaseProps:
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -6975,7 +6978,7 @@ class ScheduledEc2TaskDefinitionOptions:
     ) -> None:
         '''The properties for the ScheduledEc2Task using a task definition.
 
-        :param task_definition: The task definition to use for tasks in the service. One of image or taskDefinition must be specified. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. [disable-awslint:ref-via-interface]
 
         :exampleMetadata: fixture=_generated
 
@@ -7001,11 +7004,9 @@ class ScheduledEc2TaskDefinitionOptions:
 
     @builtins.property
     def task_definition(self) -> "_aws_ecs_19c7ccd1.Ec2TaskDefinition":
-        '''The task definition to use for tasks in the service. One of image or taskDefinition must be specified.
+        '''The task definition to use for tasks in the service.
 
         [disable-awslint:ref-via-interface]
-
-        :default: - none
         '''
         result = self._values.get("task_definition")
         assert result is not None, "Required property 'task_definition' is missing"
@@ -7036,7 +7037,7 @@ class ScheduledFargateTaskDefinitionOptions:
     ) -> None:
         '''The properties for the ScheduledFargateTask using a task definition.
 
-        :param task_definition: The task definition to use for tasks in the service. Image or taskDefinition must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. [disable-awslint:ref-via-interface]
 
         :exampleMetadata: fixture=_generated
 
@@ -7062,11 +7063,9 @@ class ScheduledFargateTaskDefinitionOptions:
 
     @builtins.property
     def task_definition(self) -> "_aws_ecs_19c7ccd1.FargateTaskDefinition":
-        '''The task definition to use for tasks in the service. Image or taskDefinition must be specified, but not both.
+        '''The task definition to use for tasks in the service.
 
         [disable-awslint:ref-via-interface]
-
-        :default: - none
         '''
         result = self._values.get("task_definition")
         assert result is not None, "Required property 'task_definition' is missing"
@@ -7803,7 +7802,7 @@ class ApplicationLoadBalancedEc2Service(
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -7981,7 +7980,7 @@ class ApplicationLoadBalancedEc2ServiceProps(ApplicationLoadBalancedServiceBaseP
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -8432,7 +8431,7 @@ class ApplicationLoadBalancedEc2ServiceProps(ApplicationLoadBalancedServiceBaseP
 
     @builtins.property
     def redirect_http(self) -> typing.Optional[builtins.bool]:
-        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects.
+        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects.
 
         This is only valid if the protocol of the ALB is HTTPS.
 
@@ -8725,7 +8724,7 @@ class ApplicationLoadBalancedFargateService(
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -8736,7 +8735,7 @@ class ApplicationLoadBalancedFargateService(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__52e4707f036e6b5ab8a12a1dd88ad78656d9ef102eb7d04caef957d69102b04a)
@@ -8945,7 +8944,7 @@ class ApplicationLoadBalancedFargateServiceProps(
         :param protocol_version: The protocol version to use. Default: ApplicationProtocolVersion.HTTP1
         :param public_load_balancer: Determines whether the Load Balancer will be internet-facing. Default: true
         :param record_type: Specifies whether the Route53 record should be a CNAME, an A record using the Alias feature or no record at all. This is useful if you need to work with DNS systems that do not support alias records. Default: ApplicationLoadBalancedServiceRecordType.ALIAS
-        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
+        :param redirect_http: Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects. This is only valid if the protocol of the ALB is HTTPS. Default: false
         :param service_name: The name of the service. Default: - CloudFormation-generated name.
         :param ssl_policy: The security policy that defines which ciphers and protocols are supported by the ALB Listener. Default: - The recommended elastic load balancing security policy
         :param target_protocol: The protocol for connections from the load balancer to the ECS tasks. The default target port is determined from the protocol (port 80 for HTTP, port 443 for HTTPS). Default: HTTP.
@@ -8956,7 +8955,7 @@ class ApplicationLoadBalancedFargateServiceProps(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param assign_public_ip: Determines whether the service will be assigned a public IP address. Default: false
         :param container_cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
         :param container_memory_limit_mib: The amount (in MiB) of memory to present to the container. If your container attempts to exceed the allocated memory, the container is terminated. Default: - No memory limit.
@@ -9434,7 +9433,7 @@ class ApplicationLoadBalancedFargateServiceProps(
 
     @builtins.property
     def redirect_http(self) -> typing.Optional[builtins.bool]:
-        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP->HTTPS redirects.
+        '''Specifies whether the load balancer should redirect traffic on port 80 to the {@link listenerPort} to support HTTP``->``HTTPS redirects.
 
         This is only valid if the protocol of the ALB is HTTPS.
 
@@ -9597,7 +9596,10 @@ class ApplicationLoadBalancedFargateServiceProps(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -10311,7 +10313,7 @@ class ApplicationMultipleTargetGroupsFargateService(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__21d949e97492f7aeebbdedfda795498da7248be2cc48f01eb45a80ef9ea77886)
@@ -10457,7 +10459,7 @@ class ApplicationMultipleTargetGroupsFargateServiceProps(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param assign_public_ip: Determines whether the service will be assigned a public IP address. Default: false
 
         :exampleMetadata: infused
@@ -10836,7 +10838,10 @@ class ApplicationMultipleTargetGroupsFargateServiceProps(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -11716,7 +11721,7 @@ class NetworkLoadBalancedFargateService(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__633773eb8c5e71fd9d413b4600a4460d67ddbbf4f0d1ad414b05ab210f39eb3c)
@@ -11892,7 +11897,7 @@ class NetworkLoadBalancedFargateServiceProps(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param assign_public_ip: Determines whether the service will be assigned a public IP address. Default: false
         :param security_groups: The security groups to associate with the service. If you do not specify a security group, a new security group is created. Default: - A new security group is created.
         :param task_subnets: The subnets to associate with the service. Default: - Public subnets if ``assignPublicIp`` is set, otherwise the first available one of Private, Isolated, Public, in that order.
@@ -12384,7 +12389,10 @@ class NetworkLoadBalancedFargateServiceProps(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -13075,7 +13083,7 @@ class NetworkMultipleTargetGroupsFargateService(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d0896ef010a141982cad4e6363ddf5474e1d63a5c38dc712f84a1d13e390191a)
@@ -13225,7 +13233,7 @@ class NetworkMultipleTargetGroupsFargateServiceProps(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param assign_public_ip: Determines whether the service will be assigned a public IP address. Default: false
         :param max_healthy_percent: The maximum number of tasks, specified as a percentage of the Amazon ECS service's DesiredCount value, that can run in a service during a deployment. Default: - 200%
         :param min_healthy_percent: The minimum number of tasks, specified as a percentage of the Amazon ECS service's DesiredCount value, that must continue to run and remain healthy during a deployment. Default: - 50%
@@ -13589,7 +13597,10 @@ class NetworkMultipleTargetGroupsFargateServiceProps(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -13656,7 +13667,7 @@ class QueueProcessingEc2Service(
             image=ecs.ContainerImage.from_registry("test"),
             command=["-c", "4", "amazon.com"],
             enable_logging=False,
-            desired_task_count=2,
+            min_scaling_capacity=2,
             environment={
                 "TEST_ENVIRONMENT_VARIABLE1": "test environment variable 1 value",
                 "TEST_ENVIRONMENT_VARIABLE2": "test environment variable 2 value"
@@ -13936,7 +13947,7 @@ class QueueProcessingEc2ServiceProps(QueueProcessingServiceBaseProps):
                 image=ecs.ContainerImage.from_registry("test"),
                 command=["-c", "4", "amazon.com"],
                 enable_logging=False,
-                desired_task_count=2,
+                min_scaling_capacity=2,
                 environment={
                     "TEST_ENVIRONMENT_VARIABLE1": "test environment variable 1 value",
                     "TEST_ENVIRONMENT_VARIABLE2": "test environment variable 2 value"
@@ -14607,7 +14618,7 @@ class QueueProcessingFargateService(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f7f1cc7ffec4414918cb71e7371c364ad046987205ab7eb0cbe7ad6fc1f1717a)
@@ -14800,7 +14811,7 @@ class QueueProcessingFargateServiceProps(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param assign_public_ip: Specifies whether the task's elastic network interface receives a public IP address. If true, each task will receive a public IP address. Default: false
         :param container_name: Optional name for the container added. This name is not used when ``taskDefinition`` is provided. Default: - QueueProcessingContainer
         :param health_check: The health check command and associated configuration parameters for the container. Default: - Health check configuration from container.
@@ -15376,7 +15387,10 @@ class QueueProcessingFargateServiceProps(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -16127,7 +16141,7 @@ class ScheduledFargateTask(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__15eedf0b4c0341f211d295e779c0f7ee21fa9c4c54661f567547054dac9c57c1)
@@ -16225,7 +16239,7 @@ class ScheduledFargateTaskImageOptions(
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
 
         :exampleMetadata: infused
 
@@ -16466,7 +16480,10 @@ class ScheduledFargateTaskImageOptions(
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 
@@ -16557,7 +16574,7 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
         :param memory_limit_mib: The amount (in MiB) of memory used by the task. This field is required and you must use one of the following values, which determines your range of valid values for the cpu parameter: 512 (0.5 GB), 1024 (1 GB), 2048 (2 GB) - Available cpu values: 256 (.25 vCPU) 1024 (1 GB), 2048 (2 GB), 3072 (3 GB), 4096 (4 GB) - Available cpu values: 512 (.5 vCPU) 2048 (2 GB), 3072 (3 GB), 4096 (4 GB), 5120 (5 GB), 6144 (6 GB), 7168 (7 GB), 8192 (8 GB) - Available cpu values: 1024 (1 vCPU) Between 4096 (4 GB) and 16384 (16 GB) in increments of 1024 (1 GB) - Available cpu values: 2048 (2 vCPU) Between 8192 (8 GB) and 30720 (30 GB) in increments of 1024 (1 GB) - Available cpu values: 4096 (4 vCPU) Between 16384 (16 GB) and 61440 (60 GB) in increments of 4096 (4 GB) - Available cpu values: 8192 (8 vCPU) Between 32768 (32 GB) and 122880 (120 GB) in increments of 8192 (8 GB) - Available cpu values: 16384 (16 vCPU) This default is set in the underlying FargateTaskDefinition construct. Default: 512
         :param platform_version: The platform version on which to run your service. If one is not specified, the LATEST platform version is used by default. For more information, see `AWS Fargate Platform Versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_ in the Amazon Elastic Container Service Developer Guide. Default: Latest
         :param runtime_platform: The runtime platform of the task definition. Default: - If the property is undefined, ``operatingSystemFamily`` is LINUX and ``cpuArchitecture`` is X86_64
-        :param task_definition: The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
+        :param task_definition: The task definition to use for tasks in the service. For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both. For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both. [disable-awslint:ref-via-interface] Default: - none
         :param scheduled_fargate_task_definition_options: The properties to define if using an existing TaskDefinition in this construct. ScheduledFargateTaskDefinitionOptions or ScheduledFargateTaskImageOptions must be defined, but not both. Default: none
         :param scheduled_fargate_task_image_options: The properties to define if the construct is to create a TaskDefinition. ScheduledFargateTaskDefinitionOptions or ScheduledFargateTaskImageOptions must be defined, but not both. Default: none
 
@@ -16891,7 +16908,10 @@ class ScheduledFargateTaskProps(ScheduledTaskBaseProps, FargateServiceBaseProps)
     def task_definition(
         self,
     ) -> typing.Optional["_aws_ecs_19c7ccd1.FargateTaskDefinition"]:
-        '''The task definition to use for tasks in the service. TaskDefinition or TaskImageOptions must be specified, but not both.
+        '''The task definition to use for tasks in the service.
+
+        For services that have ``taskImageOptions``, TaskDefinition or TaskImageOptions must be specified, but not both.
+        For ``QueueProcessingFargateService``, either ``image`` or ``taskDefinition`` must be specified, but not both.
 
         [disable-awslint:ref-via-interface]
 

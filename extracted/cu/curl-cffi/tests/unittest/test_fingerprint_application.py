@@ -32,6 +32,22 @@ def test_apply_fingerprint_quic_initial_packet_number(packet_number):
         assert curl.options[CurlOpt.QUIC_INITIAL_PACKET_NUMBER] == packet_number
 
 
+@pytest.mark.parametrize("streams", ["", "0", "3:12582912", "15:0"])
+def test_apply_fingerprint_http2_streams(streams):
+    curl = FakeCurl()
+    _apply_fingerprint(
+        curl,
+        Fingerprint(http2_streams=streams),
+        existing_header_names=set(),
+        default_headers=False,
+    )
+
+    if streams:
+        assert curl.options[CurlOpt.HTTP2_STREAMS] == streams
+    else:
+        assert CurlOpt.HTTP2_STREAMS not in curl.options
+
+
 def test_apply_fingerprint_does_not_select_http_version():
     curl = FakeCurl()
     fingerprint = Fingerprint(http_version="v2")
@@ -170,6 +186,7 @@ def test_apply_fingerprint_empty_host_uses_curl_generated_host():
             "Connection": "Keep-Alive",
         },
         header_order="User-Agent,Host,Connection",
+        redirect_header_order="Host,User-Agent,Connection",
     )
 
     _apply_fingerprint(
@@ -184,6 +201,10 @@ def test_apply_fingerprint_empty_host_uses_curl_generated_host():
         b"Connection: Keep-Alive",
     ]
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "User-Agent,Host,Connection"
+    assert (
+        curl.options[CurlOpt.HTTPHEADER_ORDER_REDIRECTED]
+        == "Host,User-Agent,Connection"
+    )
 
 
 def test_apply_fingerprint_sets_http3_and_websocket_options():
@@ -240,8 +261,15 @@ def test_apply_fingerprint_can_disable_websocket_cert_compression():
 
 def test_set_extra_fp_sets_header_order():
     curl = FakeCurl()
-    extra_fp = ExtraFingerprints(header_order="User-Agent,Host,Connection")
+    extra_fp = ExtraFingerprints(
+        header_order="User-Agent,Host,Connection",
+        redirect_header_order="Host,User-Agent,Connection",
+    )
 
     set_extra_fp(curl, extra_fp)
 
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "User-Agent,Host,Connection"
+    assert (
+        curl.options[CurlOpt.HTTPHEADER_ORDER_REDIRECTED]
+        == "Host,User-Agent,Connection"
+    )

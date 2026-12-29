@@ -1706,7 +1706,7 @@ class KafkaDlq(
 
         :param topic_name: -
 
-        :throws: {TypeError} When the topic name is empty or contains invalid characters
+        :throws: When the topic name is empty or contains invalid characters
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__823fb97b6c05c9aa864c58959bc603e8afe5edd71496f98ac320f9c6ee6738ce)
@@ -1794,13 +1794,13 @@ class KafkaEventSourceProps(BaseStreamEventSourceProps):
         :param starting_position: Where to begin consuming the stream. Required for DynamoDB, Kinesis and Amazon MSK event sources, and for self-managed Kafka event sources unless ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Not supported in queue mode. Default: - no starting position; synthesis fails if the event source requires one
         :param topic: The Kafka topic to subscribe to.
         :param bisect_batch_on_error: - If the function returns an error, split the batch in two and retry. Default: false
-        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
+        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param log_level: Configuration for logging verbosity from the event source mapping poller. Default: - No logging
         :param max_record_age: The maximum age of a record that Lambda sends to a function for processing. The default value is -1, which sets the maximum age to infinite. When the value is set to infinite, Lambda never discards old records. Record are valid until it expires in the event source. Default: -1
         :param metrics_config: Configuration for enhanced monitoring metrics collection. Default: - Enhanced monitoring is disabled
-        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq } - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
+        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq} - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
         :param report_batch_item_failures: - Allow functions to return partially successful responses for a batch of records. Default: false
         :param retry_attempts: - Maximum number of retry attempts. Set to -1 for infinite retries (until the record expires in the event source). ``-1`` isn't supported when ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Default: -1 (infinite retries) in stream mode, 0 in queue mode
         :param schema_registry_config: Specific configuration settings for a Kafka schema registry. Default: - none
@@ -2013,7 +2013,7 @@ class KafkaEventSourceProps(BaseStreamEventSourceProps):
     def consumer_group_id(self) -> typing.Optional[builtins.str]:
         '''The identifier for the Kafka consumer group to join.
 
-        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'.
+        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``.
         When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group.
 
         :default: - none
@@ -2086,7 +2086,7 @@ class KafkaEventSourceProps(BaseStreamEventSourceProps):
 
         Supported destinations:
 
-        - {@link KafkaDlq } - Send failed records to a Kafka topic
+        - {@link KafkaDlq} - Send failed records to a Kafka topic
         - SNS topics - Send failed records to an SNS topic
         - SQS queues - Send failed records to an SQS queue
         - S3 buckets - Send failed records to an S3 bucket
@@ -2218,13 +2218,13 @@ class ManagedKafkaEventSourceProps(KafkaEventSourceProps):
         :param starting_position: Where to begin consuming the stream. Required for DynamoDB, Kinesis and Amazon MSK event sources, and for self-managed Kafka event sources unless ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Not supported in queue mode. Default: - no starting position; synthesis fails if the event source requires one
         :param topic: The Kafka topic to subscribe to.
         :param bisect_batch_on_error: - If the function returns an error, split the batch in two and retry. Default: false
-        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
+        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param log_level: Configuration for logging verbosity from the event source mapping poller. Default: - No logging
         :param max_record_age: The maximum age of a record that Lambda sends to a function for processing. The default value is -1, which sets the maximum age to infinite. When the value is set to infinite, Lambda never discards old records. Record are valid until it expires in the event source. Default: -1
         :param metrics_config: Configuration for enhanced monitoring metrics collection. Default: - Enhanced monitoring is disabled
-        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq } - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
+        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq} - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
         :param report_batch_item_failures: - Allow functions to return partially successful responses for a batch of records. Default: false
         :param retry_attempts: - Maximum number of retry attempts. Set to -1 for infinite retries (until the record expires in the event source). ``-1`` isn't supported when ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Default: -1 (infinite retries) in stream mode, 0 in queue mode
         :param schema_registry_config: Specific configuration settings for a Kafka schema registry. Default: - none
@@ -2419,7 +2419,7 @@ class ManagedKafkaEventSourceProps(KafkaEventSourceProps):
     def consumer_group_id(self) -> typing.Optional[builtins.str]:
         '''The identifier for the Kafka consumer group to join.
 
-        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'.
+        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``.
         When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group.
 
         :default: - none
@@ -2492,7 +2492,7 @@ class ManagedKafkaEventSourceProps(KafkaEventSourceProps):
 
         Supported destinations:
 
-        - {@link KafkaDlq } - Send failed records to a Kafka topic
+        - {@link KafkaDlq} - Send failed records to a Kafka topic
         - SNS topics - Send failed records to an SNS topic
         - SQS queues - Send failed records to an SQS queue
         - S3 buckets - Send failed records to an S3 bucket
@@ -3005,13 +3005,13 @@ class SelfManagedKafkaEventSourceProps(KafkaEventSourceProps):
         :param starting_position: Where to begin consuming the stream. Required for DynamoDB, Kinesis and Amazon MSK event sources, and for self-managed Kafka event sources unless ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Not supported in queue mode. Default: - no starting position; synthesis fails if the event source requires one
         :param topic: The Kafka topic to subscribe to.
         :param bisect_batch_on_error: - If the function returns an error, split the batch in two and retry. Default: false
-        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
+        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param log_level: Configuration for logging verbosity from the event source mapping poller. Default: - No logging
         :param max_record_age: The maximum age of a record that Lambda sends to a function for processing. The default value is -1, which sets the maximum age to infinite. When the value is set to infinite, Lambda never discards old records. Record are valid until it expires in the event source. Default: -1
         :param metrics_config: Configuration for enhanced monitoring metrics collection. Default: - Enhanced monitoring is disabled
-        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq } - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
+        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq} - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
         :param report_batch_item_failures: - Allow functions to return partially successful responses for a batch of records. Default: false
         :param retry_attempts: - Maximum number of retry attempts. Set to -1 for infinite retries (until the record expires in the event source). ``-1`` isn't supported when ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Default: -1 (infinite retries) in stream mode, 0 in queue mode
         :param schema_registry_config: Specific configuration settings for a Kafka schema registry. Default: - none
@@ -3229,7 +3229,7 @@ class SelfManagedKafkaEventSourceProps(KafkaEventSourceProps):
     def consumer_group_id(self) -> typing.Optional[builtins.str]:
         '''The identifier for the Kafka consumer group to join.
 
-        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'.
+        The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value.  The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``.
         When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group.
 
         :default: - none
@@ -3302,7 +3302,7 @@ class SelfManagedKafkaEventSourceProps(KafkaEventSourceProps):
 
         Supported destinations:
 
-        - {@link KafkaDlq } - Send failed records to a Kafka topic
+        - {@link KafkaDlq} - Send failed records to a Kafka topic
         - SNS topics - Send failed records to an SNS topic
         - SQS queues - Send failed records to an SQS queue
         - S3 buckets - Send failed records to an S3 bucket
@@ -4138,7 +4138,7 @@ class StreamEventSource(
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param kafka_bootstrap_servers: A list of host and port pairs that are the addresses of the Kafka brokers in a self managed "bootstrap" Kafka cluster that a Kafka client connects to initially to bootstrap itself. They are in the format ``abc.example.com:9096``. Default: - none
-        :param kafka_consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. For more information, see `Customizable consumer group ID <https://docs.aws.amazon.com/lambda/latest/dg/with-msk.html#services-msk-consumer-group-id>`_. Default: - none
+        :param kafka_consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. For more information, see `Customizable consumer group ID <https://docs.aws.amazon.com/lambda/latest/dg/with-msk.html#services-msk-consumer-group-id>`_. Default: - none
         :param kafka_consumption_mode: How Lambda reads records from the Kafka topic. Only supported for self-managed Kafka event sources (``kafkaBootstrapServers``). **Queue mode requires Kafka 4.2.0 or later.** In queue mode, ``startingPosition``, ``startingPositionTimestamp`` and ``maxBatchingWindow`` are not supported, and ``retryAttempts`` must be between 0 and 10000 and defaults to 0 (and, as in stream mode, requires ``provisionedPollerConfig``). The consumption mode can't be changed after the event source mapping is created. Default: - Lambda reads the topic in stream mode (``KafkaConsumptionMode.STREAM``)
         :param kafka_topic: The name of the Kafka topic. Default: - no topic
         :param log_level: Configuration for logging verbosity from the event source mapping poller. This configuration controls the verbosity of the logs generated by the polling infrastructure that reads events from the event source. The logs provide insights into the internal operations of the event source mapping, including connection status, polling behavior, and error conditions. Default: - No logging
@@ -5643,13 +5643,13 @@ class ManagedKafkaEventSource(
         :param cluster_arn: An MSK cluster construct.
         :param topic: The Kafka topic to subscribe to.
         :param bisect_batch_on_error: - If the function returns an error, split the batch in two and retry. Default: false
-        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
+        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param log_level: Configuration for logging verbosity from the event source mapping poller. Default: - No logging
         :param max_record_age: The maximum age of a record that Lambda sends to a function for processing. The default value is -1, which sets the maximum age to infinite. When the value is set to infinite, Lambda never discards old records. Record are valid until it expires in the event source. Default: -1
         :param metrics_config: Configuration for enhanced monitoring metrics collection. Default: - Enhanced monitoring is disabled
-        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq } - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
+        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq} - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
         :param report_batch_item_failures: - Allow functions to return partially successful responses for a batch of records. Default: false
         :param retry_attempts: - Maximum number of retry attempts. Set to -1 for infinite retries (until the record expires in the event source). ``-1`` isn't supported when ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Default: -1 (infinite retries) in stream mode, 0 in queue mode
         :param schema_registry_config: Specific configuration settings for a Kafka schema registry. Default: - none
@@ -5782,13 +5782,13 @@ class SelfManagedKafkaEventSource(
         :param vpc_subnets: If your Kafka brokers are only reachable via VPC, provide the subnets selection here. Default: - none, required if setting vpc
         :param topic: The Kafka topic to subscribe to.
         :param bisect_batch_on_error: - If the function returns an error, split the batch in two and retry. Default: false
-        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
+        :param consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. When ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``, this is the name of the share group. Default: - none
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param log_level: Configuration for logging verbosity from the event source mapping poller. Default: - No logging
         :param max_record_age: The maximum age of a record that Lambda sends to a function for processing. The default value is -1, which sets the maximum age to infinite. When the value is set to infinite, Lambda never discards old records. Record are valid until it expires in the event source. Default: -1
         :param metrics_config: Configuration for enhanced monitoring metrics collection. Default: - Enhanced monitoring is disabled
-        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq } - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
+        :param on_failure: Add an on Failure Destination for this Kafka event. Supported destinations: - {@link KafkaDlq} - Send failed records to a Kafka topic - SNS topics - Send failed records to an SNS topic - SQS queues - Send failed records to an SQS queue - S3 buckets - Send failed records to an S3 bucket Default: - discarded records are ignored
         :param report_batch_item_failures: - Allow functions to return partially successful responses for a batch of records. Default: false
         :param retry_attempts: - Maximum number of retry attempts. Set to -1 for infinite retries (until the record expires in the event source). ``-1`` isn't supported when ``consumptionMode`` is ``KafkaConsumptionMode.QUEUE``. Default: -1 (infinite retries) in stream mode, 0 in queue mode
         :param schema_registry_config: Specific configuration settings for a Kafka schema registry. Default: - none

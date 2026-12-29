@@ -665,6 +665,13 @@ class CallbackHandler(BaseCallbackHandler):
         )
         if exception_id:
             event_properties["$exception_event_id"] = exception_id
+        # before_send can enable privacy mode even when it drops the exception.
+        if _privacy_mode_enabled(self._ph_client, self._privacy_mode):
+            for key in {"$ai_input", "$ai_input_state"} & event_properties.keys():
+                event_properties[key] = None
+            event_properties["$ai_error"] = _format_ai_error(
+                self._ph_client, self._privacy_mode, exception, _stringify_exception
+            )
         return event_properties
 
     def _pop_run_and_capture_generation(
@@ -703,8 +710,8 @@ class CallbackHandler(BaseCallbackHandler):
         # The served tier comes from the response, because a requested tier can be refused.
         model_params = run.model_params
         served_tier = None
-        if isinstance(output, LLMResult) and isinstance(output.llm_output, dict):
-            served_tier = output.llm_output.get("service_tier")
+        if isinstance(output, LLMResult):
+            served_tier = _get_served_tier(output)
             if served_tier is not None:
                 model_params = {**(model_params or {}), "service_tier": served_tier}
 
@@ -852,6 +859,17 @@ def _extract_stop_reason(generation: Any) -> Optional[str]:
                 return str(value)
 
     return _responses_stop_reason(metadata)
+
+
+def _get_served_tier(output: LLMResult) -> Optional[str]:
+    tier = (output.llm_output or {}).get("service_tier")
+    if tier is None and output.generations and output.generations[-1]:
+        # Streamed and Responses API calls report the tier only on the message.
+        message = getattr(output.generations[-1][-1], "message", None)
+        metadata = getattr(message, "response_metadata", None)
+        if isinstance(metadata, dict):
+            tier = metadata.get("service_tier")
+    return tier
 
 
 def _extract_raw_response(last_response):

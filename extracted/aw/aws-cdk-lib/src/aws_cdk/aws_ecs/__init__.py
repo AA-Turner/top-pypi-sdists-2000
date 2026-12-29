@@ -1854,7 +1854,7 @@ custom_infrastructure_role = iam.Role(self, "CustomInfrastructureRole",
 )
 
 # Add PassRole permission to allow ECS to pass the instance role to EC2.
-custom_infrastructure_role.add_to_policy(iam.PolicyStatement(
+custom_infrastructure_role.add_to_principal_policy(iam.PolicyStatement(
     effect=iam.Effect.ALLOW,
     actions=["iam:PassRole"],
     resources=[custom_instance_role.role_arn],
@@ -4777,7 +4777,7 @@ class AssetImageProps(_aws_ecr_assets_c4622a7f.DockerImageAssetOptions):
         '''The properties for building an AssetImage.
 
         :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
         :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param extra_hash: Extra information to encode into the fingerprint (e.g. build instructions and other inputs). Default: - hash is only based on the file fingerprint
         :param asset_name: Unique identifier of the docker image asset and its potential revisions. Required if using AppScopedStagingSynthesizer. Default: - no asset name
@@ -4965,11 +4965,29 @@ class AssetImageProps(_aws_ecr_assets_c4622a7f.DockerImageAssetOptions):
 
     @builtins.property
     def follow_symlinks(self) -> typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"]:
-        '''A strategy for how to handle symlinks.
+        '''A strategy for how to handle symlinks during asset staging.
 
-        Symlinks may be copied, materialized or rejected. Note that if symlinks are
-        copied they should be relative; absolute symlinks will lose their
-        meaning if the cloud assembly is moved to another machine.
+        Symlinks may be copied, materialized or rejected.
+
+        File assets go through 2 different operations before they end up in
+        S3, staging and publishing, which do not necessarily happen on the
+        same machine::
+
+           ┌──────────┐           ┌──────────┐            ┌──────────┐
+           │          │  staging  │  Cloud   │ publishing │          │
+           │  Source  │──────────▶│ Assembly │───────────▶│    S3    │
+           │          │  (app)    │          │   (cli)    │          │
+           └──────────┘    ^      └──────────┘            └──────────┘
+                           |
+                     followSymlinks
+
+        The ``followSymlinks`` flag controls the behavior of how symlinks are handled
+        during the staging operation. If symlinks are copied they should be
+        relative; absolute symlinks will lose their meaning if the cloud assembly
+        is moved to another machine.
+
+        The handling of symlinks during the publishing operation is controlled
+        by the ``allowExternalSymlinks`` option.
 
 
         Without bundling
@@ -5331,7 +5349,7 @@ class AuthorizationConfig:
     ) -> None:
         '''The authorization configuration details for the Amazon EFS file system.
 
-        :param access_point_id: The access point ID to use. If an access point is specified, the root directory value will be relative to the directory set for the access point. If specified, transit encryption must be enabled in the EFSVolumeConfiguration. Default: No id
+        :param access_point_id: The access point ID to use. If an access point is specified, the root directory value specified in the EFSVolumeConfiguration must either be omitted or set to ``/`` which will enforce the path set on the EFS access point. If specified, transit encryption must be enabled in the EFSVolumeConfiguration. Default: No id
         :param iam: Whether or not to use the Amazon ECS task IAM role defined in a task definition when mounting the Amazon EFS file system. If enabled, transit encryption must be enabled in the EFSVolumeConfiguration. Valid values: ENABLED | DISABLED Default: If this parameter is omitted, the default value of DISABLED is used.
 
         :exampleMetadata: fixture=_generated
@@ -5361,8 +5379,9 @@ class AuthorizationConfig:
     def access_point_id(self) -> typing.Optional[builtins.str]:
         '''The access point ID to use.
 
-        If an access point is specified, the root directory value will be
-        relative to the directory set for the access point.
+        If an access point is specified, the root directory value specified in the
+        EFSVolumeConfiguration must either be omitted or set to ``/`` which will enforce
+        the path set on the EFS access point.
         If specified, transit encryption must be enabled in the EFSVolumeConfiguration.
 
         :default: No id
@@ -7585,7 +7604,7 @@ class CfnCapacityProvider(
         :param cluster_name: The cluster that this capacity provider is associated with. Managed instances capacity providers are cluster-scoped, meaning they can only be used within their associated cluster. This is required for Managed instances.
         :param managed_instances_provider: The configuration for the Amazon ECS Managed Instances provider. This includes the infrastructure role, the launch template configuration, and tag propagation settings.
         :param name: The name of the capacity provider. If a name is specified, it cannot start with ``aws`` , ``ecs`` , or ``fargate`` . If no name is specified, a default name in the ``CFNStackName-CFNResourceName-RandomString`` format is used.
-        :param tags: The metadata that you apply to the capacity provider to help you categorize and organize it. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the capacity provider to help you categorize and organize it. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__59a913caee739f6d41600bf8ae89985db638913fbcb77a8abd5451cda3893b56)
@@ -10222,7 +10241,7 @@ class CfnCapacityProviderProps:
         :param cluster_name: The cluster that this capacity provider is associated with. Managed instances capacity providers are cluster-scoped, meaning they can only be used within their associated cluster. This is required for Managed instances.
         :param managed_instances_provider: The configuration for the Amazon ECS Managed Instances provider. This includes the infrastructure role, the launch template configuration, and tag propagation settings.
         :param name: The name of the capacity provider. If a name is specified, it cannot start with ``aws`` , ``ecs`` , or ``fargate`` . If no name is specified, a default name in the ``CFNStackName-CFNResourceName-RandomString`` format is used.
-        :param tags: The metadata that you apply to the capacity provider to help you categorize and organize it. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the capacity provider to help you categorize and organize it. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-capacityprovider.html
         :exampleMetadata: fixture=_generated
@@ -10431,15 +10450,11 @@ class CfnCapacityProviderProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length - 128 Unicode characters in UTF-8
         - Maximum value length - 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-capacityprovider.html#cfn-ecs-capacityprovider-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-capacityprovider.html#cfn-ecs-capacityprovider-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -10496,7 +10511,7 @@ class CfnCluster(
         :param configuration: The execute command and managed storage configuration for the cluster.
         :param default_capacity_provider_strategy: The default capacity provider strategy for the cluster. When services or tasks are run in the cluster with no launch type or capacity provider strategy specified, the default capacity provider strategy is used.
         :param service_connect_defaults: Use this parameter to set a default Service Connect namespace. After you set a default Service Connect namespace, any new services with Service Connect turned on that are created in the cluster are added as client services in the namespace. This setting only applies to new services that set the ``enabled`` parameter to ``true`` in the ``ServiceConnectConfiguration`` . You can set the namespace of each service individually in the ``ServiceConnectConfiguration`` to override this default parameter. Tasks that run in a namespace can use short names to connect to services in the namespace. Tasks can connect to services across all of the clusters in the namespace. Tasks connect through a managed proxy container that collects logs and metrics for increased visibility. Only the tasks that Amazon ECS services create are supported with Service Connect. For more information, see `Service Connect <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
-        :param tags: The metadata that you apply to the cluster to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the cluster to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__ea27f9318b2a509011f1175119715629617e6b8d976d0782e37d54e45f1e94c8)
@@ -11884,7 +11899,7 @@ class CfnClusterProps:
         :param configuration: The execute command and managed storage configuration for the cluster.
         :param default_capacity_provider_strategy: The default capacity provider strategy for the cluster. When services or tasks are run in the cluster with no launch type or capacity provider strategy specified, the default capacity provider strategy is used.
         :param service_connect_defaults: Use this parameter to set a default Service Connect namespace. After you set a default Service Connect namespace, any new services with Service Connect turned on that are created in the cluster are added as client services in the namespace. This setting only applies to new services that set the ``enabled`` parameter to ``true`` in the ``ServiceConnectConfiguration`` . You can set the namespace of each service individually in the ``ServiceConnectConfiguration`` to override this default parameter. Tasks that run in a namespace can use short names to connect to services in the namespace. Tasks can connect to services across all of the clusters in the namespace. Tasks connect through a managed proxy container that collects logs and metrics for increased visibility. Only the tasks that Amazon ECS services create are supported with Service Connect. For more information, see `Service Connect <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
-        :param tags: The metadata that you apply to the cluster to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the cluster to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-cluster.html
         :exampleMetadata: fixture=_generated
@@ -12057,15 +12072,11 @@ class CfnClusterProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length - 128 Unicode characters in UTF-8
         - Maximum value length - 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-cluster.html#cfn-ecs-cluster-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-cluster.html#cfn-ecs-cluster-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -13443,7 +13454,7 @@ class CfnDaemonTaskDefinition(
             :param health_check: An object representing a container health check. Health check parameters that are specified in a container definition override any Docker health checks that exist in the container image (such as those specified in a parent image or from the image's Dockerfile). This configuration maps to the ``HEALTHCHECK`` parameter of docker run. The Amazon ECS container agent only monitors and reports on the health checks specified in the task definition. Amazon ECS does not monitor Docker health checks that are embedded in a container image and not specified in the container definition. Health check parameters that are specified in a container definition override any Docker health checks that exist in the container image. You can view the health status of both individual containers and a task with the DescribeTasks API operation or when viewing the task details in the console. The health check is designed to make sure that your containers survive agent restarts, upgrades, or temporary unavailability. Amazon ECS performs health checks on containers with the default that launched the container instance or the task. The following describes the possible ``healthStatus`` values for a container: - ``HEALTHY``-The container health check has passed successfully. - ``UNHEALTHY``-The container health check has failed. - ``UNKNOWN``-The container health check is being evaluated, there's no container health check defined, or Amazon ECS doesn't have the health status of the container. The following describes the possible ``healthStatus`` values based on the container health checker status of essential containers in the task with the following priority order (high to low): - ``UNHEALTHY``-One or more essential containers have failed their health check. - ``UNKNOWN``-Any essential container running within the task is in an ``UNKNOWN`` state and no other essential containers have an ``UNHEALTHY`` state. - ``HEALTHY``-All essential containers within the task have passed their health checks. Consider the following task health example with 2 containers. - If Container1 is ``UNHEALTHY`` and Container2 is ``UNKNOWN``, the task health is ``UNHEALTHY``. - If Container1 is ``UNHEALTHY`` and Container2 is ``HEALTHY``, the task health is ``UNHEALTHY``. - If Container1 is ``HEALTHY`` and Container2 is ``UNKNOWN``, the task health is ``UNKNOWN``. - If Container1 is ``HEALTHY`` and Container2 is ``HEALTHY``, the task health is ``HEALTHY``. Consider the following task health example with 3 containers. - If Container1 is ``UNHEALTHY`` and Container2 is ``UNKNOWN``, and Container3 is ``UNKNOWN``, the task health is ``UNHEALTHY``. - If Container1 is ``UNHEALTHY`` and Container2 is ``UNKNOWN``, and Container3 is ``HEALTHY``, the task health is ``UNHEALTHY``. - If Container1 is ``UNHEALTHY`` and Container2 is ``HEALTHY``, and Container3 is ``HEALTHY``, the task health is ``UNHEALTHY``. - If Container1 is ``HEALTHY`` and Container2 is ``UNKNOWN``, and Container3 is ``HEALTHY``, the task health is ``UNKNOWN``. - If Container1 is ``HEALTHY`` and Container2 is ``UNKNOWN``, and Container3 is ``UNKNOWN``, the task health is ``UNKNOWN``. - If Container1 is ``HEALTHY`` and Container2 is ``HEALTHY``, and Container3 is ``HEALTHY``, the task health is ``HEALTHY``. If a task is run manually, and not as part of a service, the task will continue its lifecycle regardless of its health status. For tasks that are part of a service, if the task reports as unhealthy then the task will be stopped and the service scheduler will replace it. When a container health check fails for a task that is part of a service, the following process occurs: 1. The task is marked as ``UNHEALTHY``. 1. The unhealthy task will be stopped, and during the stopping process, it will go through the following states: - ``DEACTIVATING`` - In this state, Amazon ECS performs additional steps before stopping the task. For example, for tasks that are part of services configured to use Elastic Load Balancing target groups, target groups will be deregistered in this state. - ``STOPPING`` - The task is in the process of being stopped. - ``DEPROVISIONING`` - Resources associated with the task are being cleaned up. - ``STOPPED`` - The task has been completely stopped. 1. After the old task stops, a new task will be launched to ensure service operation, and the new task will go through the following lifecycle: - ``PROVISIONING`` - Resources required for the task are being provisioned. - ``PENDING`` - The task is waiting to be placed on a container instance. - ``ACTIVATING`` - In this state, Amazon ECS pulls container images, creates containers, configures task networking, registers load balancer target groups, and configures service discovery status. - ``RUNNING`` - The task is running and performing its work. For more detailed information about task lifecycle states, see `Task lifecycle <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-lifecycle-explanation.html>`_ in the *Amazon Elastic Container Service Developer Guide*. The following are notes about container health check support: - If the Amazon ECS container agent becomes disconnected from the Amazon ECS service, this won't cause a container to transition to an ``UNHEALTHY`` status. This is by design, to ensure that containers remain running during agent restarts or temporary unavailability. The health check status is the "last heard from" response from the Amazon ECS agent, so if the container was considered ``HEALTHY`` prior to the disconnect, that status will remain until the agent reconnects and another health check occurs. There are no assumptions made about the status of the container health checks. - Container health checks require version ``1.17.0`` or greater of the Amazon ECS container agent. For more information, see `Updating the Amazon ECS container agent <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-update.html>`_. - Container health checks are supported for Fargate tasks if you're using platform version ``1.1.0`` or greater. For more information, see `platform versions <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/platform_versions.html>`_. - Container health checks aren't supported for tasks that are part of a service that's configured to use a Classic Load Balancer. For an example of how to specify a task definition with multiple containers where container dependency is specified, see `Container dependency <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/example_task_definitions.html#example_task_definition-containerdependency>`_ in the *Amazon Elastic Container Service Developer Guide*.
             :param interactive: When this parameter is ``true``, you can deploy containerized applications that require ``stdin`` or a ``tty`` to be allocated.
             :param linux_parameters: The Linux-specific options that are applied to the container, such as Linux `KernelCapabilities <https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_KernelCapabilities.html>`_.
-            :param log_configuration: The log configuration for the container. This parameter maps to ``LogConfig`` in the docker container create command and the ``--log-driver`` option to docker run. By default, containers use the same logging driver that the Docker daemon uses. However, the container might use a different logging driver than the Docker daemon by specifying a log driver configuration in the container definition. Understand the following when specifying a log configuration for your containers. - Amazon ECS currently supports a subset of the logging drivers available to the Docker daemon. Additional log drivers may be available in future releases of the Amazon ECS container agent. For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``. For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``,``syslog``, ``splunk``, and ``awsfirelens``. - This parameter requires version 1.18 of the Docker Remote API or greater on your container instance. - For tasks that are hosted on Amazon EC2 instances, the Amazon ECS container agent must register the available logging drivers with the ``ECS_AVAILABLE_LOGGING_DRIVERS`` environment variable before containers placed on that instance can use these log configuration options. For more information, see `Amazon ECS container agent configuration <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html>`_ in the *Amazon Elastic Container Service Developer Guide*. - For tasks that are on FARGATElong, because you don't have access to the underlying infrastructure your tasks are hosted on, any additional software needed must be installed outside of the task. For example, the Fluentd output aggregators or a remote host running Logstash to send Gelf logs to.
+            :param log_configuration: The log configuration for the container. This parameter maps to ``LogConfig`` in the docker container create command and the ``--log-driver`` option to docker run. By default, containers use the same logging driver that the Docker daemon uses. However, the container might use a different logging driver than the Docker daemon by specifying a log driver configuration in the container definition. Understand the following when specifying a log configuration for your containers. - Amazon ECS currently supports a subset of the logging drivers available to the Docker daemon. Additional log drivers may be available in future releases of the Amazon ECS container agent. For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``. For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``,``syslog``, ``splunk``, and ``awsfirelens``. For tasks on Amazon ECS Managed Instances, the supported log drivers are ``awslogs``, ``splunk``, ``awsfirelens``, and ``json-file``. - This parameter requires version 1.18 of the Docker Remote API or greater on your container instance. - For tasks that are hosted on Amazon EC2 instances, the Amazon ECS container agent must register the available logging drivers with the ``ECS_AVAILABLE_LOGGING_DRIVERS`` environment variable before containers placed on that instance can use these log configuration options. For more information, see `Amazon ECS container agent configuration <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html>`_ in the *Amazon Elastic Container Service Developer Guide*. - For tasks that are on FARGATElong, because you don't have access to the underlying infrastructure your tasks are hosted on, any additional software needed must be installed outside of the task. For example, the Fluentd output aggregators or a remote host running Logstash to send Gelf logs to.
             :param memory: The amount (in MiB) of memory to present to the container. If the container attempts to exceed the memory specified here, the container is killed.
             :param memory_reservation: The soft limit (in MiB) of memory to reserve for the container.
             :param mount_points: The mount points for data volumes in your container.
@@ -13879,6 +13890,7 @@ class CfnDaemonTaskDefinition(
             - Amazon ECS currently supports a subset of the logging drivers available to the Docker daemon. Additional log drivers may be available in future releases of the Amazon ECS container agent.
               For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``.
               For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``,``syslog``, ``splunk``, and ``awsfirelens``.
+              For tasks on Amazon ECS Managed Instances, the supported log drivers are ``awslogs``, ``splunk``, ``awsfirelens``, and ``json-file``.
             - This parameter requires version 1.18 of the Docker Remote API or greater on your container instance.
             - For tasks that are hosted on Amazon EC2 instances, the Amazon ECS container agent must register the available logging drivers with the ``ECS_AVAILABLE_LOGGING_DRIVERS`` environment variable before containers placed on that instance can use these log configuration options. For more information, see `Amazon ECS container agent configuration <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html>`_ in the *Amazon Elastic Container Service Developer Guide*.
             - For tasks that are on FARGATElong, because you don't have access to the underlying infrastructure your tasks are hosted on, any additional software needed must be installed outside of the task. For example, the Fluentd output aggregators or a remote host running Logstash to send Gelf logs to.
@@ -14164,7 +14176,6 @@ class CfnDaemonTaskDefinition(
             You must use the following platforms for the Fargate launch type:
 
             - Linux platform version ``1.4.0`` or later.
-            - Windows platform version ``1.0.0`` or later.
 
             Consider the following when using the Fargate launch type:
 
@@ -14895,11 +14906,12 @@ class CfnDaemonTaskDefinition(
             - Amazon ECS currently supports a subset of the logging drivers available to the Docker daemon. Additional log drivers may be available in future releases of the Amazon ECS container agent.
               For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``.
               For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``,``syslog``, ``splunk``, and ``awsfirelens``.
+              For tasks on Amazon ECS Managed Instances, the supported log drivers are ``awslogs``, ``splunk``, ``awsfirelens``, and ``json-file``.
             - This parameter requires version 1.18 of the Docker Remote API or greater on your container instance.
             - For tasks that are hosted on Amazon EC2 instances, the Amazon ECS container agent must register the available logging drivers with the ``ECS_AVAILABLE_LOGGING_DRIVERS`` environment variable before containers placed on that instance can use these log configuration options. For more information, see `Amazon ECS container agent configuration <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html>`_ in the *Amazon Elastic Container Service Developer Guide*.
             - For tasks that are on FARGATElong, because you don't have access to the underlying infrastructure your tasks are hosted on, any additional software needed must be installed outside of the task. For example, the Fluentd output aggregators or a remote host running Logstash to send Gelf logs to.
 
-            :param log_driver: The log driver to use for the container. For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``. For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``, ``syslog``, ``splunk``, and ``awsfirelens``. For more information about using the ``awslogs`` log driver, see `Send Amazon ECS logs to CloudWatch <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_awslogs.html>`_ in the *Amazon Elastic Container Service Developer Guide*. For more information about using the ``awsfirelens`` log driver, see `Send Amazon ECS logs to an service or Partner <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html>`_. If you have a custom driver that isn't listed, you can fork the Amazon ECS container agent project that's `available on GitHub <https://docs.aws.amazon.com/https://github.com/aws/amazon-ecs-agent>`_ and customize it to work with that driver. We encourage you to submit pull requests for changes that you would like to have included. However, we don't currently provide support for running modified copies of this software.
+            :param log_driver: The log driver to use for the container. For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``. For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``, ``syslog``, ``splunk``, and ``awsfirelens``. For tasks on Amazon ECS Managed Instances, the supported log drivers are ``awslogs``, ``splunk``, ``awsfirelens``, and ``json-file``. For more information about using the ``awslogs`` log driver, see `Send Amazon ECS logs to CloudWatch <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_awslogs.html>`_ in the *Amazon Elastic Container Service Developer Guide*. For more information about using the ``awsfirelens`` log driver, see `Send Amazon ECS logs to an service or Partner <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html>`_. If you have a custom driver that isn't listed, you can fork the Amazon ECS container agent project that's `available on GitHub <https://docs.aws.amazon.com/https://github.com/aws/amazon-ecs-agent>`_ and customize it to work with that driver. We encourage you to submit pull requests for changes that you would like to have included. However, we don't currently provide support for running modified copies of this software.
             :param options: The configuration options to send to the log driver. The options you can specify depend on the log driver. Some of the options you can specify when you use the ``awslogs`` log driver to route logs to Amazon CloudWatch include the following: - awslogs-create-group Required: No Specify whether you want the log group to be created automatically. If this option isn't specified, it defaults to false. Your IAM policy must include the logs:CreateLogGroup permission before you attempt to use awslogs-create-group. + awslogs-region Required: Yes Specify the Region that the awslogs log driver is to send your Docker logs to. You can choose to send all of your logs from clusters in different Regions to a single region in CloudWatch Logs. This is so that they're all visible in one location. Otherwise, you can separate them by Region for more granularity. Make sure that the specified log group exists in the Region that you specify with this option. + awslogs-group Required: Yes Make sure to specify a log group that the awslogs log driver sends its log streams to. + awslogs-stream-prefix Required: Yes, when using Fargate.Optional when using EC2. Use the awslogs-stream-prefix option to associate a log stream with the specified prefix, the container name, and the ID of the Amazon ECS task that the container belongs to. If you specify a prefix with this option, then the log stream takes the format prefix-name/container-name/ecs-task-id. If you don't specify a prefix with this option, then the log stream is named after the container ID that's assigned by the Docker daemon on the container instance. Because it's difficult to trace logs back to the container that sent them with just the Docker container ID (which is only available on the container instance), we recommend that you specify a prefix with this option. For Amazon ECS services, you can use the service name as the prefix. Doing so, you can trace log streams to the service that the container belongs to, the name of the container that sent them, and the ID of the task that the container belongs to. You must specify a stream-prefix for your logs to have your logs appear in the Log pane when using the Amazon ECS console. + awslogs-datetime-format Required: No This option defines a multiline start pattern in Python strftime format. A log message consists of a line that matches the pattern and any following lines that don’t match the pattern. The matched line is the delimiter between log messages. One example of a use case for using this format is for parsing output such as a stack dump, which might otherwise be logged in multiple entries. The correct pattern allows it to be captured in a single entry. For more information, see awslogs-datetime-format. You cannot configure both the awslogs-datetime-format and awslogs-multiline-pattern options. Multiline logging performs regular expression parsing and matching of all log messages. This might have a negative impact on logging performance. + awslogs-multiline-pattern Required: No This option defines a multiline start pattern that uses a regular expression. A log message consists of a line that matches the pattern and any following lines that don’t match the pattern. The matched line is the delimiter between log messages. For more information, see awslogs-multiline-pattern. This option is ignored if awslogs-datetime-format is also configured. You cannot configure both the awslogs-datetime-format and awslogs-multiline-pattern options. Multiline logging performs regular expression parsing and matching of all log messages. This might have a negative impact on logging performance. The following options apply to all supported log drivers. - mode Required: No Valid values: non-blocking | blocking This option defines the delivery mode of log messages from the container to the log driver specified using logDriver. The delivery mode you choose affects application availability when the flow of logs from container is interrupted. If you use the blocking mode and the flow of logs is interrupted, calls from container code to write to the stdout and stderr streams will block. The logging thread of the application will block as a result. This may cause the application to become unresponsive and lead to container healthcheck failure. If you use the non-blocking mode, the container's logs are instead stored in an in-memory intermediate buffer configured with the max-buffer-size option. This prevents the application from becoming unresponsive when logs cannot be sent. We recommend using this mode if you want to ensure service availability and are okay with some log loss. For more information, see Preventing log loss with non-blocking mode in the awslogs container log driver. You can set a default mode for all containers in a specific Region by using the defaultLogDriverMode account setting. If you don't specify the mode option or configure the account setting, Amazon ECS will default to the non-blocking mode. For more information about the account setting, see Default log driver mode in the Amazon Elastic Container Service Developer Guide. On June 25, 2025, Amazon ECS changed the default log driver mode from blocking to non-blocking to prioritize task availability over logging. To continue using the blocking mode after this change, do one of the following: Set the mode option in your container definition's logConfiguration as blocking. Set the defaultLogDriverMode account setting to blocking. + max-buffer-size Required: No Default value: 10m When non-blocking mode is used, the max-buffer-size log option controls the size of the buffer that's used for intermediate message storage. Make sure to specify an adequate buffer size based on your application. When the buffer fills up, further logs cannot be stored. Logs that cannot be stored are lost. To route logs using the ``splunk`` log router, you need to specify a ``splunk-token`` and a ``splunk-url``. When you use the ``awsfirelens`` log router to route logs to an AWS Service or AWS Partner Network destination for log storage and analytics, you can set the ``log-driver-buffer-limit`` option to limit the number of events that are buffered in memory, before being sent to the log router container. It can help to resolve potential log loss issue because high throughput might result in memory running out for the buffer inside of Docker. Other options you can specify when using ``awsfirelens`` to route logs depend on the destination. When you export logs to Amazon Data Firehose, you can specify the AWS Region with ``region`` and a name for the log stream with ``delivery_stream``. When you export logs to Amazon Kinesis Data Streams, you can specify an AWS Region with ``region`` and a data stream name with ``stream``. When you export logs to Amazon OpenSearch Service, you can specify options like ``Name``, ``Host`` (OpenSearch Service endpoint without protocol), ``Port``, ``Index``, ``Type``, ``Aws_auth``, ``Aws_region``, ``Suppress_Type_Name``, and ``tls``. For more information, see `Under the hood: FireLens for Amazon ECS Tasks <https://docs.aws.amazon.com/containers/under-the-hood-firelens-for-amazon-ecs-tasks/>`_. When you export logs to Amazon S3, you can specify the bucket using the ``bucket`` option. You can also specify ``region``, ``total_file_size``, ``upload_timeout``, and ``use_put_object`` as options. This parameter requires version 1.19 of the Docker Remote API or greater on your container instance. To check the Docker Remote API version on your container instance, log in to your container instance and run the following command: ``sudo docker version --format '{{.Server.APIVersion}}'``
             :param secret_options: The secrets to pass to the log configuration. For more information, see `Specifying sensitive data <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data.html>`_ in the *Amazon Elastic Container Service Developer Guide*.
 
@@ -14944,6 +14956,7 @@ class CfnDaemonTaskDefinition(
 
             For tasks on FARGATElong, the supported log drivers are ``awslogs``, ``splunk``, and ``awsfirelens``.
             For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs``, ``fluentd``, ``gelf``, ``json-file``, ``journald``, ``syslog``, ``splunk``, and ``awsfirelens``.
+            For tasks on Amazon ECS Managed Instances, the supported log drivers are ``awslogs``, ``splunk``, ``awsfirelens``, and ``json-file``.
             For more information about using the ``awslogs`` log driver, see `Send Amazon ECS logs to CloudWatch <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_awslogs.html>`_ in the *Amazon Elastic Container Service Developer Guide*.
             For more information about using the ``awsfirelens`` log driver, see `Send Amazon ECS logs to an service or Partner <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html>`_.
             If you have a custom driver that isn't listed, you can fork the Amazon ECS container agent project that's `available on GitHub <https://docs.aws.amazon.com/https://github.com/aws/amazon-ecs-agent>`_ and customize it to work with that driver. We encourage you to submit pull requests for changes that you would like to have included. However, we don't currently provide support for running modified copies of this software.
@@ -15009,8 +15022,12 @@ class CfnDaemonTaskDefinition(
     )
     class LogDriverVolumeConfigurationProperty:
         def __init__(self, *, driver: builtins.str) -> None:
-            '''
-            :param driver: 
+            '''The configuration for a log driver volume in a daemon task definition.
+
+            The volume contains the log files for each container on the container instance that uses the specified log driver in its ``logConfiguration``. Containers that use a different log driver don't write log files to the volume.
+            For the ``json-file`` log driver, the volume has one directory for each container, named with the container ID. Each directory contains the container's log file, ``<container-id>-json.log``, and any rotated log files. After a container stops and Amazon ECS removes it, Amazon ECS deletes the container's directory. Read the log files before the container is removed.
+
+            :param driver: The log driver whose log files the volume contains. The only supported value is ``json-file``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-daemontaskdefinition-logdrivervolumeconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -15034,7 +15051,10 @@ class CfnDaemonTaskDefinition(
 
         @builtins.property
         def driver(self) -> builtins.str:
-            '''
+            '''The log driver whose log files the volume contains.
+
+            The only supported value is ``json-file``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-daemontaskdefinition-logdrivervolumeconfiguration.html#cfn-ecs-daemontaskdefinition-logdrivervolumeconfiguration-driver
             '''
             result = self._values.get("driver")
@@ -15671,7 +15691,7 @@ class CfnDaemonTaskDefinition(
             Specifying a volume configuration in a task definition is optional. The volume configuration may contain multiple volumes but only one volume configured at launch is supported. Each volume defined in the volume configuration may only specify a ``name`` and one of either ``configuredAtLaunch``, ``dockerVolumeConfiguration``, ``efsVolumeConfiguration``, ``s3filesVolumeConfiguration``, ``fsxWindowsFileServerVolumeConfiguration``, or ``host``. If an empty volume configuration is specified, by default Amazon ECS uses a host volume. For more information, see `Using data volumes in tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_data_volumes.html>`_.
 
             :param host: Details on a container instance bind mount host volume.
-            :param log_driver_volume_configuration: 
+            :param log_driver_volume_configuration: The configuration for a log driver volume in a daemon task definition. The volume contains the log files for each container on the container instance that uses the specified log driver in its ``logConfiguration``. Containers that use a different log driver don't write log files to the volume. For the ``json-file`` log driver, the volume has one directory for each container, named with the container ID. Each directory contains the container's log file, ``<container-id>-json.log``, and any rotated log files. After a container stops and Amazon ECS removes it, Amazon ECS deletes the container's directory. Read the log files before the container is removed.
             :param name: The name of the volume. Up to 255 letters (uppercase and lowercase), numbers, underscores, and hyphens are allowed. When using a volume configured at launch, the ``name`` is required and must also be specified as the volume name in the ``ServiceVolumeConfiguration`` or ``TaskVolumeConfiguration`` parameter when creating your service or standalone task. For all other types of volumes, this name is referenced in the ``sourceVolume`` parameter of the ``mountPoints`` object in the container definition. When a volume is using the ``efsVolumeConfiguration``, the name is required. When a volume is using the ``s3filesVolumeConfiguration``, the name is required.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-daemontaskdefinition-volume.html
@@ -15721,7 +15741,11 @@ class CfnDaemonTaskDefinition(
         def log_driver_volume_configuration(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnDaemonTaskDefinition.LogDriverVolumeConfigurationProperty"]]:
-            '''
+            '''The configuration for a log driver volume in a daemon task definition.
+
+            The volume contains the log files for each container on the container instance that uses the specified log driver in its ``logConfiguration``. Containers that use a different log driver don't write log files to the volume.
+            For the ``json-file`` log driver, the volume has one directory for each container, named with the container ID. Each directory contains the container's log file, ``<container-id>-json.log``, and any rotated log files. After a container stops and Amazon ECS removes it, Amazon ECS deletes the container's directory. Read the log files before the container is removed.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-daemontaskdefinition-volume.html#cfn-ecs-daemontaskdefinition-volume-logdrivervolumeconfiguration
             '''
             result = self._values.get("log_driver_volume_configuration")
@@ -20198,7 +20222,7 @@ class CfnService(
         :param enable_ecs_managed_tags: Specifies whether to turn on Amazon ECS managed tags for the tasks within the service. For more information, see `Tagging your Amazon ECS resources <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-using-tags.html>`_ in the *Amazon Elastic Container Service Developer Guide* . When you use Amazon ECS managed tags, you must set the ``propagateTags`` request parameter.
         :param enable_execute_command: Determines whether the execute command functionality is turned on for the service. If ``true`` , the execute command functionality is turned on for all containers in tasks as part of the service.
         :param force_new_deployment: Determines whether to force a new deployment of the service. By default, deployments aren't forced. You can use this option to start a new deployment with no service definition changes. For example, you can update a service's tasks to use a newer Docker image with the same image/tag combination ( ``my_image:latest`` ) or to roll Fargate tasks onto a newer platform version.
-        :param gateway_connectors: 
+        :param gateway_connectors: The gateway connectors that attach the service to a gateway ingress path. You can specify at most one gateway connector.
         :param health_check_grace_period_seconds: The period of time, in seconds, that the Amazon ECS service scheduler ignores unhealthy Elastic Load Balancing, VPC Lattice, and container health checks after a task has first started. If you do not specify a health check grace period value, the default value of 0 is used. If you do not use any of the health checks, then ``healthCheckGracePeriodSeconds`` is unused. If your service has more running tasks than desired, unhealthy tasks in the grace period might be stopped to reach the desired count.
         :param launch_type: The launch type on which to run your service. For more information, see `Amazon ECS Launch Types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/launch_types.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: If you want to use Managed Instances, you must use the ``capacityProviderStrategy`` request parameter
         :param load_balancers: A list of load balancer objects to associate with the service. If you specify the ``Role`` property, ``LoadBalancers`` must be specified as well. For information about the number of load balancers that you can specify per service, see `Service Load Balancing <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-load-balancing.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: To remove this property from your service resource, specify an empty ``LoadBalancer`` array.
@@ -20213,7 +20237,7 @@ class CfnService(
         :param service_connect_configuration: The configuration for this service to discover and connect to services, and be discovered by, and connected from, other services within a namespace. Tasks that run in a namespace can use short names to connect to services in the namespace. Tasks can connect to services across all of the clusters in the namespace. Tasks connect through a managed proxy container that collects logs and metrics for increased visibility. Only the tasks that Amazon ECS services create are supported with Service Connect. For more information, see `Service Connect <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param service_name: The name of your service. Up to 255 letters (uppercase and lowercase), numbers, underscores, and hyphens are allowed. Service names must be unique within a cluster, but you can have similarly named services in multiple clusters within a Region or across multiple Regions. .. epigraph:: The stack update fails if you change any properties that require replacement and the ``ServiceName`` is configured. This is because AWS CloudFormation creates the replacement service first, but each ``ServiceName`` must be unique in the cluster.
         :param service_registries: The details of the service discovery registry to associate with this service. For more information, see `Service discovery <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html>`_ . .. epigraph:: Each service may be associated with one service registry. Multiple service registries for each service isn't supported. > To remove this property from your service resource, specify an empty ``ServiceRegistry`` array.
-        :param tags: The metadata that you apply to the service to help you categorize and organize them. Each tag consists of a key and an optional value, both of which you define. When a service is deleted, the tags are deleted as well. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the service to help you categorize and organize them. Each tag consists of a key and an optional value, both of which you define. When a service is deleted, the tags are deleted as well. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param task_definition: The ``family`` and ``revision`` ( ``family:revision`` ) or full ARN of the task definition to run in your service. If a ``revision`` isn't specified, the latest ``ACTIVE`` revision is used. A task definition must be specified if the service uses either the ``ECS`` or ``CODE_DEPLOY`` deployment controllers. For more information about deployment types, see `Amazon ECS deployment types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-types.html>`_ .
         :param volume_configurations: The configuration for a volume specified in the task definition as a volume that is configured at launch time. Currently, the only supported volume type is an Amazon EBS volume. .. epigraph:: To remove this property from your service resource, specify an empty ``ServiceVolumeConfiguration`` array.
         :param vpc_lattice_configurations: The VPC Lattice configuration for the service being created.
@@ -20506,6 +20530,7 @@ class CfnService(
     def gateway_connectors(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorProperty"]]]]:
+        '''The gateway connectors that attach the service to a gateway ingress path.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorProperty"]]]], jsii.get(self, "gatewayConnectors"))
 
     @gateway_connectors.setter
@@ -22387,8 +22412,9 @@ class CfnService(
             *,
             timeout_seconds: typing.Optional[jsii.Number] = None,
         ) -> None:
-            '''
-            :param timeout_seconds: 
+            '''The amount of time to allow in-flight requests to complete before a deregistering target is removed.
+
+            :param timeout_seconds: The amount of time, in seconds, to wait before a deregistering target is removed. A value of ``0`` removes the target immediately. The valid range is 0-3600 seconds. The default value is 300 seconds.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorderegistrationdelay.html
             :exampleMetadata: fixture=_generated
@@ -22412,7 +22438,10 @@ class CfnService(
 
         @builtins.property
         def timeout_seconds(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The amount of time, in seconds, to wait before a deregistering target is removed.
+
+            A value of ``0`` removes the target immediately. The valid range is 0-3600 seconds. The default value is 300 seconds.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorderegistrationdelay.html#cfn-ecs-service-gatewayconnectorderegistrationdelay-timeoutseconds
             '''
             result = self._values.get("timeout_seconds")
@@ -22440,8 +22469,9 @@ class CfnService(
             *,
             access_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
-            '''
-            :param access_types: 
+            '''The filters that determine which gateway ingress paths a connector applies to.
+
+            :param access_types: The access types of the gateway ingress paths that the connector applies to. The access type can be one of the following values: - ``PUBLIC`` - The ingress path is publicly accessible. - ``PRIVATE`` - The ingress path is only accessible privately.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorfilters.html
             :exampleMetadata: fixture=_generated
@@ -22465,7 +22495,13 @@ class CfnService(
 
         @builtins.property
         def access_types(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''
+            '''The access types of the gateway ingress paths that the connector applies to.
+
+            The access type can be one of the following values:
+
+            - ``PUBLIC`` - The ingress path is publicly accessible.
+            - ``PRIVATE`` - The ingress path is only accessible privately.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorfilters.html#cfn-ecs-service-gatewayconnectorfilters-accesstypes
             '''
             result = self._values.get("access_types")
@@ -22494,9 +22530,10 @@ class CfnService(
             grpc_code: typing.Optional[builtins.str] = None,
             http_code: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''
-            :param grpc_code: 
-            :param http_code: 
+            '''The codes that indicate a successful health check response from a target.
+
+            :param grpc_code: The gRPC codes that indicate a successful response from a target.
+            :param http_code: The HTTP codes that indicate a successful response from a target.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheckmatcher.html
             :exampleMetadata: fixture=_generated
@@ -22524,7 +22561,8 @@ class CfnService(
 
         @builtins.property
         def grpc_code(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The gRPC codes that indicate a successful response from a target.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheckmatcher.html#cfn-ecs-service-gatewayconnectorhealthcheckmatcher-grpccode
             '''
             result = self._values.get("grpc_code")
@@ -22532,7 +22570,8 @@ class CfnService(
 
         @builtins.property
         def http_code(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The HTTP codes that indicate a successful response from a target.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheckmatcher.html#cfn-ecs-service-gatewayconnectorhealthcheckmatcher-httpcode
             '''
             result = self._values.get("http_code")
@@ -22576,15 +22615,16 @@ class CfnService(
             matcher: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnService.GatewayConnectorHealthCheckMatcherProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             unhealthy_threshold_count: typing.Optional[jsii.Number] = None,
         ) -> None:
-            '''
-            :param health_check_interval_seconds: 
-            :param health_check_path: 
-            :param health_check_port: 
-            :param health_check_protocol: 
-            :param health_check_timeout_seconds: 
-            :param healthy_threshold_count: 
-            :param matcher: 
-            :param unhealthy_threshold_count: 
+            '''The health check configuration that a gateway uses to evaluate the targets associated with a gateway connector.
+
+            :param health_check_interval_seconds: The approximate amount of time, in seconds, between health checks of an individual target.
+            :param health_check_path: The destination path for health check requests.
+            :param health_check_port: The port that the gateway uses to perform health checks on the targets.
+            :param health_check_protocol: The protocol that the gateway uses to perform health checks. Valid values: - ``HTTP`` - Health checks are performed over HTTP. - ``HTTPS`` - Health checks are performed over HTTPS.
+            :param health_check_timeout_seconds: The amount of time, in seconds, during which no response from a target means a failed health check.
+            :param healthy_threshold_count: The number of consecutive successful health checks that a target must pass before the gateway considers it healthy.
+            :param matcher: The codes that indicate a successful health check response from a target.
+            :param unhealthy_threshold_count: The number of consecutive failed health checks that a target must fail before the gateway considers it unhealthy.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html
             :exampleMetadata: fixture=_generated
@@ -22639,7 +22679,8 @@ class CfnService(
 
         @builtins.property
         def health_check_interval_seconds(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The approximate amount of time, in seconds, between health checks of an individual target.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthcheckintervalseconds
             '''
             result = self._values.get("health_check_interval_seconds")
@@ -22647,7 +22688,8 @@ class CfnService(
 
         @builtins.property
         def health_check_path(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The destination path for health check requests.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthcheckpath
             '''
             result = self._values.get("health_check_path")
@@ -22655,7 +22697,8 @@ class CfnService(
 
         @builtins.property
         def health_check_port(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The port that the gateway uses to perform health checks on the targets.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthcheckport
             '''
             result = self._values.get("health_check_port")
@@ -22663,7 +22706,13 @@ class CfnService(
 
         @builtins.property
         def health_check_protocol(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The protocol that the gateway uses to perform health checks.
+
+            Valid values:
+
+            - ``HTTP`` - Health checks are performed over HTTP.
+            - ``HTTPS`` - Health checks are performed over HTTPS.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthcheckprotocol
             '''
             result = self._values.get("health_check_protocol")
@@ -22671,7 +22720,8 @@ class CfnService(
 
         @builtins.property
         def health_check_timeout_seconds(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The amount of time, in seconds, during which no response from a target means a failed health check.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthchecktimeoutseconds
             '''
             result = self._values.get("health_check_timeout_seconds")
@@ -22679,7 +22729,8 @@ class CfnService(
 
         @builtins.property
         def healthy_threshold_count(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The number of consecutive successful health checks that a target must pass before the gateway considers it healthy.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-healthythresholdcount
             '''
             result = self._values.get("healthy_threshold_count")
@@ -22689,7 +22740,8 @@ class CfnService(
         def matcher(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorHealthCheckMatcherProperty"]]:
-            '''
+            '''The codes that indicate a successful health check response from a target.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-matcher
             '''
             result = self._values.get("matcher")
@@ -22697,7 +22749,8 @@ class CfnService(
 
         @builtins.property
         def unhealthy_threshold_count(self) -> typing.Optional[jsii.Number]:
-            '''
+            '''The number of consecutive failed health checks that a target must fail before the gateway considers it unhealthy.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnectorhealthcheck.html#cfn-ecs-service-gatewayconnectorhealthcheck-unhealthythresholdcount
             '''
             result = self._values.get("unhealthy_threshold_count")
@@ -22733,11 +22786,14 @@ class CfnService(
             filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnService.GatewayConnectorFiltersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             health_check: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnService.GatewayConnectorHealthCheckProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
-            '''
-            :param port_name: 
-            :param deregistration_delay: 
-            :param filters: 
-            :param health_check: 
+            '''A gateway connector that attaches an Amazon ECS service to a gateway ingress path.
+
+            The connector specifies the service port that receives gateway-managed ingress traffic, along with the health check and traffic filters that the gateway applies. A service can have at most one gateway connector.
+
+            :param port_name: The name of the service port that the gateway routes ingress traffic to.
+            :param deregistration_delay: The amount of time to allow in-flight requests to complete before a deregistering target is removed.
+            :param filters: The filters that determine which gateway ingress paths a connector applies to.
+            :param health_check: The health check configuration that a gateway uses to evaluate the targets associated with a gateway connector.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnector.html
             :exampleMetadata: fixture=_generated
@@ -22791,7 +22847,8 @@ class CfnService(
 
         @builtins.property
         def port_name(self) -> builtins.str:
-            '''
+            '''The name of the service port that the gateway routes ingress traffic to.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnector.html#cfn-ecs-service-gatewayconnector-portname
             '''
             result = self._values.get("port_name")
@@ -22802,7 +22859,8 @@ class CfnService(
         def deregistration_delay(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorDeregistrationDelayProperty"]]:
-            '''
+            '''The amount of time to allow in-flight requests to complete before a deregistering target is removed.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnector.html#cfn-ecs-service-gatewayconnector-deregistrationdelay
             '''
             result = self._values.get("deregistration_delay")
@@ -22812,7 +22870,8 @@ class CfnService(
         def filters(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorFiltersProperty"]]:
-            '''
+            '''The filters that determine which gateway ingress paths a connector applies to.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnector.html#cfn-ecs-service-gatewayconnector-filters
             '''
             result = self._values.get("filters")
@@ -22822,7 +22881,8 @@ class CfnService(
         def health_check(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorHealthCheckProperty"]]:
-            '''
+            '''The health check configuration that a gateway uses to evaluate the targets associated with a gateway connector.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-gatewayconnector.html#cfn-ecs-service-gatewayconnector-healthcheck
             '''
             result = self._values.get("health_check")
@@ -24049,7 +24109,7 @@ class CfnService(
 
             :param enabled: Specifies whether to use Service Connect with this service.
             :param access_log_configuration: The configuration for Service Connect access logging. Access logs capture detailed information about requests made to your service, including request patterns, response codes, and timing data. They can be useful for debugging connectivity issues, monitoring service performance, and auditing service-to-service communication for security and compliance purposes. .. epigraph:: To enable access logs, you must also specify a ``logConfiguration`` in the ``serviceConnectConfiguration`` .
-            :param container_configurations: 
+            :param container_configurations: The settings for the Service Connect proxy container that Amazon ECS adds to each task in this service. Each object in the list sets exactly one setting, and each setting can appear only once in the list. Your changes to these settings apply only to tasks that Amazon ECS launches after you update the service. Your running tasks keep their existing settings until Amazon ECS replaces them. If you update the ``serviceConnectConfiguration`` of your service and don't include ``containerConfigurations``, the proxy container settings return to their defaults.
             :param log_configuration: The log configuration for the container. This parameter maps to ``LogConfig`` in the docker container create command and the ``--log-driver`` option to docker run. By default, containers use the same logging driver that the Docker daemon uses. However, the container might use a different logging driver than the Docker daemon by specifying a log driver configuration in the container definition. Understand the following when specifying a log configuration for your containers. - Amazon ECS currently supports a subset of the logging drivers available to the Docker daemon. Additional log drivers may be available in future releases of the Amazon ECS container agent. For tasks on AWS Fargate , the supported log drivers are ``awslogs`` , ``splunk`` , and ``awsfirelens`` . For tasks hosted on Amazon EC2 instances, the supported log drivers are ``awslogs`` , ``fluentd`` , ``gelf`` , ``json-file`` , ``journald`` , ``syslog`` , ``splunk`` , and ``awsfirelens`` . - This parameter requires version 1.18 of the Docker Remote API or greater on your container instance. - For tasks that are hosted on Amazon EC2 instances, the Amazon ECS container agent must register the available logging drivers with the ``ECS_AVAILABLE_LOGGING_DRIVERS`` environment variable before containers placed on that instance can use these log configuration options. For more information, see `Amazon ECS container agent configuration <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-agent-config.html>`_ in the *Amazon Elastic Container Service Developer Guide* . - For tasks that are on AWS Fargate , because you don't have access to the underlying infrastructure your tasks are hosted on, any additional software needed must be installed outside of the task. For example, the Fluentd output aggregators or a remote host running Logstash to send Gelf logs to.
             :param namespace: The namespace name or full Amazon Resource Name (ARN) of the AWS Cloud Map namespace for use with Service Connect. The namespace must be in the same AWS Region as the Amazon ECS service and cluster. The type of namespace doesn't affect Service Connect. For more information about AWS Cloud Map , see `Working with Services <https://docs.aws.amazon.com/cloud-map/latest/dg/working-with-services.html>`_ in the *AWS Cloud Map Developer Guide* .
             :param services: The list of Service Connect service objects. These are names and aliases (also known as endpoints) that are used by other Amazon ECS services to connect to this service. This field is not required for a "client" Amazon ECS service that's a member of a namespace only to connect to other services within the namespace. An example of this would be a frontend application that accepts incoming requests from either a load balancer that's attached to the service or by other means. An object selects a port from the task definition, assigns a name for the AWS Cloud Map service, and a list of aliases (endpoints) and ports for client applications to refer to this service.
@@ -24179,7 +24239,11 @@ class CfnService(
         def container_configurations(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.ServiceConnectContainerConfigurationProperty"]]]]:
-            '''
+            '''The settings for the Service Connect proxy container that Amazon ECS adds to each task in this service.
+
+            Each object in the list sets exactly one setting, and each setting can appear only once in the list.
+            Your changes to these settings apply only to tasks that Amazon ECS launches after you update the service. Your running tasks keep their existing settings until Amazon ECS replaces them. If you update the ``serviceConnectConfiguration`` of your service and don't include ``containerConfigurations``, the proxy container settings return to their defaults.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-serviceconnectconfiguration.html#cfn-ecs-service-serviceconnectconfiguration-containerconfigurations
             '''
             result = self._values.get("container_configurations")
@@ -24258,8 +24322,11 @@ class CfnService(
     )
     class ServiceConnectContainerConfigurationProperty:
         def __init__(self, *, log_level: typing.Optional[builtins.str] = None) -> None:
-            '''
-            :param log_level: 
+            '''Contains a configuration setting for the Service Connect proxy container, such as the log level.
+
+            Specify exactly one member in each object.
+
+            :param log_level: The log level of the Service Connect proxy container. Set the log level to ``debug`` to collect more detailed proxy logs when you troubleshoot connectivity issues between services, and set it back to ``info`` when you finish. Debug logging increases the volume of logs that the proxy container writes. If you don't specify a log level, the default is ``info``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-serviceconnectcontainerconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -24283,7 +24350,10 @@ class CfnService(
 
         @builtins.property
         def log_level(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The log level of the Service Connect proxy container.
+
+            Set the log level to ``debug`` to collect more detailed proxy logs when you troubleshoot connectivity issues between services, and set it back to ``info`` when you finish. Debug logging increases the volume of logs that the proxy container writes. If you don't specify a log level, the default is ``info``.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-service-serviceconnectcontainerconfiguration.html#cfn-ecs-service-serviceconnectcontainerconfiguration-loglevel
             '''
             result = self._values.get("log_level")
@@ -25805,7 +25875,7 @@ class CfnServiceProps:
         :param enable_ecs_managed_tags: Specifies whether to turn on Amazon ECS managed tags for the tasks within the service. For more information, see `Tagging your Amazon ECS resources <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-using-tags.html>`_ in the *Amazon Elastic Container Service Developer Guide* . When you use Amazon ECS managed tags, you must set the ``propagateTags`` request parameter.
         :param enable_execute_command: Determines whether the execute command functionality is turned on for the service. If ``true`` , the execute command functionality is turned on for all containers in tasks as part of the service.
         :param force_new_deployment: Determines whether to force a new deployment of the service. By default, deployments aren't forced. You can use this option to start a new deployment with no service definition changes. For example, you can update a service's tasks to use a newer Docker image with the same image/tag combination ( ``my_image:latest`` ) or to roll Fargate tasks onto a newer platform version.
-        :param gateway_connectors: 
+        :param gateway_connectors: The gateway connectors that attach the service to a gateway ingress path. You can specify at most one gateway connector.
         :param health_check_grace_period_seconds: The period of time, in seconds, that the Amazon ECS service scheduler ignores unhealthy Elastic Load Balancing, VPC Lattice, and container health checks after a task has first started. If you do not specify a health check grace period value, the default value of 0 is used. If you do not use any of the health checks, then ``healthCheckGracePeriodSeconds`` is unused. If your service has more running tasks than desired, unhealthy tasks in the grace period might be stopped to reach the desired count.
         :param launch_type: The launch type on which to run your service. For more information, see `Amazon ECS Launch Types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/launch_types.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: If you want to use Managed Instances, you must use the ``capacityProviderStrategy`` request parameter
         :param load_balancers: A list of load balancer objects to associate with the service. If you specify the ``Role`` property, ``LoadBalancers`` must be specified as well. For information about the number of load balancers that you can specify per service, see `Service Load Balancing <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-load-balancing.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: To remove this property from your service resource, specify an empty ``LoadBalancer`` array.
@@ -25820,7 +25890,7 @@ class CfnServiceProps:
         :param service_connect_configuration: The configuration for this service to discover and connect to services, and be discovered by, and connected from, other services within a namespace. Tasks that run in a namespace can use short names to connect to services in the namespace. Tasks can connect to services across all of the clusters in the namespace. Tasks connect through a managed proxy container that collects logs and metrics for increased visibility. Only the tasks that Amazon ECS services create are supported with Service Connect. For more information, see `Service Connect <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param service_name: The name of your service. Up to 255 letters (uppercase and lowercase), numbers, underscores, and hyphens are allowed. Service names must be unique within a cluster, but you can have similarly named services in multiple clusters within a Region or across multiple Regions. .. epigraph:: The stack update fails if you change any properties that require replacement and the ``ServiceName`` is configured. This is because AWS CloudFormation creates the replacement service first, but each ``ServiceName`` must be unique in the cluster.
         :param service_registries: The details of the service discovery registry to associate with this service. For more information, see `Service discovery <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html>`_ . .. epigraph:: Each service may be associated with one service registry. Multiple service registries for each service isn't supported. > To remove this property from your service resource, specify an empty ``ServiceRegistry`` array.
-        :param tags: The metadata that you apply to the service to help you categorize and organize them. Each tag consists of a key and an optional value, both of which you define. When a service is deleted, the tags are deleted as well. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the service to help you categorize and organize them. Each tag consists of a key and an optional value, both of which you define. When a service is deleted, the tags are deleted as well. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param task_definition: The ``family`` and ``revision`` ( ``family:revision`` ) or full ARN of the task definition to run in your service. If a ``revision`` isn't specified, the latest ``ACTIVE`` revision is used. A task definition must be specified if the service uses either the ``ECS`` or ``CODE_DEPLOY`` deployment controllers. For more information about deployment types, see `Amazon ECS deployment types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-types.html>`_ .
         :param volume_configurations: The configuration for a volume specified in the task definition as a volume that is configured at launch time. Currently, the only supported volume type is an Amazon EBS volume. .. epigraph:: To remove this property from your service resource, specify an empty ``ServiceVolumeConfiguration`` array.
         :param vpc_lattice_configurations: The VPC Lattice configuration for the service being created.
@@ -26307,7 +26377,10 @@ class CfnServiceProps:
     def gateway_connectors(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnService.GatewayConnectorProperty"]]]]:
-        '''
+        '''The gateway connectors that attach the service to a gateway ingress path.
+
+        You can specify at most one gateway connector.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-service.html#cfn-ecs-service-gatewayconnectors
         '''
         result = self._values.get("gateway_connectors")
@@ -26532,15 +26605,11 @@ class CfnServiceProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length - 128 Unicode characters in UTF-8
         - Maximum value length - 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-service.html#cfn-ecs-service-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-service.html#cfn-ecs-service-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -26915,9 +26984,9 @@ class CfnTaskDefinition(
         :param proxy_configuration: The configuration details for the App Mesh proxy. Your Amazon ECS container instances require at least version 1.26.0 of the container agent and at least version 1.26.0-1 of the ``ecs-init`` package to use a proxy configuration. If your container instances are launched from the Amazon ECS optimized AMI version ``20190301`` or later, they contain the required versions of the container agent and ``ecs-init`` . For more information, see `Amazon ECS-optimized Linux AMI <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-optimized_AMI.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param requires_compatibilities: The task launch types the task definition was validated against. The valid values are ``MANAGED_INSTANCES`` , ``EC2`` , ``FARGATE`` , and ``EXTERNAL`` . For more information, see `Amazon ECS launch types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/launch_types.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param runtime_platform: The operating system that your tasks definitions run on.
-        :param tags: The metadata that you apply to the task definition to help you categorize and organize them. Each tag consists of a key and an optional value. You define both of them. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the task definition to help you categorize and organize them. Each tag consists of a key and an optional value. You define both of them. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param task_role_arn: The short name or full Amazon Resource Name (ARN) of the AWS Identity and Access Management role that grants containers in the task permission to call AWS APIs on your behalf. For more information, see `Amazon ECS Task Role <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html>`_ in the *Amazon Elastic Container Service Developer Guide* . IAM roles for tasks on Windows require that the ``-EnableTaskIAMRole`` option is set when you launch the Amazon ECS-optimized Windows AMI. Your containers must also run some configuration code to use the feature. For more information, see `Windows IAM roles for tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/windows_task_IAM_roles.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: String validation is done on the ECS side. If an invalid string value is given for ``TaskRoleArn`` , it may cause the Cloudformation job to hang.
-        :param trusted_execution_configuration: 
+        :param trusted_execution_configuration: The trusted execution configuration for a task. This configuration controls the isolation mode and attestation policy. You set this configuration when you register a task definition. Trusted execution is supported only for Amazon ECS Managed Instances.
         :param volumes: The list of data volume definitions for the task. For more information, see `Using data volumes in tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_data_volumes.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: The ``host`` and ``sourcePath`` parameters aren't supported for tasks run on AWS Fargate .
         '''
         if __debug__:
@@ -27307,6 +27376,7 @@ class CfnTaskDefinition(
     def trusted_execution_configuration(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTaskDefinition.TrustedExecutionConfigurationProperty"]]:
+        '''The trusted execution configuration for a task.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTaskDefinition.TrustedExecutionConfigurationProperty"]], jsii.get(self, "trustedExecutionConfiguration"))
 
     @trusted_execution_configuration.setter
@@ -30448,9 +30518,12 @@ class CfnTaskDefinition(
             memory: jsii.Number,
             max_compute_percent: typing.Optional[jsii.Number] = None,
         ) -> None:
-            '''
-            :param memory: The amount of GPU memory, in MiB, allocated to the container.
-            :param max_compute_percent: The maximum percentage of the GPU's compute capacity that the container can use.
+            '''The GPU memory and compute limits for a container that shares a GPU by using NVIDIA Multi-Process Service (MPS).
+
+            Amazon ECS assigns the container a single GPU that has enough memory available. Other containers that use MPS can share the same GPU.
+
+            :param memory: The amount of GPU memory, in MiB, to allocate to the container. Amazon ECS assigns the container a GPU that has at least the specified amount of memory available, and sets the ``CUDA_MPS_PINNED_DEVICE_MEM_LIMIT`` environment variable in the container to limit its memory to this amount. The memory must be available on a single GPU. If more than one container in a task uses ``nvidiaMps``, Amazon ECS assigns them the same GPU, which must have enough memory available for all of them.
+            :param max_compute_percent: The maximum percentage of the GPU's compute capacity that the container can use. Amazon ECS sets the ``CUDA_MPS_ACTIVE_THREAD_PERCENTAGE`` environment variable in the container to this value. This value is a limit, not a reservation. If you don't specify this parameter, Amazon ECS doesn't set ``CUDA_MPS_ACTIVE_THREAD_PERCENTAGE``, and the active thread percentage of the MPS server on the container instance applies. By default, this is 100 percent.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-nvidiampsallocation.html
             :exampleMetadata: fixture=_generated
@@ -30480,7 +30553,9 @@ class CfnTaskDefinition(
 
         @builtins.property
         def memory(self) -> jsii.Number:
-            '''The amount of GPU memory, in MiB, allocated to the container.
+            '''The amount of GPU memory, in MiB, to allocate to the container.
+
+            Amazon ECS assigns the container a GPU that has at least the specified amount of memory available, and sets the ``CUDA_MPS_PINNED_DEVICE_MEM_LIMIT`` environment variable in the container to limit its memory to this amount. The memory must be available on a single GPU. If more than one container in a task uses ``nvidiaMps``, Amazon ECS assigns them the same GPU, which must have enough memory available for all of them.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-nvidiampsallocation.html#cfn-ecs-taskdefinition-nvidiampsallocation-memory
             '''
@@ -30491,6 +30566,9 @@ class CfnTaskDefinition(
         @builtins.property
         def max_compute_percent(self) -> typing.Optional[jsii.Number]:
             '''The maximum percentage of the GPU's compute capacity that the container can use.
+
+            Amazon ECS sets the ``CUDA_MPS_ACTIVE_THREAD_PERCENTAGE`` environment variable in the container to this value. This value is a limit, not a reservation.
+            If you don't specify this parameter, Amazon ECS doesn't set ``CUDA_MPS_ACTIVE_THREAD_PERCENTAGE``, and the active thread percentage of the MPS server on the container instance applies. By default, this is 100 percent.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-nvidiampsallocation.html#cfn-ecs-taskdefinition-nvidiampsallocation-maxcomputepercent
             '''
@@ -30892,7 +30970,7 @@ class CfnTaskDefinition(
             The supported resource types are GPUs and Elastic Inference accelerators. For more information, see `Working with GPUs on Amazon ECS <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-gpu.html>`_ or `Working with Amazon Elastic Inference on Amazon ECS <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-inference.html>`_ in the *Amazon Elastic Container Service Developer Guide*
 
             :param type: The type of resource to assign to a container.
-            :param sharing_strategy: 
+            :param sharing_strategy: The strategy that a container uses to share a GPU with other containers. Specify exactly one member.
             :param value: The value for the specified resource type. When the type is ``GPU`` , the value is the number of physical ``GPUs`` the Amazon ECS container agent reserves for the container. The number of GPUs that's reserved for all containers in a task can't exceed the number of available GPUs on the container instance that the task is launched on. When the type is ``InferenceAccelerator`` , the ``value`` matches the ``deviceName`` for an `InferenceAccelerator <https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_InferenceAccelerator.html>`_ specified in a task definition.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-resourcerequirement.html
@@ -30946,7 +31024,10 @@ class CfnTaskDefinition(
         def sharing_strategy(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTaskDefinition.SharingStrategyProperty"]]:
-            '''
+            '''The strategy that a container uses to share a GPU with other containers.
+
+            Specify exactly one member.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-resourcerequirement.html#cfn-ecs-taskdefinition-resourcerequirement-sharingstrategy
             '''
             result = self._values.get("sharing_strategy")
@@ -31361,8 +31442,11 @@ class CfnTaskDefinition(
             *,
             nvidia_mps: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnTaskDefinition.NvidiaMpsAllocationProperty", typing.Dict[builtins.str, typing.Any]]],
         ) -> None:
-            '''
-            :param nvidia_mps: 
+            '''The strategy that a container uses to share a GPU with other containers.
+
+            Specify exactly one member.
+
+            :param nvidia_mps: The GPU memory and compute limits for a container that shares a GPU by using NVIDIA Multi-Process Service (MPS). Amazon ECS assigns the container a single GPU that has enough memory available. Other containers that use MPS can share the same GPU.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-sharingstrategy.html
             :exampleMetadata: fixture=_generated
@@ -31393,7 +31477,10 @@ class CfnTaskDefinition(
         def nvidia_mps(
             self,
         ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTaskDefinition.NvidiaMpsAllocationProperty"]:
-            '''
+            '''The GPU memory and compute limits for a container that shares a GPU by using NVIDIA Multi-Process Service (MPS).
+
+            Amazon ECS assigns the container a single GPU that has enough memory available. Other containers that use MPS can share the same GPU.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-sharingstrategy.html#cfn-ecs-taskdefinition-sharingstrategy-nvidiamps
             '''
             result = self._values.get("nvidia_mps")
@@ -31694,9 +31781,13 @@ class CfnTaskDefinition(
             isolation_mode: builtins.str,
             attestation_policy: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''
-            :param isolation_mode: The isolation mode for the task. SHARED uses standard shared placement. ISOLATED_SANDBOX runs the task in its own isolated sandbox on a shared instance with hypervisor-level isolation. CONFIDENTIAL_SANDBOX runs the task in an isolated sandbox and supports an attestation policy to verify the workload before it runs.
-            :param attestation_policy: A base64-encoded attestation policy that verifies the workload before the task runs. Only valid when IsolationMode is CONFIDENTIAL_SANDBOX.
+            '''The trusted execution configuration for a task.
+
+            This configuration controls the isolation mode and attestation policy. You set this configuration when you register a task definition.
+            Trusted execution is supported only for Amazon ECS Managed Instances.
+
+            :param isolation_mode: The isolation mode for tasks that use this task definition. The isolation mode determines how a task is isolated from other tasks on the same Amazon EC2 instance. - ``SHARED``: The task shares the underlying Amazon EC2 instance with other tasks. This is the default isolation mode. - ``ISOLATED_SANDBOX``: The task runs in its own `Nitro Sandbox <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nitro-sandboxes.html>`_, which is a lightweight virtual machine that is isolated by the AWS Nitro System. Each task's sandbox is isolated from every other task's sandbox on the same Amazon EC2 instance, so one task can't access another task's memory or storage. For more information, see `Isolated and confidential tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/isolated-confidential-tasks.html>`_ in *Amazon Elastic Container Service Developer Guide*. - ``CONFIDENTIAL_SANDBOX``: The task runs in its own `Nitro Sandbox <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nitro-sandboxes.html>`_, which is a lightweight virtual machine that is isolated by the AWS Nitro System, with cryptographic attestation. The host can't access the sandbox's memory or storage, and only the approved workload can decrypt data that you encrypt with your KMSlong key. For more information, see `Isolated and confidential tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/isolated-confidential-tasks.html>`_ in *Amazon Elastic Container Service Developer Guide*.
+            :param attestation_policy: The base64-encoded attestation policy envelope for the task. The policy specifies which containers are allowed to run and the runtime configuration that is cryptographically attested. This parameter is required when ``isolationMode`` is ``CONFIDENTIAL_SANDBOX``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-trustedexecutionconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -31726,9 +31817,13 @@ class CfnTaskDefinition(
 
         @builtins.property
         def isolation_mode(self) -> builtins.str:
-            '''The isolation mode for the task.
+            '''The isolation mode for tasks that use this task definition.
 
-            SHARED uses standard shared placement. ISOLATED_SANDBOX runs the task in its own isolated sandbox on a shared instance with hypervisor-level isolation. CONFIDENTIAL_SANDBOX runs the task in an isolated sandbox and supports an attestation policy to verify the workload before it runs.
+            The isolation mode determines how a task is isolated from other tasks on the same Amazon EC2 instance.
+
+            - ``SHARED``: The task shares the underlying Amazon EC2 instance with other tasks. This is the default isolation mode.
+            - ``ISOLATED_SANDBOX``: The task runs in its own `Nitro Sandbox <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nitro-sandboxes.html>`_, which is a lightweight virtual machine that is isolated by the AWS Nitro System. Each task's sandbox is isolated from every other task's sandbox on the same Amazon EC2 instance, so one task can't access another task's memory or storage. For more information, see `Isolated and confidential tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/isolated-confidential-tasks.html>`_ in *Amazon Elastic Container Service Developer Guide*.
+            - ``CONFIDENTIAL_SANDBOX``: The task runs in its own `Nitro Sandbox <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nitro-sandboxes.html>`_, which is a lightweight virtual machine that is isolated by the AWS Nitro System, with cryptographic attestation. The host can't access the sandbox's memory or storage, and only the approved workload can decrypt data that you encrypt with your KMSlong key. For more information, see `Isolated and confidential tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/isolated-confidential-tasks.html>`_ in *Amazon Elastic Container Service Developer Guide*.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-trustedexecutionconfiguration.html#cfn-ecs-taskdefinition-trustedexecutionconfiguration-isolationmode
             '''
@@ -31738,9 +31833,9 @@ class CfnTaskDefinition(
 
         @builtins.property
         def attestation_policy(self) -> typing.Optional[builtins.str]:
-            '''A base64-encoded attestation policy that verifies the workload before the task runs.
+            '''The base64-encoded attestation policy envelope for the task.
 
-            Only valid when IsolationMode is CONFIDENTIAL_SANDBOX.
+            The policy specifies which containers are allowed to run and the runtime configuration that is cryptographically attested. This parameter is required when ``isolationMode`` is ``CONFIDENTIAL_SANDBOX``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecs-taskdefinition-trustedexecutionconfiguration.html#cfn-ecs-taskdefinition-trustedexecutionconfiguration-attestationpolicy
             '''
@@ -32225,9 +32320,9 @@ class CfnTaskDefinitionProps:
         :param proxy_configuration: The configuration details for the App Mesh proxy. Your Amazon ECS container instances require at least version 1.26.0 of the container agent and at least version 1.26.0-1 of the ``ecs-init`` package to use a proxy configuration. If your container instances are launched from the Amazon ECS optimized AMI version ``20190301`` or later, they contain the required versions of the container agent and ``ecs-init`` . For more information, see `Amazon ECS-optimized Linux AMI <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-optimized_AMI.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param requires_compatibilities: The task launch types the task definition was validated against. The valid values are ``MANAGED_INSTANCES`` , ``EC2`` , ``FARGATE`` , and ``EXTERNAL`` . For more information, see `Amazon ECS launch types <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/launch_types.html>`_ in the *Amazon Elastic Container Service Developer Guide* .
         :param runtime_platform: The operating system that your tasks definitions run on.
-        :param tags: The metadata that you apply to the task definition to help you categorize and organize them. Each tag consists of a key and an optional value. You define both of them. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the task definition to help you categorize and organize them. Each tag consists of a key and an optional value. You define both of them. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param task_role_arn: The short name or full Amazon Resource Name (ARN) of the AWS Identity and Access Management role that grants containers in the task permission to call AWS APIs on your behalf. For more information, see `Amazon ECS Task Role <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html>`_ in the *Amazon Elastic Container Service Developer Guide* . IAM roles for tasks on Windows require that the ``-EnableTaskIAMRole`` option is set when you launch the Amazon ECS-optimized Windows AMI. Your containers must also run some configuration code to use the feature. For more information, see `Windows IAM roles for tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/windows_task_IAM_roles.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: String validation is done on the ECS side. If an invalid string value is given for ``TaskRoleArn`` , it may cause the Cloudformation job to hang.
-        :param trusted_execution_configuration: 
+        :param trusted_execution_configuration: The trusted execution configuration for a task. This configuration controls the isolation mode and attestation policy. You set this configuration when you register a task definition. Trusted execution is supported only for Amazon ECS Managed Instances.
         :param volumes: The list of data volume definitions for the task. For more information, see `Using data volumes in tasks <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_data_volumes.html>`_ in the *Amazon Elastic Container Service Developer Guide* . .. epigraph:: The ``host`` and ``sourcePath`` parameters aren't supported for tasks run on AWS Fargate .
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskdefinition.html
@@ -32793,15 +32888,11 @@ class CfnTaskDefinitionProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length - 128 Unicode characters in UTF-8
         - Maximum value length - 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskdefinition.html#cfn-ecs-taskdefinition-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskdefinition.html#cfn-ecs-taskdefinition-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -32828,7 +32919,11 @@ class CfnTaskDefinitionProps:
     def trusted_execution_configuration(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnTaskDefinition.TrustedExecutionConfigurationProperty"]]:
-        '''
+        '''The trusted execution configuration for a task.
+
+        This configuration controls the isolation mode and attestation policy. You set this configuration when you register a task definition.
+        Trusted execution is supported only for Amazon ECS Managed Instances.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskdefinition.html#cfn-ecs-taskdefinition-trustedexecutionconfiguration
         '''
         result = self._values.get("trusted_execution_configuration")
@@ -32966,7 +33061,7 @@ class CfnTaskSet(
         :param platform_version: The platform version that the tasks in the task set uses. A platform version is specified only for tasks using the Fargate launch type. If one isn't specified, the ``LATEST`` platform version is used.
         :param scale: A floating-point percentage of your desired number of tasks to place and keep running in the task set.
         :param service_registries: The details of the service discovery registries to assign to this task set. For more information, see `Service discovery <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html>`_ .
-        :param tags: The metadata that you apply to the task set to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the task set to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f13a8ecfab3b2d02036a947cd1b4f09594da6ce34103f4abe4f947de646d3490)
@@ -33904,7 +33999,7 @@ class CfnTaskSetProps:
         :param platform_version: The platform version that the tasks in the task set uses. A platform version is specified only for tasks using the Fargate launch type. If one isn't specified, the ``LATEST`` platform version is used.
         :param scale: A floating-point percentage of your desired number of tasks to place and keep running in the task set.
         :param service_registries: The details of the service discovery registries to assign to this task set. For more information, see `Service discovery <https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html>`_ .
-        :param tags: The metadata that you apply to the task set to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: The metadata that you apply to the task set to help you categorize and organize them. Each tag consists of a key and an optional value. You define both. The following basic restrictions apply to tags: - Maximum number of tags per resource - 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length - 128 Unicode characters in UTF-8 - Maximum value length - 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskset.html
         :exampleMetadata: fixture=_generated
@@ -34136,15 +34231,11 @@ class CfnTaskSetProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length - 128 Unicode characters in UTF-8
         - Maximum value length - 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskset.html#cfn-ecs-taskset-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecs-taskset.html#cfn-ecs-taskset-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -34663,7 +34754,7 @@ class ClusterProps:
         :param capacity: The ec2 capacity to add to the cluster. Default: - no EC2 capacity will be added, you can use ``addCapacity`` to add capacity later.
         :param cluster_name: The name for the cluster. Default: CloudFormation-generated name
         :param container_insights: (deprecated) If true CloudWatch Container Insights will be enabled for the cluster. Default: - Container Insights will be disabled for this cluster.
-        :param container_insights_v2: The CloudWatch Container Insights configuration for the cluster. Default: {@link ContainerInsights.DISABLED } This may be overridden by ECS account level settings.
+        :param container_insights_v2: The CloudWatch Container Insights configuration for the cluster. Default: {@link ContainerInsights.DISABLED} This may be overridden by ECS account level settings.
         :param default_cloud_map_namespace: The service discovery namespace created in this cluster. Default: - no service discovery namespace created, you can use ``addDefaultCloudMapNamespace`` to add a default service discovery namespace later.
         :param enable_fargate_capacity_providers: Whether to enable Fargate Capacity Providers. Default: false
         :param execute_command_configuration: The execute command configuration for the cluster. Default: - no configuration will be provided.
@@ -34776,7 +34867,7 @@ class ClusterProps:
 
         :default: - Container Insights will be disabled for this cluster.
 
-        :deprecated: See {@link containerInsightsV2 }
+        :deprecated: See {@link containerInsightsV2}
 
         :stability: deprecated
         '''
@@ -34787,7 +34878,7 @@ class ClusterProps:
     def container_insights_v2(self) -> typing.Optional["ContainerInsights"]:
         '''The CloudWatch Container Insights configuration for the cluster.
 
-        :default: {@link ContainerInsights.DISABLED } This may be overridden by ECS account level settings.
+        :default: {@link ContainerInsights.DISABLED} This may be overridden by ECS account level settings.
         '''
         result = self._values.get("container_insights_v2")
         return typing.cast(typing.Optional["ContainerInsights"], result)
@@ -35306,7 +35397,7 @@ class ContainerDefinition(
         :param scope: -
         :param id: -
         :param task_definition: The name of the task definition that includes this container definition. [disable-awslint:ref-via-interface]
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -35847,7 +35938,7 @@ class ContainerDefinitionOptions:
         working_directory: typing.Optional[builtins.str] = None,
     ) -> None:
         '''
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -36049,7 +36140,7 @@ class ContainerDefinitionOptions:
 
         This string is passed directly to the Docker daemon.
         Images in the Docker Hub registry are available by default.
-        Other repositories are specified with either repository-url/image:tag or repository-url/image@digest.
+        Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``.
         TODO: Update these to specify using classes of IContainerImage
         '''
         result = self._values.get("image")
@@ -36579,7 +36670,7 @@ class ContainerDefinitionProps(ContainerDefinitionOptions):
     ) -> None:
         '''The properties in a container definition.
 
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -36846,7 +36937,7 @@ class ContainerDefinitionProps(ContainerDefinitionOptions):
 
         This string is passed directly to the Docker daemon.
         Images in the Docker Hub registry are available by default.
-        Other repositories are specified with either repository-url/image:tag or repository-url/image@digest.
+        Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``.
         TODO: Update these to specify using classes of IContainerImage
         '''
         result = self._values.get("image")
@@ -37473,7 +37564,7 @@ class ContainerImage(
         :param target: Docker target to build to. Default: - no target
         :param extra_hash: Extra information to encode into the fingerprint (e.g. build instructions and other inputs). Default: - hash is only based on the file fingerprint
         :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
         :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
@@ -40320,10 +40411,10 @@ class EcrImage(
     @builtins.property
     @jsii.member(jsii_name="imageName")
     def image_name(self) -> builtins.str:
-        '''The image name. Images in Amazon ECR repositories can be specified by either using the full registry/repository:tag or registry/repository@digest.
+        '''The image name. Images in Amazon ECR repositories can be specified by either using the full registry/repository:tag or ``registry/repository@digest``.
 
         For example, 012345678910.dkr.ecr..amazonaws.com/:latest or
-        012345678910.dkr.ecr..amazonaws.com/@sha256:94afd1f2e64d908bc90dbca0035a5b567EXAMPLE.
+        ``012345678910.dkr.ecr.<region-name>.amazonaws.com/<repository-name>@sha256:94afd1f2e64d908bc90dbca0035a5b567EXAMPLE``.
         '''
         return typing.cast(builtins.str, jsii.get(self, "imageName"))
 
@@ -40863,45 +40954,48 @@ class EnvironmentFile(
         cls,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "AssetEnvironmentFile":
         '''Loads the environment file from a local disk path.
 
         :param path: Local disk path.
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__984c009064fe3ececa2babfa7da070310c1a07aad5d8719d7817aacaf36d8053)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         return typing.cast("AssetEnvironmentFile", jsii.sinvoke(cls, "fromAsset", [path, options]))
@@ -43935,7 +44029,7 @@ class FirelensLogRouter(
         :param id: -
         :param firelens_config: Firelens configuration.
         :param task_definition: The name of the task definition that includes this container definition. [disable-awslint:ref-via-interface]
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -44146,7 +44240,7 @@ class FirelensLogRouterDefinitionOptions(ContainerDefinitionOptions):
     ) -> None:
         '''The options for creating a firelens log router.
 
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -44423,7 +44517,7 @@ class FirelensLogRouterDefinitionOptions(ContainerDefinitionOptions):
 
         This string is passed directly to the Docker daemon.
         Images in the Docker Hub registry are available by default.
-        Other repositories are specified with either repository-url/image:tag or repository-url/image@digest.
+        Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``.
         TODO: Update these to specify using classes of IContainerImage
         '''
         result = self._values.get("image")
@@ -44962,7 +45056,7 @@ class FirelensLogRouterProps(ContainerDefinitionProps):
     ) -> None:
         '''The properties in a firelens log router.
 
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -45244,7 +45338,7 @@ class FirelensLogRouterProps(ContainerDefinitionProps):
 
         This string is passed directly to the Docker daemon.
         Images in the Docker Hub registry are available by default.
-        Other repositories are specified with either repository-url/image:tag or repository-url/image@digest.
+        Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``.
         TODO: Update these to specify using classes of IContainerImage
         '''
         result = self._values.get("image")
@@ -51131,7 +51225,7 @@ class ScalableTaskCount(
         '''Scales in or out to achieve a target on a custom metric.
 
         :param id: -
-        :param metric: The custom CloudWatch metric to track. The metric must represent utilization; that is, you will always get the following behavior: - metric > targetValue => scale out - metric < targetValue => scale in
+        :param metric: The custom CloudWatch metric to track. The metric must represent utilization; that is, you will always get the following behavior: - metric ``>`` targetValue ``=>`` scale out - metric ``<`` targetValue ``=>`` scale in
         :param target_value: The target value for the custom CloudWatch metric.
         :param disable_scale_in: Indicates whether scale in by the target tracking policy is disabled. If the value is true, scale in is disabled and the target tracking policy won't remove capacity from the scalable resource. Otherwise, scale in is enabled and the target tracking policy can remove capacity from the scalable resource. Default: false
         :param policy_name: A name for the scaling policy. Default: - Automatically generated name.
@@ -54160,7 +54254,7 @@ class TaskDefinition(
         '''Adds a new container to the task definition.
 
         :param id: -
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -54311,7 +54405,7 @@ class TaskDefinition(
 
         :param id: -
         :param firelens_config: Firelens configuration.
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -54509,7 +54603,7 @@ class TaskDefinition(
     ) -> typing.Optional["PortMapping"]:
         '''Determine the existing port mapping for the provided name.
 
-        :param name: : port mapping name.
+        :param name: port mapping name.
 
         :return: PortMapping for the provided name, if it exists.
         '''
@@ -55422,7 +55516,7 @@ class TrackCustomMetricProps(
         :param policy_name: A name for the scaling policy. Default: - Automatically generated name.
         :param scale_in_cooldown: Period after a scale in activity completes before another scale in activity can start. Default: Duration.seconds(300) for the following scalable targets: ECS services, Spot Fleet requests, EMR clusters, AppStream 2.0 fleets, Aurora DB clusters, Amazon SageMaker endpoint variants, Custom resources. For all other scalable targets, the default value is Duration.seconds(0): DynamoDB tables, DynamoDB global secondary indexes, Amazon Comprehend document classification endpoints, Lambda provisioned concurrency
         :param scale_out_cooldown: Period after a scale out activity completes before another scale out activity can start. Default: Duration.seconds(300) for the following scalable targets: ECS services, Spot Fleet requests, EMR clusters, AppStream 2.0 fleets, Aurora DB clusters, Amazon SageMaker endpoint variants, Custom resources. For all other scalable targets, the default value is Duration.seconds(0): DynamoDB tables, DynamoDB global secondary indexes, Amazon Comprehend document classification endpoints, Lambda provisioned concurrency
-        :param metric: The custom CloudWatch metric to track. The metric must represent utilization; that is, you will always get the following behavior: - metric > targetValue => scale out - metric < targetValue => scale in
+        :param metric: The custom CloudWatch metric to track. The metric must represent utilization; that is, you will always get the following behavior: - metric ``>`` targetValue ``=>`` scale out - metric ``<`` targetValue ``=>`` scale in
         :param target_value: The target value for the custom CloudWatch metric.
 
         :exampleMetadata: fixture=_generated
@@ -55530,8 +55624,8 @@ class TrackCustomMetricProps(
 
         The metric must represent utilization; that is, you will always get the following behavior:
 
-        - metric > targetValue => scale out
-        - metric < targetValue => scale in
+        - metric ``>`` targetValue ``=>`` scale out
+        - metric ``<`` targetValue ``=>`` scale in
         '''
         result = self._values.get("metric")
         assert result is not None, "Required property 'metric' is missing"
@@ -56216,6 +56310,7 @@ class AssetEnvironmentFile(
         # local_bundling: cdk.ILocalBundling
         
         asset_environment_file = ecs.AssetEnvironmentFile("path",
+            allow_external_symlinks=False,
             asset_hash="assetHash",
             asset_hash_type=cdk.AssetHashType.SOURCE,
             bundling=cdk.BundlingOptions(
@@ -56258,44 +56353,47 @@ class AssetEnvironmentFile(
         self,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param path: The path to the asset file or directory.
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0c2450ee3cfe92be6dcc8ab1f8c7f9bc88382905f44289ab29eb782fbb4219d2)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         jsii.create(self.__class__, self, [path, options])
@@ -56437,7 +56535,7 @@ class AssetImage(
         :param target: Docker target to build to. Default: - no target
         :param extra_hash: Extra information to encode into the fingerprint (e.g. build instructions and other inputs). Default: - hash is only based on the file fingerprint
         :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
         :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
@@ -56791,7 +56889,7 @@ class Cluster(
         :param capacity: The ec2 capacity to add to the cluster. Default: - no EC2 capacity will be added, you can use ``addCapacity`` to add capacity later.
         :param cluster_name: The name for the cluster. Default: CloudFormation-generated name
         :param container_insights: (deprecated) If true CloudWatch Container Insights will be enabled for the cluster. Default: - Container Insights will be disabled for this cluster.
-        :param container_insights_v2: The CloudWatch Container Insights configuration for the cluster. Default: {@link ContainerInsights.DISABLED } This may be overridden by ECS account level settings.
+        :param container_insights_v2: The CloudWatch Container Insights configuration for the cluster. Default: {@link ContainerInsights.DISABLED} This may be overridden by ECS account level settings.
         :param default_cloud_map_namespace: The service discovery namespace created in this cluster. Default: - no service discovery namespace created, you can use ``addDefaultCloudMapNamespace`` to add a default service discovery namespace later.
         :param enable_fargate_capacity_providers: Whether to enable Fargate Capacity Providers. Default: false
         :param execute_command_configuration: The execute command configuration for the cluster. Default: - no configuration will be provided.
@@ -57059,7 +57157,7 @@ class Cluster(
     ) -> None:
         '''Add default capacity provider strategy for this cluster.
 
-        :param default_capacity_provider_strategy: cluster default capacity provider strategy. This takes the form of a list of CapacityProviderStrategy objects. For example [ { capacityProvider: 'FARGATE', base: 10, weight: 50 } ]
+        :param default_capacity_provider_strategy: cluster default capacity provider strategy. This takes the form of a list of CapacityProviderStrategy objects. For example Example:: [ { capacityProvider: 'FARGATE', base: 10, weight: 50 } ]
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e4b0382e0260e2588867571eddfb9f2d145389bea69e7e0b00917ba8a3298e6d)
@@ -57706,7 +57804,7 @@ class FireLensLogDriver(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_ecs.FireLensLogDriver",
 ):
-    '''FireLens enables you to use task definition parameters to route logs to an AWS service  or AWS Partner Network (APN) destination for log storage and analytics.
+    '''FireLens enables you to use task definition parameters to route logs to an AWS service or AWS Partner Network (APN) destination for log storage and analytics.
 
     :exampleMetadata: fixture=_generated
 
@@ -58624,7 +58722,7 @@ class BaseService(
         regardless of whether any code has changed. To avoid this, provide a stable nonce value that only
         changes when you intentionally want to force a redeployment (e.g., an image digest or a version string).
 
-        :param nonce: - A unique string (1-255 characters) that signals ECS to start a new deployment. If not provided, a timestamp-based nonce is generated.
+        :param nonce: A unique string (1-255 characters) that signals ECS to start a new deployment. If not provided, a timestamp-based nonce is generated.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9a6ae3f5533805e2e165fe5302ffbb8edd78f100821779f2b653eccdfce8efb7)
@@ -59252,8 +59350,6 @@ class Ec2Service(
         Don't call this. Call ``loadBalancer.addTarget()`` instead.
 
         :param load_balancer: -
-
-        :override: true
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__92dbc7c46013b6831215fcc3302fb341d8b788fd8a9ae3631b63127cde348e55)
@@ -59452,7 +59548,7 @@ class Ec2TaskDefinition(
         This override adds in the additional environment variable as required
 
         :param id: -
-        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or repository-url/image@digest. TODO: Update these to specify using classes of IContainerImage
+        :param image: The image used to start a container. This string is passed directly to the Docker daemon. Images in the Docker Hub registry are available by default. Other repositories are specified with either repository-url/image:tag or ``repository-url/image@digest``. TODO: Update these to specify using classes of IContainerImage
         :param command: The command that is passed to the container. If you provide a shell command as a single string, you have to quote command-line arguments. Default: - CMD value built into container image.
         :param container_name: The name of the container. Default: - id of node associated with ContainerDefinition.
         :param cpu: The minimum number of CPU units to reserve for the container. Default: - No minimum CPU units reserved.
@@ -60235,8 +60331,6 @@ class FargateService(
         Don't call this. Call ``loadBalancer.addTarget()`` instead.
 
         :param load_balancer: -
-
-        :override: true
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__41a65f2e7e6448580d3322dee4bc9635bee60d9fd0fb6a801d91c37859e117f4)
@@ -64614,16 +64708,17 @@ def _typecheckingstub__ee430fed959865217bf557249d5b6d37d5ac4c82a7bed4b1fb43892b5
 def _typecheckingstub__984c009064fe3ececa2babfa7da070310c1a07aad5d8719d7817aacaf36d8053(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -66060,16 +66155,17 @@ def _typecheckingstub__6aeeebc397e1073be671305f45ff0de1478d4d043824a139c5e52661f
 def _typecheckingstub__0c2450ee3cfe92be6dcc8ab1f8c7f9bc88382905f44289ab29eb782fbb4219d2(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

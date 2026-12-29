@@ -1005,9 +1005,36 @@ class CfnCodeSecurityIntegration(
         
         cfn_code_security_integration = inspectorv2.CfnCodeSecurityIntegration(self, "MyCfnCodeSecurityIntegration",
             create_integration_details=inspectorv2.CfnCodeSecurityIntegration.CreateDetailsProperty(
+                github_enterprise=inspectorv2.CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty(
+                    instance_url="instanceUrl",
+        
+                    # the properties below are optional
+                    vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                        vpc_endpoint_id="vpcEndpointId",
+                        vpc_id="vpcId",
+        
+                        # the properties below are optional
+                        code_connections_host_arn="codeConnectionsHostArn",
+                        security_groups=["securityGroups"],
+                        subnet_ids=["subnetIds"],
+                        tls_certificate="tlsCertificate"
+                    )
+                ),
                 gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty(
                     access_token="accessToken",
-                    instance_url="instanceUrl"
+                    instance_url="instanceUrl",
+        
+                    # the properties below are optional
+                    vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                        vpc_endpoint_id="vpcEndpointId",
+                        vpc_id="vpcId",
+        
+                        # the properties below are optional
+                        code_connections_host_arn="codeConnectionsHostArn",
+                        security_groups=["securityGroups"],
+                        subnet_ids=["subnetIds"],
+                        tls_certificate="tlsCertificate"
+                    )
                 )
             ),
             name="name",
@@ -1018,10 +1045,28 @@ class CfnCodeSecurityIntegration(
             update_integration_details=inspectorv2.CfnCodeSecurityIntegration.UpdateDetailsProperty(
                 github=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty(
                     code="code",
-                    installation_id="installationId"
+                    installation_id="installationId",
+        
+                    # the properties below are optional
+                    state_token="stateToken"
+                ),
+                github_enterprise_server=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty(
+                    app_installation=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty(
+                        code="code",
+                        installation_id="installationId",
+        
+                        # the properties below are optional
+                        state_token="stateToken"
+                    ),
+                    app_registration=inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty(
+                        manifest_code="manifestCode"
+                    )
                 ),
                 gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty(
-                    auth_code="authCode"
+                    auth_code="authCode",
+        
+                    # the properties below are optional
+                    state_token="stateToken"
                 )
             )
         )
@@ -1276,18 +1321,156 @@ class CfnCodeSecurityIntegration(
         jsii.set(self, "updateIntegrationDetails", value)
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "vpc_endpoint_id": "vpcEndpointId",
+            "vpc_id": "vpcId",
+            "code_connections_host_arn": "codeConnectionsHostArn",
+            "security_groups": "securityGroups",
+            "subnet_ids": "subnetIds",
+            "tls_certificate": "tlsCertificate",
+        },
+    )
+    class CodeSecurityIntegrationVpcConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            vpc_endpoint_id: builtins.str,
+            vpc_id: builtins.str,
+            code_connections_host_arn: typing.Optional[builtins.str] = None,
+            security_groups: typing.Optional[typing.Sequence[builtins.str]] = None,
+            subnet_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+            tls_certificate: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param vpc_endpoint_id: 
+            :param vpc_id: 
+            :param code_connections_host_arn: 
+            :param security_groups: 
+            :param subnet_ids: 
+            :param tls_certificate: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                code_security_integration_vpc_configuration_property = inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                    vpc_endpoint_id="vpcEndpointId",
+                    vpc_id="vpcId",
+                
+                    # the properties below are optional
+                    code_connections_host_arn="codeConnectionsHostArn",
+                    security_groups=["securityGroups"],
+                    subnet_ids=["subnetIds"],
+                    tls_certificate="tlsCertificate"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__f3cbfc3719eb6454b33ed86c0923785bbdc6f0cfafe97b17e63cde74661f1144)
+                check_type(argname="argument vpc_endpoint_id", value=vpc_endpoint_id, expected_type=type_hints["vpc_endpoint_id"])
+                check_type(argname="argument vpc_id", value=vpc_id, expected_type=type_hints["vpc_id"])
+                check_type(argname="argument code_connections_host_arn", value=code_connections_host_arn, expected_type=type_hints["code_connections_host_arn"])
+                check_type(argname="argument security_groups", value=security_groups, expected_type=type_hints["security_groups"])
+                check_type(argname="argument subnet_ids", value=subnet_ids, expected_type=type_hints["subnet_ids"])
+                check_type(argname="argument tls_certificate", value=tls_certificate, expected_type=type_hints["tls_certificate"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "vpc_endpoint_id": vpc_endpoint_id,
+                "vpc_id": vpc_id,
+            }
+            if code_connections_host_arn is not None:
+                self._values["code_connections_host_arn"] = code_connections_host_arn
+            if security_groups is not None:
+                self._values["security_groups"] = security_groups
+            if subnet_ids is not None:
+                self._values["subnet_ids"] = subnet_ids
+            if tls_certificate is not None:
+                self._values["tls_certificate"] = tls_certificate
+
+        @builtins.property
+        def vpc_endpoint_id(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-vpcendpointid
+            '''
+            result = self._values.get("vpc_endpoint_id")
+            assert result is not None, "Required property 'vpc_endpoint_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def vpc_id(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-vpcid
+            '''
+            result = self._values.get("vpc_id")
+            assert result is not None, "Required property 'vpc_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def code_connections_host_arn(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-codeconnectionshostarn
+            '''
+            result = self._values.get("code_connections_host_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def security_groups(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-securitygroups
+            '''
+            result = self._values.get("security_groups")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def subnet_ids(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-subnetids
+            '''
+            result = self._values.get("subnet_ids")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def tls_certificate(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration.html#cfn-inspectorv2-codesecurityintegration-codesecurityintegrationvpcconfiguration-tlscertificate
+            '''
+            result = self._values.get("tls_certificate")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CodeSecurityIntegrationVpcConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.CreateDetailsProperty",
         jsii_struct_bases=[],
-        name_mapping={"gitlab_self_managed": "gitlabSelfManaged"},
+        name_mapping={
+            "github_enterprise": "githubEnterprise",
+            "gitlab_self_managed": "gitlabSelfManaged",
+        },
     )
     class CreateDetailsProperty:
         def __init__(
             self,
             *,
-            gitlab_self_managed: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]],
+            github_enterprise: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            gitlab_self_managed: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Contains details required to create a code security integration with a specific repository provider.
 
+            :param github_enterprise: 
             :param gitlab_self_managed: Details specific to creating an integration with a self-managed GitLab instance.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-createdetails.html
@@ -1300,30 +1483,69 @@ class CfnCodeSecurityIntegration(
                 from aws_cdk import aws_inspectorv2 as inspectorv2
                 
                 create_details_property = inspectorv2.CfnCodeSecurityIntegration.CreateDetailsProperty(
+                    github_enterprise=inspectorv2.CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty(
+                        instance_url="instanceUrl",
+                
+                        # the properties below are optional
+                        vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                            vpc_endpoint_id="vpcEndpointId",
+                            vpc_id="vpcId",
+                
+                            # the properties below are optional
+                            code_connections_host_arn="codeConnectionsHostArn",
+                            security_groups=["securityGroups"],
+                            subnet_ids=["subnetIds"],
+                            tls_certificate="tlsCertificate"
+                        )
+                    ),
                     gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty(
                         access_token="accessToken",
-                        instance_url="instanceUrl"
+                        instance_url="instanceUrl",
+                
+                        # the properties below are optional
+                        vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                            vpc_endpoint_id="vpcEndpointId",
+                            vpc_id="vpcId",
+                
+                            # the properties below are optional
+                            code_connections_host_arn="codeConnectionsHostArn",
+                            security_groups=["securityGroups"],
+                            subnet_ids=["subnetIds"],
+                            tls_certificate="tlsCertificate"
+                        )
                     )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__2262215d3482ab65dacec2a9b346848e87bce266386fcf679cd7607f925a41a9)
+                check_type(argname="argument github_enterprise", value=github_enterprise, expected_type=type_hints["github_enterprise"])
                 check_type(argname="argument gitlab_self_managed", value=gitlab_self_managed, expected_type=type_hints["gitlab_self_managed"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {
-                "gitlab_self_managed": gitlab_self_managed,
-            }
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if github_enterprise is not None:
+                self._values["github_enterprise"] = github_enterprise
+            if gitlab_self_managed is not None:
+                self._values["gitlab_self_managed"] = gitlab_self_managed
+
+        @builtins.property
+        def github_enterprise(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-createdetails.html#cfn-inspectorv2-codesecurityintegration-createdetails-githubenterprise
+            '''
+            result = self._values.get("github_enterprise")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty"]], result)
 
         @builtins.property
         def gitlab_self_managed(
             self,
-        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty"]:
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty"]]:
             '''Details specific to creating an integration with a self-managed GitLab instance.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-createdetails.html#cfn-inspectorv2-codesecurityintegration-createdetails-gitlabselfmanaged
             '''
             result = self._values.get("gitlab_self_managed")
-            assert result is not None, "Required property 'gitlab_self_managed' is missing"
-            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty"], result)
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -1337,9 +1559,97 @@ class CfnCodeSecurityIntegration(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "instance_url": "instanceUrl",
+            "vpc_configuration": "vpcConfiguration",
+        },
+    )
+    class CreateGitHubEnterpriseIntegrationDetailProperty:
+        def __init__(
+            self,
+            *,
+            instance_url: builtins.str,
+            vpc_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param instance_url: 
+            :param vpc_configuration: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-creategithubenterpriseintegrationdetail.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                create_git_hub_enterprise_integration_detail_property = inspectorv2.CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty(
+                    instance_url="instanceUrl",
+                
+                    # the properties below are optional
+                    vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                        vpc_endpoint_id="vpcEndpointId",
+                        vpc_id="vpcId",
+                
+                        # the properties below are optional
+                        code_connections_host_arn="codeConnectionsHostArn",
+                        security_groups=["securityGroups"],
+                        subnet_ids=["subnetIds"],
+                        tls_certificate="tlsCertificate"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__67a8e7f76d21e64b4e2efa7cbb9245b1b8480b249283992f4c9396429dc3eaf0)
+                check_type(argname="argument instance_url", value=instance_url, expected_type=type_hints["instance_url"])
+                check_type(argname="argument vpc_configuration", value=vpc_configuration, expected_type=type_hints["vpc_configuration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "instance_url": instance_url,
+            }
+            if vpc_configuration is not None:
+                self._values["vpc_configuration"] = vpc_configuration
+
+        @builtins.property
+        def instance_url(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-creategithubenterpriseintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-creategithubenterpriseintegrationdetail-instanceurl
+            '''
+            result = self._values.get("instance_url")
+            assert result is not None, "Required property 'instance_url' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def vpc_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-creategithubenterpriseintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-creategithubenterpriseintegrationdetail-vpcconfiguration
+            '''
+            result = self._values.get("vpc_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CreateGitHubEnterpriseIntegrationDetailProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty",
         jsii_struct_bases=[],
-        name_mapping={"access_token": "accessToken", "instance_url": "instanceUrl"},
+        name_mapping={
+            "access_token": "accessToken",
+            "instance_url": "instanceUrl",
+            "vpc_configuration": "vpcConfiguration",
+        },
     )
     class CreateGitLabSelfManagedIntegrationDetailProperty:
         def __init__(
@@ -1347,11 +1657,13 @@ class CfnCodeSecurityIntegration(
             *,
             access_token: builtins.str,
             instance_url: builtins.str,
+            vpc_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Contains details required to create an integration with a self-managed GitLab instance.
 
             :param access_token: The personal access token used to authenticate with the self-managed GitLab instance.
             :param instance_url: The URL of the self-managed GitLab instance.
+            :param vpc_configuration: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-creategitlabselfmanagedintegrationdetail.html
             :exampleMetadata: fixture=_generated
@@ -1364,17 +1676,32 @@ class CfnCodeSecurityIntegration(
                 
                 create_git_lab_self_managed_integration_detail_property = inspectorv2.CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty(
                     access_token="accessToken",
-                    instance_url="instanceUrl"
+                    instance_url="instanceUrl",
+                
+                    # the properties below are optional
+                    vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                        vpc_endpoint_id="vpcEndpointId",
+                        vpc_id="vpcId",
+                
+                        # the properties below are optional
+                        code_connections_host_arn="codeConnectionsHostArn",
+                        security_groups=["securityGroups"],
+                        subnet_ids=["subnetIds"],
+                        tls_certificate="tlsCertificate"
+                    )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__0bbc1b28a8c4770b506b8b2fbbfde8238181c9ccb84cf76f6b88eefb2a36575c)
                 check_type(argname="argument access_token", value=access_token, expected_type=type_hints["access_token"])
                 check_type(argname="argument instance_url", value=instance_url, expected_type=type_hints["instance_url"])
+                check_type(argname="argument vpc_configuration", value=vpc_configuration, expected_type=type_hints["vpc_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "access_token": access_token,
                 "instance_url": instance_url,
             }
+            if vpc_configuration is not None:
+                self._values["vpc_configuration"] = vpc_configuration
 
         @builtins.property
         def access_token(self) -> builtins.str:
@@ -1396,6 +1723,16 @@ class CfnCodeSecurityIntegration(
             assert result is not None, "Required property 'instance_url' is missing"
             return typing.cast(builtins.str, result)
 
+        @builtins.property
+        def vpc_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-creategitlabselfmanagedintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-creategitlabselfmanagedintegrationdetail-vpcconfiguration
+            '''
+            result = self._values.get("vpc_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty"]], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -1408,20 +1745,76 @@ class CfnCodeSecurityIntegration(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty",
+        jsii_struct_bases=[],
+        name_mapping={"manifest_code": "manifestCode"},
+    )
+    class GitHubEnterpriseServerAppRegistrationDetailProperty:
+        def __init__(self, *, manifest_code: builtins.str) -> None:
+            '''
+            :param manifest_code: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-githubenterpriseserverappregistrationdetail.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                git_hub_enterprise_server_app_registration_detail_property = inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty(
+                    manifest_code="manifestCode"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__87ea9147c1128595ada785b2f4f87bef43933ec89eadf55df8714e663572b29a)
+                check_type(argname="argument manifest_code", value=manifest_code, expected_type=type_hints["manifest_code"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "manifest_code": manifest_code,
+            }
+
+        @builtins.property
+        def manifest_code(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-githubenterpriseserverappregistrationdetail.html#cfn-inspectorv2-codesecurityintegration-githubenterpriseserverappregistrationdetail-manifestcode
+            '''
+            result = self._values.get("manifest_code")
+            assert result is not None, "Required property 'manifest_code' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "GitHubEnterpriseServerAppRegistrationDetailProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.UpdateDetailsProperty",
         jsii_struct_bases=[],
-        name_mapping={"github": "github", "gitlab_self_managed": "gitlabSelfManaged"},
+        name_mapping={
+            "github": "github",
+            "github_enterprise_server": "githubEnterpriseServer",
+            "gitlab_self_managed": "gitlabSelfManaged",
+        },
     )
     class UpdateDetailsProperty:
         def __init__(
             self,
             *,
             github: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            github_enterprise_server: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             gitlab_self_managed: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Contains details required to update a code security integration with a specific repository provider.
 
             :param github: Details specific to updating an integration with GitHub.
+            :param github_enterprise_server: 
             :param gitlab_self_managed: Details specific to updating an integration with a self-managed GitLab instance.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updatedetails.html
@@ -1436,20 +1829,41 @@ class CfnCodeSecurityIntegration(
                 update_details_property = inspectorv2.CfnCodeSecurityIntegration.UpdateDetailsProperty(
                     github=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty(
                         code="code",
-                        installation_id="installationId"
+                        installation_id="installationId",
+                
+                        # the properties below are optional
+                        state_token="stateToken"
+                    ),
+                    github_enterprise_server=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty(
+                        app_installation=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty(
+                            code="code",
+                            installation_id="installationId",
+                
+                            # the properties below are optional
+                            state_token="stateToken"
+                        ),
+                        app_registration=inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty(
+                            manifest_code="manifestCode"
+                        )
                     ),
                     gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty(
-                        auth_code="authCode"
+                        auth_code="authCode",
+                
+                        # the properties below are optional
+                        state_token="stateToken"
                     )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__49eb1e2e3f4009317c4c9d3bde00d5f76e2edded22c78e79a48f4596be9ae8b8)
                 check_type(argname="argument github", value=github, expected_type=type_hints["github"])
+                check_type(argname="argument github_enterprise_server", value=github_enterprise_server, expected_type=type_hints["github_enterprise_server"])
                 check_type(argname="argument gitlab_self_managed", value=gitlab_self_managed, expected_type=type_hints["gitlab_self_managed"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if github is not None:
                 self._values["github"] = github
+            if github_enterprise_server is not None:
+                self._values["github_enterprise_server"] = github_enterprise_server
             if gitlab_self_managed is not None:
                 self._values["gitlab_self_managed"] = gitlab_self_managed
 
@@ -1463,6 +1877,16 @@ class CfnCodeSecurityIntegration(
             '''
             result = self._values.get("github")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty"]], result)
+
+        @builtins.property
+        def github_enterprise_server(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updatedetails.html#cfn-inspectorv2-codesecurityintegration-updatedetails-githubenterpriseserver
+            '''
+            result = self._values.get("github_enterprise_server")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty"]], result)
 
         @builtins.property
         def gitlab_self_managed(
@@ -1487,9 +1911,183 @@ class CfnCodeSecurityIntegration(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "code": "code",
+            "installation_id": "installationId",
+            "state_token": "stateToken",
+        },
+    )
+    class UpdateGitHubEnterpriseServerAppInstallationDetailProperty:
+        def __init__(
+            self,
+            *,
+            code: builtins.str,
+            installation_id: builtins.str,
+            state_token: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param code: 
+            :param installation_id: 
+            :param state_token: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                update_git_hub_enterprise_server_app_installation_detail_property = inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty(
+                    code="code",
+                    installation_id="installationId",
+                
+                    # the properties below are optional
+                    state_token="stateToken"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__f01623e8f5fe7287b3727e53bf4ca501c32c70042279d8652e9a2b960b0b590c)
+                check_type(argname="argument code", value=code, expected_type=type_hints["code"])
+                check_type(argname="argument installation_id", value=installation_id, expected_type=type_hints["installation_id"])
+                check_type(argname="argument state_token", value=state_token, expected_type=type_hints["state_token"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "code": code,
+                "installation_id": installation_id,
+            }
+            if state_token is not None:
+                self._values["state_token"] = state_token
+
+        @builtins.property
+        def code(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail-code
+            '''
+            result = self._values.get("code")
+            assert result is not None, "Required property 'code' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def installation_id(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail-installationid
+            '''
+            result = self._values.get("installation_id")
+            assert result is not None, "Required property 'installation_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def state_token(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubenterpriseserverappinstallationdetail-statetoken
+            '''
+            result = self._values.get("state_token")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "UpdateGitHubEnterpriseServerAppInstallationDetailProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "app_installation": "appInstallation",
+            "app_registration": "appRegistration",
+        },
+    )
+    class UpdateGitHubEnterpriseServerIntegrationDetailProperty:
+        def __init__(
+            self,
+            *,
+            app_installation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            app_registration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param app_installation: 
+            :param app_registration: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverintegrationdetail.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                update_git_hub_enterprise_server_integration_detail_property = inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty(
+                    app_installation=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty(
+                        code="code",
+                        installation_id="installationId",
+                
+                        # the properties below are optional
+                        state_token="stateToken"
+                    ),
+                    app_registration=inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty(
+                        manifest_code="manifestCode"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1aa328876e8bea8ac9924bbd0dcbc68a514b4b7bc40d12045d4b6d0768ccad8e)
+                check_type(argname="argument app_installation", value=app_installation, expected_type=type_hints["app_installation"])
+                check_type(argname="argument app_registration", value=app_registration, expected_type=type_hints["app_registration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if app_installation is not None:
+                self._values["app_installation"] = app_installation
+            if app_registration is not None:
+                self._values["app_registration"] = app_registration
+
+        @builtins.property
+        def app_installation(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubenterpriseserverintegrationdetail-appinstallation
+            '''
+            result = self._values.get("app_installation")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty"]], result)
+
+        @builtins.property
+        def app_registration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubenterpriseserverintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubenterpriseserverintegrationdetail-appregistration
+            '''
+            result = self._values.get("app_registration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "UpdateGitHubEnterpriseServerIntegrationDetailProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty",
         jsii_struct_bases=[],
-        name_mapping={"code": "code", "installation_id": "installationId"},
+        name_mapping={
+            "code": "code",
+            "installation_id": "installationId",
+            "state_token": "stateToken",
+        },
     )
     class UpdateGitHubIntegrationDetailProperty:
         def __init__(
@@ -1497,11 +2095,13 @@ class CfnCodeSecurityIntegration(
             *,
             code: builtins.str,
             installation_id: builtins.str,
+            state_token: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Contains details required to update an integration with GitHub.
 
             :param code: The authorization code received from GitHub to update the integration.
             :param installation_id: The installation ID of the GitHub App associated with the integration.
+            :param state_token: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubintegrationdetail.html
             :exampleMetadata: fixture=_generated
@@ -1514,17 +2114,23 @@ class CfnCodeSecurityIntegration(
                 
                 update_git_hub_integration_detail_property = inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty(
                     code="code",
-                    installation_id="installationId"
+                    installation_id="installationId",
+                
+                    # the properties below are optional
+                    state_token="stateToken"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__2b3487b0f19d852a82df38914d0b6e860cbf9001a42d8401b18e0a1768ad4cb7)
                 check_type(argname="argument code", value=code, expected_type=type_hints["code"])
                 check_type(argname="argument installation_id", value=installation_id, expected_type=type_hints["installation_id"])
+                check_type(argname="argument state_token", value=state_token, expected_type=type_hints["state_token"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "code": code,
                 "installation_id": installation_id,
             }
+            if state_token is not None:
+                self._values["state_token"] = state_token
 
         @builtins.property
         def code(self) -> builtins.str:
@@ -1546,6 +2152,14 @@ class CfnCodeSecurityIntegration(
             assert result is not None, "Required property 'installation_id' is missing"
             return typing.cast(builtins.str, result)
 
+        @builtins.property
+        def state_token(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategithubintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-updategithubintegrationdetail-statetoken
+            '''
+            result = self._values.get("state_token")
+            return typing.cast(typing.Optional[builtins.str], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -1560,13 +2174,19 @@ class CfnCodeSecurityIntegration(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_inspectorv2.CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty",
         jsii_struct_bases=[],
-        name_mapping={"auth_code": "authCode"},
+        name_mapping={"auth_code": "authCode", "state_token": "stateToken"},
     )
     class UpdateGitLabSelfManagedIntegrationDetailProperty:
-        def __init__(self, *, auth_code: builtins.str) -> None:
+        def __init__(
+            self,
+            *,
+            auth_code: builtins.str,
+            state_token: typing.Optional[builtins.str] = None,
+        ) -> None:
             '''Contains details required to update an integration with a self-managed GitLab instance.
 
             :param auth_code: The authorization code received from the self-managed GitLab instance to update the integration.
+            :param state_token: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategitlabselfmanagedintegrationdetail.html
             :exampleMetadata: fixture=_generated
@@ -1578,15 +2198,21 @@ class CfnCodeSecurityIntegration(
                 from aws_cdk import aws_inspectorv2 as inspectorv2
                 
                 update_git_lab_self_managed_integration_detail_property = inspectorv2.CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty(
-                    auth_code="authCode"
+                    auth_code="authCode",
+                
+                    # the properties below are optional
+                    state_token="stateToken"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__2e29538aad68be3e1d38e6aa515bc380b1c5dbb5fcc5c4ed65df930696a81461)
                 check_type(argname="argument auth_code", value=auth_code, expected_type=type_hints["auth_code"])
+                check_type(argname="argument state_token", value=state_token, expected_type=type_hints["state_token"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "auth_code": auth_code,
             }
+            if state_token is not None:
+                self._values["state_token"] = state_token
 
         @builtins.property
         def auth_code(self) -> builtins.str:
@@ -1597,6 +2223,14 @@ class CfnCodeSecurityIntegration(
             result = self._values.get("auth_code")
             assert result is not None, "Required property 'auth_code' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def state_token(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-codesecurityintegration-updategitlabselfmanagedintegrationdetail.html#cfn-inspectorv2-codesecurityintegration-updategitlabselfmanagedintegrationdetail-statetoken
+            '''
+            result = self._values.get("state_token")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -1650,9 +2284,36 @@ class CfnCodeSecurityIntegrationProps:
             
             cfn_code_security_integration_props = inspectorv2.CfnCodeSecurityIntegrationProps(
                 create_integration_details=inspectorv2.CfnCodeSecurityIntegration.CreateDetailsProperty(
+                    github_enterprise=inspectorv2.CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty(
+                        instance_url="instanceUrl",
+            
+                        # the properties below are optional
+                        vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                            vpc_endpoint_id="vpcEndpointId",
+                            vpc_id="vpcId",
+            
+                            # the properties below are optional
+                            code_connections_host_arn="codeConnectionsHostArn",
+                            security_groups=["securityGroups"],
+                            subnet_ids=["subnetIds"],
+                            tls_certificate="tlsCertificate"
+                        )
+                    ),
                     gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty(
                         access_token="accessToken",
-                        instance_url="instanceUrl"
+                        instance_url="instanceUrl",
+            
+                        # the properties below are optional
+                        vpc_configuration=inspectorv2.CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty(
+                            vpc_endpoint_id="vpcEndpointId",
+                            vpc_id="vpcId",
+            
+                            # the properties below are optional
+                            code_connections_host_arn="codeConnectionsHostArn",
+                            security_groups=["securityGroups"],
+                            subnet_ids=["subnetIds"],
+                            tls_certificate="tlsCertificate"
+                        )
                     )
                 ),
                 name="name",
@@ -1663,10 +2324,28 @@ class CfnCodeSecurityIntegrationProps:
                 update_integration_details=inspectorv2.CfnCodeSecurityIntegration.UpdateDetailsProperty(
                     github=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty(
                         code="code",
-                        installation_id="installationId"
+                        installation_id="installationId",
+            
+                        # the properties below are optional
+                        state_token="stateToken"
+                    ),
+                    github_enterprise_server=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty(
+                        app_installation=inspectorv2.CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty(
+                            code="code",
+                            installation_id="installationId",
+            
+                            # the properties below are optional
+                            state_token="stateToken"
+                        ),
+                        app_registration=inspectorv2.CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty(
+                            manifest_code="manifestCode"
+                        )
                     ),
                     gitlab_self_managed=inspectorv2.CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty(
-                        auth_code="authCode"
+                        auth_code="authCode",
+            
+                        # the properties below are optional
+                        state_token="stateToken"
                     )
                 )
             )
@@ -4143,7 +4822,22 @@ class CfnFilter(
                         comparison="comparison",
                         value="value"
                     ),
+                    purl_qualifier=inspectorv2.CfnFilter.PurlQualifierFilterProperty(
+                        comparison="comparison",
+                        key="key",
+        
+                        # the properties below are optional
+                        value="value"
+                    ),
                     release=inspectorv2.CfnFilter.StringFilterProperty(
+                        comparison="comparison",
+                        value="value"
+                    ),
+                    runtime_reachability=inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty(
+                        comparison="comparison",
+                        value="value"
+                    ),
+                    runtime_reachability_reason=inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty(
                         comparison="comparison",
                         value="value"
                     ),
@@ -4781,7 +5475,22 @@ class CfnFilter(
                             comparison="comparison",
                             value="value"
                         ),
+                        purl_qualifier=inspectorv2.CfnFilter.PurlQualifierFilterProperty(
+                            comparison="comparison",
+                            key="key",
+                
+                            # the properties below are optional
+                            value="value"
+                        ),
                         release=inspectorv2.CfnFilter.StringFilterProperty(
+                            comparison="comparison",
+                            value="value"
+                        ),
+                        runtime_reachability=inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty(
+                            comparison="comparison",
+                            value="value"
+                        ),
+                        runtime_reachability_reason=inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty(
                             comparison="comparison",
                             value="value"
                         ),
@@ -5574,7 +6283,10 @@ class CfnFilter(
             "epoch": "epoch",
             "file_path": "filePath",
             "name": "name",
+            "purl_qualifier": "purlQualifier",
             "release": "release",
+            "runtime_reachability": "runtimeReachability",
+            "runtime_reachability_reason": "runtimeReachabilityReason",
             "source_lambda_layer_arn": "sourceLambdaLayerArn",
             "source_layer_hash": "sourceLayerHash",
             "version": "version",
@@ -5588,7 +6300,10 @@ class CfnFilter(
             epoch: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.NumberFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             file_path: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             name: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            purl_qualifier: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.PurlQualifierFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             release: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            runtime_reachability: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.RuntimeReachabilityFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            runtime_reachability_reason: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.RuntimeReachabilityReasonFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             source_lambda_layer_arn: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             source_layer_hash: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             version: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFilter.StringFilterProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -5599,7 +6314,10 @@ class CfnFilter(
             :param epoch: An object that contains details on the package epoch to filter on.
             :param file_path: 
             :param name: An object that contains details on the name of the package to filter on.
+            :param purl_qualifier: 
             :param release: An object that contains details on the package release to filter on.
+            :param runtime_reachability: 
+            :param runtime_reachability_reason: 
             :param source_lambda_layer_arn: 
             :param source_layer_hash: An object that contains details on the source layer hash to filter on.
             :param version: The package version to filter on.
@@ -5630,7 +6348,22 @@ class CfnFilter(
                         comparison="comparison",
                         value="value"
                     ),
+                    purl_qualifier=inspectorv2.CfnFilter.PurlQualifierFilterProperty(
+                        comparison="comparison",
+                        key="key",
+                
+                        # the properties below are optional
+                        value="value"
+                    ),
                     release=inspectorv2.CfnFilter.StringFilterProperty(
+                        comparison="comparison",
+                        value="value"
+                    ),
+                    runtime_reachability=inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty(
+                        comparison="comparison",
+                        value="value"
+                    ),
+                    runtime_reachability_reason=inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty(
                         comparison="comparison",
                         value="value"
                     ),
@@ -5654,7 +6387,10 @@ class CfnFilter(
                 check_type(argname="argument epoch", value=epoch, expected_type=type_hints["epoch"])
                 check_type(argname="argument file_path", value=file_path, expected_type=type_hints["file_path"])
                 check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument purl_qualifier", value=purl_qualifier, expected_type=type_hints["purl_qualifier"])
                 check_type(argname="argument release", value=release, expected_type=type_hints["release"])
+                check_type(argname="argument runtime_reachability", value=runtime_reachability, expected_type=type_hints["runtime_reachability"])
+                check_type(argname="argument runtime_reachability_reason", value=runtime_reachability_reason, expected_type=type_hints["runtime_reachability_reason"])
                 check_type(argname="argument source_lambda_layer_arn", value=source_lambda_layer_arn, expected_type=type_hints["source_lambda_layer_arn"])
                 check_type(argname="argument source_layer_hash", value=source_layer_hash, expected_type=type_hints["source_layer_hash"])
                 check_type(argname="argument version", value=version, expected_type=type_hints["version"])
@@ -5667,8 +6403,14 @@ class CfnFilter(
                 self._values["file_path"] = file_path
             if name is not None:
                 self._values["name"] = name
+            if purl_qualifier is not None:
+                self._values["purl_qualifier"] = purl_qualifier
             if release is not None:
                 self._values["release"] = release
+            if runtime_reachability is not None:
+                self._values["runtime_reachability"] = runtime_reachability
+            if runtime_reachability_reason is not None:
+                self._values["runtime_reachability_reason"] = runtime_reachability_reason
             if source_lambda_layer_arn is not None:
                 self._values["source_lambda_layer_arn"] = source_lambda_layer_arn
             if source_layer_hash is not None:
@@ -5720,6 +6462,16 @@ class CfnFilter(
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.StringFilterProperty"]], result)
 
         @builtins.property
+        def purl_qualifier(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.PurlQualifierFilterProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-packagefilter.html#cfn-inspectorv2-filter-packagefilter-purlqualifier
+            '''
+            result = self._values.get("purl_qualifier")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.PurlQualifierFilterProperty"]], result)
+
+        @builtins.property
         def release(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.StringFilterProperty"]]:
@@ -5729,6 +6481,26 @@ class CfnFilter(
             '''
             result = self._values.get("release")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.StringFilterProperty"]], result)
+
+        @builtins.property
+        def runtime_reachability(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.RuntimeReachabilityFilterProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-packagefilter.html#cfn-inspectorv2-filter-packagefilter-runtimereachability
+            '''
+            result = self._values.get("runtime_reachability")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.RuntimeReachabilityFilterProperty"]], result)
+
+        @builtins.property
+        def runtime_reachability_reason(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.RuntimeReachabilityReasonFilterProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-packagefilter.html#cfn-inspectorv2-filter-packagefilter-runtimereachabilityreason
+            '''
+            result = self._values.get("runtime_reachability_reason")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFilter.RuntimeReachabilityReasonFilterProperty"]], result)
 
         @builtins.property
         def source_lambda_layer_arn(
@@ -5843,6 +6615,216 @@ class CfnFilter(
 
         def __repr__(self) -> str:
             return "PortRangeFilterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnFilter.PurlQualifierFilterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"comparison": "comparison", "key": "key", "value": "value"},
+    )
+    class PurlQualifierFilterProperty:
+        def __init__(
+            self,
+            *,
+            comparison: builtins.str,
+            key: builtins.str,
+            value: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param comparison: 
+            :param key: 
+            :param value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-purlqualifierfilter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                purl_qualifier_filter_property = inspectorv2.CfnFilter.PurlQualifierFilterProperty(
+                    comparison="comparison",
+                    key="key",
+                
+                    # the properties below are optional
+                    value="value"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e57951aa3392130361940d2031de5c6f759e5fd11ae1f82fb9f537c9bf01fc96)
+                check_type(argname="argument comparison", value=comparison, expected_type=type_hints["comparison"])
+                check_type(argname="argument key", value=key, expected_type=type_hints["key"])
+                check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "comparison": comparison,
+                "key": key,
+            }
+            if value is not None:
+                self._values["value"] = value
+
+        @builtins.property
+        def comparison(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-purlqualifierfilter.html#cfn-inspectorv2-filter-purlqualifierfilter-comparison
+            '''
+            result = self._values.get("comparison")
+            assert result is not None, "Required property 'comparison' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def key(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-purlqualifierfilter.html#cfn-inspectorv2-filter-purlqualifierfilter-key
+            '''
+            result = self._values.get("key")
+            assert result is not None, "Required property 'key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def value(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-purlqualifierfilter.html#cfn-inspectorv2-filter-purlqualifierfilter-value
+            '''
+            result = self._values.get("value")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PurlQualifierFilterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"comparison": "comparison", "value": "value"},
+    )
+    class RuntimeReachabilityFilterProperty:
+        def __init__(self, *, comparison: builtins.str, value: builtins.str) -> None:
+            '''
+            :param comparison: 
+            :param value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityfilter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                runtime_reachability_filter_property = inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty(
+                    comparison="comparison",
+                    value="value"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__9176bc8f8fe7834badc1600bc1e9e0d3a0321eca2d4bb472e851716c29540554)
+                check_type(argname="argument comparison", value=comparison, expected_type=type_hints["comparison"])
+                check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "comparison": comparison,
+                "value": value,
+            }
+
+        @builtins.property
+        def comparison(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityfilter.html#cfn-inspectorv2-filter-runtimereachabilityfilter-comparison
+            '''
+            result = self._values.get("comparison")
+            assert result is not None, "Required property 'comparison' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def value(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityfilter.html#cfn-inspectorv2-filter-runtimereachabilityfilter-value
+            '''
+            result = self._values.get("value")
+            assert result is not None, "Required property 'value' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RuntimeReachabilityFilterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"comparison": "comparison", "value": "value"},
+    )
+    class RuntimeReachabilityReasonFilterProperty:
+        def __init__(self, *, comparison: builtins.str, value: builtins.str) -> None:
+            '''
+            :param comparison: 
+            :param value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityreasonfilter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_inspectorv2 as inspectorv2
+                
+                runtime_reachability_reason_filter_property = inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty(
+                    comparison="comparison",
+                    value="value"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__11f911c8be8a322a6e0081bb865423c051b1b484e9cc0fe2bbcbb0d7dee6a7e2)
+                check_type(argname="argument comparison", value=comparison, expected_type=type_hints["comparison"])
+                check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "comparison": comparison,
+                "value": value,
+            }
+
+        @builtins.property
+        def comparison(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityreasonfilter.html#cfn-inspectorv2-filter-runtimereachabilityreasonfilter-comparison
+            '''
+            result = self._values.get("comparison")
+            assert result is not None, "Required property 'comparison' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def value(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-inspectorv2-filter-runtimereachabilityreasonfilter.html#cfn-inspectorv2-filter-runtimereachabilityreasonfilter-value
+            '''
+            result = self._values.get("value")
+            assert result is not None, "Required property 'value' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RuntimeReachabilityReasonFilterProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -6142,7 +7124,22 @@ class CfnFilterProps:
                             comparison="comparison",
                             value="value"
                         ),
+                        purl_qualifier=inspectorv2.CfnFilter.PurlQualifierFilterProperty(
+                            comparison="comparison",
+                            key="key",
+            
+                            # the properties below are optional
+                            value="value"
+                        ),
                         release=inspectorv2.CfnFilter.StringFilterProperty(
+                            comparison="comparison",
+                            value="value"
+                        ),
+                        runtime_reachability=inspectorv2.CfnFilter.RuntimeReachabilityFilterProperty(
+                            comparison="comparison",
+                            value="value"
+                        ),
+                        runtime_reachability_reason=inspectorv2.CfnFilter.RuntimeReachabilityReasonFilterProperty(
                             comparison="comparison",
                             value="value"
                         ),
@@ -6457,9 +7454,30 @@ def _typecheckingstub__0c450107a89d380f98e1bb112fb4f8df187acd5d7b74c42bca8a12592
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__f3cbfc3719eb6454b33ed86c0923785bbdc6f0cfafe97b17e63cde74661f1144(
+    *,
+    vpc_endpoint_id: builtins.str,
+    vpc_id: builtins.str,
+    code_connections_host_arn: typing.Optional[builtins.str] = None,
+    security_groups: typing.Optional[typing.Sequence[builtins.str]] = None,
+    subnet_ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+    tls_certificate: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2262215d3482ab65dacec2a9b346848e87bce266386fcf679cd7607f925a41a9(
     *,
-    gitlab_self_managed: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]],
+    github_enterprise: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.CreateGitHubEnterpriseIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    gitlab_self_managed: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.CreateGitLabSelfManagedIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__67a8e7f76d21e64b4e2efa7cbb9245b1b8480b249283992f4c9396429dc3eaf0(
+    *,
+    instance_url: builtins.str,
+    vpc_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6468,6 +7486,14 @@ def _typecheckingstub__0bbc1b28a8c4770b506b8b2fbbfde8238181c9ccb84cf76f6b88eefb2
     *,
     access_token: builtins.str,
     instance_url: builtins.str,
+    vpc_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.CodeSecurityIntegrationVpcConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__87ea9147c1128595ada785b2f4f87bef43933ec89eadf55df8714e663572b29a(
+    *,
+    manifest_code: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6475,7 +7501,25 @@ def _typecheckingstub__0bbc1b28a8c4770b506b8b2fbbfde8238181c9ccb84cf76f6b88eefb2
 def _typecheckingstub__49eb1e2e3f4009317c4c9d3bde00d5f76e2edded22c78e79a48f4596be9ae8b8(
     *,
     github: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.UpdateGitHubIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    github_enterprise_server: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     gitlab_self_managed: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.UpdateGitLabSelfManagedIntegrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__f01623e8f5fe7287b3727e53bf4ca501c32c70042279d8652e9a2b960b0b590c(
+    *,
+    code: builtins.str,
+    installation_id: builtins.str,
+    state_token: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1aa328876e8bea8ac9924bbd0dcbc68a514b4b7bc40d12045d4b6d0768ccad8e(
+    *,
+    app_installation: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.UpdateGitHubEnterpriseServerAppInstallationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    app_registration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCodeSecurityIntegration.GitHubEnterpriseServerAppRegistrationDetailProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6484,6 +7528,7 @@ def _typecheckingstub__2b3487b0f19d852a82df38914d0b6e860cbf9001a42d8401b18e0a176
     *,
     code: builtins.str,
     installation_id: builtins.str,
+    state_token: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6491,6 +7536,7 @@ def _typecheckingstub__2b3487b0f19d852a82df38914d0b6e860cbf9001a42d8401b18e0a176
 def _typecheckingstub__2e29538aad68be3e1d38e6aa515bc380b1c5dbb5fcc5c4ed65df930696a81461(
     *,
     auth_code: builtins.str,
+    state_token: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -6905,7 +7951,10 @@ def _typecheckingstub__1bffc1f427079a7381e5366b9fd38ff4f23a9a2d0463f6c7f0250a60e
     epoch: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.NumberFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     file_path: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     name: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    purl_qualifier: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.PurlQualifierFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     release: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    runtime_reachability: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.RuntimeReachabilityFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    runtime_reachability_reason: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.RuntimeReachabilityReasonFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     source_lambda_layer_arn: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     source_layer_hash: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     version: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFilter.StringFilterProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -6917,6 +7966,31 @@ def _typecheckingstub__57f27af64057bdc90d805dc1f14192e3d6ecef8b43899ee7e276ad4a3
     *,
     begin_inclusive: typing.Optional[jsii.Number] = None,
     end_inclusive: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e57951aa3392130361940d2031de5c6f759e5fd11ae1f82fb9f537c9bf01fc96(
+    *,
+    comparison: builtins.str,
+    key: builtins.str,
+    value: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9176bc8f8fe7834badc1600bc1e9e0d3a0321eca2d4bb472e851716c29540554(
+    *,
+    comparison: builtins.str,
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__11f911c8be8a322a6e0081bb865423c051b1b484e9cc0fe2bbcbb0d7dee6a7e2(
+    *,
+    comparison: builtins.str,
+    value: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

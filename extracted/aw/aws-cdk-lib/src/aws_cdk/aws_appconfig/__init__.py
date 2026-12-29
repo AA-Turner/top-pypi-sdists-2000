@@ -14615,6 +14615,12 @@ class EventBridgeDestination(
         jsii.create(self.__class__, self, [bus])
 
     @builtins.property
+    @jsii.member(jsii_name="policyDocument")
+    def policy_document(self) -> typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"]:
+        '''The IAM policy document to invoke the event destination.'''
+        return None
+
+    @builtins.property
     @jsii.member(jsii_name="extensionUri")
     def extension_uri(self) -> builtins.str:
         '''The URI of the extension event destination.'''

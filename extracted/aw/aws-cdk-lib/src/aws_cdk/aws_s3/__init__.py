@@ -1854,17 +1854,19 @@ class BucketEncryption(enum.Enum):
 
     Example::
 
-        # application: appconfig.Application
+        from aws_cdk.aws_s3 import BucketEncryption
         
         
-        bucket = s3.Bucket(self, "MyBucket",
-            versioned=True,
-            encryption=s3.BucketEncryption.KMS
-        )
-        
-        appconfig.SourcedConfiguration(self, "MySourcedConfiguration",
-            application=application,
-            location=appconfig.ConfigurationSource.from_bucket(bucket, "path/to/file.json")
+        app = App(
+            default_stack_synthesizer=AppStagingSynthesizer.default_resources(
+                app_id="my-app-id",
+                staging_bucket_encryption=BucketEncryption.S3_MANAGED,
+                deployment_identities=DeploymentIdentities.specify_roles(
+                    cloud_formation_execution_role=BootstrapRole.from_role_arn("arn:aws:iam::123456789012:role/Execute"),
+                    deployment_role=BootstrapRole.from_role_arn("arn:aws:iam::123456789012:role/Deploy"),
+                    lookup_role=BootstrapRole.from_role_arn("arn:aws:iam::123456789012:role/Lookup")
+                )
+            )
         )
     '''
 
@@ -2549,10 +2551,27 @@ class BucketPolicyProps:
             
             # Create destination bucket
             dest_bucket = s3.Bucket(scope, "DeliveryBucket")
+            env = dest_bucket.env
             # Add permissions to bucket to facilitate log delivery
             bucket_policy = s3.BucketPolicy(scope, "DeliveryBucketPolicy",
                 bucket=dest_bucket,
-                document=iam.PolicyDocument()
+                document=iam.PolicyDocument(statements=[
+                    iam.PolicyStatement(
+                        effect=iam.Effect.ALLOW,
+                        principals=[iam.ServicePrincipal("delivery.logs.amazonaws.com")],
+                        actions=["s3:PutObject"],
+                        resources=[f"{destBucket.bucketArn}/AWSLogs/{env.account}/*"],
+                        conditions={
+                            "StringEquals": {
+                                "s3:x-amz-acl": "bucket-owner-full-control",
+                                "aws:SourceAccount": env.account
+                            },
+                            "ArnLike": {
+                                "aws:SourceArn": f"arn:aws:logs:{env.region}:{env.account}:delivery-source:*"
+                            }
+                        }
+                    )
+                ])
             )
             # Create S3 delivery destination for logs
             destination = logs.CfnDeliveryDestination(scope, "Destination",
@@ -2722,8 +2741,8 @@ class BucketProps:
         :param minimum_tls_version: Enforces minimum TLS version for requests. Requires ``enforceSSL`` to be enabled. Default: No minimum TLS version is enforced.
         :param notifications_handler_role: The role to be used by the notifications handler. Default: - a new role will be created.
         :param notifications_skip_destination_validation: Skips notification validation of Amazon SQS, Amazon SNS, and Lambda destinations. Default: false
-        :param object_lock_default_retention: The default retention mode and rules for S3 Object Lock. Default retention can be configured after a bucket is created if the bucket already has object lock enabled. Enabling object lock for existing buckets is not supported. Default: no default retention period
-        :param object_lock_enabled: Enable object lock on the bucket. Enabling object lock for existing buckets is not supported. Object lock must be enabled when the bucket is created. Default: false, unless objectLockDefaultRetention is set (then, true)
+        :param object_lock_default_retention: The default retention mode and rules for S3 Object Lock. Default retention can be configured after a bucket is created if the bucket already has object lock enabled. Default: no default retention period
+        :param object_lock_enabled: Enable object lock on the bucket. You can enable Object Lock for new or existing buckets. Default: false, unless objectLockDefaultRetention is set (then, true)
         :param object_ownership: The objectOwnership of the bucket. Default: - No ObjectOwnership configuration. By default, Amazon S3 sets Object Ownership to ``Bucket owner enforced``. This means ACLs are disabled and the bucket owner will own every object.
         :param public_read_access: Grants public read access to all objects in the bucket. Similar to calling ``bucket.grantPublicAccess()`` Default: false
         :param removal_policy: Policy to apply when the bucket is removed from this stack. Default: - The bucket will be orphaned.
@@ -3152,7 +3171,7 @@ class BucketProps:
         '''The default retention mode and rules for S3 Object Lock.
 
         Default retention can be configured after a bucket is created if the bucket already
-        has object lock enabled. Enabling object lock for existing buckets is not supported.
+        has object lock enabled.
 
         :default: no default retention period
 
@@ -3165,8 +3184,7 @@ class BucketProps:
     def object_lock_enabled(self) -> typing.Optional[builtins.bool]:
         '''Enable object lock on the bucket.
 
-        Enabling object lock for existing buckets is not supported. Object lock must be
-        enabled when the bucket is created.
+        You can enable Object Lock for new or existing buckets.
 
         :default: false, unless objectLockDefaultRetention is set (then, true)
 
@@ -5301,7 +5319,7 @@ class CfnBucket(
         role = iam.Role(self, "Role",
             assumed_by=iam.AnyPrincipal()
         )
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["s3:*"],
             resources=[cfn_bucket.attr_arn]
         ))
@@ -18902,7 +18920,7 @@ class CorsRule:
 class EventType(enum.Enum):
     '''Notification event types.
 
-    :link: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html#supported-notification-event-types
+    :see: https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html#supported-notification-event-types
     :exampleMetadata: infused
 
     Example::
@@ -19754,7 +19772,7 @@ class IBucket(
     ) -> "_aws_iam_1f54b5e8.Grant":
         '''Grant the given IAM identity permissions to modify the ACLs of objects in the given Bucket.
 
-        If your application has the '@aws-cdk/aws-s3:grantWriteWithoutAcl' feature flag set,
+        If your application has the ``'@aws-cdk/aws-s3:grantWriteWithoutAcl'`` feature flag set,
         calling ``grantWrite`` or ``grantReadWrite`` no longer grants permissions to modify the ACLs of the objects;
         in this case, if you need to modify object ACLs, call this method explicitly.
 
@@ -20384,7 +20402,7 @@ class _IBucketProxy(
     ) -> "_aws_iam_1f54b5e8.Grant":
         '''Grant the given IAM identity permissions to modify the ACLs of objects in the given Bucket.
 
-        If your application has the '@aws-cdk/aws-s3:grantWriteWithoutAcl' feature flag set,
+        If your application has the ``'@aws-cdk/aws-s3:grantWriteWithoutAcl'`` feature flag set,
         calling ``grantWrite`` or ``grantReadWrite`` no longer grants permissions to modify the ACLs of the objects;
         in this case, if you need to modify object ACLs, call this method explicitly.
 
@@ -23449,18 +23467,13 @@ class BucketBase(
 ):
     '''Represents an S3 Bucket.
 
-    Buckets can be either defined within this stack:
+    Buckets can be either defined within this stack::
 
-    new Bucket(this, 'MyBucket', { props });
+       new Bucket(this, 'MyBucket', { ... });
 
-    Or imported from an existing bucket:
+    Or imported from an existing bucket::
 
-    Bucket.import(this, 'MyImportedBucket', { bucketArn: ... });
-
-    You can also export a bucket and import it into another stack:
-
-    const ref = myBucket.export();
-    Bucket.import(this, 'MyImportedBucket', ref);
+       Bucket.fromBucketArn(this, 'MyImportedBucket', 'arn:aws:s3:::my-bucket');
     '''
 
     def __init__(
@@ -24484,8 +24497,8 @@ class Bucket(
         :param minimum_tls_version: Enforces minimum TLS version for requests. Requires ``enforceSSL`` to be enabled. Default: No minimum TLS version is enforced.
         :param notifications_handler_role: The role to be used by the notifications handler. Default: - a new role will be created.
         :param notifications_skip_destination_validation: Skips notification validation of Amazon SQS, Amazon SNS, and Lambda destinations. Default: false
-        :param object_lock_default_retention: The default retention mode and rules for S3 Object Lock. Default retention can be configured after a bucket is created if the bucket already has object lock enabled. Enabling object lock for existing buckets is not supported. Default: no default retention period
-        :param object_lock_enabled: Enable object lock on the bucket. Enabling object lock for existing buckets is not supported. Object lock must be enabled when the bucket is created. Default: false, unless objectLockDefaultRetention is set (then, true)
+        :param object_lock_default_retention: The default retention mode and rules for S3 Object Lock. Default retention can be configured after a bucket is created if the bucket already has object lock enabled. Default: no default retention period
+        :param object_lock_enabled: Enable object lock on the bucket. You can enable Object Lock for new or existing buckets. Default: false, unless objectLockDefaultRetention is set (then, true)
         :param object_ownership: The objectOwnership of the bucket. Default: - No ObjectOwnership configuration. By default, Amazon S3 sets Object Ownership to ``Bucket owner enforced``. This means ACLs are disabled and the bucket owner will own every object.
         :param public_read_access: Grants public read access to all objects in the bucket. Similar to calling ``bucket.grantPublicAccess()`` Default: false
         :param removal_policy: Policy to apply when the bucket is removed from this stack. Default: - The bucket will be orphaned.

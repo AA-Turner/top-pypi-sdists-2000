@@ -235,6 +235,23 @@ class TestXmlCoverageReporterTest:
 
         assert measured1 | measured2 | measured3 == coverage.measured_lines("file1.py")
 
+    def test_different_measured_lines_in_inputs(self):
+        # Each report misses a line the other one does not measure.
+        first = self._coverage_xml(
+            ["file.py"], {Violation(1, None), Violation(2, None)}, {1, 2, 3}
+        )
+        second = self._coverage_xml(
+            ["file.py"], {Violation(3, None), Violation(4, None)}, {2, 3, 4}
+        )
+
+        coverage = XmlCoverageReporter([first, second])
+
+        assert coverage.measured_lines("file.py") == {1, 2, 3, 4}
+        assert coverage.violations("file.py") == {
+            Violation(1, None),
+            Violation(4, None),
+        }
+
     def test_different_files_in_inputs(self):
         # Construct the XML report
         xml_roots = [
@@ -359,6 +376,29 @@ class TestXmlCoverageReporterTest:
         # Line 3 is a fully covered branch, line 1 a plain statement -> covered.
         assert coverage.violations("file1.py") == {Violation(2, None)}
         assert coverage.measured_lines("file1.py") == {1, 2, 3}
+
+    def test_partial_branch_in_dotnet_report(self):
+        # Coverlet and dotnet-coverage write branch="True" and branch="False".
+        xml = etree.fromstring("""<?xml version="1.0"?>
+            <coverage>
+                <packages><classes>
+                    <class filename="file1.cs">
+                        <lines>
+                            <line number="1" hits="1" branch="False"/>
+                            <line number="2" hits="1" branch="True"
+                                  condition-coverage="50% (1/2)"/>
+                            <line number="3" hits="1" branch="True"
+                                  condition-coverage="100% (2/2)"/>
+                        </lines>
+                    </class>
+                </classes></packages>
+            </coverage>
+            """)
+
+        coverage = XmlCoverageReporter([xml], branch_coverage=True)
+
+        assert coverage.violations("file1.cs") == {Violation(2, None)}
+        assert coverage.measured_lines("file1.cs") == {1, 2, 3}
 
     def test_partial_branch_ignored_by_default(self):
         # Without branch coverage enabled, an executed-but-partially-covered
@@ -1158,6 +1198,23 @@ class TestLcovCoverageReporterTest:
             "file1.java"
         )
 
+    def test_different_measured_lines_in_inputs(self):
+        # Each report misses a line the other one does not measure.
+        first = self._coverage_lcov(
+            ["file.py"], {Violation(1, None), Violation(2, None)}, {1, 2, 3}
+        )
+        second = self._coverage_lcov(
+            ["file.py"], {Violation(3, None), Violation(4, None)}, {2, 3, 4}
+        )
+
+        coverage = LcovCoverageReporter([first, second])
+
+        assert coverage.measured_lines("file.py") == {1, 2, 3, 4}
+        assert coverage.violations("file.py") == {
+            Violation(1, None),
+            Violation(4, None),
+        }
+
     def test_different_files_in_inputs(self):
         # Construct the LCOV report
         lcov_repots = [
@@ -1293,6 +1350,42 @@ class TestLcovCoverageReporterTest:
         coverage = LcovCoverageReporter([parsed])
         assert coverage.measured_lines("file.cpp") == {10, 20}
         assert coverage.violations("file.cpp") == {Violation(20, None)}
+
+    def test_branch_name_with_comma(self, tmp_path):
+        report = tmp_path / "branches.lcov"
+        report.write_text(
+            "SF:file.cpp\nBRDA:10,0,max(a, b) > 0,1\nBRDA:10,0,!(max(a, b) > 0),2\n"
+            "BRDA:20,0,f(a, b, c),1\nBRDA:20,0,!f(a, b, c),-\nend_of_record\n",
+            encoding="utf-8",
+        )
+
+        assert LcovCoverageReporter.parse(report) == {"file.cpp": {10: 3, 20: 0}}
+
+    def test_incomplete_branch_record(self, tmp_path):
+        report = tmp_path / "branches.lcov"
+        report.write_text("SF:file.cpp\nBRDA:10,0,1\nend_of_record\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="Unknown syntax in lcov report"):
+            LcovCoverageReporter.parse(report)
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            "# created by: nightly build",
+            "",
+            "MCDC:10,2,t,3,0,a",
+            "MCF:4",
+            "MCH:3",
+        ],
+    )
+    def test_record_without_line_coverage(self, tmp_path, record):
+        report = tmp_path / "report.lcov"
+        report.write_text(
+            f"SF:file.cpp\n{record}\nDA:10,3\nDA:20,0\nend_of_record\n",
+            encoding="utf-8",
+        )
+
+        assert LcovCoverageReporter.parse(report) == {"file.cpp": {10: 3, 20: 0}}
 
     def _coverage_lcov(
         self,
@@ -1926,6 +2019,27 @@ class TestPylintQualityReporterTest:
         for expected in expected_violations:
             assert expected in actual_violations
 
+    def test_duplicate_code_module_names(self):
+        report = dedent("""
+            ************* Module my-script
+            my-script.py:1: [R0801(duplicate-code), ] Similar lines in 4 files
+            ==my-script:[1:7]
+            ==one:[2:8]
+            ==pkg.sub.__init__:[3:9]
+            ==pkg.sub.two:[4:10]
+                a = x + 1
+            """)
+
+        violations = PylintDriver().parse_reports([report])
+
+        message = "R0801: (duplicate-code), : Similar lines in 4 files"
+        assert violations == {
+            "my-script.py": [Violation(1, message)],
+            "one.py": [Violation(2, message)],
+            "pkg/sub/__init__.py": [Violation(3, message)],
+            "pkg/sub/two.py": [Violation(4, message)],
+        }
+
     def test_unicode(self, process_patcher):
         process_patcher(
             (
@@ -2279,6 +2393,18 @@ class TestJsHintQualityReporterTest(JsQualityBaseReporterMixin):
     def _get_out(self):
         return jshint_driver
 
+    def test_violations_exit_code_two(self, mocker, process_patcher):
+        # jshint exits with 2 when it reports violations
+        process_patcher(
+            (b"app.js: line 2, col 10, Missing semicolon.", b""),
+            status_code=2,
+        )
+        code = mocker.patch("diff_cover.violationsreporters.base.run_command_for_code")
+        code.return_value = 0
+        quality = QualityReporter(self._get_out())
+
+        assert quality.violations("app.js") == [Violation(2, "Missing semicolon.")]
+
 
 class TestESLintQualityReporterTest(JsQualityBaseReporterMixin):
     """
@@ -2303,6 +2429,33 @@ class TestESLintQualityReporterTest(JsQualityBaseReporterMixin):
         expected_violations = [Violation(3, "Found issue")]
         actual_violations = quality.violations("path/to/file.js")
         assert actual_violations == expected_violations
+
+    def test_quality_error(self, mocker, process_patcher):
+        # eslint exits with 2 on a configuration or internal error
+        process_patcher((b"", "whoops Ƕئ".encode()), status_code=2)
+        code = mocker.patch("diff_cover.violationsreporters.base.run_command_for_code")
+        code.return_value = 0
+        quality = QualityReporter(self._get_out())
+
+        with pytest.raises(CommandError, match="whoops Ƕئ"):
+            quality.violations("file1.js")
+
+    def test_violations_exit_code_one(self, mocker, process_patcher):
+        # eslint exits with 1 when it reports errors
+        process_patcher(
+            (
+                b"app.ts: line 2, col 7, 'unused' is assigned a value but never used.",
+                b"",
+            ),
+            status_code=1,
+        )
+        code = mocker.patch("diff_cover.violationsreporters.base.run_command_for_code")
+        code.return_value = 0
+        quality = QualityReporter(self._get_out())
+
+        assert quality.violations("app.ts") == [
+            Violation(2, "'unused' is assigned a value but never used.")
+        ]
 
 
 class TestShellCheckQualityReporterTest:
@@ -2449,6 +2602,25 @@ class TestCppcheckQualityDriverTest:
         assert len(actual_violations) == len(expected_violations)
         for expected in expected_violations:
             assert expected in actual_violations
+
+    def test_parse_report_gcc_template(self):
+        """Default output of current cppcheck, with source snippet and caret lines"""
+        report = (
+            "src/foo.c:3:4: error: Array 'a[4]' accessed at index 4, which is out of bounds. [arrayIndexOutOfBounds]\n"
+            "  a[4]=1;\n"
+            "   ^\n"
+        )
+
+        driver = CppcheckDriver()
+        actual_violations = driver.parse_reports([report])
+        assert actual_violations == {
+            "src/foo.c": [
+                Violation(
+                    3,
+                    "error: Array 'a[4]' accessed at index 4, which is out of bounds. [arrayIndexOutOfBounds]",
+                )
+            ]
+        }
 
 
 class TestMypyQualityDriverTest:

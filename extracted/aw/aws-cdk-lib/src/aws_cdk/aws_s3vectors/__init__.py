@@ -935,6 +935,15 @@ class CfnVectorBucket(
                 kms_key_arn="kmsKeyArn",
                 sse_type="sseType"
             ),
+            logging_configuration=s3vectors.CfnVectorBucket.LoggingConfigurationProperty(
+                target_bucket="targetBucket",
+                target_object_key_format=s3vectors.CfnVectorBucket.TargetObjectKeyFormatProperty(
+                    partitioned_prefix=s3vectors.CfnVectorBucket.PartitionedPrefixProperty(
+                        partition_date_source="partitionDateSource"
+                    )
+                ),
+                target_prefix="targetPrefix"
+            ),
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -949,6 +958,7 @@ class CfnVectorBucket(
         id: builtins.str,
         *,
         encryption_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.EncryptionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         vector_bucket_name: typing.Optional[builtins.str] = None,
     ) -> None:
@@ -957,6 +967,7 @@ class CfnVectorBucket(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param encryption_configuration: The encryption configuration for the vector bucket.
+        :param logging_configuration: Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a vector bucket.
         :param tags: User tags (key-value pairs) to associate with the vector bucket.
         :param vector_bucket_name: A name for the vector bucket. The bucket name must contain only lowercase letters, numbers, and hyphens (-). The bucket name must be unique in the same AWS account for each AWS Region. If you don't specify a name, AWS CloudFormation generates a unique ID and uses that ID for the bucket name. The bucket name must be between 3 and 63 characters long and must not contain uppercase characters or underscores. .. epigraph:: If you specify a name, you can't perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you need to replace the resource, specify a new name.
         '''
@@ -966,6 +977,7 @@ class CfnVectorBucket(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnVectorBucketProps(
             encryption_configuration=encryption_configuration,
+            logging_configuration=logging_configuration,
             tags=tags,
             vector_bucket_name=vector_bucket_name,
         )
@@ -1092,6 +1104,24 @@ class CfnVectorBucket(
         jsii.set(self, "encryptionConfiguration", value)
 
     @builtins.property
+    @jsii.member(jsii_name="loggingConfiguration")
+    def logging_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.LoggingConfigurationProperty"]]:
+        '''Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a vector bucket.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.LoggingConfigurationProperty"]], jsii.get(self, "loggingConfiguration"))
+
+    @logging_configuration.setter
+    def logging_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.LoggingConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d9dbc965374906e14dfe82215bc383dcc78458edd08ae563300d8176a8238a6c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "loggingConfiguration", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tags")
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
         '''User tags (key-value pairs) to associate with the vector bucket.'''
@@ -1200,6 +1230,222 @@ class CfnVectorBucket(
 
         def __repr__(self) -> str:
             return "EncryptionConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3vectors.CfnVectorBucket.LoggingConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "target_bucket": "targetBucket",
+            "target_object_key_format": "targetObjectKeyFormat",
+            "target_prefix": "targetPrefix",
+        },
+    )
+    class LoggingConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            target_bucket: builtins.str,
+            target_object_key_format: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.TargetObjectKeyFormatProperty", typing.Dict[builtins.str, typing.Any]]],
+            target_prefix: builtins.str,
+        ) -> None:
+            '''Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a vector bucket.
+
+            :param target_bucket: The name of the general purpose bucket that logs are delivered to. The bucket must be in the same AWS Region and owned by the same AWS account as the vector bucket. The bucket can't use SSE-KMS or DSSE-KMS default encryption, can't have S3 Object Lock enabled, and can't have Requester Pays enabled. You can deliver logs from multiple vector buckets to the same target bucket. In this case, choose a different TargetPrefix for each vector bucket so that you can tell their log objects apart.
+            :param target_object_key_format: The key format of the log objects. Only PartitionedPrefix is supported.
+            :param target_prefix: The prefix for the keys of the log objects that are delivered to the target bucket.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-loggingconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3vectors as s3vectors
+                
+                logging_configuration_property = s3vectors.CfnVectorBucket.LoggingConfigurationProperty(
+                    target_bucket="targetBucket",
+                    target_object_key_format=s3vectors.CfnVectorBucket.TargetObjectKeyFormatProperty(
+                        partitioned_prefix=s3vectors.CfnVectorBucket.PartitionedPrefixProperty(
+                            partition_date_source="partitionDateSource"
+                        )
+                    ),
+                    target_prefix="targetPrefix"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e82eb25d8ec1ff000235a0337ceb08f0857a2aad6837e7080ef579c470a5cb6a)
+                check_type(argname="argument target_bucket", value=target_bucket, expected_type=type_hints["target_bucket"])
+                check_type(argname="argument target_object_key_format", value=target_object_key_format, expected_type=type_hints["target_object_key_format"])
+                check_type(argname="argument target_prefix", value=target_prefix, expected_type=type_hints["target_prefix"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "target_bucket": target_bucket,
+                "target_object_key_format": target_object_key_format,
+                "target_prefix": target_prefix,
+            }
+
+        @builtins.property
+        def target_bucket(self) -> builtins.str:
+            '''The name of the general purpose bucket that logs are delivered to.
+
+            The bucket must be in the same AWS Region and owned by the same AWS account as the vector bucket. The bucket can't use SSE-KMS or DSSE-KMS default encryption, can't have S3 Object Lock enabled, and can't have Requester Pays enabled. You can deliver logs from multiple vector buckets to the same target bucket. In this case, choose a different TargetPrefix for each vector bucket so that you can tell their log objects apart.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-loggingconfiguration.html#cfn-s3vectors-vectorbucket-loggingconfiguration-targetbucket
+            '''
+            result = self._values.get("target_bucket")
+            assert result is not None, "Required property 'target_bucket' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def target_object_key_format(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.TargetObjectKeyFormatProperty"]:
+            '''The key format of the log objects.
+
+            Only PartitionedPrefix is supported.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-loggingconfiguration.html#cfn-s3vectors-vectorbucket-loggingconfiguration-targetobjectkeyformat
+            '''
+            result = self._values.get("target_object_key_format")
+            assert result is not None, "Required property 'target_object_key_format' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.TargetObjectKeyFormatProperty"], result)
+
+        @builtins.property
+        def target_prefix(self) -> builtins.str:
+            '''The prefix for the keys of the log objects that are delivered to the target bucket.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-loggingconfiguration.html#cfn-s3vectors-vectorbucket-loggingconfiguration-targetprefix
+            '''
+            result = self._values.get("target_prefix")
+            assert result is not None, "Required property 'target_prefix' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "LoggingConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3vectors.CfnVectorBucket.PartitionedPrefixProperty",
+        jsii_struct_bases=[],
+        name_mapping={"partition_date_source": "partitionDateSource"},
+    )
+    class PartitionedPrefixProperty:
+        def __init__(self, *, partition_date_source: builtins.str) -> None:
+            '''Amazon S3 keys for log objects are partitioned in the following format: [TargetPrefix][SourceAccountId]/[SourceRegion]/[SourceVectorBucket]/[YYYY]/[MM]/[DD]/[YYYY]-[MM]-[DD]-[hh]-[mm]-[ss]-[UniqueString].
+
+            :param partition_date_source: The date to use for the log object key partitions. Valid values are EventTime, the time that the requests in the log were made, and DeliveryTime, the time that the log was delivered.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-partitionedprefix.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3vectors as s3vectors
+                
+                partitioned_prefix_property = s3vectors.CfnVectorBucket.PartitionedPrefixProperty(
+                    partition_date_source="partitionDateSource"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__37fa9764bb170ac5cfbeff9039039d7f385c18963df8b3a1da24a16cb3acc352)
+                check_type(argname="argument partition_date_source", value=partition_date_source, expected_type=type_hints["partition_date_source"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "partition_date_source": partition_date_source,
+            }
+
+        @builtins.property
+        def partition_date_source(self) -> builtins.str:
+            '''The date to use for the log object key partitions.
+
+            Valid values are EventTime, the time that the requests in the log were made, and DeliveryTime, the time that the log was delivered.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-partitionedprefix.html#cfn-s3vectors-vectorbucket-partitionedprefix-partitiondatesource
+            '''
+            result = self._values.get("partition_date_source")
+            assert result is not None, "Required property 'partition_date_source' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PartitionedPrefixProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_s3vectors.CfnVectorBucket.TargetObjectKeyFormatProperty",
+        jsii_struct_bases=[],
+        name_mapping={"partitioned_prefix": "partitionedPrefix"},
+    )
+    class TargetObjectKeyFormatProperty:
+        def __init__(
+            self,
+            *,
+            partitioned_prefix: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.PartitionedPrefixProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The key format of the log objects.
+
+            Only PartitionedPrefix is supported.
+
+            :param partitioned_prefix: Amazon S3 keys for log objects are partitioned in the following format: [TargetPrefix][SourceAccountId]/[SourceRegion]/[SourceVectorBucket]/[YYYY]/[MM]/[DD]/[YYYY]-[MM]-[DD]-[hh]-[mm]-[ss]-[UniqueString].
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-targetobjectkeyformat.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_s3vectors as s3vectors
+                
+                target_object_key_format_property = s3vectors.CfnVectorBucket.TargetObjectKeyFormatProperty(
+                    partitioned_prefix=s3vectors.CfnVectorBucket.PartitionedPrefixProperty(
+                        partition_date_source="partitionDateSource"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__bd583379dc7f35c8dcaa7f4808ccb14bd9c402d879ee391906e4570c9eed629f)
+                check_type(argname="argument partitioned_prefix", value=partitioned_prefix, expected_type=type_hints["partitioned_prefix"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "partitioned_prefix": partitioned_prefix,
+            }
+
+        @builtins.property
+        def partitioned_prefix(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.PartitionedPrefixProperty"]:
+            '''Amazon S3 keys for log objects are partitioned in the following format: [TargetPrefix][SourceAccountId]/[SourceRegion]/[SourceVectorBucket]/[YYYY]/[MM]/[DD]/[YYYY]-[MM]-[DD]-[hh]-[mm]-[ss]-[UniqueString].
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-s3vectors-vectorbucket-targetobjectkeyformat.html#cfn-s3vectors-vectorbucket-targetobjectkeyformat-partitionedprefix
+            '''
+            result = self._values.get("partitioned_prefix")
+            assert result is not None, "Required property 'partitioned_prefix' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.PartitionedPrefixProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TargetObjectKeyFormatProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1487,6 +1733,7 @@ class CfnVectorBucketPolicyProps:
     jsii_struct_bases=[],
     name_mapping={
         "encryption_configuration": "encryptionConfiguration",
+        "logging_configuration": "loggingConfiguration",
         "tags": "tags",
         "vector_bucket_name": "vectorBucketName",
     },
@@ -1496,12 +1743,14 @@ class CfnVectorBucketProps:
         self,
         *,
         encryption_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.EncryptionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnVectorBucket.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         vector_bucket_name: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Properties for defining a ``CfnVectorBucket``.
 
         :param encryption_configuration: The encryption configuration for the vector bucket.
+        :param logging_configuration: Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a vector bucket.
         :param tags: User tags (key-value pairs) to associate with the vector bucket.
         :param vector_bucket_name: A name for the vector bucket. The bucket name must contain only lowercase letters, numbers, and hyphens (-). The bucket name must be unique in the same AWS account for each AWS Region. If you don't specify a name, AWS CloudFormation generates a unique ID and uses that ID for the bucket name. The bucket name must be between 3 and 63 characters long and must not contain uppercase characters or underscores. .. epigraph:: If you specify a name, you can't perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you need to replace the resource, specify a new name.
 
@@ -1520,6 +1769,15 @@ class CfnVectorBucketProps:
                     kms_key_arn="kmsKeyArn",
                     sse_type="sseType"
                 ),
+                logging_configuration=s3vectors.CfnVectorBucket.LoggingConfigurationProperty(
+                    target_bucket="targetBucket",
+                    target_object_key_format=s3vectors.CfnVectorBucket.TargetObjectKeyFormatProperty(
+                        partitioned_prefix=s3vectors.CfnVectorBucket.PartitionedPrefixProperty(
+                            partition_date_source="partitionDateSource"
+                        )
+                    ),
+                    target_prefix="targetPrefix"
+                ),
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -1530,11 +1788,14 @@ class CfnVectorBucketProps:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__557f3461f0c9f94a1c325dd824a3303ad88eff46565842be7f5c9f62ac2ce7dc)
             check_type(argname="argument encryption_configuration", value=encryption_configuration, expected_type=type_hints["encryption_configuration"])
+            check_type(argname="argument logging_configuration", value=logging_configuration, expected_type=type_hints["logging_configuration"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument vector_bucket_name", value=vector_bucket_name, expected_type=type_hints["vector_bucket_name"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if encryption_configuration is not None:
             self._values["encryption_configuration"] = encryption_configuration
+        if logging_configuration is not None:
+            self._values["logging_configuration"] = logging_configuration
         if tags is not None:
             self._values["tags"] = tags
         if vector_bucket_name is not None:
@@ -1550,6 +1811,17 @@ class CfnVectorBucketProps:
         '''
         result = self._values.get("encryption_configuration")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.EncryptionConfigurationProperty"]], result)
+
+    @builtins.property
+    def logging_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.LoggingConfigurationProperty"]]:
+        '''Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a vector bucket.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-s3vectors-vectorbucket.html#cfn-s3vectors-vectorbucket-loggingconfiguration
+        '''
+        result = self._values.get("logging_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnVectorBucket.LoggingConfigurationProperty"]], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -1738,6 +2010,7 @@ def _typecheckingstub__a52d66a4aae762d071703714133bff3215199691ee6f06fec05144ec7
     id: builtins.str,
     *,
     encryption_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.EncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     vector_bucket_name: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -1774,6 +2047,12 @@ def _typecheckingstub__476996e4c3089c3364c3345d4c51c4d606b950b97248fc4afa1b8517c
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__d9dbc965374906e14dfe82215bc383dcc78458edd08ae563300d8176a8238a6c(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnVectorBucket.LoggingConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__7b052022df884995ff323390b18015ff823b8b7d5553482a7666cc8e2bfda4e2(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -1790,6 +2069,29 @@ def _typecheckingstub__d4ba5067d69ad54e4dc886b50fef43813033e236d5cfc14a644bb2168
     *,
     kms_key_arn: typing.Optional[builtins.str] = None,
     sse_type: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e82eb25d8ec1ff000235a0337ceb08f0857a2aad6837e7080ef579c470a5cb6a(
+    *,
+    target_bucket: builtins.str,
+    target_object_key_format: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.TargetObjectKeyFormatProperty, typing.Dict[builtins.str, typing.Any]]],
+    target_prefix: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__37fa9764bb170ac5cfbeff9039039d7f385c18963df8b3a1da24a16cb3acc352(
+    *,
+    partition_date_source: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bd583379dc7f35c8dcaa7f4808ccb14bd9c402d879ee391906e4570c9eed629f(
+    *,
+    partitioned_prefix: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.PartitionedPrefixProperty, typing.Dict[builtins.str, typing.Any]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1853,6 +2155,7 @@ def _typecheckingstub__1f526fb025093579ae7085ed34610b038bedad50bc4dda479dea96c21
 def _typecheckingstub__557f3461f0c9f94a1c325dd824a3303ad88eff46565842be7f5c9f62ac2ce7dc(
     *,
     encryption_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.EncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnVectorBucket.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     vector_bucket_name: typing.Optional[builtins.str] = None,
 ) -> None:

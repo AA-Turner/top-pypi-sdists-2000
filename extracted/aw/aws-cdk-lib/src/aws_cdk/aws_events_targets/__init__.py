@@ -1023,7 +1023,7 @@ class ApiGateway(
         retry_attempts: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param rest_api: - IRestApi implementation to use as event target.
+        :param rest_api: IRestApi implementation to use as event target.
         :param event_role: The role to assume before invoking the target (i.e., the pipeline) when the given rule is triggered. Default: - a new role will be created
         :param header_parameters: The headers to be set when requesting API. Default: no header parameters
         :param method: The method for api resource invoked by the rule. Default: '*' that treated as ANY
@@ -1128,7 +1128,7 @@ class ApiGatewayV2(
         retry_attempts: typing.Optional[jsii.Number] = None,
     ) -> None:
         '''
-        :param http_api: - IHttpApi implementation to use as event target.
+        :param http_api: IHttpApi implementation to use as event target.
         :param event_role: The role to assume before invoking the target (i.e., the pipeline) when the given rule is triggered. Default: - a new role will be created
         :param header_parameters: The headers to be set when requesting API. Default: no header parameters
         :param method: The method for api resource invoked by the rule. Default: '*' that treated as ANY

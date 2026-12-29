@@ -17,7 +17,6 @@ class TabbedTreeprocessor(Treeprocessor):
 
         super().__init__(md)
 
-        self.alternate = config['alternate_style']
         self.slugify = config['slugify']
         self.combine_header_slug = config['combine_header_slug']
         self.sep = config["separator"]
@@ -63,12 +62,14 @@ class TabbedTreeprocessor(Treeprocessor):
                             header_map[el] = [child]
 
         for el in doc.iter():
-            if isinstance(el.tag, str) and el.tag.lower() == 'div':
+            if isinstance(el.tag, str) and el.tag.lower() == 'div' and 'data-tabs' in el.attrib:
                 classes = el.attrib.get('class', '').split()
-                if 'tabbed-set' in classes and (not self.alternate or 'tabbed-alternate' in classes):
+                if 'tabbed-set' in classes:
+                    # Tabs from the other tab extension may use a different style
+                    alternate = 'tabbed-alternate' in classes
                     inputs = []
                     labels = []
-                    if self.alternate:
+                    if alternate:
                         for i in list(el):
                             if i.tag == 'input':
                                 inputs.append(i)
@@ -131,6 +132,8 @@ class Tab(Block):
         # Track tab group count across the entire page.
         if 'tab_group_count' not in self.tracker:
             self.tracker['tab_group_count'] = 0
+            # Track the currently checked input of each tab group.
+            self.tracker['checked'] = {}
 
         self.tab_content = None
 
@@ -147,13 +150,14 @@ class Tab(Block):
 
         if self.tab_content is None:
             if self.alternate_style:
-                for d in block.findall('div'):
-                    c = d.attrib['class']
-                    if c == 'tabbed-content' or c.startswith('tabbed-content '):
-                        self.tab_content = list(d)[-1]
+                # Content is at the end of the group, so search backwards to avoid walking all the inputs.
+                for d in reversed(block):
+                    c = d.attrib.get('class', '')
+                    if d.tag == 'div' and (c == 'tabbed-content' or c.startswith('tabbed-content ')):
+                        self.tab_content = d[-1]
                         break
             else:
-                self.tab_content = list(block)[-1]
+                self.tab_content = block[-1]
 
         return self.tab_content
 
@@ -179,14 +183,16 @@ class Tab(Block):
             tab_group = sibling
 
             if self.alternate_style:
-                index = [index for index, _ in enumerate(tab_group.findall('input'), 1)][-1]
-                for d in tab_group.findall('div'):
+                # Inputs are followed by the labels and content, so search backwards to avoid walking all the inputs.
+                index = len(tab_group)
+                for d in reversed(tab_group):
+                    if d.tag == 'input':
+                        break
+                    index -= 1
                     if d.attrib['class'] == 'tabbed-labels':
                         labels = d
                     elif d.attrib['class'] == 'tabbed-content':
                         content = d
-                    if labels is not None and content is not None:
-                        break
         else:
             first = True
             self.tracker['tab_group_count'] += 1
@@ -224,17 +230,17 @@ class Tab(Block):
 
         if first or select:
             attributes['checked'] = 'checked'
-            # Remove any previously assigned "checked states" to siblings
-            for i in tab_group.findall('input'):
-                if i.attrib.get('name', '') == f'__tabbed_{tab_set}':
-                    if 'checked' in i.attrib:
-                        del i.attrib['checked']
+
+        input_el = etree.Element('input', attributes)
+
+        if first or select:
+            # Only one tab can be checked, so clear the state of the previously checked sibling
+            previous = self.tracker['checked'].get(tab_group)
+            if previous is not None:
+                previous.attrib.pop('checked', None)
+            self.tracker['checked'][tab_group] = input_el
 
         if self.alternate_style:
-            input_el = etree.Element(
-                'input',
-                attributes
-            )
             tab_group.insert(index, input_el)
             lab = etree.SubElement(
                 labels,
@@ -250,11 +256,7 @@ class Tab(Block):
                 attrib
             )
         else:
-            etree.SubElement(
-                tab_group,
-                'input',
-                attributes
-            )
+            tab_group.append(input_el)
             lab = etree.SubElement(
                 tab_group,
                 "label",

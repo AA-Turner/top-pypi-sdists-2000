@@ -106,6 +106,7 @@ class CfnLaunchConfigurationTemplate(
                 os_byol=False
             ),
             post_launch_enabled=False,
+            recovery_mode="recoveryMode",
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -126,6 +127,7 @@ class CfnLaunchConfigurationTemplate(
         launch_into_source_instance: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         licensing: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLaunchConfigurationTemplate.LicensingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         post_launch_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        recovery_mode: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         target_instance_type_right_sizing_method: typing.Optional[builtins.str] = None,
     ) -> None:
@@ -140,6 +142,7 @@ class CfnLaunchConfigurationTemplate(
         :param launch_into_source_instance: DRS will set the 'launch into instance ID' of any source server when performing a drill, recovery or failback to the previous region or availability zone, using the instance ID of the source instance.
         :param licensing: Configuration of a machine's license.
         :param post_launch_enabled: Whether we want to activate post-launch actions.
+        :param recovery_mode: Recovery mode to use during launch. FAST skips conversion to reduce recovery time. OPTIMAL runs full conversion for maximum compatibility.
         :param tags: A set of tags associated with the Launch Configuration Template.
         :param target_instance_type_right_sizing_method: Target instance type right-sizing method.
         '''
@@ -155,6 +158,7 @@ class CfnLaunchConfigurationTemplate(
             launch_into_source_instance=launch_into_source_instance,
             licensing=licensing,
             post_launch_enabled=post_launch_enabled,
+            recovery_mode=recovery_mode,
             tags=tags,
             target_instance_type_right_sizing_method=target_instance_type_right_sizing_method,
         )
@@ -377,6 +381,19 @@ class CfnLaunchConfigurationTemplate(
         jsii.set(self, "postLaunchEnabled", value)
 
     @builtins.property
+    @jsii.member(jsii_name="recoveryMode")
+    def recovery_mode(self) -> typing.Optional[builtins.str]:
+        '''Recovery mode to use during launch.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "recoveryMode"))
+
+    @recovery_mode.setter
+    def recovery_mode(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d875790fe6b91ed65078000356138a2c4bb4497a29b171f001d94743401e9c5d)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "recoveryMode", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tags")
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
         '''A set of tags associated with the Launch Configuration Template.'''
@@ -477,6 +494,7 @@ class CfnLaunchConfigurationTemplate(
         "launch_into_source_instance": "launchIntoSourceInstance",
         "licensing": "licensing",
         "post_launch_enabled": "postLaunchEnabled",
+        "recovery_mode": "recoveryMode",
         "tags": "tags",
         "target_instance_type_right_sizing_method": "targetInstanceTypeRightSizingMethod",
     },
@@ -492,6 +510,7 @@ class CfnLaunchConfigurationTemplateProps:
         launch_into_source_instance: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         licensing: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLaunchConfigurationTemplate.LicensingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         post_launch_enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        recovery_mode: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
         target_instance_type_right_sizing_method: typing.Optional[builtins.str] = None,
     ) -> None:
@@ -504,6 +523,7 @@ class CfnLaunchConfigurationTemplateProps:
         :param launch_into_source_instance: DRS will set the 'launch into instance ID' of any source server when performing a drill, recovery or failback to the previous region or availability zone, using the instance ID of the source instance.
         :param licensing: Configuration of a machine's license.
         :param post_launch_enabled: Whether we want to activate post-launch actions.
+        :param recovery_mode: Recovery mode to use during launch. FAST skips conversion to reduce recovery time. OPTIMAL runs full conversion for maximum compatibility.
         :param tags: A set of tags associated with the Launch Configuration Template.
         :param target_instance_type_right_sizing_method: Target instance type right-sizing method.
 
@@ -527,6 +547,7 @@ class CfnLaunchConfigurationTemplateProps:
                     os_byol=False
                 ),
                 post_launch_enabled=False,
+                recovery_mode="recoveryMode",
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -543,6 +564,7 @@ class CfnLaunchConfigurationTemplateProps:
             check_type(argname="argument launch_into_source_instance", value=launch_into_source_instance, expected_type=type_hints["launch_into_source_instance"])
             check_type(argname="argument licensing", value=licensing, expected_type=type_hints["licensing"])
             check_type(argname="argument post_launch_enabled", value=post_launch_enabled, expected_type=type_hints["post_launch_enabled"])
+            check_type(argname="argument recovery_mode", value=recovery_mode, expected_type=type_hints["recovery_mode"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
             check_type(argname="argument target_instance_type_right_sizing_method", value=target_instance_type_right_sizing_method, expected_type=type_hints["target_instance_type_right_sizing_method"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
@@ -560,6 +582,8 @@ class CfnLaunchConfigurationTemplateProps:
             self._values["licensing"] = licensing
         if post_launch_enabled is not None:
             self._values["post_launch_enabled"] = post_launch_enabled
+        if recovery_mode is not None:
+            self._values["recovery_mode"] = recovery_mode
         if tags is not None:
             self._values["tags"] = tags
         if target_instance_type_right_sizing_method is not None:
@@ -637,6 +661,17 @@ class CfnLaunchConfigurationTemplateProps:
         '''
         result = self._values.get("post_launch_enabled")
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
+
+    @builtins.property
+    def recovery_mode(self) -> typing.Optional[builtins.str]:
+        '''Recovery mode to use during launch.
+
+        FAST skips conversion to reduce recovery time. OPTIMAL runs full conversion for maximum compatibility.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-drs-launchconfigurationtemplate.html#cfn-drs-launchconfigurationtemplate-recoverymode
+        '''
+        result = self._values.get("recovery_mode")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -2264,6 +2299,7 @@ def _typecheckingstub__aa8ff51d4bc35cc1b9c10672fa5e444c0b4ae98dd54bb25556b71f1cc
     launch_into_source_instance: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     licensing: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLaunchConfigurationTemplate.LicensingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     post_launch_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    recovery_mode: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     target_instance_type_right_sizing_method: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -2336,6 +2372,12 @@ def _typecheckingstub__a52efad8e137262b5c482fe9732b6c7b038112ef59adf75aecc31fc9b
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__d875790fe6b91ed65078000356138a2c4bb4497a29b171f001d94743401e9c5d(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ec54180f516d9cd81a76b12ec81f4c0234b54023f4ca1bbf2e3354739e569356(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
 ) -> None:
@@ -2364,6 +2406,7 @@ def _typecheckingstub__dc6299d4436191a20483f05c03c88fc1c894497d78685edf856ee5c4d
     launch_into_source_instance: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     licensing: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLaunchConfigurationTemplate.LicensingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     post_launch_enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    recovery_mode: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     target_instance_type_right_sizing_method: typing.Optional[builtins.str] = None,
 ) -> None:

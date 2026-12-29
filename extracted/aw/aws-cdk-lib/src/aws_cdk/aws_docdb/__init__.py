@@ -604,7 +604,7 @@ class CaCertificate(
     def of(cls, identifier: builtins.str) -> "_aws_rds_77eaad52.CaCertificate":
         '''Custom CA certificate.
 
-        :param identifier: - CA certificate identifier.
+        :param identifier: CA certificate identifier.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__12afe9cc79eeaf5e583167389fab10fd90ade8f1fee3c8f0119c02136d36047f)
@@ -928,6 +928,15 @@ class CfnDBCluster(
         return typing.cast(builtins.str, jsii.get(self, "attrPort"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrPortAsString")
+    def attr_port_as_string(self) -> builtins.str:
+        '''The string representation of the Port property.
+
+        :cloudformationAttribute: PortAsString
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPortAsString"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrReadEndpoint")
     def attr_read_endpoint(self) -> builtins.str:
         '''The reader endpoint for the cluster.
@@ -941,7 +950,10 @@ class CfnDBCluster(
     @builtins.property
     @jsii.member(jsii_name="attrServerlessV2PlatformVersion")
     def attr_serverless_v2_platform_version(self) -> builtins.str:
-        '''
+        '''The version of the Amazon DocumentDB Serverless platform used by the cluster.
+
+        Only returned for serverless clusters; omitted otherwise.
+
         :cloudformationAttribute: ServerlessV2PlatformVersion
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrServerlessV2PlatformVersion"))
@@ -5669,8 +5681,8 @@ class Endpoint(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_docdb.Endpoin
     def __init__(self, address: builtins.str, port: jsii.Number) -> None:
         '''Constructs an Endpoint instance.
 
-        :param address: - The hostname or address of the endpoint.
-        :param port: - The port number of the endpoint.
+        :param address: The hostname or address of the endpoint.
+        :param port: The port number of the endpoint.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__86090f1fcbb1fc65cf7280e237e3b30c007e6df106c58878ed05e8214070d42a)
@@ -5686,7 +5698,7 @@ class Endpoint(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_docdb.Endpoin
         representation is embedded in a string. This function returns the port either as an unresolved string token or
         as a resolved string representation of the port value.
 
-        :return: An (un)resolved string representation of the endpoint's port number
+        :return: ``{string}`` An (un)resolved string representation of the endpoint's port number
         '''
         return typing.cast(builtins.str, jsii.invoke(self, "portAsString", []))
 
@@ -6812,19 +6824,13 @@ class DatabaseInstance(
     @builtins.property
     @jsii.member(jsii_name="dbInstanceEndpointAddress")
     def db_instance_endpoint_address(self) -> builtins.str:
-        '''The instance endpoint address.
-
-        :inheritdoc: true
-        '''
+        '''The instance endpoint address.'''
         return typing.cast(builtins.str, jsii.get(self, "dbInstanceEndpointAddress"))
 
     @builtins.property
     @jsii.member(jsii_name="dbInstanceEndpointPort")
     def db_instance_endpoint_port(self) -> builtins.str:
-        '''The instance endpoint port.
-
-        :inheritdoc: true
-        '''
+        '''The instance endpoint port.'''
         return typing.cast(builtins.str, jsii.get(self, "dbInstanceEndpointPort"))
 
     @builtins.property
@@ -6842,19 +6848,13 @@ class DatabaseInstance(
     @builtins.property
     @jsii.member(jsii_name="instanceEndpoint")
     def instance_endpoint(self) -> "Endpoint":
-        '''The instance endpoint.
-
-        :inheritdoc: true
-        '''
+        '''The instance endpoint.'''
         return typing.cast("Endpoint", jsii.get(self, "instanceEndpoint"))
 
     @builtins.property
     @jsii.member(jsii_name="instanceIdentifier")
     def instance_identifier(self) -> builtins.str:
-        '''The instance identifier.
-
-        :inheritdoc: true
-        '''
+        '''The instance identifier.'''
         return typing.cast(builtins.str, jsii.get(self, "instanceIdentifier"))
 
 

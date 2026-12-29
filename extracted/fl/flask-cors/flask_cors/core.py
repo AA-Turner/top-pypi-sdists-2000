@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, TypedDict, Union, cast
@@ -16,12 +16,16 @@ LOG = logging.getLogger(__name__)
 # pre-compiled regular expression.
 ResourcePattern = Union[str, "re.Pattern[str]"]
 
-# What a user may pass as ``resources``: a single pattern, a list of patterns,
-# or a mapping of pattern -> per-resource (raw) options.
+# What a user may pass as ``resources``: a single pattern, a sequence of
+# patterns, or a dictionary of pattern -> per-resource (raw) options.
+# The sequence is read-only. Dictionary key types are invariant, so include
+# both homogeneous key types as well as dictionaries containing mixed keys.
 ResourceSpec = Union[
     str,
     "re.Pattern[str]",
-    "list[ResourcePattern]",
+    Sequence[ResourcePattern],
+    "dict[str, dict[str, Any]]",
+    "dict[re.Pattern[str], dict[str, Any]]",
     "dict[ResourcePattern, dict[str, Any]]",
 ]
 
@@ -177,14 +181,17 @@ def parse_resources(resources: ResourceSpec) -> list[tuple[ResourcePattern, dict
         resource_pairs = [(re_fix(k), v) for k, v in resources.items()]
 
         # Sort patterns with static (literal) paths first, then by regex specificity
+        # (segment count, then pattern length), treating compiled and string
+        # regexes uniformly so a broad compiled pattern cannot shadow a more
+        # specific string regex.
         def sort_key(pair: tuple[ResourcePattern, Any]) -> tuple[int, int, int, int]:
             pattern, _ = pair
             if isinstance(pattern, re.Pattern):
-                return (1, 0, -pattern.pattern.count("/"), -len(pattern.pattern))
+                return (1, -pattern.pattern.count("/"), -len(pattern.pattern), 0)
             elif probably_regex(pattern):
-                return (1, 1, -pattern.count("/"), -len(pattern))
+                return (1, -pattern.count("/"), -len(pattern), 1)
             else:
-                return (0, 0, -pattern.count("/"), -len(pattern))
+                return (0, -pattern.count("/"), -len(pattern), 0)
 
         resource_pairs.sort(key=sort_key)
 
@@ -231,7 +238,7 @@ def get_cors_origins(options: _ComputedCorsOptions, request_origin: str | None) 
     # If the Origin header is not present terminate this set of steps.
     # The request is outside the scope of this specification.-- W3Spec
     if request_origin:
-        LOG.debug("CORS request received with 'Origin' %s", request_origin)
+        LOG.debug("CORS request received with 'Origin' %r", request_origin)
 
         # If the allowed origins is an asterisk or 'wildcard', always match
         if wildcard and options.send_wildcard:
@@ -240,7 +247,9 @@ def get_cors_origins(options: _ComputedCorsOptions, request_origin: str | None) 
         # If the value of the Origin header is a case-insensitive match
         # for any of the values in list of origins.
         # NOTE: Per RFC 1035 and RFC 4343 schemes and hostnames are case insensitive.
-        elif try_match_any_pattern(request_origin, origins, caseSensitive=False):
+        # Regular expressions must match the entire Origin header (fullmatch) so
+        # look-alike origins that only share a prefix are not accepted.
+        elif try_match_any_pattern(request_origin, origins, caseSensitive=False, fullmatch=True):
             LOG.debug(
                 "The request's Origin header matches. Sending CORS headers.",
             )
@@ -403,20 +412,31 @@ def re_fix(reg: ResourcePattern) -> ResourcePattern:
     return r".*" if reg == r"*" else reg
 
 
-def try_match_any_pattern(inst: str, patterns: Iterable[ResourcePattern], caseSensitive: bool = True) -> bool:
-    return any(try_match_pattern(inst, pattern, caseSensitive) for pattern in patterns)
+def try_match_any_pattern(
+    inst: str,
+    patterns: Iterable[ResourcePattern],
+    caseSensitive: bool = True,
+    fullmatch: bool = False,
+) -> bool:
+    return any(try_match_pattern(inst, pattern, caseSensitive, fullmatch=fullmatch) for pattern in patterns)
 
 
-def try_match_pattern(value: Any, pattern: ResourcePattern, caseSensitive: bool = True) -> bool:
+def try_match_pattern(
+    value: Any,
+    pattern: ResourcePattern,
+    caseSensitive: bool = True,
+    fullmatch: bool = False,
+) -> bool:
     """
     Match a value against a *resolved* pattern: a compiled ``re.Pattern``
     (whose case-sensitivity is already baked in) or a literal string. Used to
     match request origins, headers, or paths; ``caseSensitive`` only affects
     the literal comparison (origins and headers are case insensitive, paths are
-    case sensitive).
+    case sensitive). When ``fullmatch`` is True, regular expressions must match
+    the entire value rather than only a prefix (used for origin matching).
     """
     if isinstance(pattern, re.Pattern):
-        return bool(pattern.match(value))
+        return bool(pattern.fullmatch(value) if fullmatch else pattern.match(value))
     try:
         v = str(value)
         p = str(pattern)

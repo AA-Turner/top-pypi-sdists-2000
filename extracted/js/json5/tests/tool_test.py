@@ -144,6 +144,53 @@ class ToolTest(unittest.TestCase):
             ['--as-json', '-c', '{foo: 1}'],
             out='{\n    "foo": 1\n}\n',
         )
+        self.check(
+            ['--as-json', '-c', '"\\0\\v"'],
+            out='"\\u0000\\u000b"\n',
+        )
+        self.check(
+            [
+                '--as-json',
+                '--no-quote-keys',
+                '-c',
+                '{foo: 1}',
+            ],
+            returncode=1,
+            err='as_json=True conflicts with quote_keys=False\n',
+        )
+
+    def test_as_json_nonfinite(self):
+        self.check(
+            ['--as-json', '-c', '{value: NaN}'],
+            returncode=1,
+            out='',
+            err='Illegal JSON5 value: nan\n',
+        )
+        self.check(['-c', 'NaN'], out='NaN\n')
+
+    def test_invalid_input(self):
+        # Parse errors should print a clean message like the dump errors
+        # do, not a traceback.
+        self.check(
+            ['-c', '{bad'],
+            returncode=1,
+            out='',
+            err='<string>:1 Unexpected end of input at column 5\n',
+        )
+        self.check(
+            [],
+            stdin='{oops',
+            returncode=1,
+            out='',
+            err='<string>:1 Unexpected end of input at column 6\n',
+        )
+        self.check(
+            [],
+            stdin='',
+            returncode=1,
+            out='',
+            err='Empty strings are not legal JSON5\n',
+        )
 
     def test_quote_keys(self):
         self.check(
@@ -163,8 +210,30 @@ class ToolTest(unittest.TestCase):
     def test_read_command(self):
         self.check(['-c', '"foo"'], out='"foo"\n')
 
+    def test_read_empty_command(self):
+        # An empty -c string is still the input; stdin and FILE are not read.
+        err = 'Empty strings are not legal JSON5\n'
+        self.check(['-c', ''], stdin='"foo"', returncode=1, out='', err=err)
+        self.check(
+            ['-c', '', 'foo.json5'],
+            files={'foo.json5': '"foo"\n'},
+            returncode=1,
+            out='',
+            err=err,
+        )
+
     def test_read_from_stdin(self):
         self.check([], stdin='"foo"\n', out='"foo"\n')
+
+    def test_missing_input_file(self):
+        # A missing input file should print a clean error like parse
+        # errors do, not a traceback.
+        self.check(
+            ['missing.json5'],
+            returncode=1,
+            out='',
+            err="[Errno 2] No such file or directory: 'missing.json5'\n",
+        )
 
     def test_read_from_a_file(self):
         files = {

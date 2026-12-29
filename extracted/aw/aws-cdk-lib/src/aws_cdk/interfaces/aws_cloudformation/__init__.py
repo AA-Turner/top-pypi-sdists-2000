@@ -995,6 +995,39 @@ class _ITypeActivationRefProxy(
 typing.cast(typing.Any, ITypeActivationRef).__jsii_proxy_class__ = lambda : _ITypeActivationRefProxy
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_cloudformation.ITypePolicyRef")
+class ITypePolicyRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a TypePolicy.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="typePolicyRef")
+    def type_policy_ref(self) -> "TypePolicyReference":
+        '''A reference to a TypePolicy resource.'''
+        ...
+
+
+class _ITypePolicyRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a TypePolicy.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_cloudformation.ITypePolicyRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="typePolicyRef")
+    def type_policy_ref(self) -> "TypePolicyReference":
+        '''A reference to a TypePolicy resource.'''
+        return typing.cast("TypePolicyReference", jsii.get(self, "typePolicyRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, ITypePolicyRef).__jsii_proxy_class__ = lambda : _ITypePolicyRefProxy
+
+
 @jsii.interface(
     jsii_type="aws-cdk-lib.interfaces.aws_cloudformation.IWaitConditionHandleRef"
 )
@@ -1605,6 +1638,55 @@ class TypeActivationReference:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_cloudformation.TypePolicyReference",
+    jsii_struct_bases=[],
+    name_mapping={"type_arn": "typeArn"},
+)
+class TypePolicyReference:
+    def __init__(self, *, type_arn: builtins.str) -> None:
+        '''A reference to a TypePolicy resource.
+
+        :param type_arn: The TypeArn of the TypePolicy resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_cloudformation as interfaces_cloudformation
+            
+            type_policy_reference = interfaces_cloudformation.TypePolicyReference(
+                type_arn="typeArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2eb1b0f8cacb558c9cfd2c4355084dbf6b8c014c16dd8ac984db9ad876ae5c7a)
+            check_type(argname="argument type_arn", value=type_arn, expected_type=type_hints["type_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "type_arn": type_arn,
+        }
+
+    @builtins.property
+    def type_arn(self) -> builtins.str:
+        '''The TypeArn of the TypePolicy resource.'''
+        result = self._values.get("type_arn")
+        assert result is not None, "Required property 'type_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "TypePolicyReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_cloudformation.WaitConditionHandleReference",
     jsii_struct_bases=[],
     name_mapping={"wait_condition_handle_id": "waitConditionHandleId"},
@@ -1728,6 +1810,7 @@ __all__ = [
     "IStackRef",
     "IStackSetRef",
     "ITypeActivationRef",
+    "ITypePolicyRef",
     "IWaitConditionHandleRef",
     "IWaitConditionRef",
     "LambdaHookReference",
@@ -1741,6 +1824,7 @@ __all__ = [
     "StackReference",
     "StackSetReference",
     "TypeActivationReference",
+    "TypePolicyReference",
     "WaitConditionHandleReference",
     "WaitConditionReference",
 ]
@@ -1873,6 +1957,13 @@ def _typecheckingstub__26329ee952aa28a16422cf96de9a99c6c0c8ac8e65f8a956838d06fd7
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__2eb1b0f8cacb558c9cfd2c4355084dbf6b8c014c16dd8ac984db9ad876ae5c7a(
+    *,
+    type_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ddc6bfcf32d0990155c44ccab804f3e6c6dddb9cb279ee3bb4506b6f0b08875c(
     *,
     wait_condition_handle_id: builtins.str,
@@ -1887,5 +1978,5 @@ def _typecheckingstub__d396cb2698def31eae15c415fd26053d72bd38dd3d779cb62542b599b
     """Type checking stubs"""
     pass
 
-for cls in [IChangeSetRef, ICustomResourceRef, IGeneratedTemplateRef, IGuardHookRef, IHookDefaultVersionRef, IHookTypeConfigRef, IHookVersionRef, ILambdaHookRef, IMacroRef, IModuleDefaultVersionRef, IModuleVersionRef, IPublicTypeVersionRef, IPublisherRef, IResourceDefaultVersionRef, IResourceVersionRef, IStackRef, IStackSetRef, ITypeActivationRef, IWaitConditionHandleRef, IWaitConditionRef]:
+for cls in [IChangeSetRef, ICustomResourceRef, IGeneratedTemplateRef, IGuardHookRef, IHookDefaultVersionRef, IHookTypeConfigRef, IHookVersionRef, ILambdaHookRef, IMacroRef, IModuleDefaultVersionRef, IModuleVersionRef, IPublicTypeVersionRef, IPublisherRef, IResourceDefaultVersionRef, IResourceVersionRef, IStackRef, IStackSetRef, ITypeActivationRef, ITypePolicyRef, IWaitConditionHandleRef, IWaitConditionRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

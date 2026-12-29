@@ -96,6 +96,14 @@ from posthog.types import (
     FeatureFlagResult as FeatureFlagResult,
 )
 from posthog.version import VERSION
+from posthog.workload_identity import (
+    SubjectTokenSource as SubjectTokenSource,
+    WorkloadExchangeEvent as WorkloadExchangeEvent,
+    WorkloadIdentity as WorkloadIdentity,
+    WorkloadIdentityError as WorkloadIdentityError,
+    file_subject_token as file_subject_token,
+    gcp_subject_token as gcp_subject_token,
+)
 
 __version__ = VERSION
 
@@ -458,7 +466,10 @@ Attributes:
     enable_exception_autocapture: Automatically capture uncaught exceptions.
     log_captured_exceptions: Also log exceptions captured by error tracking.
     project_root: Root path used to determine in-app exception stack frames.
-    privacy_mode: Capture AI usage metadata without prompt inputs or outputs.
+    privacy_mode: Capture AI usage metadata without prompts or responses.
+        Enabling this setting affects existing integrations that use the
+        global client, even if you pass it explicitly. Separate clients
+        keep their own privacy settings.
     before_send: Optional callback that can modify or drop events before upload.
         Return ``None`` to drop an event. Context tags, context options,
         ``super_properties`` and ``super_options`` fill in before it runs, so

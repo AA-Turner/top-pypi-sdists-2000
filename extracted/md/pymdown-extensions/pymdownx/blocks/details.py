@@ -2,8 +2,7 @@
 import xml.etree.ElementTree as etree
 from .block import Block, type_boolean, type_html_identifier
 from ..blocks import BlocksExtension
-from ..saneheaders import RE_HEADER, SaneHeadersProcessor
-from .admonition import RE_NORMAL_HEADING
+from ..saneheaders import RE_HEADER, RE_NORMAL_HEADING, SaneHeadersProcessor
 import re
 
 RE_SEP = re.compile(r'[_-]+')
@@ -55,9 +54,9 @@ class Details(Block):
 
         if self.NAME != 'details':
             self.options['type'] = {'name': self.NAME}
-            if self.DEF_TITLE:
+            if self.DEF_TITLE is not None:
                 self.options['type']['title'] = self.DEF_TITLE
-            if self.DEF_TITLE:
+            if self.DEF_CLASS:
                 self.options['type']['class'] = self.DEF_CLASS
         return True
 
@@ -89,7 +88,7 @@ class Details(Block):
         # Create the summary
         summary = None
         if self.argument is None:
-            if dtype:
+            if dtype and def_title:
                 summary = def_title
         elif self.argument:
             summary = self.argument
@@ -131,7 +130,8 @@ class DetailsExtension(BlocksExtension):
         for obj in self.getConfig('types', []):
             if isinstance(obj, dict):
                 name = obj['name']
-                class_name = obj.get('class', name)
+                # An empty class is the same as no class
+                class_name = obj.get('class') or name
                 title = obj.get('title', RE_SEP.sub(' ', class_name).title())
             else:
                 name = obj

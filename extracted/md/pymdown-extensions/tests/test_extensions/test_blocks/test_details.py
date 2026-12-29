@@ -13,7 +13,9 @@ class TestBlocksDetails(util.MdCase):
                 {'name': 'custom2'},
                 {'name': 'custom3', 'class': 'different'},
                 {'name': 'custom4', 'class': 'different', 'title': 'Default'},
-                {'name': 'custom5', 'title': 'Default'}
+                {'name': 'custom5', 'title': 'Default'},
+                {'name': 'custom6', 'class': 'different', 'title': ''},
+                {'name': 'custom7', 'class': ''}
             ]
         }
     }
@@ -222,6 +224,59 @@ class TestBlocksDetails(util.MdCase):
             True
         )
 
+    def test_custom_with_class_and_empty_title(self):
+        """Test custom type with configured custom class and empty default title."""
+
+        self.check_markdown(
+            R'''
+            /// custom6
+            Some *content*
+            ///
+            ''',
+            r'''
+            <details class="different">
+            <p>Some <em>content</em></p>
+            </details>
+            ''',
+            True
+        )
+
+    def test_custom_with_class_and_empty_default_title_override(self):
+        """Test custom type with empty default title when an explicit title is given."""
+
+        self.check_markdown(
+            R'''
+            /// custom6 | Explicit
+            Some *content*
+            ///
+            ''',
+            r'''
+            <details class="different">
+            <summary>Explicit</summary>
+            <p>Some <em>content</em></p>
+            </details>
+            ''',
+            True
+        )
+
+    def test_custom_with_empty_class(self):
+        """Test that an empty class is treated as no class, and does not remove the default title."""
+
+        self.check_markdown(
+            R'''
+            /// custom7
+            Some *content*
+            ///
+            ''',
+            r'''
+            <details class="custom7">
+            <summary>Custom7</summary>
+            <p>Some <em>content</em></p>
+            </details>
+            ''',
+            True
+        )
+
     def test_headers(self):
         """Test headers in title."""
 
@@ -250,6 +305,15 @@ class TestBlocksDetails(util.MdCase):
             </details>
             """,
             True
+        )
+
+    def test_many_hashes_trailing_backslash(self):
+        """Test a heading-like title that cannot match, which took exponential time."""
+
+        title = '# ' + '#a' * 5000 + '\\'
+        self.check_markdown(
+            f'/// details | {title}\nContent.\n///',
+            f'<details>\n<summary>{title}</summary>\n<p>Content.</p>\n</details>'
         )
 
 

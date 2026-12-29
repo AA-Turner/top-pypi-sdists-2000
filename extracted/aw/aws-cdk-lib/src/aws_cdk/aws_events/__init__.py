@@ -9101,7 +9101,7 @@ class EventBusAttributes:
     def event_bus_arn(self) -> builtins.str:
         '''The ARN of this event bus resource.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
         '''
         result = self._values.get("event_bus_arn")
         assert result is not None, "Required property 'event_bus_arn' is missing"
@@ -9111,7 +9111,7 @@ class EventBusAttributes:
     def event_bus_name(self) -> builtins.str:
         '''The physical ID of this event bus resource.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         '''
         result = self._values.get("event_bus_name")
         assert result is not None, "Required property 'event_bus_name' is missing"
@@ -9121,7 +9121,7 @@ class EventBusAttributes:
     def event_bus_policy(self) -> builtins.str:
         '''The JSON policy of this event bus resource.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
         '''
         result = self._values.get("event_bus_policy")
         assert result is not None, "Required property 'event_bus_policy' is missing"
@@ -9133,7 +9133,7 @@ class EventBusAttributes:
 
         :default: - no partner event source
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
         '''
         result = self._values.get("event_source_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -9422,19 +9422,20 @@ class EventBusProps:
             import aws_cdk.aws_events as events
             
             
-            my_event_bus = events.EventBus(self, "EventBus",
-                event_bus_name="MyEventBus1"
+            event_bus = events.EventBus(self, "EventBus",
+                event_bus_name="DomainEvents"
             )
             
-            tasks.EventBridgePutEvents(self, "Send an event to EventBridge",
-                entries=[tasks.EventBridgePutEventsEntry(
-                    detail=sfn.TaskInput.from_object({
-                        "Message": "Hello from Step Functions!"
-                    }),
-                    event_bus=my_event_bus,
-                    detail_type="MessageFromStepFunctions",
-                    source="step.functions"
-                )]
+            event_entry = targets.EventBridgePutEventsEntry(
+                event_bus=event_bus,
+                source="PetService",
+                detail=ScheduleTargetInput.from_object({"Name": "Fluffy"}),
+                detail_type="🐶"
+            )
+            
+            Schedule(self, "Schedule",
+                schedule=ScheduleExpression.rate(Duration.hours(1)),
+                target=targets.EventBridgePutEvents(event_entry)
             )
         '''
         if isinstance(log_config, dict):
@@ -9491,7 +9492,7 @@ class EventBusProps:
 
         :default: - automatically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         '''
         result = self._values.get("event_bus_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -9502,7 +9503,7 @@ class EventBusProps:
 
         :default: - no partner event source
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
         '''
         result = self._values.get("event_source_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -9701,6 +9702,12 @@ class EventField(
             })
         ))
     '''
+
+    @builtins.property
+    @jsii.member(jsii_name="typeHint")
+    def type_hint(self) -> typing.Optional["_aws_cdk_0cae9daa.ResolutionTypeHint"]:
+        '''The type that this token will likely resolve to.'''
+        return None
 
     @jsii.member(jsii_name="fromPath")
     @builtins.classmethod
@@ -10279,8 +10286,8 @@ class IEventBus(
     def event_bus_arn(self) -> builtins.str:
         '''The ARN of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
         '''
         ...
 
@@ -10289,8 +10296,8 @@ class IEventBus(
     def event_bus_name(self) -> builtins.str:
         '''The physical ID of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         '''
         ...
 
@@ -10299,8 +10306,8 @@ class IEventBus(
     def event_bus_policy(self) -> builtins.str:
         '''The JSON policy of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
         '''
         ...
 
@@ -10309,7 +10316,7 @@ class IEventBus(
     def event_source_name(self) -> typing.Optional[builtins.str]:
         '''The partner event source to associate with this event bus resource.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
         '''
         ...
 
@@ -10365,8 +10372,8 @@ class _IEventBusProxy(
     def event_bus_arn(self) -> builtins.str:
         '''The ARN of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Arn-fn::getatt
         '''
         return typing.cast(builtins.str, jsii.get(self, "eventBusArn"))
 
@@ -10375,8 +10382,8 @@ class _IEventBusProxy(
     def event_bus_name(self) -> builtins.str:
         '''The physical ID of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-name
         '''
         return typing.cast(builtins.str, jsii.get(self, "eventBusName"))
 
@@ -10385,8 +10392,8 @@ class _IEventBusProxy(
     def event_bus_policy(self) -> builtins.str:
         '''The JSON policy of this event bus resource.
 
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
         :attribute: true
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#Policy-fn::getatt
         '''
         return typing.cast(builtins.str, jsii.get(self, "eventBusPolicy"))
 
@@ -10395,7 +10402,7 @@ class _IEventBusProxy(
     def event_source_name(self) -> typing.Optional[builtins.str]:
         '''The partner event source to associate with this event bus resource.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-events-eventbus.html#cfn-events-eventbus-eventsourcename
         '''
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "eventSourceName"))
 
@@ -10572,15 +10579,33 @@ class IncludeDetail(enum.Enum):
 
     Example::
 
-        from aws_cdk.aws_events import EventBus, IncludeDetail, Level
+        import aws_cdk.mixins_preview.aws_events.mixins as event_bus_mixins
+        import aws_cdk.aws_events as events
         
         
-        bus = EventBus(self, "Bus",
+        event_bus = events.EventBus(scope, "EventBus",
+            event_bus_name="my-event-bus",
             log_config=events.LogConfig(
-                include_detail=IncludeDetail.FULL,
-                level=Level.TRACE
+                include_detail=events.IncludeDetail.NONE,
+                level=events.Level.ERROR
             )
         )
+        
+        logs_bucket = s3.Bucket(scope, "Bucket")
+        
+        event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.INFO_LOGS.to_s3(logs_bucket))
+        
+        # can also set up log delivery ot encrypted buckets
+        key = kms.Key(scope, "EncryptionKey",
+            enabled=True
+        )
+        
+        encrypted_bucket = s3.Bucket(scope, "EncryptedBucket",
+            encryption_key=key
+        )
+        
+        # if no key is provided, the Mixin will attempt to find it using EncryptedResources.of()
+        event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.ERROR_LOGS.to_s3(encrypted_bucket, encryption_key=key))
     '''
 
     FULL = "FULL"
@@ -10602,15 +10627,33 @@ class Level(enum.Enum):
 
     Example::
 
-        from aws_cdk.aws_events import EventBus, IncludeDetail, Level
+        import aws_cdk.mixins_preview.aws_events.mixins as event_bus_mixins
+        import aws_cdk.aws_events as events
         
         
-        bus = EventBus(self, "Bus",
+        event_bus = events.EventBus(scope, "EventBus",
+            event_bus_name="my-event-bus",
             log_config=events.LogConfig(
-                include_detail=IncludeDetail.FULL,
-                level=Level.TRACE
+                include_detail=events.IncludeDetail.NONE,
+                level=events.Level.ERROR
             )
         )
+        
+        logs_bucket = s3.Bucket(scope, "Bucket")
+        
+        event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.INFO_LOGS.to_s3(logs_bucket))
+        
+        # can also set up log delivery ot encrypted buckets
+        key = kms.Key(scope, "EncryptionKey",
+            enabled=True
+        )
+        
+        encrypted_bucket = s3.Bucket(scope, "EncryptedBucket",
+            encryption_key=key
+        )
+        
+        # if no key is provided, the Mixin will attempt to find it using EncryptedResources.of()
+        event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.ERROR_LOGS.to_s3(encrypted_bucket, encryption_key=key))
     '''
 
     INFO = "INFO"
@@ -10647,15 +10690,33 @@ class LogConfig:
 
         Example::
 
-            from aws_cdk.aws_events import EventBus, IncludeDetail, Level
+            import aws_cdk.mixins_preview.aws_events.mixins as event_bus_mixins
+            import aws_cdk.aws_events as events
             
             
-            bus = EventBus(self, "Bus",
+            event_bus = events.EventBus(scope, "EventBus",
+                event_bus_name="my-event-bus",
                 log_config=events.LogConfig(
-                    include_detail=IncludeDetail.FULL,
-                    level=Level.TRACE
+                    include_detail=events.IncludeDetail.NONE,
+                    level=events.Level.ERROR
                 )
             )
+            
+            logs_bucket = s3.Bucket(scope, "Bucket")
+            
+            event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.INFO_LOGS.to_s3(logs_bucket))
+            
+            # can also set up log delivery ot encrypted buckets
+            key = kms.Key(scope, "EncryptionKey",
+                enabled=True
+            )
+            
+            encrypted_bucket = s3.Bucket(scope, "EncryptedBucket",
+                encryption_key=key
+            )
+            
+            # if no key is provided, the Mixin will attempt to find it using EncryptedResources.of()
+            event_bus.with_(event_bus_mixins.CfnEventBusLogsMixin.ERROR_LOGS.to_s3(encrypted_bucket, encryption_key=key))
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__198ca7d856a2573ae11c3570c27c6ff5d3b3d059abd28650a790b698a11f30b9)
@@ -10726,6 +10787,12 @@ class Match(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_events.Match"):
             )
         )
     '''
+
+    @builtins.property
+    @jsii.member(jsii_name="typeHint")
+    def type_hint(self) -> typing.Optional["_aws_cdk_0cae9daa.ResolutionTypeHint"]:
+        '''The type that this token will likely resolve to.'''
+        return None
 
     @jsii.member(jsii_name="allOf")
     @builtins.classmethod
@@ -11482,33 +11549,33 @@ class Rule(
         If a pattern was already specified,
         these values are merged into the existing pattern.
 
-        For example, if the rule already contains the pattern:
+        For example, if the rule already contains the pattern::
 
-        {
-        "resources": [ "r1" ],
-        "detail": {
-        "hello": [ 1 ]
-        }
-        }
+              {
+                "resources": [ "r1" ],
+                "detail": {
+                  "hello": [ 1 ]
+                }
+              }
 
-        And ``addEventPattern`` is called with the pattern:
+        And ``addEventPattern`` is called with the pattern::
 
-        {
-        "resources": [ "r2" ],
-        "detail": {
-        "foo": [ "bar" ]
-        }
-        }
+              {
+                "resources": [ "r2" ],
+                "detail": {
+                  "foo": [ "bar" ]
+                }
+              }
 
-        The resulting event pattern will be:
+        The resulting event pattern will be::
 
-        {
-        "resources": [ "r1", "r2" ],
-        "detail": {
-        "hello": [ 1 ],
-        "foo": [ "bar" ]
-        }
-        }
+              {
+                "resources": [ "r1", "r2" ],
+                "detail": {
+                  "hello": [ 1 ],
+                  "foo": [ "bar" ]
+                }
+              }
 
         :param account: The 12-digit number identifying an AWS account. Default: - No filtering on account
         :param detail: A JSON object, whose content is at the discretion of the service originating the event. Default: - No filtering on detail
@@ -13038,13 +13105,21 @@ class EventBus(
 
         import aws_cdk.aws_events as events
         
-        # my_configuration_set: ses.ConfigurationSet
         
+        event_bus = events.EventBus(self, "EventBus",
+            event_bus_name="DomainEvents"
+        )
         
-        bus = events.EventBus.from_event_bus_name(self, "EventBus", "default")
+        event_entry = targets.EventBridgePutEventsEntry(
+            event_bus=event_bus,
+            source="PetService",
+            detail=ScheduleTargetInput.from_object({"Name": "Fluffy"}),
+            detail_type="🐶"
+        )
         
-        my_configuration_set.add_event_destination("ToEventBus",
-            destination=ses.EventDestination.event_bus(bus)
+        Schedule(self, "Schedule",
+            schedule=ScheduleExpression.rate(Duration.hours(1)),
+            target=targets.EventBridgePutEvents(event_entry)
         )
     '''
 

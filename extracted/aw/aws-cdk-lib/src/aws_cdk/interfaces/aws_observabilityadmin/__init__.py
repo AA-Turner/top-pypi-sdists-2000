@@ -39,6 +39,55 @@ else:
 
 
 @jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_observabilityadmin.ConnectorReference",
+    jsii_struct_bases=[],
+    name_mapping={"connector_arn": "connectorArn"},
+)
+class ConnectorReference:
+    def __init__(self, *, connector_arn: builtins.str) -> None:
+        '''A reference to a Connector resource.
+
+        :param connector_arn: The Arn of the Connector resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_observabilityadmin as interfaces_observabilityadmin
+            
+            connector_reference = interfaces_observabilityadmin.ConnectorReference(
+                connector_arn="connectorArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bf7e790c6c087325543aaaba6292a476c562d4957a57e6b44d0f5d98498b9cbf)
+            check_type(argname="argument connector_arn", value=connector_arn, expected_type=type_hints["connector_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "connector_arn": connector_arn,
+        }
+
+    @builtins.property
+    def connector_arn(self) -> builtins.str:
+        '''The Arn of the Connector resource.'''
+        result = self._values.get("connector_arn")
+        assert result is not None, "Required property 'connector_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "ConnectorReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_observabilityadmin.DatasetIntegrationReference",
     jsii_struct_bases=[],
     name_mapping={"dataset_integration_arn": "datasetIntegrationArn"},
@@ -85,6 +134,41 @@ class DatasetIntegrationReference:
         return "DatasetIntegrationReference(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
+
+
+@jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_observabilityadmin.IConnectorRef"
+)
+class IConnectorRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a Connector.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="connectorRef")
+    def connector_ref(self) -> "ConnectorReference":
+        '''A reference to a Connector resource.'''
+        ...
+
+
+class _IConnectorRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a Connector.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_observabilityadmin.IConnectorRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="connectorRef")
+    def connector_ref(self) -> "ConnectorReference":
+        '''A reference to a Connector resource.'''
+        return typing.cast("ConnectorReference", jsii.get(self, "connectorRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IConnectorRef).__jsii_proxy_class__ = lambda : _IConnectorRefProxy
 
 
 @jsii.interface(
@@ -650,7 +734,9 @@ class TelemetryRuleReference:
 
 
 __all__ = [
+    "ConnectorReference",
     "DatasetIntegrationReference",
+    "IConnectorRef",
     "IDatasetIntegrationRef",
     "IOrganizationCentralizationRuleRef",
     "IOrganizationTelemetryRuleRef",
@@ -667,6 +753,13 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__bf7e790c6c087325543aaaba6292a476c562d4957a57e6b44d0f5d98498b9cbf(
+    *,
+    connector_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__bac5aa63f0a241efee998a36c91ee0b4a47297d1d092a310a565315386498f15(
     *,
@@ -718,5 +811,5 @@ def _typecheckingstub__7f3442b866c7be36ef85439dc80d47ed5cfc8d0a761fa5260939a9472
     """Type checking stubs"""
     pass
 
-for cls in [IDatasetIntegrationRef, IOrganizationCentralizationRuleRef, IOrganizationTelemetryRuleRef, IS3TableIntegrationRef, ITelemetryEnrichmentRef, ITelemetryPipelinesRef, ITelemetryRuleRef]:
+for cls in [IConnectorRef, IDatasetIntegrationRef, IOrganizationCentralizationRuleRef, IOrganizationTelemetryRuleRef, IS3TableIntegrationRef, ITelemetryEnrichmentRef, ITelemetryPipelinesRef, ITelemetryRuleRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

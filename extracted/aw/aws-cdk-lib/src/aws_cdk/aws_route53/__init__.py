@@ -2105,7 +2105,7 @@ class CfnHealthCheck(
             :param endpoint_type: Whether the health check targets a public endpoint or a private endpoint inside a VPC. Defaults to PUBLIC. Adding this property to an existing health check's template replaces the health check; leave it unset for existing public health checks.
             :param failure_threshold: The number of consecutive health checks that an endpoint must pass or fail for Amazon Route 53 to change the current status of the endpoint from unhealthy to healthy or vice versa. For more information, see `How Amazon Route 53 Determines Whether an Endpoint Is Healthy <https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html>`_ in the *Amazon Route 53 Developer Guide* . ``FailureThreshold`` is not supported when you specify a value for ``Type`` of ``RECOVERY_CONTROL`` . Otherwise, if you don't specify a value for ``FailureThreshold`` , the default value is three health checks.
             :param fully_qualified_domain_name: Amazon Route 53 behavior depends on whether you specify a value for ``IPAddress`` . *If you specify a value for* ``IPAddress`` : Amazon Route 53 sends health check requests to the specified IPv4 or IPv6 address and passes the value of ``FullyQualifiedDomainName`` in the ``Host`` header for all health checks except TCP health checks. This is typically the fully qualified DNS name of the endpoint on which you want Route 53 to perform health checks. When Route 53 checks the health of an endpoint, here is how it constructs the ``Host`` header: - If you specify a value of ``80`` for ``Port`` and ``HTTP`` or ``HTTP_STR_MATCH`` for ``Type`` , Route 53 passes the value of ``FullyQualifiedDomainName`` to the endpoint in the Host header. - If you specify a value of ``443`` for ``Port`` and ``HTTPS`` or ``HTTPS_STR_MATCH`` for ``Type`` , Route 53 passes the value of ``FullyQualifiedDomainName`` to the endpoint in the ``Host`` header. - If you specify another value for ``Port`` and any value except ``TCP`` for ``Type`` , Route 53 passes ``FullyQualifiedDomainName:Port`` to the endpoint in the ``Host`` header. If you don't specify a value for ``FullyQualifiedDomainName`` , Route 53 substitutes the value of ``IPAddress`` in the ``Host`` header in each of the preceding cases. *If you don't specify a value for ``IPAddress``* : Route 53 sends a DNS request to the domain that you specify for ``FullyQualifiedDomainName`` at the interval that you specify for ``RequestInterval`` . Using an IPv4 address that DNS returns, Route 53 then checks the health of the endpoint. .. epigraph:: If you don't specify a value for ``IPAddress`` , Route 53 uses only IPv4 to send health checks to the endpoint. If there's no record with a type of A for the name that you specify for ``FullyQualifiedDomainName`` , the health check fails with a "DNS resolution failed" error. If you want to check the health of multiple records that have the same name and type, such as multiple weighted records, and if you choose to specify the endpoint only by ``FullyQualifiedDomainName`` , we recommend that you create a separate health check for each endpoint. For example, create a health check for each HTTP server that is serving content for www.example.com. For the value of ``FullyQualifiedDomainName`` , specify the domain name of the server (such as us-east-2-www.example.com), not the name of the records (www.example.com). .. epigraph:: In this configuration, if you create a health check for which the value of ``FullyQualifiedDomainName`` matches the name of the records and you then associate the health check with those records, health check results will be unpredictable. In addition, if the value that you specify for ``Type`` is ``HTTP`` , ``HTTPS`` , ``HTTP_STR_MATCH`` , or ``HTTPS_STR_MATCH`` , Route 53 passes the value of ``FullyQualifiedDomainName`` in the ``Host`` header, as it does when you specify a value for ``IPAddress`` . If the value of ``Type`` is ``TCP`` , Route 53 doesn't pass a ``Host`` header.
-            :param health_check_source_id: The ID of the health check source that Route 53 uses to reach a private endpoint. Required when EndpointType is PRIVATE.
+            :param health_check_source_id: 
             :param health_threshold: The number of child health checks that are associated with a ``CALCULATED`` health check that Amazon Route 53 must consider healthy for the ``CALCULATED`` health check to be considered healthy. To specify the child health checks that you want to associate with a ``CALCULATED`` health check, use the `ChildHealthChecks <https://docs.aws.amazon.com/Route53/latest/APIReference/API_UpdateHealthCheck.html#Route53-UpdateHealthCheck-request-ChildHealthChecks>`_ element. Note the following: - If you specify a number greater than the number of child health checks, Route 53 always considers this health check to be unhealthy. - If you specify ``0`` , Route 53 always considers this health check to be healthy.
             :param insufficient_data_health_status: When CloudWatch has insufficient data about the metric to determine the alarm state, the status that you want Amazon Route 53 to assign to the health check: - ``Healthy`` : Route 53 considers the health check to be healthy. - ``Unhealthy`` : Route 53 considers the health check to be unhealthy. - ``LastKnownStatus`` : Route 53 uses the status of the health check from the last time that CloudWatch had sufficient data to determine the alarm state. For new health checks that have no last known status, the default status for the health check is healthy.
             :param inverted: Specify whether you want Amazon Route 53 to invert the status of a health check, for example, to consider a health check unhealthy when it otherwise would be considered healthy.
@@ -2355,10 +2355,7 @@ class CfnHealthCheck(
 
         @builtins.property
         def health_check_source_id(self) -> typing.Optional[builtins.str]:
-            '''The ID of the health check source that Route 53 uses to reach a private endpoint.
-
-            Required when EndpointType is PRIVATE.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-healthcheck-healthcheckconfig.html#cfn-route53-healthcheck-healthcheckconfig-healthchecksourceid
             '''
             result = self._values.get("health_check_source_id")
@@ -3294,7 +3291,7 @@ class CfnHostedZone(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
-        :param delegation_set_id: 
+        :param delegation_set_id: If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it. For more information about reusable delegation sets, see `CreateReusableDelegationSet <https://docs.aws.amazon.com/Route53/latest/APIReference/API_CreateReusableDelegationSet.html>`_. If you are using a reusable delegation set to create a public hosted zone for a subdomain, make sure that the parent hosted zone doesn't use one or more of the same name servers. If you have overlapping nameservers, the operation will cause a ``ConflictingDomainsExist`` error.
         :param hosted_zone_config: A complex type that contains an optional comment. If you don't want to specify a comment, omit the ``HostedZoneConfig`` and ``Comment`` elements.
         :param hosted_zone_features: The features configuration for the hosted zone, including accelerated recovery settings and status information.
         :param hosted_zone_tags: Adds, edits, or deletes tags for a health check or a hosted zone. For information about using tags for cost allocation, see `Using Cost Allocation Tags <https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html>`_ in the *Billing and Cost Management User Guide* .
@@ -3380,7 +3377,10 @@ class CfnHostedZone(
     def attr_hosted_zone_features_change_history(
         self,
     ) -> "_aws_cdk_0cae9daa.IResolvable":
-        '''
+        '''The change history feature of a hosted zone.
+
+        This complex type is read-only and reports whether change history is enabled and, when enabled, the earliest time the hosted zone's change history can be read from.
+
         :cloudformationAttribute: HostedZoneFeatures.ChangeHistory
         '''
         return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrHostedZoneFeaturesChangeHistory"))
@@ -3430,6 +3430,7 @@ class CfnHostedZone(
     @builtins.property
     @jsii.member(jsii_name="delegationSetId")
     def delegation_set_id(self) -> typing.Optional[builtins.str]:
+        '''If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it.'''
         return typing.cast(typing.Optional[builtins.str], jsii.get(self, "delegationSetId"))
 
     @delegation_set_id.setter
@@ -3549,9 +3550,12 @@ class CfnHostedZone(
     )
     class ChangeGuardrailProperty:
         def __init__(self, *, name: builtins.str, status: builtins.str) -> None:
-            '''
-            :param name: The name of the Change Guardrail.
-            :param status: The status of the Change Guardrail. ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.
+            '''A Change Guardrail setting for a hosted zone.
+
+            When a guardrail is enabled, Route 53 blocks the corresponding change.
+
+            :param name: The name of the Change Guardrail. Valid values are ``NS_OCCLUSION_CHECK``, ``ALIAS_TARGET_CHECK``, ``ACTIVE_RECORD_CHECK``, and ``ACTIVE_DELEGATION_CHECK``. ``NS_OCCLUSION_CHECK`` is available on both the standard and advanced tiers; the other values are available only on the advanced tier.
+            :param status: The status of the Change Guardrail. ``ENABLED`` makes Route 53 block the corresponding change; ``DISABLED`` turns the guardrail off.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html
             :exampleMetadata: fixture=_generated
@@ -3580,6 +3584,8 @@ class CfnHostedZone(
         def name(self) -> builtins.str:
             '''The name of the Change Guardrail.
 
+            Valid values are ``NS_OCCLUSION_CHECK``, ``ALIAS_TARGET_CHECK``, ``ACTIVE_RECORD_CHECK``, and ``ACTIVE_DELEGATION_CHECK``. ``NS_OCCLUSION_CHECK`` is available on both the standard and advanced tiers; the other values are available only on the advanced tier.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html#cfn-route53-hostedzone-changeguardrail-name
             '''
             result = self._values.get("name")
@@ -3590,7 +3596,7 @@ class CfnHostedZone(
         def status(self) -> builtins.str:
             '''The status of the Change Guardrail.
 
-            ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.
+            ``ENABLED`` makes Route 53 block the corresponding change; ``DISABLED`` turns the guardrail off.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changeguardrail.html#cfn-route53-hostedzone-changeguardrail-status
             '''
@@ -3621,9 +3627,12 @@ class CfnHostedZone(
             retention_starts_at: typing.Optional[builtins.str] = None,
             status: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''
-            :param retention_starts_at: The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp. Present only when Status is ENABLED.
-            :param status: Whether change history is enabled for the hosted zone.
+            '''The change history feature of a hosted zone.
+
+            This complex type is read-only and reports whether change history is enabled and, when enabled, the earliest time the hosted zone's change history can be read from.
+
+            :param retention_starts_at: The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp. Present only when ``Status`` is ``ENABLED``.
+            :param status: Whether change history is enabled for the hosted zone. Valid values are ``ENABLED`` and ``DISABLED``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html
             :exampleMetadata: fixture=_generated
@@ -3653,7 +3662,7 @@ class CfnHostedZone(
         def retention_starts_at(self) -> typing.Optional[builtins.str]:
             '''The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp.
 
-            Present only when Status is ENABLED.
+            Present only when ``Status`` is ``ENABLED``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html#cfn-route53-hostedzone-changehistory-retentionstartsat
             '''
@@ -3663,6 +3672,8 @@ class CfnHostedZone(
         @builtins.property
         def status(self) -> typing.Optional[builtins.str]:
             '''Whether change history is enabled for the hosted zone.
+
+            Valid values are ``ENABLED`` and ``DISABLED``.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-changehistory.html#cfn-route53-hostedzone-changehistory-status
             '''
@@ -3697,7 +3708,7 @@ class CfnHostedZone(
             If you don't want to specify a comment, omit both the ``HostedZoneConfig`` and ``Comment`` elements.
 
             :param comment: Any comments that you want to include about the hosted zone.
-            :param hosted_zone_tier: 
+            :param hosted_zone_tier: The service tier of the hosted zone. Specify ``ADVANCED`` for the advanced tier; specify ``STANDARD`` or omit the property for the standard tier.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzoneconfig.html
             :exampleMetadata: fixture=_generated
@@ -3734,7 +3745,10 @@ class CfnHostedZone(
 
         @builtins.property
         def hosted_zone_tier(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The service tier of the hosted zone.
+
+            Specify ``ADVANCED`` for the advanced tier; specify ``STANDARD`` or omit the property for the standard tier.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzoneconfig.html#cfn-route53-hostedzone-hostedzoneconfig-hostedzonetier
             '''
             result = self._values.get("hosted_zone_tier")
@@ -3772,10 +3786,10 @@ class CfnHostedZone(
         ) -> None:
             '''Represents the features configuration for a hosted zone, including the status of various features and any associated failure reasons.
 
-            :param change_guardrails: 
-            :param change_history: 
+            :param change_guardrails: The Change Guardrail settings for the hosted zone. When a guardrail is enabled, Route 53 blocks the corresponding change. ``NS_OCCLUSION_CHECK`` is available on both the standard and advanced tiers; the other guardrails are available only on the advanced tier.
+            :param change_history: The change history feature of a hosted zone. This complex type is read-only and reports whether change history is enabled and, when enabled, the earliest time the hosted zone's change history can be read from.
             :param enable_accelerated_recovery: 
-            :param enable_public_dns_fallback: 
+            :param enable_public_dns_fallback: Enables public DNS fallback for a private hosted zone. When a query for a name in the private hosted zone matches no existing name, Route 53 falls back to public DNS instead of returning a negative response. Fallback does not occur when the name exists but has no record of the requested type. Supported on private hosted zones only, and only when the hosted zone is on the advanced tier.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html
             :exampleMetadata: fixture=_generated
@@ -3819,7 +3833,10 @@ class CfnHostedZone(
         def change_guardrails(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeGuardrailProperty"]]]]:
-            '''
+            '''The Change Guardrail settings for the hosted zone.
+
+            When a guardrail is enabled, Route 53 blocks the corresponding change. ``NS_OCCLUSION_CHECK`` is available on both the standard and advanced tiers; the other guardrails are available only on the advanced tier.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-changeguardrails
             '''
             result = self._values.get("change_guardrails")
@@ -3829,7 +3846,10 @@ class CfnHostedZone(
         def change_history(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHostedZone.ChangeHistoryProperty"]]:
-            '''
+            '''The change history feature of a hosted zone.
+
+            This complex type is read-only and reports whether change history is enabled and, when enabled, the earliest time the hosted zone's change history can be read from.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-changehistory
             '''
             result = self._values.get("change_history")
@@ -3849,7 +3869,11 @@ class CfnHostedZone(
         def enable_public_dns_fallback(
             self,
         ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-            '''
+            '''Enables public DNS fallback for a private hosted zone.
+
+            When a query for a name in the private hosted zone matches no existing name, Route 53 falls back to public DNS instead of returning a negative response. Fallback does not occur when the name exists but has no record of the requested type.
+            Supported on private hosted zones only, and only when the hosted zone is on the advanced tier.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-route53-hostedzone-hostedzonefeatures.html#cfn-route53-hostedzone-hostedzonefeatures-enablepublicdnsfallback
             '''
             result = self._values.get("enable_public_dns_fallback")
@@ -4099,7 +4123,7 @@ class CfnHostedZoneProps:
     ) -> None:
         '''Properties for defining a ``CfnHostedZone``.
 
-        :param delegation_set_id: 
+        :param delegation_set_id: If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it. For more information about reusable delegation sets, see `CreateReusableDelegationSet <https://docs.aws.amazon.com/Route53/latest/APIReference/API_CreateReusableDelegationSet.html>`_. If you are using a reusable delegation set to create a public hosted zone for a subdomain, make sure that the parent hosted zone doesn't use one or more of the same name servers. If you have overlapping nameservers, the operation will cause a ``ConflictingDomainsExist`` error.
         :param hosted_zone_config: A complex type that contains an optional comment. If you don't want to specify a comment, omit the ``HostedZoneConfig`` and ``Comment`` elements.
         :param hosted_zone_features: The features configuration for the hosted zone, including accelerated recovery settings and status information.
         :param hosted_zone_tags: Adds, edits, or deletes tags for a health check or a hosted zone. For information about using tags for cost allocation, see `Using Cost Allocation Tags <https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html>`_ in the *Billing and Cost Management User Guide* .
@@ -4175,7 +4199,11 @@ class CfnHostedZoneProps:
 
     @builtins.property
     def delegation_set_id(self) -> typing.Optional[builtins.str]:
-        '''
+        '''If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it.
+
+        For more information about reusable delegation sets, see `CreateReusableDelegationSet <https://docs.aws.amazon.com/Route53/latest/APIReference/API_CreateReusableDelegationSet.html>`_.
+        If you are using a reusable delegation set to create a public hosted zone for a subdomain, make sure that the parent hosted zone doesn't use one or more of the same name servers. If you have overlapping nameservers, the operation will cause a ``ConflictingDomainsExist`` error.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-route53-hostedzone.html#cfn-route53-hostedzone-delegationsetid
         '''
         result = self._values.get("delegation_set_id")
@@ -8756,7 +8784,7 @@ class CidrRoutingConfig(
         '''Creates a new instance of CidrRoutingConfig.
 
         :param collection_id: The CIDR collection ID.
-        :param location_name: The CIDR collection location name. Default: ``*``
+        :param location_name: The CIDR collection location name. Default: '*'
         '''
         props = CidrRoutingConfigProps(
             collection_id=collection_id, location_name=location_name
@@ -8811,7 +8839,7 @@ class CidrRoutingConfigProps:
         '''Properties for configuring CIDR routing in Route 53 resource record set objects.
 
         :param collection_id: The CIDR collection ID.
-        :param location_name: The CIDR collection location name. Default: ``*``
+        :param location_name: The CIDR collection location name. Default: '*'
 
         :exampleMetadata: infused
 
@@ -8859,7 +8887,7 @@ class CidrRoutingConfigProps:
     def location_name(self) -> typing.Optional[builtins.str]:
         '''The CIDR collection location name.
 
-        :default: ``*``
+        :default: '*'
         '''
         result = self._values.get("location_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -9449,7 +9477,7 @@ class GrantDelegationOptions:
     ) -> None:
         '''Options for the delegation permissions granted.
 
-        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *. Default: the grant allows delegation to any hosted zone
+        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``. Default: the grant allows delegation to any hosted zone
 
         :exampleMetadata: infused
 
@@ -9486,7 +9514,7 @@ class GrantDelegationOptions:
 
            All letters must be lowercase.
            The DNS name must be without the trailing dot.
-           Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *.
+           Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``.
 
         :default: the grant allows delegation to any hosted zone
         '''
@@ -10082,7 +10110,7 @@ class HostedZoneGrants(
         '''Grant permissions to add delegation records to this zone.
 
         :param grantee: -
-        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *. Default: the grant allows delegation to any hosted zone
+        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``. Default: the grant allows delegation to any hosted zone
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__6b89c0b16bd4247e3bc59d7d9a2b918a0738ab4367a7cd428a28200b56497779)
@@ -14887,7 +14915,7 @@ class ARecord(
         '''Creates new A record of type alias with target set to an existing A Record DNS.
 
         Use when the target A record is created outside of CDK
-        For records created as part of CDK use
+        For records created as part of CDK use ``@aws-cdk-lib/aws-route53-targets/route53-record.ts``
 
         :param scope: the parent Construct for this Construct.
         :param id: Logical Id of the resource.
@@ -14907,8 +14935,6 @@ class ARecord(
         :param weight: Among resource record sets that have the same combination of DNS name and type, a value that determines the proportion of DNS queries that Amazon Route 53 responds to using the current resource record set. Route 53 calculates the sum of the weights for the resource record sets that have the same combination of DNS name and type. Route 53 then responds to queries based on the ratio of a resource's weight to the total. This value can be a number between 0 and 255. Default: - Do not set weighted routing
 
         :return: AWS::Route53::RecordSet of type A with target alias set to existing A record
-
-        :aws-cdk-lib: /aws-route53-targets/route53-record.ts
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c76ad72e64542d58d5e33c28ccaca560dac09b21c920d094b7a0c2386fe42886)
@@ -18296,7 +18322,7 @@ class IHostedZone(
     @builtins.property
     @jsii.member(jsii_name="hostedZoneArn")
     def hosted_zone_arn(self) -> builtins.str:
-        '''ARN of this hosted zone, such as arn:${Partition}:route53:::hostedzone/${Id}.
+        '''ARN of this hosted zone, such as ``arn:${Partition}:route53:::hostedzone/${Id}``.
 
         :attribute: true
         '''
@@ -18338,7 +18364,7 @@ class IHostedZone(
         '''Grant permissions to add delegation records to this zone.
 
         :param grantee: -
-        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *. Default: the grant allows delegation to any hosted zone
+        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``. Default: the grant allows delegation to any hosted zone
         '''
         ...
 
@@ -18354,7 +18380,7 @@ class _IHostedZoneProxy(
     @builtins.property
     @jsii.member(jsii_name="hostedZoneArn")
     def hosted_zone_arn(self) -> builtins.str:
-        '''ARN of this hosted zone, such as arn:${Partition}:route53:::hostedzone/${Id}.
+        '''ARN of this hosted zone, such as ``arn:${Partition}:route53:::hostedzone/${Id}``.
 
         :attribute: true
         '''
@@ -18396,7 +18422,7 @@ class _IHostedZoneProxy(
         '''Grant permissions to add delegation records to this zone.
 
         :param grantee: -
-        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *. Default: the grant allows delegation to any hosted zone
+        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``. Default: the grant allows delegation to any hosted zone
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__97ae48bcbfd92ef96c96db6d1d972ddd9b889f01bba1ab2a3819d9faa9eb4a18)
@@ -19581,7 +19607,7 @@ class HostedZone(
         '''[disable-awslint:no-grants].
 
         :param grantee: -
-        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format \\three-digit octal code. For example, \\052 is the octal code for character *. Default: the grant allows delegation to any hosted zone
+        :param delegated_zone_names: List of hosted zone names to allow delegation to in the grant permissions. If the delegated zone name contains an unresolved token, it must resolve to a zone name that satisfies the requirements according to the documentation: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-conditions-route53.html#route53_rrset_conditionkeys_normalization .. epigraph:: All letters must be lowercase. The DNS name must be without the trailing dot. Characters other than a–z, 0–9, - (hyphen), _ (underscore), and . (period, as a delimiter between labels) must use escape codes in the format ``\\`` followed by a three-digit octal code. For example, ``\\052`` is the octal code for character ``*``. Default: the grant allows delegation to any hosted zone
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8e256ece77d93011f031e05a119f03b248a4b68d267c298052b0cea131943ab5)
@@ -19606,7 +19632,7 @@ class HostedZone(
     @builtins.property
     @jsii.member(jsii_name="hostedZoneArn")
     def hosted_zone_arn(self) -> builtins.str:
-        '''ARN of this hosted zone, such as arn:${Partition}:route53:::hostedzone/${Id}.'''
+        '''ARN of this hosted zone, such as ``arn:${Partition}:route53:::hostedzone/${Id}``.'''
         return typing.cast(builtins.str, jsii.get(self, "hostedZoneArn"))
 
     @builtins.property

@@ -293,6 +293,25 @@ class TestFindbugsQualityReporterTest:
             result = quality.violations(path)
             assert result == []
 
+    def test_findbugs_without_messages(self):
+        report = BytesIO(b"""
+            <BugCollection>
+                <BugInstance category="BAD_PRACTICE" type="SE_BAD_FIELD">
+                    <Class classname="A">
+                        <SourceLine start="1" end="20" sourcepath="A.java"/>
+                    </Class>
+                </BugInstance>
+                <BugInstance category="PERFORMANCE" type="DM_STRING_CTOR">
+                    <SourceLine start="10" end="10" sourcepath="A.java"/>
+                </BugInstance>
+            </BugCollection>
+        """)
+        quality = QualityReporter(FindbugsXmlDriver(), reports=[report])
+
+        assert quality.violations("A.java") == [
+            Violation(10, "PERFORMANCE: DM_STRING_CTOR")
+        ]
+
     def test_quality_pregenerated_report(self):
         # When the user provides us with a pre-generated findbugs report
         # then use that instead of calling findbugs directly.
@@ -469,3 +488,39 @@ class TestPmdXmlQualityReporterTest:
         assert len(actual_violations) == len(expected_violations)
         for expected in expected_violations:
             assert expected in actual_violations
+
+    def test_pmd_report_with_default_namespace(self):
+        report = BytesIO(b"""
+            <pmd xmlns="http://pmd.sourceforge.net/report/2.0.0">
+                <file name="Demo.java">
+                    <violation beginline="4" rule="UnusedLocalVariable">
+                        Avoid unused local variables
+                    </violation>
+                    <violation beginline="8" rule="EmptyCatchBlock">Empty catch</violation>
+                </file>
+                <file name="Other.java">
+                    <violation beginline="2" rule="UnusedImports">Unused import</violation>
+                </file>
+            </pmd>
+        """)
+        quality = QualityReporter(PmdXmlDriver(), reports=[report])
+
+        assert quality.violations("Demo.java") == [
+            Violation(4, "UnusedLocalVariable: Avoid unused local variables"),
+            Violation(8, "EmptyCatchBlock: Empty catch"),
+        ]
+        assert quality.violations("Other.java") == [
+            Violation(2, "UnusedImports: Unused import")
+        ]
+
+    def test_pmd_ignores_foreign_namespace(self):
+        report = BytesIO(b"""
+            <pmd xmlns="urn:other">
+                <file name="Demo.java">
+                    <violation beginline="1" rule="Other">Unrelated</violation>
+                </file>
+            </pmd>
+        """)
+        quality = QualityReporter(PmdXmlDriver(), reports=[report])
+
+        assert quality.violations("Demo.java") == []

@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import builtins
 import enum
 import math
 import re
@@ -33,6 +34,34 @@ from json5.parser import Parser
 
 # Used when encoding keys, below.
 _reserved_word_re: Optional[re.Pattern] = None
+
+
+def _get_mapping_types():
+    frozendict_type = getattr(builtins, 'frozendict', None)
+    return (dict,) if frozendict_type is None else (dict, frozendict_type)
+
+
+_mapping_types = _get_mapping_types()
+
+# A high surrogate (U+D800..U+DBFF) immediately followed by a low surrogate
+# (U+DC00..U+DFFF). `\u` escapes decode one UTF-16 code unit each, so an
+# astral character written as a surrogate pair arrives here as two separate
+# code points that have to be recombined.
+_surrogate_pair_re = re.compile('[\ud800-\udbff][\udc00-\udfff]')
+
+
+def _join_surrogate_pairs(s: str) -> str:
+    """Combine any UTF-16 surrogate pairs in a decoded string into the single
+    code point they represent, matching the `json` module and ECMAScript
+    string semantics. Lone surrogates are left untouched."""
+    if _surrogate_pair_re.search(s) is None:
+        return s
+
+    def combine(m: re.Match) -> str:
+        hi, lo = ord(m.group()[0]), ord(m.group()[1])
+        return chr(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
+
+    return _surrogate_pair_re.sub(combine, s)
 
 
 class QuoteStyle(enum.Enum):
@@ -109,11 +138,27 @@ def load(
           `load` will seek to zero and then read (and discard) the
           appropriate number of characters before beginning parsing;
           the file must be seekable for this to work correctly.
+        - the `parse_int` parameter does not have the same semantics as
+          in the `json` module: a custom callback is passed the integer
+          string as written, and must be able to handle both decimal and
+          hexadecimal literals (e.g. `0x1F`); only the default parser
+          decodes hexadecimal literals automatically.
+        - the `parse_constant` parameter does not have the same semantics
+          as in the `json` module either: a custom callback is passed the
+          constant's spelling as written, so in addition to `NaN`,
+          `Infinity` and `-Infinity` it must also accept the `-NaN` form
+          of negative NaN, which is legal JSON5.
 
-    You can use `load(..., consume_trailing=False)` to repeatedly read
-    values from a file. However, in the current implementation `load` does
-    this by reading the entire file into memory before doing anything, so
-    it is not very efficient.
+    `load()` reads the entire remaining stream into memory, even when
+    `consume_trailing=False`. That option controls whether the parser
+    validates trailing characters; it does not leave the stream positioned
+    after the parsed value. Repeated calls cannot read successive values
+    from a stream this way.
+
+    To read multiple values, read the input into a string once and call
+    `parse(..., consume_trailing=False)` repeatedly, passing each returned
+    position as the next `start`. See the example in `parse()`. These are
+    decoded-character positions, not byte offsets or file seek positions.
 
     Raises
         - `ValueError` if given an invalid document. This is different
@@ -146,7 +191,7 @@ def load(
 
 
 def loads(
-    s: Union[str, bytes],
+    s: Union[str, bytes, bytearray],
     *,
     encoding: Optional[str] = None,
     cls: Any = None,
@@ -179,6 +224,16 @@ def loads(
           trailing characters in the string will be ignored.
         - an extra `start` parameter specifies the zero-based offset into the
           string to start parsing at.
+        - the `parse_int` parameter does not have the same semantics as
+          in the `json` module: a custom callback is passed the integer
+          string as written, and must be able to handle both decimal and
+          hexadecimal literals (e.g. `0x1F`); only the default parser
+          decodes hexadecimal literals automatically.
+        - the `parse_constant` parameter does not have the same semantics
+          as in the `json` module either: a custom callback is passed the
+          constant's spelling as written, so in addition to `NaN`,
+          `Infinity` and `-Infinity` it must also accept the `-NaN` form
+          of negative NaN, which is legal JSON5.
 
     Raises
         - `ValueError` if given an invalid document. This is different
@@ -208,7 +263,7 @@ def loads(
 
 
 def parse(
-    s: Union[str, bytes],
+    s: Union[str, bytes, bytearray],
     *,
     encoding: Optional[str] = None,
     cls: Any = None,
@@ -234,8 +289,11 @@ def parse(
     (the default), any trailing characters must be whitespace. If False,
     parsing stops when a valid value has been reached, (c) it takes an
     optional `start` parameter that specifies a zero-based offset to start
-    parsing from in the string, and (d) the return value is different, as
-    described below.
+    parsing from in the string, (d) the `parse_int` parameter does not have
+    the same semantics as in the `json` module (see `loads()` for details),
+    (e) the `parse_constant` parameter also differs from the `json` module
+    (see `loads()` for details), and (f) the return value is different,
+    as described below.
 
     `parse()` is useful if you have a string that might contain multiple
     values and you need to extract all of them; you can do so by repeatedly
@@ -264,12 +322,12 @@ def parse(
     `s` as follows:
 
     >>> import json5
-    >>> s = '1 2 3 4'
+    >>> s = '0 false null 4'
     >>> values = []
     >>> start = 0
     >>> while True:
     ...     v, err, pos = json5.parse(s, start=start, consume_trailing=False)
-    ...     if v:
+    ...     if err is None:
     ...         values.append(v)
     ...         start = pos
     ...         if start == len(s) or s[start:].isspace():
@@ -279,18 +337,25 @@ def parse(
     ...         continue
     ...     raise ValueError(err)
     >>> values
-    [1, 2, 3, 4]
+    [0, False, None, 4]
 
     """
     assert cls is None, 'Custom decoders are not supported'
 
-    if isinstance(s, bytes):
+    if isinstance(s, (bytes, bytearray)):
         encoding = encoding or 'utf-8'
-        s = s.decode(encoding)
+        s = bytes(s).decode(encoding)
+    elif not isinstance(s, str):
+        raise TypeError(
+            'the JSON5 object must be str, bytes or bytearray, '
+            f'not {type(s).__name__}'
+        )
 
     if not s:
-        raise ValueError('Empty strings are not legal JSON5')
+        return None, 'Empty strings are not legal JSON5', 0
     start = start or 0
+    if not 0 <= start <= len(s):
+        return None, f'Invalid start position {start}', 0
     parser = Parser(s, '<string>', pos=start)
     ast, err, pos = parser.parse(
         global_vars={'_strict': strict, '_consume_trailing': consume_trailing}
@@ -325,6 +390,11 @@ def _convert(
     def _fp_constant_parser(s):
         return float(s.replace('Infinity', 'inf').replace('NaN', 'nan'))
 
+    def _parse_int(s):
+        if s.lstrip('+-').startswith(('0x', '0X')):
+            return int(s, 16)
+        return int(s)
+
     def _dictify(pairs):
         if not allow_duplicate_keys:
             keys = set()
@@ -333,15 +403,17 @@ def _convert(
                     raise ValueError(f'Duplicate key "{key}" found in object')
                 keys.add(key)
 
-        if object_pairs_hook:
+        if object_pairs_hook is not None:
             return object_pairs_hook(pairs)
-        if object_hook:
+        if object_hook is not None:
             return object_hook(dict(pairs))
         return dict(pairs)
 
-    parse_float = parse_float or float
-    parse_int = parse_int or int
-    parse_constant = parse_constant or _fp_constant_parser
+    parse_float = float if parse_float is None else parse_float
+    parse_int = _parse_int if parse_int is None else parse_int
+    parse_constant = (
+        _fp_constant_parser if parse_constant is None else parse_constant
+    )
 
     return _walk_ast(ast, _dictify, parse_float, parse_int, parse_constant)
 
@@ -361,23 +433,23 @@ def _walk_ast(
         return False
     ty, v = el
     if ty == 'number':
-        unsigned = v[1:] if v.startswith('-') else v
+        unsigned = v[1:] if v[:1] in ('-', '+') else v
         if unsigned.startswith(('0x', '0X')):
-            return parse_int(v, base=16)
+            return parse_int(v)
         if '.' in v or 'e' in v or 'E' in v:
             return parse_float(v)
         if 'Infinity' in v or 'NaN' in v:
             return parse_constant(v)
         return parse_int(v)
     if ty == 'string':
-        return v
+        return _join_surrogate_pairs(v)
     if ty == 'object':
         pairs = []
         for key, val_expr in v:
             val = _walk_ast(
                 val_expr, dictify, parse_float, parse_int, parse_constant
             )
-            pairs.append((key, val))
+            pairs.append((_join_surrogate_pairs(key), val))
         return dictify(pairs)
     if ty == 'array':
         return [
@@ -394,16 +466,18 @@ def dump(
     skipkeys: bool = False,
     ensure_ascii: bool = True,
     check_circular: bool = True,
-    allow_nan: bool = True,
+    allow_nan: Optional[bool] = None,
     cls: Optional[Type['JSON5Encoder']] = None,
     indent: Optional[Union[int, str]] = None,
     separators: Optional[Tuple[str, str]] = None,
     default: Optional[Callable[[Any], Any]] = None,
     sort_keys: bool = False,
-    quote_keys: bool = False,
-    trailing_commas: bool = True,
+    quote_keys: Optional[bool] = None,
+    trailing_commas: Optional[bool] = None,
     allow_duplicate_keys: bool = True,
-    quote_style: QuoteStyle = QuoteStyle.ALWAYS_DOUBLE,
+    quote_style: Optional[QuoteStyle] = None,
+    use_duck_typing: bool = False,
+    as_json: bool = False,
     **kw,
 ):
     """Serialize ``obj`` to a JSON5-formatted stream to ``fp``,
@@ -411,9 +485,11 @@ def dump(
 
     Supports the same arguments as ``dumps()``, below.
 
-    Calling ``dump(obj, fp, quote_keys=True, trailing_commas=False, \
-                   allow_duplicate_keys=True)``
-    should produce exactly the same output as ``json.dump(obj, fp).``
+    Calling ``dump(obj, fp, quote_keys=True, trailing_commas=False)``
+    matches JSON's general formatting (quoting all keys and omitting
+    trailing commas), though non-finite floats are still allowed unless
+    ``allow_nan=False`` or ``as_json=True`` is passed. Pass
+    ``as_json=True`` for JSON-compliant output.
     """
 
     fp.write(
@@ -432,6 +508,8 @@ def dump(
             trailing_commas=trailing_commas,
             allow_duplicate_keys=allow_duplicate_keys,
             quote_style=quote_style,
+            use_duck_typing=use_duck_typing,
+            as_json=as_json,
             **kw,
         )
     )
@@ -443,16 +521,18 @@ def dumps(
     skipkeys: bool = False,
     ensure_ascii: bool = True,
     check_circular: bool = True,
-    allow_nan: bool = True,
+    allow_nan: Optional[bool] = None,
     cls: Optional[Type['JSON5Encoder']] = None,
     indent: Optional[Union[int, str]] = None,
     separators: Optional[Tuple[str, str]] = None,
     default: Optional[Callable[[Any], Any]] = None,
     sort_keys: bool = False,
-    quote_keys: bool = False,
-    trailing_commas: bool = True,
+    quote_keys: Optional[bool] = None,
+    trailing_commas: Optional[bool] = None,
     allow_duplicate_keys: bool = True,
-    quote_style: QuoteStyle = QuoteStyle.ALWAYS_DOUBLE,
+    quote_style: Optional[QuoteStyle] = None,
+    use_duck_typing: bool = False,
+    as_json: bool = False,
     **kw: Any,
 ):
     """Serialize ``obj`` to a JSON5-formatted string.
@@ -485,10 +565,22 @@ def dumps(
     - `quote_style` controls how strings are encoded. See the documentation
       for the `QuoteStyle` class, above, for how this is used.
 
+    - If `use_duck_typing` is true, objects with `keys` and `__getitem__`
+      methods are encoded as objects, and objects with `__getitem__` and
+      `__iter__` methods are encoded as arrays. Otherwise, only `dict`
+      instances are encoded as objects and `list` or `tuple` instances are
+      encoded as arrays, matching the standard `json` module. On Python 3.15
+      and later, the built-in `frozendict` is also encoded as an object.
+
       *Note*: Strings that are being used as unquoted keys are not affected
       by this parameter and remain unquoted.
 
       *`quote_style` was added in version 0.10.0*.
+
+    - If `as_json` is true, you get JSON-compliant output: `quote_keys`
+      defaults to True, `trailing_commas` and `allow_nan` default to
+      False, and `quote_style` must be `QuoteStyle.ALWAYS_DOUBLE`.
+      Passing a conflicting value for any of these raises a `ValueError`.
 
     Other keyword arguments are allowed and will be passed to the
     encoder so custom encoders can get them, but otherwise they will
@@ -524,9 +616,11 @@ def dumps(
 
     ```
 
-    *Note:* calling ``dumps(obj, quote_keys=True, trailing_commas=False, \
-                            allow_duplicate_keys=True)``
-    should produce exactly the same output as ``json.dumps(obj).``
+    *Note:* calling ``dumps(obj, quote_keys=True, trailing_commas=False)``
+    matches JSON's general formatting (quoting all keys and omitting trailing
+    commas), though non-finite floats are still allowed unless
+    ``allow_nan=False`` or ``as_json=True`` is passed. Pass ``as_json=True``
+    for JSON-compliant output.
     """
 
     cls = cls or JSON5Encoder
@@ -543,6 +637,8 @@ def dumps(
         trailing_commas=trailing_commas,
         allow_duplicate_keys=allow_duplicate_keys,
         quote_style=quote_style,
+        use_duck_typing=use_duck_typing,
+        as_json=as_json,
         **kw,
     )
     return enc.encode(obj, seen=set(), level=0, as_key=False)
@@ -555,15 +651,17 @@ class JSON5Encoder:
         skipkeys: bool = False,
         ensure_ascii: bool = True,
         check_circular: bool = True,
-        allow_nan: bool = True,
+        allow_nan: Optional[bool] = None,
         indent: Optional[Union[int, str]] = None,
         separators: Optional[Tuple[str, str]] = None,
         default: Optional[Callable[[Any], Any]] = None,
         sort_keys: bool = False,
-        quote_keys: bool = False,
-        trailing_commas: bool = True,
+        quote_keys: Optional[bool] = None,
+        trailing_commas: Optional[bool] = None,
         allow_duplicate_keys: bool = True,
-        quote_style: QuoteStyle = QuoteStyle.ALWAYS_DOUBLE,
+        quote_style: Optional[QuoteStyle] = None,
+        use_duck_typing: bool = False,
+        as_json: bool = False,
         **kw,
     ):
         """Provides a class that may be overridden to customize the behavior
@@ -572,6 +670,34 @@ class JSON5Encoder:
         # Ignore unrecognized keyword arguments in the hope of providing
         # some level of backwards- and forwards-compatibility.
         del kw
+
+        if quote_style is None:
+            quote_style = QuoteStyle.ALWAYS_DOUBLE
+        if not isinstance(quote_style, QuoteStyle):
+            raise TypeError(
+                'quote_style argument must be a json5.QuoteStyle value'
+            )
+
+        if as_json:
+            if allow_nan:
+                raise ValueError('as_json=True conflicts with allow_nan=True')
+            if quote_keys is not None and not quote_keys:
+                raise ValueError(
+                    'as_json=True conflicts with quote_keys=False'
+                )
+            if trailing_commas:
+                raise ValueError(
+                    'as_json=True conflicts with trailing_commas=True'
+                )
+            if quote_style != QuoteStyle.ALWAYS_DOUBLE:
+                raise ValueError(f'as_json=True conflicts with {quote_style}')
+
+        if allow_nan is None:
+            allow_nan = not as_json
+        if quote_keys is None:
+            quote_keys = as_json
+        if trailing_commas is None:
+            trailing_commas = not as_json
 
         self.skipkeys = skipkeys
         self.ensure_ascii = ensure_ascii
@@ -582,12 +708,14 @@ class JSON5Encoder:
         if separators is None:
             separators = (', ', ': ') if indent is None else (',', ': ')
         self.item_separator, self.kv_separator = separators
-        self.default_fn = default or _raise_type_error
+        self.default_fn = _raise_type_error if default is None else default
         self.sort_keys = sort_keys
         self.quote_keys = quote_keys
         self.trailing_commas = trailing_commas
         self.allow_duplicate_keys = allow_duplicate_keys
         self.quote_style = quote_style
+        self.use_duck_typing = use_duck_typing
+        self.as_json = as_json
 
     def default(self, obj: Any) -> Any:
         """Provides a last-ditch option to encode a value that the encoder
@@ -636,7 +764,7 @@ class JSON5Encoder:
             return s
 
         if as_key:
-            raise TypeError(f'Invalid key f{obj}')
+            raise TypeError(f'Invalid key: {obj!r}')
         return self._encode_non_basic_type(obj, seen, level)
 
     def _encode_basic_type(self, obj: Any, *, as_key: bool) -> Optional[str]:
@@ -668,6 +796,9 @@ class JSON5Encoder:
         return f'"{s}"' if as_key else s
 
     def _encode_float(self, obj: float, *, as_key: bool) -> str:
+        # Inspect the underlying value without invoking subclass overrides,
+        # matching the json module and our use of float.__repr__ below.
+        obj = float.__float__(obj)
         if obj == float('inf'):
             allowed = self.allow_nan
             s = 'Infinity'
@@ -691,7 +822,12 @@ class JSON5Encoder:
             and self.is_identifier(obj)
             and not self.quote_keys
             and not self.is_reserved_word(obj)
+            and not (self.ensure_ascii and any(ord(ch) > 0xFFFF for ch in obj))
         ):
+            if self.ensure_ascii:
+                return ''.join(
+                    self._escape_ch(ch) if ord(ch) > 127 else ch for ch in obj
+                )
             return obj
 
         return self._encode_quoted_str(obj, self.quote_style)
@@ -730,7 +866,7 @@ class JSON5Encoder:
                 o = ord(ch)
                 if o < 32:
                     encoded_ch = self._escape_ch(ch)
-                elif o < 128 or (
+                elif o < 127 or (
                     not self.ensure_ascii and ch not in ('\u2028', '\u2029')
                 ):
                     encoded_ch = ch
@@ -772,10 +908,6 @@ class JSON5Encoder:
             return r'\b'
         if ch == '\f':
             return r'\f'
-        if ch == '\v':
-            return r'\v'
-        if ch == '\0':
-            return r'\0'
 
         o = ord(ch)
         if o < 65536:
@@ -797,12 +929,19 @@ class JSON5Encoder:
                 raise ValueError('Circular reference detected.')
             seen.add(i)
 
-        # Ideally we'd use collections.abc.Mapping and collections.abc.Sequence
-        # here, but for backwards-compatibility with potential old callers,
-        # we only check for the two attributes we need in each case.
-        if hasattr(obj, 'keys') and hasattr(obj, '__getitem__'):
+        is_mapping = isinstance(obj, _mapping_types) or (
+            self.use_duck_typing
+            and hasattr(obj, 'keys')
+            and hasattr(obj, '__getitem__')
+        )
+        is_array = isinstance(obj, (list, tuple)) or (
+            self.use_duck_typing
+            and hasattr(obj, '__getitem__')
+            and hasattr(obj, '__iter__')
+        )
+        if is_mapping:
             s = self._encode_dict(obj, seen, level + 1)
-        elif hasattr(obj, '__getitem__') and hasattr(obj, '__iter__'):
+        elif is_array:
             s = self._encode_array(obj, seen, level + 1)
         else:
             s = self.encode(self.default(obj), seen, level, as_key=False)
@@ -813,9 +952,6 @@ class JSON5Encoder:
         return s
 
     def _encode_dict(self, obj: Any, seen: set, level: int) -> str:
-        if not obj:
-            return '{}'
-
         indent_str, end_str = self._spacers(level)
         item_sep = self.item_separator + indent_str
         kv_sep = self.kv_separator
@@ -838,9 +974,16 @@ class JSON5Encoder:
                 raise
 
             if not self.allow_duplicate_keys:
-                if key_str in new_keys:
+                # Compare the keys as they will be decoded, not as encoded:
+                # e.g. 1 and '1' are written as "1" and '1' with single
+                # quotes, and float('inf') and 'Infinity' are written as
+                # "Infinity" and Infinity, but each pair reads back as the
+                # same key. Non-string keys are always encoded as a plain
+                # double-quoted string.
+                key_name = key if isinstance(key, str) else key_str[1:-1]
+                if key_name in new_keys:
                     raise ValueError(f'duplicate key {key!r}')
-                new_keys.add(key_str)
+                new_keys.add(key_name)
 
             if first_key:
                 first_key = False
@@ -850,24 +993,19 @@ class JSON5Encoder:
             val_str = self.encode(obj[key], seen, level, as_key=False)
             s += key_str + kv_sep + val_str
 
+        if first_key:
+            return '{}'
         s += end_str + '}'
         return s
 
     def _encode_array(self, obj: Any, seen: Set, level: int) -> str:
-        if not obj:
+        items = [self.encode(el, seen, level, as_key=False) for el in obj]
+        if not items:
             return '[]'
 
         indent_str, end_str = self._spacers(level)
         item_sep = self.item_separator + indent_str
-        return (
-            '['
-            + indent_str
-            + item_sep.join(
-                self.encode(el, seen, level, as_key=False) for el in obj
-            )
-            + end_str
-            + ']'
-        )
+        return '[' + indent_str + item_sep.join(items) + end_str + ']'
 
     def _spacers(self, level: int) -> Tuple[str, str]:
         if self.indent is not None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import warnings
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -10,9 +11,13 @@ import redis.asyncio as redis_async
 from fakeredis import _msgs as msgs
 from fakeredis._clients._base import FakeBaseConnectionMixin
 from fakeredis._clients._setup import build_client_kwds
-from fakeredis._core import FakeServer
+from fakeredis._core import DEFAULT_VERSION, EXPIRY_POLL_INTERVAL, FakeServer
+from fakeredis._helpers import PushMessage
 from fakeredis._socket import AsyncFakeSocket
 from fakeredis._typing import RaiseErrorTypes, Self, ServerType, VersionType
+
+# None is a reply (nil), so running out of time needs a marker of its own.
+_NO_RESPONSE = object()
 
 
 class FakeReader:
@@ -66,6 +71,7 @@ class FakeWriter:
 
 class FakeBaseAsyncConnection(FakeBaseConnectionMixin):
     _connection_error_class = redis_async.ConnectionError
+    _timeout_error_class: type[Exception] = redis_async.TimeoutError
 
     async def _connect(self) -> None:
         if not self._server.connected:
@@ -97,6 +103,7 @@ class FakeBaseAsyncConnection(FakeBaseConnectionMixin):
     async def can_read(self, timeout: float | None = 0) -> bool:
         if not self.is_connected:
             await self.connect()
+        polls_expiry = self._sock is not None and self._sock.publish_expired_keys()
         if timeout == 0:
             return self._sock is not None and not self._sock.responses.empty()
         # asyncio.Queue has no "wait until non-empty without consuming" API, so wait on the socket's _response_available
@@ -119,10 +126,16 @@ class FakeBaseAsyncConnection(FakeBaseConnectionMixin):
             remaining = None if timeout is None else timeout - (loop.time() - start)
             if remaining is not None and remaining <= 0:
                 return False
+            wait = remaining
+            if polls_expiry and (remaining is None or remaining > EXPIRY_POLL_INTERVAL):
+                wait = EXPIRY_POLL_INTERVAL
             try:
-                await asyncio.wait_for(self._sock._response_available.wait(), remaining)
+                await asyncio.wait_for(self._sock._response_available.wait(), wait)
             except asyncio.TimeoutError:
-                return False
+                if wait == remaining:
+                    return False
+                if self._sock is not None:
+                    self._sock.publish_expired_keys()
 
     async def _get_from_local_cache(self, command: Sequence[str]) -> None:
         return None
@@ -151,16 +164,41 @@ class FakeBaseAsyncConnection(FakeBaseConnectionMixin):
     async def _read_response(self, **kwargs: Any) -> Any:
         if not self._sock:
             raise self._connection_error_class(msgs.CONNECTION_ERROR_MSG)
+        requested_timeout: float | None = kwargs.get("timeout")
+        timeout = requested_timeout
+        if timeout is None and not self._sock._blocked:
+            # A blocking command (BLPOP and the like) is left to its own timeout, as it is on the sync client.
+            timeout = self.socket_timeout
+        elif timeout == math.inf:  # how redis-py>=8 asks to wait forever
+            timeout = None
+        loop = asyncio.get_running_loop()
+        deadline = None if timeout is None else loop.time() + timeout
+        while True:
+            response = await self._next_response(timeout, kwargs.get("disconnect_on_error", True))
+            if response is _NO_RESPONSE:
+                if requested_timeout is not None or self._sock is None:
+                    return None
+                raise self._timeout_error_class(self._timeout_message())
+            # Like the RESP3 parser of the client library: a push message is no reply to a command, so unless the caller
+            # (PubSub) asks for those, drop it and wait for the reply.
+            if kwargs.get("push_request", False) or not isinstance(response, PushMessage):
+                return response
+            if deadline is not None:
+                timeout = max(deadline - loop.time(), 0)
+
+    async def _next_response(self, timeout: float | None, disconnect_on_error: bool) -> Any:
+        """Take the next response off the queue, or _NO_RESPONSE if there is none within `timeout` seconds."""
+        if not self._sock:
+            raise self._connection_error_class(msgs.CONNECTION_ERROR_MSG)
         if not self._server.connected:
             try:
                 return self._sock.responses.get_nowait()
             except asyncio.QueueEmpty:
-                if kwargs.get("disconnect_on_error", True):
+                if disconnect_on_error:
                     await self.disconnect()
                 raise self._connection_error_class(msgs.CONNECTION_ERROR_MSG)
-        timeout: float | None = kwargs.pop("timeout", None)
         can_read = await self.can_read(timeout)
-        return await self._reader.read(0) if can_read and self._reader else None
+        return await self._reader.read(0) if can_read and self._reader else _NO_RESPONSE
 
 
 class FakeAsyncRedisConnection(FakeBaseAsyncConnection, redis_async.Connection):
@@ -172,7 +210,7 @@ class FakeAsyncRedisMixin:
         self,
         *args: Any,
         server: FakeServer | None = None,
-        version: VersionType | str | int = (7,),  # https://github.com/cunla/fakeredis-py/issues/401
+        version: VersionType | str | int = DEFAULT_VERSION,
         server_type: ServerType = "redis",
         lua_modules: set[str] | None = None,
         client_class: type[redis_async.Redis] = redis_async.Redis,
@@ -200,7 +238,7 @@ class FakeAsyncRedisMixin:
         self: Self = super().from_url(url, **kwargs)  # type: ignore[misc]
         pool = self.connection_pool  # type: ignore[attr-defined]  # Now override how it creates connections
         pool.connection_class = kwargs.pop("connection_class", FakeAsyncRedisConnection)
-        pool.connection_kwargs.setdefault("version", "7.4")
+        pool.connection_kwargs.setdefault("version", DEFAULT_VERSION)
         pool.connection_kwargs.setdefault("server_type", "redis")
         return self
 

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import logging
+import posixpath
 from typing import TYPE_CHECKING, Any
-from urllib.parse import unquote
 
 from flask import Blueprint, Flask, Response, request
 
@@ -15,7 +15,6 @@ from .core import (
     get_regexp_pattern,
     merge_options,
     parse_resources,
-    serialize_options,
     set_cors_headers,
     try_match_pattern,
 )
@@ -44,26 +43,35 @@ class CORS:
     3. App level configuration settings (e.g. CORS_*)
     4. Default settings
 
-    Note: as it is possible for multiple regular expressions to match a
-    resource path, the regular expressions are first sorted by length,
-    from longest to shortest, in order to attempt to match the most
-    specific regular expression. This allows the definition of a
-    number of specific resource options, with a wildcard fallback
-    for all other resources.
+    Note: when ``resources`` is a dictionary and multiple patterns can match a
+    request path, patterns are sorted with static (literal) paths first,
+    followed by regular expressions ordered by specificity (path segment count,
+    then pattern length), treating compiled and string regexes uniformly. This
+    allows defining specific resource policies alongside a wildcard fallback
+    for other resources.
 
     :param resources:
-        The series of regular expression and (optionally) associated CORS
-        options to be applied to the given resource path.
+        The series of path patterns and (optionally) associated CORS options to
+        be applied to the given resource path.
 
-        If the argument is a dictionary, it's keys must be regular expressions,
-        and the values must be a dictionary of kwargs, identical to the kwargs
-        of this function.
+        If the argument is a dictionary, its keys must be path patterns
+        (literal strings or regular expressions), and the values must be a
+        dictionary of kwargs, identical to the kwargs of this function.
 
-        If the argument is a list, it is expected to be a list of regular
-        expressions, for which the app-wide configured options are applied.
+        If the argument is a list, it is expected to be a list of path
+        patterns, for which the app-wide configured options are applied.
 
-        If the argument is a string, it is expected to be a regular expression
+        If the argument is a string, it is expected to be a path pattern
         for which the app-wide configured options are applied.
+
+        **Note:** Literal paths (strings without regex metacharacters) match
+        the exact normalized request path, case-sensitively. Regular expression
+        resource paths are matched from the start of the path
+        (``re.Pattern.match``, i.e. prefix matching) so patterns such as
+        ``r"/api/*"`` match ``/api/v1/users``. Add an explicit end anchor
+        ``$`` (or ``\\Z``) (e.g. ``r"/api/v[12]/public$"``) if you do not want
+        a regex resource rule to match sibling routes such as
+        ``/api/v1/public_admin``.
 
         Default : Match all and apply app-level configuration
 
@@ -71,14 +79,17 @@ class CORS:
 
     :param origins:
         The origin, or list of origins to allow requests from.
-        The origin(s) may be regular expressions, case-sensitive strings,
-        or else an asterisk.
+        The origin(s) may be regular expressions, case-insensitive strings,
+        or else an asterisk. Regular expressions must match the entire
+        ``Origin`` header (not just a prefix).
 
-        ..  note::
-
-            origins must include the schema and the port (if not port 80),
-            e.g.,
-            `CORS(app, origins=["http://localhost:8000", "https://example.com"])`.
+        **Note:** Origins must include the scheme and the port (if not the
+        default port), e.g.,
+        ``CORS(app, origins=["http://localhost:8000", "https://example.com"])``.
+        When using regular expressions, escape literal dots and other
+        metacharacters (e.g., ``r"https://.*\\.example\\.com"`` rather than
+        ``r"https://.*.example.com"``), and do not use glob syntax such as
+        ``"http://localhost:*"`` (use ``r"http://localhost:\\d+"`` instead).
 
         Default : '*'
     :type origins: list, string or regex
@@ -110,7 +121,10 @@ class CORS:
         `Access-Control-Allow-Credentials` header in responses. This allows
         cookies and credentials to be submitted across domains.
 
-        :note: This option cannot be used in conjunction with a '*' origin
+        **Warning:** Always specify an explicit ``origins`` allowlist when
+        enabling ``supports_credentials=True``. Leaving ``origins`` at the
+        default ``'*'`` reflects arbitrary request ``Origin`` headers with
+        credentials (and raises ``ValueError`` if ``send_wildcard=True``).
 
         Default : False
     :type supports_credentials: bool
@@ -156,7 +170,7 @@ class CORS:
         not present or has a value other than 'true', the response header
         `Access-Control-Allow-Private-Network` will not be set.
 
-        Default : True
+        Default : False
     :type allow_private_network: bool
     """
 
@@ -169,7 +183,7 @@ class CORS:
         # The resources and options may be specified in the App Config, the CORS constructor
         # or the kwargs to the call to init_app.
         merged = merge_options(app, self._options, kwargs)
-        options = serialize_options(merged)
+        intercept_exceptions = bool(merged.get("intercept_exceptions"))
 
         # Flatten our resources into a list of the form
         # (pattern_or_regexp, dictionary_of_raw_options). ``resources`` is a raw
@@ -179,11 +193,17 @@ class CORS:
 
         # Compute the options for each resource from the raw inputs (defaults,
         # app config, constructor kwargs, init_app kwargs) plus the per-resource
-        # overrides. Re-merging the raw inputs rather than the already-resolved
-        # ``options`` avoids re-normalizing compiled regexes.
+        # overrides.
         resolved_resources: list[tuple[ResourcePattern, _ComputedCorsOptions]] = [
             (pattern, get_cors_options(app, self._options, kwargs, opts)) for (pattern, opts) in resources
         ]
+
+        if any(opts.supports_credentials and opts.allow_all_origins for _, opts in resolved_resources):
+            LOG.warning(
+                "Using supports_credentials=True with wildcard origins ('*' / '.*') reflects "
+                "arbitrary request Origin headers with credentials, which is insecure. "
+                "Specify an explicit list of trusted origins instead."
+            )
 
         # Create a human-readable form of these resources by converting the compiled
         # regular expressions into strings.
@@ -198,7 +218,7 @@ class CORS:
         # ``make_response``, so the ``hasattr`` guard skips them; the ``Any``
         # alias lets us read and reassign those Flask-only methods without
         # tripping mypy's attr-defined / method-assign checks for ``Blueprint``.
-        if options.intercept_exceptions and hasattr(app, "handle_exception"):
+        if intercept_exceptions and hasattr(app, "handle_exception"):
             app_any: Any = app
 
             def _after_request_decorator(f: Callable[..., Any]) -> Callable[..., Response]:
@@ -211,6 +231,30 @@ class CORS:
             app_any.handle_user_exception = _after_request_decorator(app_any.handle_user_exception)
 
 
+def _normalize_path(path: str) -> str:
+    """
+    Collapse dot segments (``.`` and ``..``) and redundant slashes in a URL
+    path before matching against CORS resource rules, preserving any trailing
+    slash so directory-style resource patterns still match.
+    """
+    if not path:
+        return path
+    normalized = posixpath.normpath(path)
+    # POSIX preserves a leading double slash ('//'); collapse it to '/'.
+    if normalized.startswith("//"):
+        normalized = "/" + normalized.lstrip("/")
+    if path.endswith("/") and not normalized.endswith("/"):
+        normalized += "/"
+    return normalized
+
+
+def _match_resource(
+    path: str,
+    resources: list[tuple[ResourcePattern, _ComputedCorsOptions]],
+) -> tuple[ResourcePattern, _ComputedCorsOptions] | None:
+    return next((pair for pair in resources if try_match_pattern(path, pair[0], caseSensitive=True)), None)
+
+
 def make_after_request_function(
     resources: list[tuple[ResourcePattern, _ComputedCorsOptions]],
 ) -> Callable[[Response], Response]:
@@ -219,17 +263,31 @@ def make_after_request_function(
         if resp.headers is not None and resp.headers.get(ACL_ORIGIN):
             LOG.debug("CORS have been already evaluated, skipping")
             return resp
-        normalized_path = unquote(request.path)
-        for res_regex, res_options in resources:
-            if try_match_pattern(normalized_path, res_regex, caseSensitive=True):
-                LOG.debug(
-                    "Request to '%r' matches CORS resource '%s'. Using options: %s",
-                    request.path,
-                    get_regexp_pattern(res_regex),
-                    res_options,
-                )
-                set_cors_headers(resp, res_options)
-                break
+        # Werkzeug already percent-decodes request.path once (do not unquote
+        # again). Normalize dot segments and fail closed if raw and normalized
+        # paths resolve to different CORS rules: static file handlers resolve
+        # '..' on disk, whereas Flask '<path:...>' routes match the raw path,
+        # so disagreeing rules indicate a traversal bypass.
+        raw_path = request.path
+        normalized_path = _normalize_path(raw_path)
+        matched = _match_resource(normalized_path, resources)
+        if matched is not None and normalized_path != raw_path and _match_resource(raw_path, resources) is not matched:
+            LOG.debug(
+                "Request path %r normalizes to %r and matches a different CORS resource rule; skipping CORS headers",
+                raw_path,
+                normalized_path,
+            )
+            return resp
+
+        if matched is not None:
+            res_regex, res_options = matched
+            LOG.debug(
+                "Request to '%r' matches CORS resource '%s'. Using options: %s",
+                request.path,
+                get_regexp_pattern(res_regex),
+                res_options,
+            )
+            set_cors_headers(resp, res_options)
         else:
             LOG.debug("No CORS rule matches")
         return resp

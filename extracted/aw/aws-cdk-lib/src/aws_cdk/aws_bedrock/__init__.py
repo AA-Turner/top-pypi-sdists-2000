@@ -3673,7 +3673,7 @@ class CfnApplicationInferenceProfile(
         lambda_function = lambda_.Function(self, "MyFunction",
             runtime=lambda_.Runtime.PYTHON_3_11,
             handler="index.handler",
-            code=lambda_.Code.from_inline("def handler(event, context): return \"Hello\"")
+            code=lambda_.Code.from_inline("def handler(event, context): return \\"Hello\\"")
         )
         
         imported_from_cfn.grant_profile_usage(lambda_function)
@@ -4066,7 +4066,7 @@ class CfnApplicationInferenceProfileProps:
             lambda_function = lambda_.Function(self, "MyFunction",
                 runtime=lambda_.Runtime.PYTHON_3_11,
                 handler="index.handler",
-                code=lambda_.Code.from_inline("def handler(event, context): return \"Hello\"")
+                code=lambda_.Code.from_inline("def handler(event, context): return \\"Hello\\"")
             )
             
             imported_from_cfn.grant_profile_usage(lambda_function)
@@ -43692,7 +43692,7 @@ class ProvisionedModel(
     Note: CloudFormation does not currently support creating Bedrock Provisioned Throughput
     resources outside of a custom resource. You can import provisioned models created by
     provisioning throughput in Bedrock outside the CDK or via a custom resource with
-    {@link ProvisionedModel#fromProvisionedModelArn }.
+    {@link ProvisionedModel#fromProvisionedModelArn}.
 
     :see: https://docs.aws.amazon.com/bedrock/latest/userguide/prov-throughput.html
     :exampleMetadata: infused

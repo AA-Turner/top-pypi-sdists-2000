@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import platform
+import re
 import secrets
 import struct
 import threading
@@ -10,13 +11,21 @@ import time
 import weakref
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Dict
 
+from fakeredis._core._config import current_settings
 from fakeredis._core._database import Database
+from fakeredis._helpers import compile_pattern
 from fakeredis._typing import ServerType, VersionType
 from fakeredis.model import AccessControlList, Hash
 
 LOGGER = logging.getLogger("fakeredis")
+
+
+# The version a server emulates unless told otherwise, whatever its type.
+DEFAULT_VERSION: VersionType = (8,)
+# A pre-release, such as 7.4.0-rc1 or 8.0-M02, counts as the release it leads to.
+_VERSION_PATTERN = re.compile(r"(\d+(?:\.\d+)*)(?:-[\w.]+)?", re.ASCII)
 
 
 def _create_version(v: tuple[int, ...] | int | str) -> VersionType:
@@ -25,9 +34,10 @@ def _create_version(v: tuple[int, ...] | int | str) -> VersionType:
     if isinstance(v, int):
         return (v,)
     if isinstance(v, str):
-        v_split = v.split(".")
-        return tuple(int(x) for x in v_split)
-    raise ValueError(f"Unsupported version: {v}")
+        match = _VERSION_PATTERN.fullmatch(v)
+        if match is not None:
+            return tuple(int(part) for part in match[1].split("."))
+    raise ValueError(f"Unsupported version: {v!r}")
 
 
 def _version_string(version: tuple[int, ...]) -> str:
@@ -115,12 +125,34 @@ class DbDetails:
         return res
 
 
+class _Databases(Dict[int, Database]):
+    """The databases of a server by index, each created when it is first asked for."""
+
+    def __init__(self, server: FakeServer) -> None:
+        super().__init__()
+        self._server = weakref.ref(server)
+        self._lock = server.lock
+
+    def __missing__(self, index: int) -> Database:
+        def publish_expired(key: bytes) -> None:
+            server = self._server()
+            if server is not None:
+                server.publish_key_event(index, b"expired", key)
+
+        self[index] = Database(self._lock, on_expired=publish_expired)
+        return self[index]
+
+
 class FakeServer:
     _servers_map: ClassVar[dict[str, FakeServer]] = {}
+    _servers_lock: ClassVar[threading.Lock] = threading.Lock()
+    # Servers of clients created without an address. Nobody can ask for them by name later on, so they are kept alive by
+    # the client's connection pool and not by this map.
+    _anonymous_servers: ClassVar[weakref.WeakValueDictionary[str, FakeServer]] = weakref.WeakValueDictionary()
 
     def __init__(
         self,
-        version: VersionType = (8,),
+        version: VersionType = DEFAULT_VERSION,
         server_type: ServerType = "redis",
         config: dict[bytes, bytes] | None = None,
     ) -> None:
@@ -134,7 +166,7 @@ class FakeServer:
         - `aclfile`: The path to the ACL file.
         """
         self.lock = threading.Lock()
-        self.dbs: dict[int, Database] = defaultdict(lambda: Database(self.lock))
+        self.dbs: dict[int, Database] = _Databases(self)
         # Maps channel/pattern to a weak set of sockets
         self.script_cache: dict[bytes, bytes] = {}  # Maps SHA1 to the script source
         self.subscribers: dict[bytes, weakref.WeakSet[Any]] = defaultdict(weakref.WeakSet)
@@ -165,6 +197,10 @@ class FakeServer:
         self.scan_cursors: OrderedDict[tuple[Any, int], tuple[list[Any], int]] = OrderedDict()
 
     SCAN_CURSORS_LIMIT: ClassVar[int] = 1024
+
+    def config_settings(self) -> dict[bytes, bytes]:
+        """The settings of this server, as CONFIG GET reports them: the defaults and what was set over them."""
+        return current_settings(self.config, self.server_type, self.version)
 
     def info_server_fields(self) -> dict[str, Any]:
         """
@@ -224,6 +260,31 @@ class FakeServer:
         for cursor_key in finished:
             del self.scan_cursors[cursor_key]
 
+    def publish(self, channel: bytes, message: bytes) -> int:
+        """Send a message to the subscribers of a channel, and return how many there are."""
+        receivers = 0
+        for sock in self.subscribers.get(channel, ()):
+            sock.put_push([b"message", channel, message])
+            receivers += 1
+        for pattern, socks in self.psubscribers.items():
+            if compile_pattern(pattern).match(channel):
+                for sock in socks:
+                    sock.put_push([b"pmessage", pattern, channel, message])
+                    receivers += 1
+        return receivers
+
+    def publish_key_event(self, db_num: int, event: bytes, key: bytes) -> None:
+        if self.subscribers or self.psubscribers:
+            self.publish(b"__keyspace@%d__:%s" % (db_num, key), event)
+            self.publish(b"__keyevent@%d__:%s" % (db_num, event), key)
+
+    def remove_expired_keys(self) -> None:
+        """Remove every key that is due, in all databases, which tells the subscribers. Called with the lock held."""
+        now = time.time()
+        for db in self.dbs.values():
+            db.time = now
+            db.remove_expired()
+
     def get_next_client_id(self) -> int:
         with self.lock:
             client_id = self._next_client_id
@@ -231,7 +292,18 @@ class FakeServer:
         return client_id
 
     @staticmethod
+    def create_anonymous_server(key: str, version: VersionType, server_type: ServerType) -> FakeServer:
+        """Create a server that `get_server` finds for as long as the caller holds on to it."""
+        server = FakeServer(version=version, server_type=server_type)
+        FakeServer._anonymous_servers[key] = server
+        return server
+
+    @staticmethod
     def get_server(key: str, version: VersionType, server_type: ServerType) -> FakeServer:
-        if key not in FakeServer._servers_map:
-            FakeServer._servers_map[key] = FakeServer(version=version, server_type=server_type)
-        return FakeServer._servers_map[key]
+        anonymous_server = FakeServer._anonymous_servers.get(key)
+        if anonymous_server is not None:
+            return anonymous_server
+        with FakeServer._servers_lock:  # or two threads could each create the server of an address
+            if key not in FakeServer._servers_map:
+                FakeServer._servers_map[key] = FakeServer(version=version, server_type=server_type)
+            return FakeServer._servers_map[key]

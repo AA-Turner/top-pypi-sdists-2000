@@ -5289,7 +5289,7 @@ class CfnDeliveryChannelProps:
         )
 
 
-@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_config_b2dc85e1.IOrganizationConfigRuleRef)
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_config_b2dc85e1.IOrganizationConfigRuleRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnOrganizationConfigRule(
     _aws_cdk_0cae9daa.CfnResource,
     metaclass=jsii.JSIIMeta,
@@ -5319,6 +5319,7 @@ class CfnOrganizationConfigRule(
 
     Example::
 
+        from aws_cdk import CfnTag
         # The code below shows an example of how to instantiate this type.
         # The values are placeholders you should change.
         from aws_cdk import aws_config as config
@@ -5367,7 +5368,11 @@ class CfnOrganizationConfigRule(
                 resource_types_scope=["resourceTypesScope"],
                 tag_key_scope="tagKeyScope",
                 tag_value_scope="tagValueScope"
-            )
+            ),
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
         )
     '''
 
@@ -5381,6 +5386,7 @@ class CfnOrganizationConfigRule(
         organization_custom_policy_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationCustomPolicyRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         organization_custom_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationCustomRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         organization_managed_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationManagedRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::Config::OrganizationConfigRule``.
 
@@ -5391,6 +5397,7 @@ class CfnOrganizationConfigRule(
         :param organization_custom_policy_rule_metadata: An object that specifies metadata for your organization's AWS Config Custom Policy rule. The metadata includes the runtime system in use, which accounts have debug logging enabled, and other custom rule metadata, such as resource type, resource ID of AWS resource, and organization trigger types that initiate AWS Config to evaluate AWS resources against a rule.
         :param organization_custom_rule_metadata: An ``OrganizationCustomRuleMetadata`` object.
         :param organization_managed_rule_metadata: An ``OrganizationManagedRuleMetadata`` object.
+        :param tags: The tags for the organization config rule.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__dbb132a46c30059a4907d7496d2b696999321fd7c5b82f7812c5a4d9bf7ffdef)
@@ -5402,6 +5409,7 @@ class CfnOrganizationConfigRule(
             organization_custom_policy_rule_metadata=organization_custom_policy_rule_metadata,
             organization_custom_rule_metadata=organization_custom_rule_metadata,
             organization_managed_rule_metadata=organization_managed_rule_metadata,
+            tags=tags,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -5471,6 +5479,12 @@ class CfnOrganizationConfigRule(
         :cloudformationAttribute: OrganizationConfigRuleArn
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrOrganizationConfigRuleArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
 
     @builtins.property
     @jsii.member(jsii_name="cfnProperties")
@@ -5572,6 +5586,22 @@ class CfnOrganizationConfigRule(
             type_hints = cached_type_hints(_typecheckingstub__afcd0c2707f5eb2640b1df26b94e2a0dc017a9171de66ccba46831ec339d624b)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "organizationManagedRuleMetadata", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The tags for the organization config rule.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__e0cffd8b6cf2b2e1d33b4ff8e26694b4cbb75390e4f480e94a999fa3345f0594)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
 
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_config.CfnOrganizationConfigRule.OrganizationCustomPolicyRuleMetadataProperty",
@@ -6214,6 +6244,7 @@ class CfnOrganizationConfigRule(
         "organization_custom_policy_rule_metadata": "organizationCustomPolicyRuleMetadata",
         "organization_custom_rule_metadata": "organizationCustomRuleMetadata",
         "organization_managed_rule_metadata": "organizationManagedRuleMetadata",
+        "tags": "tags",
     },
 )
 class CfnOrganizationConfigRuleProps:
@@ -6225,6 +6256,7 @@ class CfnOrganizationConfigRuleProps:
         organization_custom_policy_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationCustomPolicyRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         organization_custom_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationCustomRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         organization_managed_rule_metadata: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationConfigRule.OrganizationManagedRuleMetadataProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnOrganizationConfigRule``.
 
@@ -6233,12 +6265,14 @@ class CfnOrganizationConfigRuleProps:
         :param organization_custom_policy_rule_metadata: An object that specifies metadata for your organization's AWS Config Custom Policy rule. The metadata includes the runtime system in use, which accounts have debug logging enabled, and other custom rule metadata, such as resource type, resource ID of AWS resource, and organization trigger types that initiate AWS Config to evaluate AWS resources against a rule.
         :param organization_custom_rule_metadata: An ``OrganizationCustomRuleMetadata`` object.
         :param organization_managed_rule_metadata: An ``OrganizationManagedRuleMetadata`` object.
+        :param tags: The tags for the organization config rule.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-config-organizationconfigrule.html
         :exampleMetadata: fixture=_generated
 
         Example::
 
+            from aws_cdk import CfnTag
             # The code below shows an example of how to instantiate this type.
             # The values are placeholders you should change.
             from aws_cdk import aws_config as config
@@ -6287,7 +6321,11 @@ class CfnOrganizationConfigRuleProps:
                     resource_types_scope=["resourceTypesScope"],
                     tag_key_scope="tagKeyScope",
                     tag_value_scope="tagValueScope"
-                )
+                ),
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
             )
         '''
         if __debug__:
@@ -6297,6 +6335,7 @@ class CfnOrganizationConfigRuleProps:
             check_type(argname="argument organization_custom_policy_rule_metadata", value=organization_custom_policy_rule_metadata, expected_type=type_hints["organization_custom_policy_rule_metadata"])
             check_type(argname="argument organization_custom_rule_metadata", value=organization_custom_rule_metadata, expected_type=type_hints["organization_custom_rule_metadata"])
             check_type(argname="argument organization_managed_rule_metadata", value=organization_managed_rule_metadata, expected_type=type_hints["organization_managed_rule_metadata"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "organization_config_rule_name": organization_config_rule_name,
         }
@@ -6308,6 +6347,8 @@ class CfnOrganizationConfigRuleProps:
             self._values["organization_custom_rule_metadata"] = organization_custom_rule_metadata
         if organization_managed_rule_metadata is not None:
             self._values["organization_managed_rule_metadata"] = organization_managed_rule_metadata
+        if tags is not None:
+            self._values["tags"] = tags
 
     @builtins.property
     def organization_config_rule_name(self) -> builtins.str:
@@ -6362,6 +6403,15 @@ class CfnOrganizationConfigRuleProps:
         '''
         result = self._values.get("organization_managed_rule_metadata")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationConfigRule.OrganizationManagedRuleMetadataProperty"]], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The tags for the organization config rule.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-config-organizationconfigrule.html#cfn-config-organizationconfigrule-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -17344,6 +17394,7 @@ def _typecheckingstub__dbb132a46c30059a4907d7496d2b696999321fd7c5b82f7812c5a4d9b
     organization_custom_policy_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationCustomPolicyRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     organization_custom_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationCustomRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     organization_managed_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationManagedRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -17402,6 +17453,12 @@ def _typecheckingstub__afcd0c2707f5eb2640b1df26b94e2a0dc017a9171de66ccba46831ec3
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__e0cffd8b6cf2b2e1d33b4ff8e26694b4cbb75390e4f480e94a999fa3345f0594(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__016ff97a5da2c8c200eb9588ecaeb29452dbdd2d720dfa609e6359881809c740(
     *,
     policy_text: builtins.str,
@@ -17455,6 +17512,7 @@ def _typecheckingstub__6a10a93cf13b9b686cb420cfd72e8482fe531eebf751b0545e33ff1fa
     organization_custom_policy_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationCustomPolicyRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     organization_custom_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationCustomRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     organization_managed_rule_metadata: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationConfigRule.OrganizationManagedRuleMetadataProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

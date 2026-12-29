@@ -13,6 +13,52 @@ class ReadBuffer(typing.Protocol):
     def read(self, __size: int = ...) -> bytes | None: ...
 
 @typing.final
+class CellErrorType:
+    Div0: typing.ClassVar[CellErrorType]
+    NA: typing.ClassVar[CellErrorType]
+    Name: typing.ClassVar[CellErrorType]
+    Null: typing.ClassVar[CellErrorType]
+    Num: typing.ClassVar[CellErrorType]
+    Ref: typing.ClassVar[CellErrorType]
+    Value: typing.ClassVar[CellErrorType]
+    GettingData: typing.ClassVar[CellErrorType]
+    Spill: typing.ClassVar[CellErrorType]
+    Calc: typing.ClassVar[CellErrorType]
+    Blocked: typing.ClassVar[CellErrorType]
+    Unknown: typing.ClassVar[CellErrorType]
+    Field: typing.ClassVar[CellErrorType]
+    Connect: typing.ClassVar[CellErrorType]
+    Busy: typing.ClassVar[CellErrorType]
+    Python: typing.ClassVar[CellErrorType]
+    Other: typing.ClassVar[CellErrorType]
+
+@typing.final
+class CellError:
+    """A spreadsheet error returned when preserve_errors=True."""
+
+    def __new__(cls, type: CellErrorType, value: str) -> CellError: ...
+    @property
+    def type(self) -> CellErrorType: ...
+    @property
+    def value(self) -> str: ...
+
+_Cell = (
+    int
+    | float
+    | str
+    | bool
+    | datetime.time
+    | datetime.date
+    | datetime.datetime
+    | datetime.timedelta
+)
+
+_Rows = list[list[_Cell]]
+_RowsWithErrors = list[list[_Cell | CellError]]
+_RowsWithNone = list[list[_Cell | None]]
+_RowsWithBoth = list[list[_Cell | CellError | None]]
+
+@typing.final
 class SheetTypeEnum(enum.Enum):
     WorkSheet = ...
     DialogSheet = ...
@@ -46,6 +92,30 @@ class SheetMetadata:
     ) -> SheetMetadata: ...
 
 @typing.final
+class Hyperlink:
+    """A hyperlink declared in an XLSX worksheet."""
+
+    @property
+    def range(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """Inclusive start and end as zero-based (row, column) pairs on the sheet."""
+
+    @property
+    def target(self) -> str | None:
+        """External URL, email or file target. None for internal links."""
+
+    @property
+    def location(self) -> str | None:
+        """Location within this workbook or the target file, if specified."""
+
+    @property
+    def displayed_text(self) -> str | None:
+        """Optional display text in the hyperlink metadata. The cell value may differ."""
+
+    @property
+    def tooltip(self) -> str | None:
+        """Optional text displayed when hovering over the link."""
+
+@typing.final
 class CalamineSheet:
     name: str
     @property
@@ -74,54 +144,126 @@ class CalamineSheet:
     def end(self) -> tuple[int, int] | None:
         """Get bottom right cell position of a sheet data."""
 
+    @typing.overload
     def to_python(
-        self, skip_empty_area: bool = True, nrows: int | None = None
-    ) -> list[
-        list[
-            int
-            | float
-            | str
-            | bool
-            | datetime.time
-            | datetime.date
-            | datetime.datetime
-            | datetime.timedelta
-        ]
-    ]:
-        """Returning data from sheet as list of lists.
-
-        Args:
-            skip_empty_area (bool):
-                By default, calamine skips empty rows/cols before data.
-                For suppress this behaviour, set `skip_empty_area` to `False`.
-        """
-
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[False] = False,
+    ) -> _Rows:
+        """Return rows, skipping leading empty rows and columns unless skip_empty_area=False."""
+    # The two single-flag bool overloads overlap only when both flags are False.
+    # Each method's first overload handles that case.
+    @typing.overload
+    def to_python(  # type: ignore[overload-overlap]
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: bool,
+        empty_as_none: typing.Literal[False] = False,
+    ) -> _Rows | _RowsWithErrors: ...
+    @typing.overload
+    def to_python(
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[True],
+    ) -> _RowsWithNone: ...
+    @typing.overload
+    def to_python(
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: typing.Literal[True],
+        empty_as_none: typing.Literal[True],
+    ) -> _RowsWithBoth: ...
+    @typing.overload
+    def to_python(
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: bool,
+    ) -> _Rows | _RowsWithNone: ...
+    @typing.overload
+    def to_python(
+        self,
+        skip_empty_area: bool = True,
+        nrows: int | None = None,
+        *,
+        preserve_errors: bool = False,
+        empty_as_none: bool,
+    ) -> _Rows | _RowsWithErrors | _RowsWithNone | _RowsWithBoth: ...
+    @typing.overload
     def iter_rows(
         self,
-    ) -> typing.Iterator[
-        list[
-            int
-            | float
-            | str
-            | bool
-            | datetime.time
-            | datetime.date
-            | datetime.datetime
-            | datetime.timedelta
-        ]
-    ]:
-        """Returning data from sheet as iterator of lists."""
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[False] = False,
+    ) -> typing.Iterator[list[_Cell]]:
+        """Iterate over worksheet rows."""
 
+    @typing.overload
+    def iter_rows(  # type: ignore[overload-overlap]
+        self, *, preserve_errors: bool, empty_as_none: typing.Literal[False] = False
+    ) -> typing.Iterator[list[_Cell]] | typing.Iterator[list[_Cell | CellError]]: ...
+    @typing.overload
+    def iter_rows(
+        self,
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[True],
+    ) -> typing.Iterator[list[_Cell | None]]: ...
+    @typing.overload
+    def iter_rows(
+        self,
+        *,
+        preserve_errors: typing.Literal[True],
+        empty_as_none: typing.Literal[True],
+    ) -> typing.Iterator[list[_Cell | CellError | None]]: ...
+    @typing.overload
+    def iter_rows(
+        self, *, preserve_errors: typing.Literal[False] = False, empty_as_none: bool
+    ) -> typing.Iterator[list[_Cell] | list[_Cell | None]]: ...
+    @typing.overload
+    def iter_rows(
+        self, *, preserve_errors: bool = False, empty_as_none: bool
+    ) -> typing.Iterator[
+        list[_Cell]
+        | list[_Cell | CellError]
+        | list[_Cell | None]
+        | list[_Cell | CellError | None]
+    ]: ...
     @property
     def merged_cell_ranges(
         self,
-    ) -> list[tuple[tuple[int, int], tuple[int, int]]] | None:
+    ) -> list[tuple[tuple[int, int], tuple[int, int]]]:
         """Return a copy of merged cell ranges.
 
-        Support only for xlsx/xls.
+        Each range contains the start and end coordinates as zero-based
+        (row, column) pairs. Returns an empty list if there are no merges.
 
-        Returns:
-            list of merged cell ranges (tuple[start coordinate, end coordinate]) or None for unsupported format
+        Raises:
+            MergedCellsNotLoaded: If loading was disabled for XLSX, XLS or XLSB.
+            MergedCellsNotSupported: If the workbook is ODS.
+        """
+
+    @property
+    def hyperlinks(self) -> list[Hyperlink]:
+        """Return a copy of the worksheet hyperlinks, excluding HYPERLINK formulas.
+
+        Returns an empty list if the sheet contains no hyperlinks.
+
+        Raises:
+            HyperlinksNotLoaded: If load_hyperlinks was False for an XLSX sheet.
+            HyperlinksNotSupported: If the workbook format is unsupported.
         """
 
 @typing.final
@@ -158,21 +300,41 @@ class CalamineTable:
     def end(self) -> tuple[int, int] | None:
         """Get bottom right cell position of a table data."""
 
+    @typing.overload
     def to_python(
         self,
-    ) -> list[
-        list[
-            int
-            | float
-            | str
-            | bool
-            | datetime.time
-            | datetime.date
-            | datetime.datetime
-            | datetime.timedelta
-        ]
-    ]:
-        """Returning data from table as list of lists."""
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[False] = False,
+    ) -> _Rows:
+        """Return the table data as rows."""
+
+    @typing.overload
+    def to_python(  # type: ignore[overload-overlap]
+        self, *, preserve_errors: bool, empty_as_none: typing.Literal[False] = False
+    ) -> _Rows | _RowsWithErrors: ...
+    @typing.overload
+    def to_python(
+        self,
+        *,
+        preserve_errors: typing.Literal[False] = False,
+        empty_as_none: typing.Literal[True],
+    ) -> _RowsWithNone: ...
+    @typing.overload
+    def to_python(
+        self,
+        *,
+        preserve_errors: typing.Literal[True],
+        empty_as_none: typing.Literal[True],
+    ) -> _RowsWithBoth: ...
+    @typing.overload
+    def to_python(
+        self, *, preserve_errors: typing.Literal[False] = False, empty_as_none: bool
+    ) -> _Rows | _RowsWithNone: ...
+    @typing.overload
+    def to_python(
+        self, *, preserve_errors: bool = False, empty_as_none: bool
+    ) -> _Rows | _RowsWithErrors | _RowsWithNone | _RowsWithBoth: ...
 
 @typing.final
 class WorkbookProperties:
@@ -296,11 +458,21 @@ class CalamineWorkbook:
         exc_val: BaseException | None,
         exc_tb: types.TracebackType | None,
     ) -> None: ...
-    def get_sheet_by_name(self, name: str) -> CalamineSheet:
+    def get_sheet_by_name(
+        self,
+        name: str,
+        *,
+        load_merged_cells: bool = True,
+        load_hyperlinks: bool = False,
+    ) -> CalamineSheet:
         """Get worksheet by name.
 
         Args:
-            name(str): name of worksheet
+            name (str): name of worksheet.
+            load_merged_cells (bool): Set to False to skip merged cell ranges.
+                Omitting this argument emits a DeprecationWarning. The default
+                will change from True to False in a future release.
+            load_hyperlinks (bool): Load XLSX worksheet hyperlinks.
 
         Returns:
             CalamineSheet
@@ -308,13 +480,26 @@ class CalamineWorkbook:
         Raises:
             WorkbookClosed: If workbook already closed.
             WorksheetNotFound: If worksheet not found in workbook.
+            MergedCellsNotSupported: If load_merged_cells=True was explicitly
+                requested for an ODS workbook.
+            HyperlinksNotSupported: If load_hyperlinks=True for a non-XLSX workbook.
         """
 
-    def get_sheet_by_index(self, index: int) -> CalamineSheet:
+    def get_sheet_by_index(
+        self,
+        index: int,
+        *,
+        load_merged_cells: bool = True,
+        load_hyperlinks: bool = False,
+    ) -> CalamineSheet:
         """Get worksheet by index.
 
         Args:
-            index(int): index of worksheet
+            index (int): index of worksheet.
+            load_merged_cells (bool): Set to False to skip merged cell ranges.
+                Omitting this argument emits a DeprecationWarning. The default
+                will change from True to False in a future release.
+            load_hyperlinks (bool): Load XLSX worksheet hyperlinks.
 
         Returns:
             CalamineSheet
@@ -322,6 +507,9 @@ class CalamineWorkbook:
         Raises:
             WorkbookClosed: If workbook already closed.
             WorksheetNotFound: If worksheet not found in workbook.
+            MergedCellsNotSupported: If load_merged_cells=True was explicitly
+                requested for an ODS workbook.
+            HyperlinksNotSupported: If load_hyperlinks=True for a non-XLSX workbook.
         """
 
     def get_table_by_name(self, name: str) -> CalamineTable:
@@ -339,6 +527,10 @@ class CalamineWorkbook:
         """
 
 class CalamineError(Exception): ...
+class HyperlinksNotLoaded(CalamineError): ...
+class HyperlinksNotSupported(CalamineError): ...
+class MergedCellsNotLoaded(CalamineError): ...
+class MergedCellsNotSupported(CalamineError): ...
 class PasswordError(CalamineError): ...
 class WorksheetNotFound(CalamineError): ...
 class XmlError(CalamineError): ...
@@ -363,6 +555,13 @@ __all__ = [
     "CalamineSheet",
     "CalamineTable",
     "CalamineWorkbook",
+    "CellError",
+    "CellErrorType",
+    "Hyperlink",
+    "HyperlinksNotLoaded",
+    "HyperlinksNotSupported",
+    "MergedCellsNotLoaded",
+    "MergedCellsNotSupported",
     "PasswordError",
     "SheetMetadata",
     "SheetTypeEnum",

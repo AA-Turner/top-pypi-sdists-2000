@@ -135,13 +135,14 @@ class DataCellsFilterReference:
 @jsii.data_type(
     jsii_type="aws-cdk-lib.interfaces.aws_lakeformation.DataLakeSettingsReference",
     jsii_struct_bases=[],
-    name_mapping={"data_lake_settings_id": "dataLakeSettingsId"},
+    name_mapping={"catalog_id": "catalogId", "unique_id": "uniqueId"},
 )
 class DataLakeSettingsReference:
-    def __init__(self, *, data_lake_settings_id: builtins.str) -> None:
+    def __init__(self, *, catalog_id: builtins.str, unique_id: builtins.str) -> None:
         '''A reference to a DataLakeSettings resource.
 
-        :param data_lake_settings_id: The Id of the DataLakeSettings resource.
+        :param catalog_id: The CatalogId of the DataLakeSettings resource.
+        :param unique_id: The UniqueId of the DataLakeSettings resource.
 
         :exampleMetadata: fixture=_generated
 
@@ -152,21 +153,31 @@ class DataLakeSettingsReference:
             from aws_cdk.interfaces import aws_lakeformation as interfaces_lakeformation
             
             data_lake_settings_reference = interfaces_lakeformation.DataLakeSettingsReference(
-                data_lake_settings_id="dataLakeSettingsId"
+                catalog_id="catalogId",
+                unique_id="uniqueId"
             )
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__dbf7837c830af141c706ded9c4ec48a8571b2af65cdb877c8c2cc4bd128c065c)
-            check_type(argname="argument data_lake_settings_id", value=data_lake_settings_id, expected_type=type_hints["data_lake_settings_id"])
+            check_type(argname="argument catalog_id", value=catalog_id, expected_type=type_hints["catalog_id"])
+            check_type(argname="argument unique_id", value=unique_id, expected_type=type_hints["unique_id"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
-            "data_lake_settings_id": data_lake_settings_id,
+            "catalog_id": catalog_id,
+            "unique_id": unique_id,
         }
 
     @builtins.property
-    def data_lake_settings_id(self) -> builtins.str:
-        '''The Id of the DataLakeSettings resource.'''
-        result = self._values.get("data_lake_settings_id")
-        assert result is not None, "Required property 'data_lake_settings_id' is missing"
+    def catalog_id(self) -> builtins.str:
+        '''The CatalogId of the DataLakeSettings resource.'''
+        result = self._values.get("catalog_id")
+        assert result is not None, "Required property 'catalog_id' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def unique_id(self) -> builtins.str:
+        '''The UniqueId of the DataLakeSettings resource.'''
+        result = self._values.get("unique_id")
+        assert result is not None, "Required property 'unique_id' is missing"
         return typing.cast(builtins.str, result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -734,7 +745,8 @@ def _typecheckingstub__4481235e03c692964bec4e715dcfcea0a2dec7424d50d8336843422e1
 
 def _typecheckingstub__dbf7837c830af141c706ded9c4ec48a8571b2af65cdb877c8c2cc4bd128c065c(
     *,
-    data_lake_settings_id: builtins.str,
+    catalog_id: builtins.str,
+    unique_id: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

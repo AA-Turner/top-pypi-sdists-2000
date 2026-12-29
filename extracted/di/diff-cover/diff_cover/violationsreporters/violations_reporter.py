@@ -212,14 +212,9 @@ class XmlCoverageReporter(BaseViolationReporter):
         """
         # If we have not yet loaded this source file
         if src_path not in self._info_cache:
-            # We only want to keep violations that show up in each xml source.
-            # Thus, each time, we take the intersection.  However, to do this
-            # we must treat the first time as a special case and just add all
-            # the violations from the first xml report.
-            violations = None
-
-            # A line is measured if it is measured in any of the reports, so
-            # we take set union each time and can just start with the empty set
+            # A line is covered if any report covers it. A report that
+            # omits the line tells us nothing about its coverage.
+            covered = set()
             measured = set()
 
             # Loop through the files that contain the xml roots
@@ -268,28 +263,18 @@ class XmlCoverageReporter(BaseViolationReporter):
                                     {_hits: last_hit_number, _number: line_number}
                                 )
 
-                new_violations = {
-                    Violation(int(line.get(_number)), None)
+                # Keep the existing per-report rule for repeated line numbers:
+                # any violation on the line makes it uncovered in this report.
+                report_lines = {int(line.get(_number)) for line in line_nodes}
+                missed = {
+                    int(line.get(_number))
                     for line in line_nodes
                     if self._is_violation(line, _hits)
                 }
+                measured.update(report_lines)
+                covered.update(report_lines - missed)
 
-                # The first report defines the violations set. Each subsequent
-                # report narrows it, since we only keep violations that show up
-                # in every report.
-                if violations is None:
-                    violations = new_violations
-                else:
-                    violations = violations & new_violations
-
-                # Measured is the union of itself and the new measured
-                measured = measured | {int(line.get(_number)) for line in line_nodes}
-
-            # If we don't have any information about the source file,
-            # don't report any violations
-            if violations is None:
-                violations = set()
-
+            violations = {Violation(line, None) for line in measured - covered}
             self._info_cache[src_path] = (violations, measured)
 
     def _is_violation(self, line, hits_attr):
@@ -305,7 +290,8 @@ class XmlCoverageReporter(BaseViolationReporter):
 
     def _is_partial_branch(self, line):
         """Return whether a Cobertura `line` node is a partially covered branch."""
-        if line.get("branch") != "true":
+        # .NET tools (coverlet, dotnet-coverage) write "True"
+        if line.get("branch", "").lower() != "true":
             return False
         match = self._cobertura_condition_coverage_re.search(
             line.get("condition-coverage", "")
@@ -368,6 +354,9 @@ class LcovCoverageReporter(BaseViolationReporter):
         source_file = None
         with open(lcov_file, encoding="utf-8") as lcov:
             for line in lcov:
+                if not line.strip() or line.startswith("#"):
+                    # Blank line or comment
+                    continue
                 directive, _, content = line.strip().partition(":")
                 # we're only interested in file name and line coverage
                 if directive == "SF":
@@ -391,7 +380,10 @@ class LcovCoverageReporter(BaseViolationReporter):
                         lcov_report[source_file][line_no] = 0
                     lcov_report[source_file][line_no] += num_executions
                 elif directive == "BRDA":
-                    args = content.split(",")
+                    # BRDA:<line number>,<block>,<branch>,<taken>
+                    # The branch can be an expression that contains commas
+                    location, _, taken_count = content.rpartition(",")
+                    args = [*location.split(",", 2), taken_count]
                     if len(args) != 4:
                         raise ValueError(f"Unknown syntax in lcov report: {line}")
                     if source_file is None:
@@ -442,6 +434,9 @@ class LcovCoverageReporter(BaseViolationReporter):
                     "LF",  # Lines found
                     "BRF",  # Branches found
                     "BRH",  # Branches hit
+                    "MCDC",  # Condition (MC/DC) coverage
+                    "MCF",  # Conditions found
+                    "MCH",  # Conditions hit
                     "VER",  # Version
                     "FNL",  # Function line coverage (alternative format)
                     "FNA",  # Function name (alternative format)
@@ -495,14 +490,9 @@ class LcovCoverageReporter(BaseViolationReporter):
         """
         # If we have not yet loaded this source file
         if src_path not in self._info_cache:
-            # We only want to keep violations that show up in each xml source.
-            # Thus, each time, we take the intersection.  However, to do this
-            # we must treat the first time as a special case and just add all
-            # the violations from the first xml report.
-            violations = None
-
-            # A line is measured if it is measured in any of the reports, so
-            # we take set union each time and can just start with the empty set
+            # A line is covered if any report covers it. A report that
+            # omits the line tells us nothing about its coverage.
+            covered = set()
             measured = set()
 
             # Remove git_root from src_path for searching the correct filename
@@ -516,7 +506,6 @@ class LcovCoverageReporter(BaseViolationReporter):
             # search for `/home/user/work/diff-cover/other_package/some_file.py`
             src_abs_path = util.to_unix_path(GitPathTool.absolute_path(src_path))
 
-            # Loop through the files that contain the xml roots
             for lcov_document in self._lcov_roots:
                 src_search_path = src_abs_path
                 if src_search_path not in lcov_document:
@@ -524,42 +513,13 @@ class LcovCoverageReporter(BaseViolationReporter):
                 if src_search_path not in lcov_document:
                     continue
 
-                # First case, need to define violations initially
-                if violations is None:
-                    violations = {
-                        Violation(int(line_no), None)
-                        for line_no, num_executions in lcov_document[
-                            src_search_path
-                        ].items()
-                        if int(num_executions) == 0
-                    }
+                for line_no, hits in lcov_document[src_search_path].items():
+                    line = int(line_no)
+                    measured.add(line)
+                    if int(hits) != 0:
+                        covered.add(line)
 
-                # If we already have a violations set,
-                # take the intersection of the new
-                # violations set and its old self
-                else:
-                    violations = violations & {
-                        Violation(int(line_no), None)
-                        for line_no, num_executions in lcov_document[
-                            src_search_path
-                        ].items()
-                        if int(num_executions) == 0
-                    }
-
-                # Measured is the union of itself and the new measured
-                # measured = measured | {int(line.get(_number)) for line in line_nodes}
-                measured = measured | {
-                    int(line_no)
-                    for line_no, num_executions in lcov_document[
-                        src_search_path
-                    ].items()
-                }
-
-            # If we don't have any information about the source file,
-            # don't report any violations
-            if violations is None:
-                violations = set()
-
+            violations = {Violation(line, None) for line in measured - covered}
             self._info_cache[src_path] = (violations, measured)
 
     def violations(self, src_path):
@@ -657,6 +617,9 @@ jshint_driver = RegexBasedDriver(
     command=["jshint"],
     expression=r"^([^:]+): line (\d+), col \d+, (.*)$",
     command_to_check_install=["jshint", "-v"],
+    # jshint exit code is 2 if there are violations
+    # https://github.com/jshint/jshint/blob/main/src/cli.js
+    exit_codes=[0, 2],
 )
 
 shellcheck_driver = RegexBasedDriver(
@@ -676,10 +639,13 @@ class EslintDriver(RegexBasedDriver):
     def __init__(self):
         super().__init__(
             name="eslint",
-            supported_extensions=["js"],
+            supported_extensions=["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"],
             command=["eslint", "--format=compact"],
             expression=r"^([^:]+): line (\d+), col \d+, (.*)$",
             command_to_check_install=["eslint", "-v"],
+            # eslint exit code is 1 if there are errors
+            # https://eslint.org/docs/latest/use/command-line-interface#exit-codes
+            exit_codes=[0, 1],
         )
         self.report_root_path = None
 
@@ -767,7 +733,7 @@ class PylintDriver(QualityDriver):
         # Match lines of the form:
         # path/to/file.py:123: [C0111] Missing docstring
         # path/to/file.py:456: [C0111, Foo.bar] Missing docstring
-        self.multi_line_violation_regex = re.compile(r"==((?:\w|\.)+?):\[?(\d+)")
+        self.multi_line_violation_regex = re.compile(r"==(.+?):\[?(\d+)")
         self.dupe_code_violation_regex = re.compile(r"Similar lines in (\d+) files")
 
     def _process_dupe_code_violation(self, lines, current_line, message):
@@ -781,8 +747,9 @@ class PylintDriver(QualityDriver):
             for _ in range(int(message_match.group(1))):
                 current_line += 1
                 match = self.multi_line_violation_regex.match(lines[current_line])
-                src_path, l_number = match.groups()
-                src_paths.append((f"{src_path}.py", l_number))
+                # Pylint names the similar files by module, like `pkg.module`
+                module, l_number = match.groups()
+                src_paths.append((f"{module.replace('.', '/')}.py", l_number))
         return src_paths
 
     def parse_reports(self, reports):
@@ -856,11 +823,16 @@ class CppcheckDriver(QualityDriver):
             ["cppcheck", "--quiet"],
             output_stderr=True,
         )
-        # Errors look like:
+        # Errors look like this with cppcheck's default "gcc" template:
+        # src/foo.c:123:5: error: Array 'yolo[4]' accessed at index 4, which is out of bounds. [arrayIndexOutOfBounds]
+        # or like this with the old "cppcheck1" template:
         # [src/foo.c:123]: (error) Array 'yolo[4]' accessed at index 4, which is out of bounds.
         # Match for everything, including ":" in the file name (first capturing
         # group), in case there are pathological path names with ":"
-        self.cppcheck_expression = re.compile(r"^\[(.*?):(\d+)\]: (.*$)")
+        self.cppcheck_expressions = [
+            re.compile(r"^\[(.*?):(\d+)\]: (.*$)"),
+            re.compile(r"^(.*?):(\d+):\d+: (\w+: .*$)"),
+        ]
         self.command_to_check_install = ["cppcheck", "--version"]
 
     def parse_reports(self, reports):
@@ -876,7 +848,10 @@ class CppcheckDriver(QualityDriver):
             output_lines = report.splitlines()
 
             for line in output_lines:
-                match = self.cppcheck_expression.match(line)
+                for expression in self.cppcheck_expressions:
+                    match = expression.match(line)
+                    if match is not None:
+                        break
 
                 # Ignore any line that isn't matched
                 # (for example, snippets from the source code)

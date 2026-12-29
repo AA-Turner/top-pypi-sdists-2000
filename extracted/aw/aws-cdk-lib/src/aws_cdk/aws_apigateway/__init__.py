@@ -2624,8 +2624,8 @@ class AccessLogField(
     def context_path(cls) -> builtins.str:
         '''The request path.
 
-        For example, for a non-proxy request URL of https://{rest-api-id.execute-api.{region}.amazonaws.com/{stage}/root/child,
-        this value is /{stage}/root/child.
+        For example, for a non-proxy request URL of ``https://{rest-api-id}.execute-api.{region}.amazonaws.com/{stage}/root/child``,
+        this value is ``/{stage}/root/child``.
         '''
         return typing.cast(builtins.str, jsii.sinvoke(cls, "contextPath", []))
 
@@ -3039,45 +3039,48 @@ class ApiDefinition(
         cls,
         file: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "AssetApiDefinition":
         '''Loads the API specification from a local disk asset.
 
         :param file: -
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__931fac6af706dd0dae384cc682b2ecb066666ff6165060417e461a3920d8895e)
             check_type(argname="argument file", value=file, expected_type=type_hints["file"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         return typing.cast("AssetApiDefinition", jsii.sinvoke(cls, "fromAsset", [file, options]))
@@ -3138,7 +3141,7 @@ class ApiDefinition(
                                     }
                                 },
                                 "request_templates": {
-                                    "application/json": "{\"statusCode\": 200}"
+                                    "application/json": "{\\"statusCode\\": 200}"
                                 },
                                 "passthrough_behavior": "when_no_match",
                                 "type": "mock"
@@ -3579,44 +3582,47 @@ class AssetApiDefinition(
         self,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param path: -
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8d060d6bc8fc5b369cfe71dc05efc964aa6b083b674baa7dc17f1762a8d68421)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         jsii.create(self.__class__, self, [path, options])
@@ -16597,7 +16603,7 @@ class CognitoUserPoolsAuthorizerProps:
 
         :param cognito_user_pools: The user pools to associate with this authorizer.
         :param authorizer_name: An optional human friendly name for the authorizer. Note that, this is not the primary identifier of the authorizer. Default: - the unique construct ID
-        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: ``IdentitySource.header('Authorization')``
+        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: IdentitySource.header('Authorization')
         :param results_cache_ttl: How long APIGateway should cache the results. Max 1 hour. Disable caching by setting this to 0. Default: Duration.minutes(5)
 
         :exampleMetadata: infused
@@ -16656,7 +16662,7 @@ class CognitoUserPoolsAuthorizerProps:
         This is typically passed as part of the header, in which case
         this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token.
 
-        :default: ``IdentitySource.header('Authorization')``
+        :default: IdentitySource.header('Authorization')
 
         :see: https://docs.aws.amazon.com/apigateway/latest/api/API_CreateAuthorizer.html#apigw-CreateAuthorizer-request-identitySource
         '''
@@ -17878,7 +17884,7 @@ class GatewayResponseOptions:
                     "test-key": "'test-value'"
                 },
                 templates={
-                    "application/json": "{ \"message\": $context.error.messageString, \"statusCode\": \"488\", \"type\": \"$context.error.responseType\" }"
+                    "application/json": "{ \\"message\\": $context.error.messageString, \\"statusCode\\": \\"488\\", \\"type\\": \\"$context.error.responseType\\" }"
                 }
             )
         '''
@@ -18612,7 +18618,7 @@ class IResource(
         default_integration: typing.Optional["Integration"] = None,
         default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "ProxyResource":
-        '''Adds a greedy proxy resource ("{proxy+}") and an ANY method to this route.
+        '''Adds a greedy proxy resource ``("{proxy+}")`` and an ANY method to this route.
 
         :param any_method: Adds an "ANY" method to this resource. If set to ``false``, you will have to explicitly add methods to this resource after it's created. Default: true
         :param auto_configure_path_parameter: Automatically configure path parameter mapping for the proxy resource. When enabled, this property automatically configures both the method request and integration request to properly handle the proxy path parameter: - Adds ``method.request.path.proxy: true`` to method request parameters - Adds ``integration.request.path.proxy: 'method.request.path.proxy'`` to integration request parameters This matches the behavior of the AWS Console when creating proxy resources and eliminates the need to manually configure path parameters. This is meant for integrations whose URI uses ``{proxy}``, such as HTTP integrations. Lambda proxy (``AWS_PROXY``) integrations do not need it, as Lambda already receives the full request path. The mapping is added even when the integration URI has no ``{proxy}``. Mock integrations are left unchanged. When the proxy is added to the root resource, the method that is also added to the root has no ``{proxy}`` path parameter, so it is not configured. Default: false
@@ -18834,7 +18840,7 @@ class _IResourceProxy(
         default_integration: typing.Optional["Integration"] = None,
         default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "ProxyResource":
-        '''Adds a greedy proxy resource ("{proxy+}") and an ANY method to this route.
+        '''Adds a greedy proxy resource ``("{proxy+}")`` and an ANY method to this route.
 
         :param any_method: Adds an "ANY" method to this resource. If set to ``false``, you will have to explicitly add methods to this resource after it's created. Default: true
         :param auto_configure_path_parameter: Automatically configure path parameter mapping for the proxy resource. When enabled, this property automatically configures both the method request and integration request to properly handle the proxy path parameter: - Adds ``method.request.path.proxy: true`` to method request parameters - Adds ``integration.request.path.proxy: 'method.request.path.proxy'`` to integration request parameters This matches the behavior of the AWS Console when creating proxy resources and eliminates the need to manually configure path parameters. This is meant for integrations whose URI uses ``{proxy}``, such as HTTP integrations. Lambda proxy (``AWS_PROXY``) integrations do not need it, as Lambda already receives the full request path. The mapping is added even when the integration URI has no ``{proxy}``. Mock integrations are left unchanged. When the proxy is added to the root resource, the method that is also added to the root has no ``{proxy}`` path parameter, so it is not configured. Default: false
@@ -19767,7 +19773,7 @@ class IntegrationOptions:
                         ],
                         passthrough_behavior=PassthroughBehavior.NEVER,
                         request_templates={
-                            "application/json": "{ \"statusCode\": 200 }"
+                            "application/json": "{ \\"statusCode\\": 200 }"
                         }
                     ),
                         method_responses=[MethodResponse(status_code="200")
@@ -22263,11 +22269,11 @@ class Method(
     def method_arn(self) -> builtins.str:
         '''Returns an execute-api ARN for this method:.
 
-        arn:aws:execute-api:{region}:{account}:{restApiId}/{stage}/{method}/{path}
+        ``arn:aws:execute-api:{region}:{account}:{restApiId}/{stage}/{method}/{path}``
 
-        NOTE: {stage} will refer to the ``restApi.deploymentStage``, which will
+        NOTE: ``{stage}`` will refer to the ``restApi.deploymentStage``, which will
         automatically set if auto-deploy is enabled, or can be explicitly assigned.
-        When not configured, {stage} will be set to '*', as a shorthand for 'all stages'.
+        When not configured, ``{stage}`` will be set to '*', as a shorthand for 'all stages'.
 
         :attribute: true
         '''
@@ -23088,7 +23094,7 @@ class MockIntegration(
             ],
             passthrough_behavior=PassthroughBehavior.NEVER,
             request_templates={
-                "application/json": "{ \"statusCode\": 200 }"
+                "application/json": "{ \\"statusCode\\": 200 }"
             }
         ),
             method_responses=[MethodResponse(status_code="200")
@@ -23101,7 +23107,7 @@ class MockIntegration(
             ],
             passthrough_behavior=PassthroughBehavior.NEVER,
             request_templates={
-                "application/json": "{ \"statusCode\": 200 }"
+                "application/json": "{ \\"statusCode\\": 200 }"
             }
         ),
             method_responses=[MethodResponse(status_code="200")
@@ -23223,7 +23229,7 @@ class Model(
         :param scope: -
         :param id: -
         :param rest_api: The rest API that this model is part of. The reason we need the RestApi object itself and not just the ID is because the model is being tracked by the top-level RestApi object for the purpose of calculating its hash to determine the ID of the deployment. This allows us to automatically update the deployment when the model of the REST API changes.
-        :param schema: The schema to use to transform data to one or more output formats. Specify null ({}) if you don't want to specify a schema.
+        :param schema: The schema to use to transform data to one or more output formats. Specify null ``({})`` if you don't want to specify a schema.
         :param content_type: The content type for the model. You can also force a content type in the request or response model mapping. Default: 'application/json'
         :param description: A description that identifies this model. Default: None
         :param model_name: A name for the model. Important If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. Default: If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the model name. For more information, see Name Type.
@@ -23272,14 +23278,14 @@ class Model(
         JSON responses from an integration to what is returned to a client,
         where strong typing is not required. In the absence of any defined
         model, the Empty model will be used to return the response payload
-        unmapped.
+        unmapped::
 
-        Definition
-        {
-        "$schema" : "http://json-schema.org/draft-04/schema#",
-        "title" : "Empty Schema",
-        "type" : "object"
-        }
+           Definition
+           {
+             "$schema" : "http://json-schema.org/draft-04/schema#",
+             "title" : "Empty Schema",
+             "type" : "object"
+           }
 
         :see: https://docs.amazonaws.cn/en_us/apigateway/latest/developerguide/models-mappings.html#models-mappings-models
         '''
@@ -23293,17 +23299,17 @@ class Model(
 
         This can be used for mapping
         error JSON responses from an integration to a client, where a simple
-        generic message field is sufficient to map and return an error payload.
+        generic message field is sufficient to map and return an error payload::
 
-        Definition
-        {
-        "$schema" : "http://json-schema.org/draft-04/schema#",
-        "title" : "Error Schema",
-        "type" : "object",
-        "properties" : {
-        "message" : { "type" : "string" }
-        }
-        }
+           Definition
+           {
+             "$schema" : "http://json-schema.org/draft-04/schema#",
+             "title" : "Error Schema",
+             "type" : "object",
+             "properties" : {
+               "message" : { "type" : "string" }
+             }
+           }
         '''
         return typing.cast("IModel", jsii.sget(cls, "ERROR_MODEL"))
 
@@ -23344,7 +23350,7 @@ class ModelOptions:
         model_name: typing.Optional[builtins.str] = None,
     ) -> None:
         '''
-        :param schema: The schema to use to transform data to one or more output formats. Specify null ({}) if you don't want to specify a schema.
+        :param schema: The schema to use to transform data to one or more output formats. Specify null ``({})`` if you don't want to specify a schema.
         :param content_type: The content type for the model. You can also force a content type in the request or response model mapping. Default: 'application/json'
         :param description: A description that identifies this model. Default: None
         :param model_name: A name for the model. Important If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. Default: If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the model name. For more information, see Name Type.
@@ -23408,7 +23414,7 @@ class ModelOptions:
     def schema(self) -> "JsonSchema":
         '''The schema to use to transform data to one or more output formats.
 
-        Specify null ({}) if you don't want to specify a schema.
+        Specify null ``({})`` if you don't want to specify a schema.
         '''
         result = self._values.get("schema")
         assert result is not None, "Required property 'schema' is missing"
@@ -23489,7 +23495,7 @@ class ModelProps(ModelOptions):
         rest_api: "IRestApi",
     ) -> None:
         '''
-        :param schema: The schema to use to transform data to one or more output formats. Specify null ({}) if you don't want to specify a schema.
+        :param schema: The schema to use to transform data to one or more output formats. Specify null ``({})`` if you don't want to specify a schema.
         :param content_type: The content type for the model. You can also force a content type in the request or response model mapping. Default: 'application/json'
         :param description: A description that identifies this model. Default: None
         :param model_name: A name for the model. Important If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. Default: If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the model name. For more information, see Name Type.
@@ -23587,7 +23593,7 @@ class ModelProps(ModelOptions):
     def schema(self) -> "JsonSchema":
         '''The schema to use to transform data to one or more output formats.
 
-        Specify null ({}) if you don't want to specify a schema.
+        Specify null ``({})`` if you don't want to specify a schema.
         '''
         result = self._values.get("schema")
         assert result is not None, "Required property 'schema' is missing"
@@ -23703,7 +23709,7 @@ class PassthroughBehavior(enum.Enum):
             ],
             passthrough_behavior=PassthroughBehavior.NEVER,
             request_templates={
-                "application/json": "{ \"statusCode\": 200 }"
+                "application/json": "{ \\"statusCode\\": 200 }"
             }
         ),
             method_responses=[MethodResponse(status_code="200")
@@ -23716,7 +23722,7 @@ class PassthroughBehavior(enum.Enum):
             ],
             passthrough_behavior=PassthroughBehavior.NEVER,
             request_templates={
-                "application/json": "{ \"statusCode\": 200 }"
+                "application/json": "{ \\"statusCode\\": 200 }"
             }
         ),
             method_responses=[MethodResponse(status_code="200")
@@ -25076,7 +25082,7 @@ class ResourceBase(
         default_integration: typing.Optional["Integration"] = None,
         default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "ProxyResource":
-        '''Adds a greedy proxy resource ("{proxy+}") and an ANY method to this route.
+        '''Adds a greedy proxy resource ``("{proxy+}")`` and an ANY method to this route.
 
         :param any_method: Adds an "ANY" method to this resource. If set to ``false``, you will have to explicitly add methods to this resource after it's created. Default: true
         :param auto_configure_path_parameter: Automatically configure path parameter mapping for the proxy resource. When enabled, this property automatically configures both the method request and integration request to properly handle the proxy path parameter: - Adds ``method.request.path.proxy: true`` to method request parameters - Adds ``integration.request.path.proxy: 'method.request.path.proxy'`` to integration request parameters This matches the behavior of the AWS Console when creating proxy resources and eliminates the need to manually configure path parameters. This is meant for integrations whose URI uses ``{proxy}``, such as HTTP integrations. Lambda proxy (``AWS_PROXY``) integrations do not need it, as Lambda already receives the full request path. The mapping is added even when the integration URI has no ``{proxy}``. Mock integrations are left unchanged. When the proxy is added to the root resource, the method that is also added to the root has no ``{proxy}`` path parameter, so it is not configured. Default: false
@@ -25382,7 +25388,7 @@ class ResourceProps(ResourceOptions):
         :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
         :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
         :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
-        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or a ``RestApi`` object here.
+        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
         :param path_part: A path name for the resource.
 
         :exampleMetadata: fixture=_generated
@@ -25506,7 +25512,7 @@ class ResourceProps(ResourceOptions):
         '''The parent resource of this resource.
 
         You can either pass another
-        ``Resource`` object or a ``RestApi`` object here.
+        ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
         '''
         result = self._values.get("parent")
         assert result is not None, "Required property 'parent' is missing"
@@ -25576,7 +25582,7 @@ class ResponseType(
                 "test-key": "'test-value'"
             },
             templates={
-                "application/json": "{ \"message\": $context.error.messageString, \"statusCode\": \"488\", \"type\": \"$context.error.responseType\" }"
+                "application/json": "{ \\"message\\": $context.error.messageString, \\"statusCode\\": \\"488\\", \\"type\\": \\"$context.error.responseType\\" }"
             }
         )
     '''
@@ -25838,7 +25844,7 @@ class RestApiAttributes:
                         )],
                         passthrough_behavior=PassthroughBehavior.NEVER,
                         request_templates={
-                            "application/json": "{ \"statusCode\": 200 }"
+                            "application/json": "{ \\"statusCode\\": 200 }"
                         }
                     ),
                         method_responses=[MethodResponse(status_code="200")]
@@ -25862,7 +25868,7 @@ class RestApiAttributes:
                         )],
                         passthrough_behavior=PassthroughBehavior.NEVER,
                         request_templates={
-                            "application/json": "{ \"statusCode\": 200 }"
+                            "application/json": "{ \\"statusCode\\": 200 }"
                         }
                     ),
                         method_responses=[MethodResponse(status_code="200")]
@@ -27203,11 +27209,8 @@ class RestApiMode(enum.Enum):
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_apigateway.RestApiProps",
-    jsii_struct_bases=[ResourceOptions, RestApiBaseProps],
+    jsii_struct_bases=[RestApiBaseProps, ResourceOptions],
     name_mapping={
-        "default_cors_preflight_options": "defaultCorsPreflightOptions",
-        "default_integration": "defaultIntegration",
-        "default_method_options": "defaultMethodOptions",
         "cloud_watch_role": "cloudWatchRole",
         "cloud_watch_role_removal_policy": "cloudWatchRoleRemovalPolicy",
         "deploy": "deploy",
@@ -27223,6 +27226,9 @@ class RestApiMode(enum.Enum):
         "policy": "policy",
         "rest_api_name": "restApiName",
         "retain_deployments": "retainDeployments",
+        "default_cors_preflight_options": "defaultCorsPreflightOptions",
+        "default_integration": "defaultIntegration",
+        "default_method_options": "defaultMethodOptions",
         "api_key_source_type": "apiKeySourceType",
         "binary_media_types": "binaryMediaTypes",
         "clone_from": "cloneFrom",
@@ -27230,13 +27236,10 @@ class RestApiMode(enum.Enum):
         "minimum_compression_size": "minimumCompressionSize",
     },
 )
-class RestApiProps(ResourceOptions, RestApiBaseProps):
+class RestApiProps(RestApiBaseProps, ResourceOptions):
     def __init__(
         self,
         *,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -27252,6 +27255,9 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         api_key_source_type: typing.Optional["ApiKeySourceType"] = None,
         binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         clone_from: typing.Optional["IRestApi"] = None,
@@ -27260,9 +27266,6 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
     ) -> None:
         '''Props to create a new instance of RestApi.
 
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -27278,6 +27281,9 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param api_key_source_type: The source of the API key for metering requests according to a usage plan. Default: - Metering is disabled.
         :param binary_media_types: The list of binary media mime-types that are supported by the RestApi resource, such as "image/png" or "application/octet-stream". Default: - RestApi supports only UTF-8-encoded text payloads.
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
@@ -27308,21 +27314,18 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
                 )
             )
         '''
-        if isinstance(default_cors_preflight_options, dict):
-            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
-        if isinstance(default_method_options, dict):
-            default_method_options = MethodOptions(**default_method_options)
         if isinstance(deploy_options, dict):
             deploy_options = StageOptions(**deploy_options)
         if isinstance(domain_name, dict):
             domain_name = DomainNameOptions(**domain_name)
         if isinstance(endpoint_configuration, dict):
             endpoint_configuration = EndpointConfiguration(**endpoint_configuration)
+        if isinstance(default_cors_preflight_options, dict):
+            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
+        if isinstance(default_method_options, dict):
+            default_method_options = MethodOptions(**default_method_options)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__edb4c50a5394bb1e1b27cdf2e1b593a161a3d26d31adcd03f57d290d61487b80)
-            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
-            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
-            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument cloud_watch_role", value=cloud_watch_role, expected_type=type_hints["cloud_watch_role"])
             check_type(argname="argument cloud_watch_role_removal_policy", value=cloud_watch_role_removal_policy, expected_type=type_hints["cloud_watch_role_removal_policy"])
             check_type(argname="argument deploy", value=deploy, expected_type=type_hints["deploy"])
@@ -27338,18 +27341,15 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
             check_type(argname="argument policy", value=policy, expected_type=type_hints["policy"])
             check_type(argname="argument rest_api_name", value=rest_api_name, expected_type=type_hints["rest_api_name"])
             check_type(argname="argument retain_deployments", value=retain_deployments, expected_type=type_hints["retain_deployments"])
+            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
+            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
+            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument api_key_source_type", value=api_key_source_type, expected_type=type_hints["api_key_source_type"])
             check_type(argname="argument binary_media_types", value=binary_media_types, expected_type=type_hints["binary_media_types"])
             check_type(argname="argument clone_from", value=clone_from, expected_type=type_hints["clone_from"])
             check_type(argname="argument min_compression_size", value=min_compression_size, expected_type=type_hints["min_compression_size"])
             check_type(argname="argument minimum_compression_size", value=minimum_compression_size, expected_type=type_hints["minimum_compression_size"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
-        if default_cors_preflight_options is not None:
-            self._values["default_cors_preflight_options"] = default_cors_preflight_options
-        if default_integration is not None:
-            self._values["default_integration"] = default_integration
-        if default_method_options is not None:
-            self._values["default_method_options"] = default_method_options
         if cloud_watch_role is not None:
             self._values["cloud_watch_role"] = cloud_watch_role
         if cloud_watch_role_removal_policy is not None:
@@ -27380,6 +27380,12 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
             self._values["rest_api_name"] = rest_api_name
         if retain_deployments is not None:
             self._values["retain_deployments"] = retain_deployments
+        if default_cors_preflight_options is not None:
+            self._values["default_cors_preflight_options"] = default_cors_preflight_options
+        if default_integration is not None:
+            self._values["default_integration"] = default_integration
+        if default_method_options is not None:
+            self._values["default_method_options"] = default_method_options
         if api_key_source_type is not None:
             self._values["api_key_source_type"] = api_key_source_type
         if binary_media_types is not None:
@@ -27390,35 +27396,6 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
             self._values["min_compression_size"] = min_compression_size
         if minimum_compression_size is not None:
             self._values["minimum_compression_size"] = minimum_compression_size
-
-    @builtins.property
-    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
-        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
-
-        You can add CORS at the resource-level using ``addCorsPreflight``.
-
-        :default: - CORS is disabled
-        '''
-        result = self._values.get("default_cors_preflight_options")
-        return typing.cast(typing.Optional["CorsOptions"], result)
-
-    @builtins.property
-    def default_integration(self) -> typing.Optional["Integration"]:
-        '''An integration to use as a default for all methods created within this API unless an integration is specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_integration")
-        return typing.cast(typing.Optional["Integration"], result)
-
-    @builtins.property
-    def default_method_options(self) -> typing.Optional["MethodOptions"]:
-        '''Method options to use as a default for all methods created within this API unless custom options are specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_method_options")
-        return typing.cast(typing.Optional["MethodOptions"], result)
 
     @builtins.property
     def cloud_watch_role(self) -> typing.Optional[builtins.bool]:
@@ -27592,6 +27569,35 @@ class RestApiProps(ResourceOptions, RestApiBaseProps):
         '''
         result = self._values.get("retain_deployments")
         return typing.cast(typing.Optional[builtins.bool], result)
+
+    @builtins.property
+    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
+        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
+
+        You can add CORS at the resource-level using ``addCorsPreflight``.
+
+        :default: - CORS is disabled
+        '''
+        result = self._values.get("default_cors_preflight_options")
+        return typing.cast(typing.Optional["CorsOptions"], result)
+
+    @builtins.property
+    def default_integration(self) -> typing.Optional["Integration"]:
+        '''An integration to use as a default for all methods created within this API unless an integration is specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_integration")
+        return typing.cast(typing.Optional["Integration"], result)
+
+    @builtins.property
+    def default_method_options(self) -> typing.Optional["MethodOptions"]:
+        '''Method options to use as a default for all methods created within this API unless custom options are specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_method_options")
+        return typing.cast(typing.Optional["MethodOptions"], result)
 
     @builtins.property
     def api_key_source_type(self) -> typing.Optional["ApiKeySourceType"]:
@@ -29199,7 +29205,7 @@ class StageBase(
     def stage_arn(self) -> builtins.str:
         '''Returns the resource ARN for this stage:.
 
-        arn:aws:apigateway:{region}::/restapis/{restApiId}/stages/{stageName}
+        ``arn:aws:apigateway:{region}::/restapis/{restApiId}/stages/{stageName}``
 
         Note that this is separate from the execute-api ARN for methods and resources
         within this stage.
@@ -30059,11 +30065,11 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
         :param response_transfer_mode: The response transfer mode for the integration. To enable response streaming, set this value to ``ResponseTransferMode.STREAM``. Default: ResponseTransferMode.BUFFERED
         :param timeout: The maximum amount of time an integration will run before it returns without a response. By default, the value must be between 50 milliseconds and 29 seconds. The upper bound can be increased for regional and private Rest APIs only, via a quota increase request for your account. This increase might require a reduction in your account-level throttle quota limit. See {@link https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html | Amazon API Gateway quotas} for more details. Default: Duration.seconds(29)
         :param vpc_link: The VpcLink used for the integration. Required if connectionType is VPC_LINK
-        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``: { "body": {}, "authorizer": { "key": "value" } } Default: false
-        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
-        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
-        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``: { "body": {}, "querystring": { "key": "value" } } Default: true
-        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
+        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``:: { "body": {}, "authorizer": { "key": "value" } } Default: false
+        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``:: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
+        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``:: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
+        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``:: { "body": {}, "querystring": { "key": "value" } } Default: true
+        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``:: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
         :param use_default_method_responses: Whether to add default response models with 200, 400, and 500 status codes to the method. Default: true
 
         :exampleMetadata: fixture=_generated
@@ -30360,14 +30366,14 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
     def authorizer(self) -> typing.Optional[builtins.bool]:
         '''If the whole authorizer object, including custom context values should be in the execution input.
 
-        The execution input will include a new key ``authorizer``:
+        The execution input will include a new key ``authorizer``::
 
-        {
-        "body": {},
-        "authorizer": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "authorizer": {
+               "key": "value"
+             }
+           }
 
         :default: false
         '''
@@ -30378,15 +30384,15 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
     def headers(self) -> typing.Optional[builtins.bool]:
         '''Check if header is to be included inside the execution input.
 
-        The execution input will include a new key ``headers``:
+        The execution input will include a new key ``headers``::
 
-        {
-        "body": {},
-        "headers": {
-        "header1": "value",
-        "header2": "value"
-        }
-        }
+           {
+             "body": {},
+             "headers": {
+                "header1": "value",
+                "header2": "value"
+             }
+           }
 
         :default: false
         '''
@@ -30397,14 +30403,14 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
     def path(self) -> typing.Optional[builtins.bool]:
         '''Check if path is to be included inside the execution input.
 
-        The execution input will include a new key ``path``:
+        The execution input will include a new key ``path``::
 
-        {
-        "body": {},
-        "path": {
-        "resourceName": "resourceValue"
-        }
-        }
+           {
+             "body": {},
+             "path": {
+               "resourceName": "resourceValue"
+             }
+           }
 
         :default: true
         '''
@@ -30415,14 +30421,14 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
     def querystring(self) -> typing.Optional[builtins.bool]:
         '''Check if querystring is to be included inside the execution input.
 
-        The execution input will include a new key ``queryString``:
+        The execution input will include a new key ``queryString``::
 
-        {
-        "body": {},
-        "querystring": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "querystring": {
+               "key": "value"
+             }
+           }
 
         :default: true
         '''
@@ -30433,14 +30439,14 @@ class StepFunctionsExecutionIntegrationOptions(IntegrationOptions):
     def request_context(self) -> typing.Optional["RequestContext"]:
         '''Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc.
 
-        The execution input will include a new key ``requestContext``:
+        The execution input will include a new key ``requestContext``::
 
-        {
-        "body": {},
-        "requestContext": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "requestContext": {
+                 "key": "value"
+             }
+           }
 
         :default: - all parameters within request context will be set as false
         '''
@@ -30521,11 +30527,11 @@ class StepFunctionsIntegration(
         '''Integrates a Synchronous Express State Machine from AWS Step Functions to an API Gateway method.
 
         :param state_machine: -
-        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``: { "body": {}, "authorizer": { "key": "value" } } Default: false
-        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
-        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
-        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``: { "body": {}, "querystring": { "key": "value" } } Default: true
-        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
+        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``:: { "body": {}, "authorizer": { "key": "value" } } Default: false
+        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``:: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
+        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``:: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
+        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``:: { "body": {}, "querystring": { "key": "value" } } Default: true
+        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``:: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
         :param use_default_method_responses: Whether to add default response models with 200, 400, and 500 status codes to the method. Default: true
         :param cache_key_parameters: A list of request parameters whose values are to be cached. It determines request parameters that will make it into the cache key.
         :param cache_namespace: An API-specific tag group of related cached parameters.
@@ -30585,9 +30591,6 @@ class StepFunctionsIntegration(
     jsii_type="aws-cdk-lib.aws_apigateway.StepFunctionsRestApiProps",
     jsii_struct_bases=[RestApiProps],
     name_mapping={
-        "default_cors_preflight_options": "defaultCorsPreflightOptions",
-        "default_integration": "defaultIntegration",
-        "default_method_options": "defaultMethodOptions",
         "cloud_watch_role": "cloudWatchRole",
         "cloud_watch_role_removal_policy": "cloudWatchRoleRemovalPolicy",
         "deploy": "deploy",
@@ -30603,6 +30606,9 @@ class StepFunctionsIntegration(
         "policy": "policy",
         "rest_api_name": "restApiName",
         "retain_deployments": "retainDeployments",
+        "default_cors_preflight_options": "defaultCorsPreflightOptions",
+        "default_integration": "defaultIntegration",
+        "default_method_options": "defaultMethodOptions",
         "api_key_source_type": "apiKeySourceType",
         "binary_media_types": "binaryMediaTypes",
         "clone_from": "cloneFrom",
@@ -30622,9 +30628,6 @@ class StepFunctionsRestApiProps(RestApiProps):
     def __init__(
         self,
         *,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -30640,6 +30643,9 @@ class StepFunctionsRestApiProps(RestApiProps):
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         api_key_source_type: typing.Optional["ApiKeySourceType"] = None,
         binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         clone_from: typing.Optional["IRestApi"] = None,
@@ -30656,9 +30662,6 @@ class StepFunctionsRestApiProps(RestApiProps):
     ) -> None:
         '''Properties for StepFunctionsRestApi.
 
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -30674,17 +30677,20 @@ class StepFunctionsRestApiProps(RestApiProps):
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param api_key_source_type: The source of the API key for metering requests according to a usage plan. Default: - Metering is disabled.
         :param binary_media_types: The list of binary media mime-types that are supported by the RestApi resource, such as "image/png" or "application/octet-stream". Default: - RestApi supports only UTF-8-encoded text payloads.
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
         :param min_compression_size: A Size(in bytes, kibibytes, mebibytes etc) that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
         :param minimum_compression_size: (deprecated) A nullable integer that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
         :param state_machine: The default State Machine that handles all requests from this API. This stateMachine will be used as the default integration for all methods in this API, unless specified otherwise in ``addMethod``.
-        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``: { "body": {}, "authorizer": { "key": "value" } } Default: false
-        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
-        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
-        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``: { "body": {}, "querystring": { "key": "value" } } Default: true
-        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
+        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``:: { "body": {}, "authorizer": { "key": "value" } } Default: false
+        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``:: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
+        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``:: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
+        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``:: { "body": {}, "querystring": { "key": "value" } } Default: true
+        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``:: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
         :param role: An IAM role that API Gateway will assume to start the execution of the state machine. Default: - a new role is created
         :param use_default_method_responses: Whether to add default response models with 200, 400, and 500 status codes to the method. Default: true
 
@@ -30700,23 +30706,20 @@ class StepFunctionsRestApiProps(RestApiProps):
                 use_default_method_responses=False
             )
         '''
-        if isinstance(default_cors_preflight_options, dict):
-            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
-        if isinstance(default_method_options, dict):
-            default_method_options = MethodOptions(**default_method_options)
         if isinstance(deploy_options, dict):
             deploy_options = StageOptions(**deploy_options)
         if isinstance(domain_name, dict):
             domain_name = DomainNameOptions(**domain_name)
         if isinstance(endpoint_configuration, dict):
             endpoint_configuration = EndpointConfiguration(**endpoint_configuration)
+        if isinstance(default_cors_preflight_options, dict):
+            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
+        if isinstance(default_method_options, dict):
+            default_method_options = MethodOptions(**default_method_options)
         if isinstance(request_context, dict):
             request_context = RequestContext(**request_context)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7ea75392d4f0b942659ba0c4985da0e39fb4b27fe67d648c8b71b2efe65176be)
-            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
-            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
-            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument cloud_watch_role", value=cloud_watch_role, expected_type=type_hints["cloud_watch_role"])
             check_type(argname="argument cloud_watch_role_removal_policy", value=cloud_watch_role_removal_policy, expected_type=type_hints["cloud_watch_role_removal_policy"])
             check_type(argname="argument deploy", value=deploy, expected_type=type_hints["deploy"])
@@ -30732,6 +30735,9 @@ class StepFunctionsRestApiProps(RestApiProps):
             check_type(argname="argument policy", value=policy, expected_type=type_hints["policy"])
             check_type(argname="argument rest_api_name", value=rest_api_name, expected_type=type_hints["rest_api_name"])
             check_type(argname="argument retain_deployments", value=retain_deployments, expected_type=type_hints["retain_deployments"])
+            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
+            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
+            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument api_key_source_type", value=api_key_source_type, expected_type=type_hints["api_key_source_type"])
             check_type(argname="argument binary_media_types", value=binary_media_types, expected_type=type_hints["binary_media_types"])
             check_type(argname="argument clone_from", value=clone_from, expected_type=type_hints["clone_from"])
@@ -30748,12 +30754,6 @@ class StepFunctionsRestApiProps(RestApiProps):
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "state_machine": state_machine,
         }
-        if default_cors_preflight_options is not None:
-            self._values["default_cors_preflight_options"] = default_cors_preflight_options
-        if default_integration is not None:
-            self._values["default_integration"] = default_integration
-        if default_method_options is not None:
-            self._values["default_method_options"] = default_method_options
         if cloud_watch_role is not None:
             self._values["cloud_watch_role"] = cloud_watch_role
         if cloud_watch_role_removal_policy is not None:
@@ -30784,6 +30784,12 @@ class StepFunctionsRestApiProps(RestApiProps):
             self._values["rest_api_name"] = rest_api_name
         if retain_deployments is not None:
             self._values["retain_deployments"] = retain_deployments
+        if default_cors_preflight_options is not None:
+            self._values["default_cors_preflight_options"] = default_cors_preflight_options
+        if default_integration is not None:
+            self._values["default_integration"] = default_integration
+        if default_method_options is not None:
+            self._values["default_method_options"] = default_method_options
         if api_key_source_type is not None:
             self._values["api_key_source_type"] = api_key_source_type
         if binary_media_types is not None:
@@ -30808,35 +30814,6 @@ class StepFunctionsRestApiProps(RestApiProps):
             self._values["role"] = role
         if use_default_method_responses is not None:
             self._values["use_default_method_responses"] = use_default_method_responses
-
-    @builtins.property
-    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
-        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
-
-        You can add CORS at the resource-level using ``addCorsPreflight``.
-
-        :default: - CORS is disabled
-        '''
-        result = self._values.get("default_cors_preflight_options")
-        return typing.cast(typing.Optional["CorsOptions"], result)
-
-    @builtins.property
-    def default_integration(self) -> typing.Optional["Integration"]:
-        '''An integration to use as a default for all methods created within this API unless an integration is specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_integration")
-        return typing.cast(typing.Optional["Integration"], result)
-
-    @builtins.property
-    def default_method_options(self) -> typing.Optional["MethodOptions"]:
-        '''Method options to use as a default for all methods created within this API unless custom options are specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_method_options")
-        return typing.cast(typing.Optional["MethodOptions"], result)
 
     @builtins.property
     def cloud_watch_role(self) -> typing.Optional[builtins.bool]:
@@ -31012,6 +30989,35 @@ class StepFunctionsRestApiProps(RestApiProps):
         return typing.cast(typing.Optional[builtins.bool], result)
 
     @builtins.property
+    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
+        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
+
+        You can add CORS at the resource-level using ``addCorsPreflight``.
+
+        :default: - CORS is disabled
+        '''
+        result = self._values.get("default_cors_preflight_options")
+        return typing.cast(typing.Optional["CorsOptions"], result)
+
+    @builtins.property
+    def default_integration(self) -> typing.Optional["Integration"]:
+        '''An integration to use as a default for all methods created within this API unless an integration is specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_integration")
+        return typing.cast(typing.Optional["Integration"], result)
+
+    @builtins.property
+    def default_method_options(self) -> typing.Optional["MethodOptions"]:
+        '''Method options to use as a default for all methods created within this API unless custom options are specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_method_options")
+        return typing.cast(typing.Optional["MethodOptions"], result)
+
+    @builtins.property
     def api_key_source_type(self) -> typing.Optional["ApiKeySourceType"]:
         '''The source of the API key for metering requests according to a usage plan.
 
@@ -31085,14 +31091,14 @@ class StepFunctionsRestApiProps(RestApiProps):
     def authorizer(self) -> typing.Optional[builtins.bool]:
         '''If the whole authorizer object, including custom context values should be in the execution input.
 
-        The execution input will include a new key ``authorizer``:
+        The execution input will include a new key ``authorizer``::
 
-        {
-        "body": {},
-        "authorizer": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "authorizer": {
+               "key": "value"
+             }
+           }
 
         :default: false
         '''
@@ -31103,15 +31109,15 @@ class StepFunctionsRestApiProps(RestApiProps):
     def headers(self) -> typing.Optional[builtins.bool]:
         '''Check if header is to be included inside the execution input.
 
-        The execution input will include a new key ``headers``:
+        The execution input will include a new key ``headers``::
 
-        {
-        "body": {},
-        "headers": {
-        "header1": "value",
-        "header2": "value"
-        }
-        }
+           {
+             "body": {},
+             "headers": {
+                "header1": "value",
+                "header2": "value"
+             }
+           }
 
         :default: false
         '''
@@ -31122,14 +31128,14 @@ class StepFunctionsRestApiProps(RestApiProps):
     def path(self) -> typing.Optional[builtins.bool]:
         '''Check if path is to be included inside the execution input.
 
-        The execution input will include a new key ``path``:
+        The execution input will include a new key ``path``::
 
-        {
-        "body": {},
-        "path": {
-        "resourceName": "resourceValue"
-        }
-        }
+           {
+             "body": {},
+             "path": {
+               "resourceName": "resourceValue"
+             }
+           }
 
         :default: true
         '''
@@ -31140,14 +31146,14 @@ class StepFunctionsRestApiProps(RestApiProps):
     def querystring(self) -> typing.Optional[builtins.bool]:
         '''Check if querystring is to be included inside the execution input.
 
-        The execution input will include a new key ``queryString``:
+        The execution input will include a new key ``queryString``::
 
-        {
-        "body": {},
-        "querystring": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "querystring": {
+               "key": "value"
+             }
+           }
 
         :default: true
         '''
@@ -31158,14 +31164,14 @@ class StepFunctionsRestApiProps(RestApiProps):
     def request_context(self) -> typing.Optional["RequestContext"]:
         '''Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc.
 
-        The execution input will include a new key ``requestContext``:
+        The execution input will include a new key ``requestContext``::
 
-        {
-        "body": {},
-        "requestContext": {
-        "key": "value"
-        }
-        }
+           {
+             "body": {},
+             "requestContext": {
+                 "key": "value"
+             }
+           }
 
         :default: - all parameters within request context will be set as false
         '''
@@ -31219,7 +31225,7 @@ class ThrottleSettings:
         :param burst_limit: The maximum API request rate limit over a time ranging from one to a few seconds. Default: none
         :param rate_limit: The API request steady-state rate limit (average requests per second over an extended period of time). Default: none
 
-        :link: https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html
+        :see: https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html
         :exampleMetadata: infused
 
         Example::
@@ -31391,7 +31397,7 @@ class TokenAuthorizerProps(LambdaAuthorizerProps):
         :param assume_role: An optional IAM role for APIGateway to assume before calling the Lambda-based authorizer. The IAM role must be assumable by 'apigateway.amazonaws.com'. Default: - A resource policy is added to the Lambda function allowing apigateway.amazonaws.com to invoke the function.
         :param authorizer_name: An optional human friendly name for the authorizer. Note that, this is not the primary identifier of the authorizer. Default: - the unique construct ID
         :param results_cache_ttl: How long APIGateway should cache the results. Max 1 hour. Disable caching by setting this to 0. Default: - Duration.minutes(5)
-        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: ``IdentitySource.header('Authorization')``
+        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: IdentitySource.header('Authorization')
         :param validation_regex: An optional regex to be matched against the authorization token. When matched the authorizer lambda is invoked, otherwise a 401 Unauthorized is returned to the client. Default: - no regex filter will be applied.
 
         :exampleMetadata: infused
@@ -31487,7 +31493,7 @@ class TokenAuthorizerProps(LambdaAuthorizerProps):
         This is typically passed as part of the header, in which case
         this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token.
 
-        :default: ``IdentitySource.header('Authorization')``
+        :default: IdentitySource.header('Authorization')
 
         :see: https://docs.aws.amazon.com/apigateway/latest/api/API_CreateAuthorizer.html#apigw-CreateAuthorizer-request-identitySource
         '''
@@ -32392,7 +32398,7 @@ class ApiKeyOptions(ResourceOptions):
 
         :default: automically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32403,7 +32409,7 @@ class ApiKeyOptions(ResourceOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32416,7 +32422,7 @@ class ApiKeyOptions(ResourceOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32567,7 +32573,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: automically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32578,7 +32584,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32591,7 +32597,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32602,7 +32608,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
         '''
         result = self._values.get("customer_id")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -32613,7 +32619,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: true
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
         '''
         result = self._values.get("enabled")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -32624,7 +32630,7 @@ class ApiKeyProps(ApiKeyOptions):
 
         :default: false
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
         '''
         result = self._values.get("generate_distinct_id")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -32855,7 +32861,7 @@ class CognitoUserPoolsAuthorizer(
         :param id: -
         :param cognito_user_pools: The user pools to associate with this authorizer.
         :param authorizer_name: An optional human friendly name for the authorizer. Note that, this is not the primary identifier of the authorizer. Default: - the unique construct ID
-        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: ``IdentitySource.header('Authorization')``
+        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: IdentitySource.header('Authorization')
         :param results_cache_ttl: How long APIGateway should cache the results. Max 1 hour. Disable caching by setting this to 0. Default: Duration.minutes(5)
         '''
         if __debug__:
@@ -33409,9 +33415,6 @@ class LambdaIntegration(
     jsii_type="aws-cdk-lib.aws_apigateway.LambdaRestApiProps",
     jsii_struct_bases=[RestApiProps],
     name_mapping={
-        "default_cors_preflight_options": "defaultCorsPreflightOptions",
-        "default_integration": "defaultIntegration",
-        "default_method_options": "defaultMethodOptions",
         "cloud_watch_role": "cloudWatchRole",
         "cloud_watch_role_removal_policy": "cloudWatchRoleRemovalPolicy",
         "deploy": "deploy",
@@ -33427,6 +33430,9 @@ class LambdaIntegration(
         "policy": "policy",
         "rest_api_name": "restApiName",
         "retain_deployments": "retainDeployments",
+        "default_cors_preflight_options": "defaultCorsPreflightOptions",
+        "default_integration": "defaultIntegration",
+        "default_method_options": "defaultMethodOptions",
         "api_key_source_type": "apiKeySourceType",
         "binary_media_types": "binaryMediaTypes",
         "clone_from": "cloneFrom",
@@ -33441,9 +33447,6 @@ class LambdaRestApiProps(RestApiProps):
     def __init__(
         self,
         *,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -33459,6 +33462,9 @@ class LambdaRestApiProps(RestApiProps):
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         api_key_source_type: typing.Optional["ApiKeySourceType"] = None,
         binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
         clone_from: typing.Optional["IRestApi"] = None,
@@ -33469,9 +33475,6 @@ class LambdaRestApiProps(RestApiProps):
         proxy: typing.Optional[builtins.bool] = None,
     ) -> None:
         '''
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -33487,6 +33490,9 @@ class LambdaRestApiProps(RestApiProps):
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param api_key_source_type: The source of the API key for metering requests according to a usage plan. Default: - Metering is disabled.
         :param binary_media_types: The list of binary media mime-types that are supported by the RestApi resource, such as "image/png" or "application/octet-stream". Default: - RestApi supports only UTF-8-encoded text payloads.
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
@@ -33517,23 +33523,20 @@ class LambdaRestApiProps(RestApiProps):
                 target=api_target
             )
         '''
-        if isinstance(default_cors_preflight_options, dict):
-            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
-        if isinstance(default_method_options, dict):
-            default_method_options = MethodOptions(**default_method_options)
         if isinstance(deploy_options, dict):
             deploy_options = StageOptions(**deploy_options)
         if isinstance(domain_name, dict):
             domain_name = DomainNameOptions(**domain_name)
         if isinstance(endpoint_configuration, dict):
             endpoint_configuration = EndpointConfiguration(**endpoint_configuration)
+        if isinstance(default_cors_preflight_options, dict):
+            default_cors_preflight_options = CorsOptions(**default_cors_preflight_options)
+        if isinstance(default_method_options, dict):
+            default_method_options = MethodOptions(**default_method_options)
         if isinstance(integration_options, dict):
             integration_options = LambdaIntegrationOptions(**integration_options)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__a7bb3ee97313e20338b42cc6e9cf80c86b22fd22b98efa62b4243d578a6355e2)
-            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
-            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
-            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument cloud_watch_role", value=cloud_watch_role, expected_type=type_hints["cloud_watch_role"])
             check_type(argname="argument cloud_watch_role_removal_policy", value=cloud_watch_role_removal_policy, expected_type=type_hints["cloud_watch_role_removal_policy"])
             check_type(argname="argument deploy", value=deploy, expected_type=type_hints["deploy"])
@@ -33549,6 +33552,9 @@ class LambdaRestApiProps(RestApiProps):
             check_type(argname="argument policy", value=policy, expected_type=type_hints["policy"])
             check_type(argname="argument rest_api_name", value=rest_api_name, expected_type=type_hints["rest_api_name"])
             check_type(argname="argument retain_deployments", value=retain_deployments, expected_type=type_hints["retain_deployments"])
+            check_type(argname="argument default_cors_preflight_options", value=default_cors_preflight_options, expected_type=type_hints["default_cors_preflight_options"])
+            check_type(argname="argument default_integration", value=default_integration, expected_type=type_hints["default_integration"])
+            check_type(argname="argument default_method_options", value=default_method_options, expected_type=type_hints["default_method_options"])
             check_type(argname="argument api_key_source_type", value=api_key_source_type, expected_type=type_hints["api_key_source_type"])
             check_type(argname="argument binary_media_types", value=binary_media_types, expected_type=type_hints["binary_media_types"])
             check_type(argname="argument clone_from", value=clone_from, expected_type=type_hints["clone_from"])
@@ -33560,12 +33566,6 @@ class LambdaRestApiProps(RestApiProps):
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "handler": handler,
         }
-        if default_cors_preflight_options is not None:
-            self._values["default_cors_preflight_options"] = default_cors_preflight_options
-        if default_integration is not None:
-            self._values["default_integration"] = default_integration
-        if default_method_options is not None:
-            self._values["default_method_options"] = default_method_options
         if cloud_watch_role is not None:
             self._values["cloud_watch_role"] = cloud_watch_role
         if cloud_watch_role_removal_policy is not None:
@@ -33596,6 +33596,12 @@ class LambdaRestApiProps(RestApiProps):
             self._values["rest_api_name"] = rest_api_name
         if retain_deployments is not None:
             self._values["retain_deployments"] = retain_deployments
+        if default_cors_preflight_options is not None:
+            self._values["default_cors_preflight_options"] = default_cors_preflight_options
+        if default_integration is not None:
+            self._values["default_integration"] = default_integration
+        if default_method_options is not None:
+            self._values["default_method_options"] = default_method_options
         if api_key_source_type is not None:
             self._values["api_key_source_type"] = api_key_source_type
         if binary_media_types is not None:
@@ -33610,35 +33616,6 @@ class LambdaRestApiProps(RestApiProps):
             self._values["integration_options"] = integration_options
         if proxy is not None:
             self._values["proxy"] = proxy
-
-    @builtins.property
-    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
-        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
-
-        You can add CORS at the resource-level using ``addCorsPreflight``.
-
-        :default: - CORS is disabled
-        '''
-        result = self._values.get("default_cors_preflight_options")
-        return typing.cast(typing.Optional["CorsOptions"], result)
-
-    @builtins.property
-    def default_integration(self) -> typing.Optional["Integration"]:
-        '''An integration to use as a default for all methods created within this API unless an integration is specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_integration")
-        return typing.cast(typing.Optional["Integration"], result)
-
-    @builtins.property
-    def default_method_options(self) -> typing.Optional["MethodOptions"]:
-        '''Method options to use as a default for all methods created within this API unless custom options are specified.
-
-        :default: - Inherited from parent.
-        '''
-        result = self._values.get("default_method_options")
-        return typing.cast(typing.Optional["MethodOptions"], result)
 
     @builtins.property
     def cloud_watch_role(self) -> typing.Optional[builtins.bool]:
@@ -33812,6 +33789,35 @@ class LambdaRestApiProps(RestApiProps):
         '''
         result = self._values.get("retain_deployments")
         return typing.cast(typing.Optional[builtins.bool], result)
+
+    @builtins.property
+    def default_cors_preflight_options(self) -> typing.Optional["CorsOptions"]:
+        '''Adds a CORS preflight OPTIONS method to this resource and all child resources.
+
+        You can add CORS at the resource-level using ``addCorsPreflight``.
+
+        :default: - CORS is disabled
+        '''
+        result = self._values.get("default_cors_preflight_options")
+        return typing.cast(typing.Optional["CorsOptions"], result)
+
+    @builtins.property
+    def default_integration(self) -> typing.Optional["Integration"]:
+        '''An integration to use as a default for all methods created within this API unless an integration is specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_integration")
+        return typing.cast(typing.Optional["Integration"], result)
+
+    @builtins.property
+    def default_method_options(self) -> typing.Optional["MethodOptions"]:
+        '''Method options to use as a default for all methods created within this API unless custom options are specified.
+
+        :default: - Inherited from parent.
+        '''
+        result = self._values.get("default_method_options")
+        return typing.cast(typing.Optional["MethodOptions"], result)
 
     @builtins.property
     def api_key_source_type(self) -> typing.Optional["ApiKeySourceType"]:
@@ -34090,7 +34096,7 @@ class ProxyResourceProps(ProxyResourceOptions):
         :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param any_method: Adds an "ANY" method to this resource. If set to ``false``, you will have to explicitly add methods to this resource after it's created. Default: true
         :param auto_configure_path_parameter: Automatically configure path parameter mapping for the proxy resource. When enabled, this property automatically configures both the method request and integration request to properly handle the proxy path parameter: - Adds ``method.request.path.proxy: true`` to method request parameters - Adds ``integration.request.path.proxy: 'method.request.path.proxy'`` to integration request parameters This matches the behavior of the AWS Console when creating proxy resources and eliminates the need to manually configure path parameters. This is meant for integrations whose URI uses ``{proxy}``, such as HTTP integrations. Lambda proxy (``AWS_PROXY``) integrations do not need it, as Lambda already receives the full request path. The mapping is added even when the integration URI has no ``{proxy}``. Mock integrations are left unchanged. When the proxy is added to the root resource, the method that is also added to the root has no ``{proxy}`` path parameter, so it is not configured. Default: false
-        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or a ``RestApi`` object here.
+        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
 
         :exampleMetadata: fixture=_generated
 
@@ -34257,7 +34263,7 @@ class ProxyResourceProps(ProxyResourceOptions):
         '''The parent resource of this resource.
 
         You can either pass another
-        ``Resource`` object or a ``RestApi`` object here.
+        ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
         '''
         result = self._values.get("parent")
         assert result is not None, "Required property 'parent' is missing"
@@ -34438,7 +34444,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: automically generated name
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-name
         '''
         result = self._values.get("api_key_name")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -34449,7 +34455,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-description
         '''
         result = self._values.get("description")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -34462,7 +34468,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-value
         '''
         result = self._values.get("value")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -34473,7 +34479,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: none
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-customerid
         '''
         result = self._values.get("customer_id")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -34484,7 +34490,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: true
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-enabled
         '''
         result = self._values.get("enabled")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -34495,7 +34501,7 @@ class RateLimitedApiKeyProps(ApiKeyProps):
 
         :default: false
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-apigateway-apikey.html#cfn-apigateway-apikey-generatedistinctid
         '''
         result = self._values.get("generate_distinct_id")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -34728,7 +34734,7 @@ class Resource(
         '''
         :param scope: -
         :param id: -
-        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or a ``RestApi`` object here.
+        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
         :param path_part: A path name for the resource.
         :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
         :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
@@ -34880,9 +34886,6 @@ class RestApi(
         clone_from: typing.Optional["IRestApi"] = None,
         min_compression_size: typing.Optional["_aws_cdk_0cae9daa.Size"] = None,
         minimum_compression_size: typing.Optional[jsii.Number] = None,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -34898,6 +34901,9 @@ class RestApi(
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
@@ -34907,9 +34913,6 @@ class RestApi(
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
         :param min_compression_size: A Size(in bytes, kibibytes, mebibytes etc) that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
         :param minimum_compression_size: (deprecated) A nullable integer that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -34925,6 +34928,9 @@ class RestApi(
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__03c7bedeb96f802134d573bf77dcec6f582d1d55c65ab809481df36f00d3ea37)
@@ -34936,9 +34942,6 @@ class RestApi(
             clone_from=clone_from,
             min_compression_size=min_compression_size,
             minimum_compression_size=minimum_compression_size,
-            default_cors_preflight_options=default_cors_preflight_options,
-            default_integration=default_integration,
-            default_method_options=default_method_options,
             cloud_watch_role=cloud_watch_role,
             cloud_watch_role_removal_policy=cloud_watch_role_removal_policy,
             deploy=deploy,
@@ -34954,6 +34957,9 @@ class RestApi(
             policy=policy,
             rest_api_name=rest_api_name,
             retain_deployments=retain_deployments,
+            default_cors_preflight_options=default_cors_preflight_options,
+            default_integration=default_integration,
+            default_method_options=default_method_options,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -35035,7 +35041,7 @@ class RestApi(
         '''Adds a new model.
 
         :param id: -
-        :param schema: The schema to use to transform data to one or more output formats. Specify null ({}) if you don't want to specify a schema.
+        :param schema: The schema to use to transform data to one or more output formats. Specify null ``({})`` if you don't want to specify a schema.
         :param content_type: The content type for the model. You can also force a content type in the request or response model mapping. Default: 'application/json'
         :param description: A description that identifies this model. Default: None
         :param model_name: A name for the model. Important If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name. Default: If you don't specify a name, AWS CloudFormation generates a unique physical ID and uses that ID for the model name. For more information, see Name Type.
@@ -35415,9 +35421,6 @@ class StepFunctionsRestApi(
         clone_from: typing.Optional["IRestApi"] = None,
         min_compression_size: typing.Optional["_aws_cdk_0cae9daa.Size"] = None,
         minimum_compression_size: typing.Optional[jsii.Number] = None,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -35433,16 +35436,19 @@ class StepFunctionsRestApi(
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
         :param id: -
         :param state_machine: The default State Machine that handles all requests from this API. This stateMachine will be used as the default integration for all methods in this API, unless specified otherwise in ``addMethod``.
-        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``: { "body": {}, "authorizer": { "key": "value" } } Default: false
-        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
-        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
-        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``: { "body": {}, "querystring": { "key": "value" } } Default: true
-        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
+        :param authorizer: If the whole authorizer object, including custom context values should be in the execution input. The execution input will include a new key ``authorizer``:: { "body": {}, "authorizer": { "key": "value" } } Default: false
+        :param headers: Check if header is to be included inside the execution input. The execution input will include a new key ``headers``:: { "body": {}, "headers": { "header1": "value", "header2": "value" } } Default: false
+        :param path: Check if path is to be included inside the execution input. The execution input will include a new key ``path``:: { "body": {}, "path": { "resourceName": "resourceValue" } } Default: true
+        :param querystring: Check if querystring is to be included inside the execution input. The execution input will include a new key ``queryString``:: { "body": {}, "querystring": { "key": "value" } } Default: true
+        :param request_context: Which details of the incoming request must be passed onto the underlying state machine, such as, account id, user identity, request id, etc. The execution input will include a new key ``requestContext``:: { "body": {}, "requestContext": { "key": "value" } } Default: - all parameters within request context will be set as false
         :param role: An IAM role that API Gateway will assume to start the execution of the state machine. Default: - a new role is created
         :param use_default_method_responses: Whether to add default response models with 200, 400, and 500 status codes to the method. Default: true
         :param api_key_source_type: The source of the API key for metering requests according to a usage plan. Default: - Metering is disabled.
@@ -35450,9 +35456,6 @@ class StepFunctionsRestApi(
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
         :param min_compression_size: A Size(in bytes, kibibytes, mebibytes etc) that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
         :param minimum_compression_size: (deprecated) A nullable integer that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -35468,6 +35471,9 @@ class StepFunctionsRestApi(
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__64b7d6f5079fb7e19afa5aac36a722a6cffb78f9dce681e4dcafb5a5413dd1f9)
@@ -35487,9 +35493,6 @@ class StepFunctionsRestApi(
             clone_from=clone_from,
             min_compression_size=min_compression_size,
             minimum_compression_size=minimum_compression_size,
-            default_cors_preflight_options=default_cors_preflight_options,
-            default_integration=default_integration,
-            default_method_options=default_method_options,
             cloud_watch_role=cloud_watch_role,
             cloud_watch_role_removal_policy=cloud_watch_role_removal_policy,
             deploy=deploy,
@@ -35505,6 +35508,9 @@ class StepFunctionsRestApi(
             policy=policy,
             rest_api_name=rest_api_name,
             retain_deployments=retain_deployments,
+            default_cors_preflight_options=default_cors_preflight_options,
+            default_integration=default_integration,
+            default_method_options=default_method_options,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -35560,7 +35566,7 @@ class TokenAuthorizer(
         '''
         :param scope: -
         :param id: -
-        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: ``IdentitySource.header('Authorization')``
+        :param identity_source: The request header mapping expression for the bearer token. This is typically passed as part of the header, in which case this should be ``method.request.header.Authorizer`` where ``Authorizer`` is the header containing the bearer token. Default: IdentitySource.header('Authorization')
         :param validation_regex: An optional regex to be matched against the authorization token. When matched the authorizer lambda is invoked, otherwise a 401 Unauthorized is returned to the client. Default: - no regex filter will be applied.
         :param handler: The handler for the authorizer lambda function. The handler must follow a very specific protocol on the input it receives and the output it needs to produce. API Gateway has documented the handler's `input specification <https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-lambda-authorizer-input.html>`_ and `output specification <https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-lambda-authorizer-output.html>`_.
         :param assume_role: An optional IAM role for APIGateway to assume before calling the Lambda-based authorizer. The IAM role must be assumable by 'apigateway.amazonaws.com'. Default: - A resource policy is added to the Lambda function allowing apigateway.amazonaws.com to invoke the function.
@@ -35651,7 +35657,7 @@ class LambdaRestApi(
 ):
     '''Defines an API Gateway REST API with AWS Lambda proxy integration.
 
-    Use the ``proxy`` property to define a greedy proxy ("{proxy+}") and "ANY"
+    Use the ``proxy`` property to define a greedy proxy ``("{proxy+}")`` and "ANY"
     method from the specified path. If not defined, you will need to explicity
     add resources and methods to the API.
 
@@ -35690,9 +35696,6 @@ class LambdaRestApi(
         clone_from: typing.Optional["IRestApi"] = None,
         min_compression_size: typing.Optional["_aws_cdk_0cae9daa.Size"] = None,
         minimum_compression_size: typing.Optional[jsii.Number] = None,
-        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
-        default_integration: typing.Optional["Integration"] = None,
-        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         cloud_watch_role: typing.Optional[builtins.bool] = None,
         cloud_watch_role_removal_policy: typing.Optional["_aws_cdk_0cae9daa.RemovalPolicy"] = None,
         deploy: typing.Optional[builtins.bool] = None,
@@ -35708,6 +35711,9 @@ class LambdaRestApi(
         policy: typing.Optional["_aws_iam_1f54b5e8.PolicyDocument"] = None,
         rest_api_name: typing.Optional[builtins.str] = None,
         retain_deployments: typing.Optional[builtins.bool] = None,
+        default_cors_preflight_options: typing.Optional[typing.Union["CorsOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        default_integration: typing.Optional["Integration"] = None,
+        default_method_options: typing.Optional[typing.Union["MethodOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
@@ -35720,9 +35726,6 @@ class LambdaRestApi(
         :param clone_from: The ID of the API Gateway RestApi resource that you want to clone. Default: - None.
         :param min_compression_size: A Size(in bytes, kibibytes, mebibytes etc) that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
         :param minimum_compression_size: (deprecated) A nullable integer that is used to enable compression (with non-negative between 0 and 10485760 (10M) bytes, inclusive) or disable compression (when undefined) on an API. When compression is enabled, compression or decompression is not applied on the payload if the payload size is smaller than this value. Setting it to zero allows compression for any payload size. Default: - Compression is disabled.
-        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
-        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
-        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         :param cloud_watch_role: Automatically configure an AWS CloudWatch role for API Gateway. Default: - false if ``@aws-cdk/aws-apigateway:disableCloudWatchRole`` is enabled, true otherwise
         :param cloud_watch_role_removal_policy: The removal policy applied to the AWS CloudWatch role when this resource is removed from the application. Requires ``cloudWatchRole`` to be enabled. Default: - RemovalPolicy.RETAIN
         :param deploy: Indicates if a Deployment should be automatically created for this API, and recreated when the API model (resources, methods) changes. Since API Gateway deployments are immutable, When this option is enabled (by default), an AWS::ApiGateway::Deployment resource will automatically created with a logical ID that hashes the API model (methods, resources and options). This means that when the model changes, the logical ID of this CloudFormation resource will change, and a new deployment will be created. If this is set, ``latestDeployment`` will refer to the ``Deployment`` object and ``deploymentStage`` will refer to a ``Stage`` that points to this deployment. To customize the stage options, use the ``deployOptions`` property. A CloudFormation Output will also be defined with the root URL endpoint of this REST API. Default: true
@@ -35738,6 +35741,9 @@ class LambdaRestApi(
         :param policy: A policy document that contains the permissions for this RestApi. Default: - No policy.
         :param rest_api_name: A name for the API Gateway RestApi resource. Default: - ID of the RestApi construct.
         :param retain_deployments: Retains old deployment resources when the API changes. This allows manually reverting stages to point to old deployments via the AWS Console. Default: false
+        :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
+        :param default_integration: An integration to use as a default for all methods created within this API unless an integration is specified. Default: - Inherited from parent.
+        :param default_method_options: Method options to use as a default for all methods created within this API unless custom options are specified. Default: - Inherited from parent.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d5f9d6fc9ab6dabb33b90fdf6d8c19556ef01f9f73f929196ff7c0078030f82c)
@@ -35752,9 +35758,6 @@ class LambdaRestApi(
             clone_from=clone_from,
             min_compression_size=min_compression_size,
             minimum_compression_size=minimum_compression_size,
-            default_cors_preflight_options=default_cors_preflight_options,
-            default_integration=default_integration,
-            default_method_options=default_method_options,
             cloud_watch_role=cloud_watch_role,
             cloud_watch_role_removal_policy=cloud_watch_role_removal_policy,
             deploy=deploy,
@@ -35770,6 +35773,9 @@ class LambdaRestApi(
             policy=policy,
             rest_api_name=rest_api_name,
             retain_deployments=retain_deployments,
+            default_cors_preflight_options=default_cors_preflight_options,
+            default_integration=default_integration,
+            default_method_options=default_method_options,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -35787,7 +35793,7 @@ class ProxyResource(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_apigateway.ProxyResource",
 ):
-    '''Defines a {proxy+} greedy resource and an ANY method on a route.
+    '''Defines a ``{proxy+}`` greedy resource and an ANY method on a route.
 
     :see: https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-set-up-simple-proxy.html
     :exampleMetadata: infused
@@ -35820,7 +35826,7 @@ class ProxyResource(
         '''
         :param scope: -
         :param id: -
-        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or a ``RestApi`` object here.
+        :param parent: The parent resource of this resource. You can either pass another ``Resource`` object or the root resource of a ``RestApi`` (``api.root``) here.
         :param any_method: Adds an "ANY" method to this resource. If set to ``false``, you will have to explicitly add methods to this resource after it's created. Default: true
         :param auto_configure_path_parameter: Automatically configure path parameter mapping for the proxy resource. When enabled, this property automatically configures both the method request and integration request to properly handle the proxy path parameter: - Adds ``method.request.path.proxy: true`` to method request parameters - Adds ``integration.request.path.proxy: 'method.request.path.proxy'`` to integration request parameters This matches the behavior of the AWS Console when creating proxy resources and eliminates the need to manually configure path parameters. This is meant for integrations whose URI uses ``{proxy}``, such as HTTP integrations. Lambda proxy (``AWS_PROXY``) integrations do not need it, as Lambda already receives the full request path. The mapping is added even when the integration URI has no ``{proxy}``. Mock integrations are left unchanged. When the proxy is added to the root resource, the method that is also added to the root has no ``{proxy}`` path parameter, so it is not configured. Default: false
         :param default_cors_preflight_options: Adds a CORS preflight OPTIONS method to this resource and all child resources. You can add CORS at the resource-level using ``addCorsPreflight``. Default: - CORS is disabled
@@ -36156,16 +36162,17 @@ def _typecheckingstub__b1ed618edf117f4709e95c8b83683418e202f9dc66763b23811591d58
 def _typecheckingstub__931fac6af706dd0dae384cc682b2ecb066666ff6165060417e461a3920d8895e(
     file: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -36257,16 +36264,17 @@ def _typecheckingstub__76bbf955e57234cf30598a48f4465eed2280ab222c776b1e6404dac90
 def _typecheckingstub__8d060d6bc8fc5b369cfe71dc05efc964aa6b083b674baa7dc17f1762a8d68421(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -39550,9 +39558,6 @@ def _typecheckingstub__f8db41d1cbb038cc89af89c87ca398274183966ac93d18298a50a8799
 
 def _typecheckingstub__edb4c50a5394bb1e1b27cdf2e1b593a161a3d26d31adcd03f57d290d61487b80(
     *,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -39568,6 +39573,9 @@ def _typecheckingstub__edb4c50a5394bb1e1b27cdf2e1b593a161a3d26d31adcd03f57d290d6
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     api_key_source_type: typing.Optional[ApiKeySourceType] = None,
     binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
     clone_from: typing.Optional[IRestApi] = None,
@@ -39830,9 +39838,6 @@ def _typecheckingstub__54acdc0c71f7767a0425f4d96f5ef53212479041ed7983dc6353d5a32
 
 def _typecheckingstub__7ea75392d4f0b942659ba0c4985da0e39fb4b27fe67d648c8b71b2efe65176be(
     *,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -39848,6 +39853,9 @@ def _typecheckingstub__7ea75392d4f0b942659ba0c4985da0e39fb4b27fe67d648c8b71b2efe
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     api_key_source_type: typing.Optional[ApiKeySourceType] = None,
     binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
     clone_from: typing.Optional[IRestApi] = None,
@@ -40205,9 +40213,6 @@ def _typecheckingstub__6424ed2f5157f94ac198da36b72bd7d7d65aac51871cd09cbe72589b1
 
 def _typecheckingstub__a7bb3ee97313e20338b42cc6e9cf80c86b22fd22b98efa62b4243d578a6355e2(
     *,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -40223,6 +40228,9 @@ def _typecheckingstub__a7bb3ee97313e20338b42cc6e9cf80c86b22fd22b98efa62b4243d578
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     api_key_source_type: typing.Optional[ApiKeySourceType] = None,
     binary_media_types: typing.Optional[typing.Sequence[builtins.str]] = None,
     clone_from: typing.Optional[IRestApi] = None,
@@ -40330,9 +40338,6 @@ def _typecheckingstub__03c7bedeb96f802134d573bf77dcec6f582d1d55c65ab809481df36f0
     clone_from: typing.Optional[IRestApi] = None,
     min_compression_size: typing.Optional[_aws_cdk_0cae9daa.Size] = None,
     minimum_compression_size: typing.Optional[jsii.Number] = None,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -40348,6 +40353,9 @@ def _typecheckingstub__03c7bedeb96f802134d573bf77dcec6f582d1d55c65ab809481df36f0
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -40485,9 +40493,6 @@ def _typecheckingstub__64b7d6f5079fb7e19afa5aac36a722a6cffb78f9dce681e4dcafb5a54
     clone_from: typing.Optional[IRestApi] = None,
     min_compression_size: typing.Optional[_aws_cdk_0cae9daa.Size] = None,
     minimum_compression_size: typing.Optional[jsii.Number] = None,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -40503,6 +40508,9 @@ def _typecheckingstub__64b7d6f5079fb7e19afa5aac36a722a6cffb78f9dce681e4dcafb5a54
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -40539,9 +40547,6 @@ def _typecheckingstub__d5f9d6fc9ab6dabb33b90fdf6d8c19556ef01f9f73f929196ff7c0078
     clone_from: typing.Optional[IRestApi] = None,
     min_compression_size: typing.Optional[_aws_cdk_0cae9daa.Size] = None,
     minimum_compression_size: typing.Optional[jsii.Number] = None,
-    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
-    default_integration: typing.Optional[Integration] = None,
-    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     cloud_watch_role: typing.Optional[builtins.bool] = None,
     cloud_watch_role_removal_policy: typing.Optional[_aws_cdk_0cae9daa.RemovalPolicy] = None,
     deploy: typing.Optional[builtins.bool] = None,
@@ -40557,6 +40562,9 @@ def _typecheckingstub__d5f9d6fc9ab6dabb33b90fdf6d8c19556ef01f9f73f929196ff7c0078
     policy: typing.Optional[_aws_iam_1f54b5e8.PolicyDocument] = None,
     rest_api_name: typing.Optional[builtins.str] = None,
     retain_deployments: typing.Optional[builtins.bool] = None,
+    default_cors_preflight_options: typing.Optional[typing.Union[CorsOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    default_integration: typing.Optional[Integration] = None,
+    default_method_options: typing.Optional[typing.Union[MethodOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

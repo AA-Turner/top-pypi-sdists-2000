@@ -960,7 +960,7 @@ class Platform(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_signer.Platfo
     def of(cls, platform_id: builtins.str) -> "Platform":
         '''Custom signing profile platform.
 
-        :param platform_id: - The id of signing platform.
+        :param platform_id: The id of signing platform.
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-signer-signingprofile.html#cfn-signer-signingprofile-platformid
         '''
@@ -1017,7 +1017,7 @@ class Platform(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_signer.Platfo
     @builtins.property
     @jsii.member(jsii_name="platformId")
     def platform_id(self) -> builtins.str:
-        '''- The id of signing platform.'''
+        '''The id of signing platform.'''
         return typing.cast(builtins.str, jsii.get(self, "platformId"))
 
 

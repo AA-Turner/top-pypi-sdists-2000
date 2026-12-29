@@ -339,13 +339,31 @@ class Parser:
         )
 
     def _value__c0_(self):
-        self._seq([lambda: self._str('null'), lambda: self._succeed('None')])
+        self._seq(
+            [
+                lambda: self._str('null'),
+                lambda: self._not(self._id_continue_),
+                lambda: self._succeed('None'),
+            ]
+        )
 
     def _value__c1_(self):
-        self._seq([lambda: self._str('true'), lambda: self._succeed('True')])
+        self._seq(
+            [
+                lambda: self._str('true'),
+                lambda: self._not(self._id_continue_),
+                lambda: self._succeed('True'),
+            ]
+        )
 
     def _value__c2_(self):
-        self._seq([lambda: self._str('false'), lambda: self._succeed('False')])
+        self._seq(
+            [
+                lambda: self._str('false'),
+                lambda: self._not(self._id_continue_),
+                lambda: self._succeed('False'),
+            ]
+        )
 
     def _value__c3_(self):
         self._push('value__c3')
@@ -858,7 +876,182 @@ class Parser:
         )
 
     def _id_start__c2_(self):
-        self._seq([self._bslash_, self._unicode_esc_])
+        self._seq([self._bslash_, self._id_esc_start_])
+
+    def _id_esc_start_(self):
+        self._choose(
+            [
+                self._id_esc_start__c0_,
+                self._id_esc_start__c1_,
+                self._id_esc_start__c2_,
+                self._id_esc_start__c3_,
+                self._id_esc_start__c4_,
+                self._id_esc_start__c5_,
+                self._id_esc_start__c6_,
+                self._id_esc_start__c7_,
+            ]
+        )
+
+    def _id_esc_start__c0_(self):
+        self._seq([self._id_esc_start__c0__s0_, self._unicode_esc_])
+
+    def _id_esc_start__c0__s0_(self):
+        self._not(lambda: self._not(self._id_esc_start__c0__s0_n_n_))
+
+    def _id_esc_start__c0__s0_n_n_(self):
+        (lambda: self._choose([self._id_esc_start__c0__s0_n_n_g__c0_]))()
+
+    def _id_esc_start__c0__s0_n_n_g__c0_(self):
+        self._seq(
+            [
+                lambda: self._ch('u'),
+                lambda: (self._id_esc_start__c0__s0_n_n_g__c0__s1_g_)(),
+            ]
+        )
+
+    def _id_esc_start__c0__s0_n_n_g__c0__s1_g_(self):
+        self._choose(
+            [
+                self._id_esc_start__c0__s0_n_n_g__c0__s1_g__c0_,
+                self._id_esc_start__c0__s0_n_n_g__c0__s1_g__c1_,
+                self._id_esc_start__c0__s0_n_n_g__c0__s1_g__c2_,
+            ]
+        )
+
+    def _id_esc_start__c0__s0_n_n_g__c0__s1_g__c0_(self):
+        self._seq([lambda: self._str('0024')])
+
+    def _id_esc_start__c0__s0_n_n_g__c0__s1_g__c1_(self):
+        self._seq([lambda: self._str('005F')])
+
+    def _id_esc_start__c0__s0_n_n_g__c0__s1_g__c2_(self):
+        self._seq([lambda: self._str('005f')])
+
+    def _id_esc_start__c1_(self):
+        self._push('id_esc_start__c1')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c1__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c1')
+
+    def _id_esc_start__c1__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Ll')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c2_(self):
+        self._push('id_esc_start__c2')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c2__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c2')
+
+    def _id_esc_start__c2__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Lm')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c3_(self):
+        self._push('id_esc_start__c3')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c3__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c3')
+
+    def _id_esc_start__c3__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Lo')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c4_(self):
+        self._push('id_esc_start__c4')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c4__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c4')
+
+    def _id_esc_start__c4__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Lt')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c5_(self):
+        self._push('id_esc_start__c5')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c5__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c5')
+
+    def _id_esc_start__c5__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Lu')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c6_(self):
+        self._push('id_esc_start__c6')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c6__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c6')
+
+    def _id_esc_start__c6__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Nl')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_start__c7_(self):
+        self._push('id_esc_start__c7')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_start__c7__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_start__c7')
+
+    def _id_esc_start__c7__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Cs')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
 
     def _ascii_id_start_(self):
         self._choose(
@@ -1091,13 +1284,136 @@ class Parser:
             self._fail()
 
     def _id_continue__c7_(self):
-        self._seq([self._bslash_, self._unicode_esc_])
+        self._seq([self._bslash_, self._id_esc_continue_])
 
     def _id_continue__c8_(self):
         self._ch('\u200c')
 
     def _id_continue__c9_(self):
         self._ch('\u200d')
+
+    def _id_esc_continue_(self):
+        self._choose(
+            [
+                self._id_esc_start_,
+                self._id_esc_continue__c1_,
+                self._id_esc_continue__c2_,
+                self._id_esc_continue__c3_,
+                self._id_esc_continue__c4_,
+                self._id_esc_continue__c5_,
+            ]
+        )
+
+    def _id_esc_continue__c1_(self):
+        self._push('id_esc_continue__c1')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_continue__c1__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_continue__c1')
+
+    def _id_esc_continue__c1__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Mn')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_continue__c2_(self):
+        self._push('id_esc_continue__c2')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_continue__c2__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_continue__c2')
+
+    def _id_esc_continue__c2__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Mc')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_continue__c3_(self):
+        self._push('id_esc_continue__c3')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_continue__c3__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_continue__c3')
+
+    def _id_esc_continue__c3__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Nd')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_continue__c4_(self):
+        self._push('id_esc_continue__c4')
+        self._seq(
+            [
+                lambda: self._bind(self._unicode_esc_, 'x'),
+                self._id_esc_continue__c4__s1_,
+                lambda: self._succeed(self._get('x')),
+            ]
+        )
+        self._pop('id_esc_continue__c4')
+
+    def _id_esc_continue__c4__s1_(self):
+        v = self._is_unicat(self._get('x'), 'Pc')
+        if v:
+            self._succeed(v)
+        else:
+            self._fail()
+
+    def _id_esc_continue__c5_(self):
+        self._seq([self._id_esc_continue__c5__s0_, self._unicode_esc_])
+
+    def _id_esc_continue__c5__s0_(self):
+        self._not(lambda: self._not(self._id_esc_continue__c5__s0_n_n_))
+
+    def _id_esc_continue__c5__s0_n_n_(self):
+        (lambda: self._choose([self._id_esc_continue__c5__s0_n_n_g__c0_]))()
+
+    def _id_esc_continue__c5__s0_n_n_g__c0_(self):
+        self._seq(
+            [
+                lambda: self._ch('u'),
+                lambda: (self._id_esc_continue__c5__s0_n_n_g__c0__s1_g_)(),
+            ]
+        )
+
+    def _id_esc_continue__c5__s0_n_n_g__c0__s1_g_(self):
+        self._choose(
+            [
+                self._id_esc_continue__c5__s0_n_n_g__c0__s1_g__c0_,
+                self._id_esc_continue__c5__s0_n_n_g__c0__s1_g__c1_,
+                self._id_esc_continue__c5__s0_n_n_g__c0__s1_g__c2_,
+                self._id_esc_continue__c5__s0_n_n_g__c0__s1_g__c3_,
+            ]
+        )
+
+    def _id_esc_continue__c5__s0_n_n_g__c0__s1_g__c0_(self):
+        self._seq([lambda: self._str('200C')])
+
+    def _id_esc_continue__c5__s0_n_n_g__c0__s1_g__c1_(self):
+        self._seq([lambda: self._str('200c')])
+
+    def _id_esc_continue__c5__s0_n_n_g__c0__s1_g__c2_(self):
+        self._seq([lambda: self._str('200D')])
+
+    def _id_esc_continue__c5__s0_n_n_g__c0__s1_g__c3_(self):
+        self._seq([lambda: self._str('200d')])
 
     def _num_literal_(self):
         self._choose(
@@ -1125,7 +1441,7 @@ class Parser:
             [
                 lambda: self._ch('+'),
                 lambda: self._bind(self._unsigned_lit_, 'n'),
-                lambda: self._succeed(self._get('n')),
+                lambda: self._succeed('+' + self._get('n')),
             ]
         )
         self._pop('num_literal__c1')
@@ -1144,7 +1460,7 @@ class Parser:
         self._choose(
             [
                 self._unsigned_lit__c0_,
-                self._hex_literal_,
+                self._unsigned_lit__c1_,
                 self._unsigned_lit__c2_,
                 self._unsigned_lit__c3_,
             ]
@@ -1161,11 +1477,34 @@ class Parser:
         )
         self._pop('unsigned_lit__c0')
 
+    def _unsigned_lit__c1_(self):
+        self._push('unsigned_lit__c1')
+        self._seq(
+            [
+                lambda: self._bind(self._hex_literal_, 'h'),
+                lambda: self._not(self._id_start_),
+                lambda: self._succeed(self._get('h')),
+            ]
+        )
+        self._pop('unsigned_lit__c1')
+
     def _unsigned_lit__c2_(self):
-        self._str('Infinity')
+        self._seq(
+            [
+                lambda: self._str('Infinity'),
+                lambda: self._not(self._id_continue_),
+                lambda: self._succeed('Infinity'),
+            ]
+        )
 
     def _unsigned_lit__c3_(self):
-        self._str('NaN')
+        self._seq(
+            [
+                lambda: self._str('NaN'),
+                lambda: self._not(self._id_continue_),
+                lambda: self._succeed('NaN'),
+            ]
+        )
 
     def _dec_literal_(self):
         self._choose(
@@ -1229,7 +1568,7 @@ class Parser:
         self._push('dec_literal__c4')
         self._seq(
             [
-                lambda: self._bind(self._frac_, 'f'),
+                lambda: self._bind(self._lead_frac_, 'f'),
                 lambda: self._bind(self._exp_, 'e'),
                 lambda: self._succeed(self._get('f') + self._get('e')),
             ]
@@ -1240,7 +1579,7 @@ class Parser:
         self._push('dec_literal__c5')
         self._seq(
             [
-                lambda: self._bind(self._frac_, 'f'),
+                lambda: self._bind(self._lead_frac_, 'f'),
                 lambda: self._succeed(self._get('f')),
             ]
         )
@@ -1284,14 +1623,16 @@ class Parser:
         self._push('hex_literal')
         self._seq(
             [
-                self._hex_literal__s0_,
+                lambda: self._bind(self._hex_literal__s0_l_, 'p'),
                 self._hex_literal__s1_,
-                lambda: self._succeed('0x' + self._join('', self._get('hs'))),
+                lambda: self._succeed(
+                    self._get('p') + self._join('', self._get('hs'))
+                ),
             ]
         )
         self._pop('hex_literal')
 
-    def _hex_literal__s0_(self):
+    def _hex_literal__s0_l_(self):
         self._choose([lambda: self._str('0x'), lambda: self._str('0X')])
 
     def _hex_literal__s1_(self):
@@ -1320,6 +1661,20 @@ class Parser:
     def _frac__s1_(self):
         self._bind(lambda: self._star(self._digit_), 'ds')
 
+    def _lead_frac_(self):
+        self._push('lead_frac')
+        self._seq(
+            [
+                lambda: self._ch('.'),
+                self._lead_frac__s1_,
+                lambda: self._succeed('.' + self._join('', self._get('ds'))),
+            ]
+        )
+        self._pop('lead_frac')
+
+    def _lead_frac__s1_(self):
+        self._bind(lambda: self._plus(self._digit_), 'ds')
+
     def _exp_(self):
         self._choose([self._exp__c0_, self._exp__c1_])
 
@@ -1327,41 +1682,45 @@ class Parser:
         self._push('exp__c0')
         self._seq(
             [
-                self._exp__c0__s0_,
+                lambda: self._bind(self._exp__c0__s0_l_, 'm'),
                 lambda: self._bind(self._exp__c0__s1_l_, 's'),
                 self._exp__c0__s2_,
                 lambda: self._succeed(
-                    'e' + self._get('s') + self._join('', self._get('ds'))
+                    self._get('m')
+                    + self._get('s')
+                    + self._join('', self._get('ds'))
                 ),
             ]
         )
         self._pop('exp__c0')
 
-    def _exp__c0__s0_(self):
+    def _exp__c0__s0_l_(self):
         self._choose([lambda: self._ch('e'), lambda: self._ch('E')])
 
     def _exp__c0__s1_l_(self):
         self._choose([lambda: self._ch('+'), lambda: self._ch('-')])
 
     def _exp__c0__s2_(self):
-        self._bind(lambda: self._star(self._digit_), 'ds')
+        self._bind(lambda: self._plus(self._digit_), 'ds')
 
     def _exp__c1_(self):
         self._push('exp__c1')
         self._seq(
             [
-                self._exp__c1__s0_,
+                lambda: self._bind(self._exp__c1__s0_l_, 'm'),
                 self._exp__c1__s1_,
-                lambda: self._succeed('e' + self._join('', self._get('ds'))),
+                lambda: self._succeed(
+                    self._get('m') + self._join('', self._get('ds'))
+                ),
             ]
         )
         self._pop('exp__c1')
 
-    def _exp__c1__s0_(self):
+    def _exp__c1__s0_l_(self):
         self._choose([lambda: self._ch('e'), lambda: self._ch('E')])
 
     def _exp__c1__s1_(self):
-        self._bind(lambda: self._star(self._digit_), 'ds')
+        self._bind(lambda: self._plus(self._digit_), 'ds')
 
     def _anything_(self):
         if self.pos < self.end:

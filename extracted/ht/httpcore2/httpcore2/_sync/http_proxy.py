@@ -12,12 +12,13 @@ from .._models import (
     Origin,
     Request,
     Response,
+    bracket_ipv6,
     enforce_bytes,
     enforce_headers,
     enforce_url,
 )
 from .._ssl import default_ssl_context
-from .._synchronization import Lock
+from .._synchronization import Lock, ShieldCancellation
 from .._trace import Trace
 from .._types import SOCKET_OPTION, HeadersAsMapping, HeadersAsSequence
 from .connection import HTTPConnection
@@ -279,7 +280,7 @@ class TunnelHTTPConnection(ConnectionInterface):
 
         with self._connect_lock:
             if not self._connected:
-                target = b"%b:%d" % (self._remote_origin.host, self._remote_origin.port)
+                target = b"%b:%d" % (bracket_ipv6(self._remote_origin.host), self._remote_origin.port)
 
                 connect_url = URL(
                     scheme=self._proxy_origin.scheme,
@@ -315,11 +316,16 @@ class TunnelHTTPConnection(ConnectionInterface):
                 server_hostname = request.extensions.get("sni_hostname") or self._remote_origin.host.decode("ascii")
                 kwargs = {
                     "ssl_context": ssl_context,
-                    "server_hostname": server_hostname,
+                    "server_hostname": server_hostname.removesuffix("."),
                     "timeout": timeout,
                 }
                 with Trace("start_tls", logger, request, kwargs) as trace:
-                    stream = stream.start_tls(**kwargs)
+                    try:
+                        stream = stream.start_tls(**kwargs)
+                    except BaseException:
+                        with ShieldCancellation():
+                            self._connection.close()
+                        raise
                     trace.return_value = stream
 
                 # Determine if we should be using HTTP/1.1 or HTTP/2

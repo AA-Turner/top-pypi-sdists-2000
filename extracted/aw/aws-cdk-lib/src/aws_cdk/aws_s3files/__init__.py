@@ -108,24 +108,24 @@ class CfnAccessPoint(
         )
         
         # S3 permissions: read/write access to the bucket and objects
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["s3:ListBucket*"],
             resources=[bucket.bucket_arn]
         ))
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["s3:AbortMultipartUpload", "s3:DeleteObject", "s3:GetObject*", "s3:List*", "s3:PutObject*"],
             resources=[bucket.arn_for_objects("*")]
         ))
         
         # EventBridge permissions: S3 Files creates rules prefixed "DO-NOT-DELETE-S3-Files"
         # to detect S3 object changes and trigger data synchronization.
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["events:DeleteRule", "events:DisableRule", "events:EnableRule", "events:PutRule", "events:PutTargets", "events:RemoveTargets"
             ],
             resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/DO-NOT-DELETE-S3-Files*"],
             conditions={"StringEquals": {"events:ManagedBy": "elasticfilesystem.amazonaws.com"}}
         ))
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["events:DescribeRule", "events:ListRuleNamesByTarget", "events:ListRules", "events:ListTargetsByRule"],
             resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/*"]
         ))
@@ -765,24 +765,24 @@ class CfnAccessPointProps:
             )
             
             # S3 permissions: read/write access to the bucket and objects
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["s3:ListBucket*"],
                 resources=[bucket.bucket_arn]
             ))
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["s3:AbortMultipartUpload", "s3:DeleteObject", "s3:GetObject*", "s3:List*", "s3:PutObject*"],
                 resources=[bucket.arn_for_objects("*")]
             ))
             
             # EventBridge permissions: S3 Files creates rules prefixed "DO-NOT-DELETE-S3-Files"
             # to detect S3 object changes and trigger data synchronization.
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["events:DeleteRule", "events:DisableRule", "events:EnableRule", "events:PutRule", "events:PutTargets", "events:RemoveTargets"
                 ],
                 resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/DO-NOT-DELETE-S3-Files*"],
                 conditions={"StringEquals": {"events:ManagedBy": "elasticfilesystem.amazonaws.com"}}
             ))
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["events:DescribeRule", "events:ListRuleNamesByTarget", "events:ListRules", "events:ListTargetsByRule"],
                 resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/*"]
             ))
@@ -934,24 +934,24 @@ class CfnFileSystem(
         )
         
         # S3 permissions: read/write access to the bucket and objects
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["s3:ListBucket*"],
             resources=[bucket.bucket_arn]
         ))
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["s3:AbortMultipartUpload", "s3:DeleteObject", "s3:GetObject*", "s3:List*", "s3:PutObject*"],
             resources=[bucket.arn_for_objects("*")]
         ))
         
         # EventBridge permissions: S3 Files creates rules prefixed "DO-NOT-DELETE-S3-Files"
         # to detect S3 object changes and trigger data synchronization.
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["events:DeleteRule", "events:DisableRule", "events:EnableRule", "events:PutRule", "events:PutTargets", "events:RemoveTargets"
             ],
             resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/DO-NOT-DELETE-S3-Files*"],
             conditions={"StringEquals": {"events:ManagedBy": "elasticfilesystem.amazonaws.com"}}
         ))
-        role.add_to_policy(iam.PolicyStatement(
+        role.add_to_principal_policy(iam.PolicyStatement(
             actions=["events:DescribeRule", "events:ListRuleNamesByTarget", "events:ListRules", "events:ListTargetsByRule"],
             resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/*"]
         ))
@@ -1778,24 +1778,24 @@ class CfnFileSystemProps:
             )
             
             # S3 permissions: read/write access to the bucket and objects
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["s3:ListBucket*"],
                 resources=[bucket.bucket_arn]
             ))
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["s3:AbortMultipartUpload", "s3:DeleteObject", "s3:GetObject*", "s3:List*", "s3:PutObject*"],
                 resources=[bucket.arn_for_objects("*")]
             ))
             
             # EventBridge permissions: S3 Files creates rules prefixed "DO-NOT-DELETE-S3-Files"
             # to detect S3 object changes and trigger data synchronization.
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["events:DeleteRule", "events:DisableRule", "events:EnableRule", "events:PutRule", "events:PutTargets", "events:RemoveTargets"
                 ],
                 resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/DO-NOT-DELETE-S3-Files*"],
                 conditions={"StringEquals": {"events:ManagedBy": "elasticfilesystem.amazonaws.com"}}
             ))
-            role.add_to_policy(iam.PolicyStatement(
+            role.add_to_principal_policy(iam.PolicyStatement(
                 actions=["events:DescribeRule", "events:ListRuleNamesByTarget", "events:ListRules", "events:ListTargetsByRule"],
                 resources=[f"arn:{cdk.Aws.PARTITION}:events:*:*:rule/*"]
             ))

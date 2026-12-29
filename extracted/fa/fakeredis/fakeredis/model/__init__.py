@@ -10,9 +10,11 @@ from ._command_info import (
     get_commands_by_category,
     is_write_command,
 )
+from ._dump import InvalidDumpError, dump_value, has_valid_checksum, load_value
 from ._expiring_members_set import ExpiringMembersSet
 from ._hash import Hash
 from ._hyperloglog import HyperLogLog
+from ._json import JSONDocument
 from ._stream import StreamEntryKey, StreamGroup, StreamRangeTest, XStream
 from ._tdigest import TDigest
 from ._timeseries_model import AGGREGATORS, TimeSeries, TimeSeriesRule
@@ -32,6 +34,8 @@ __all__ = [
     "Hash",
     "HeavyKeeper",
     "HyperLogLog",
+    "InvalidDumpError",
+    "JSONDocument",
     "StreamEntryKey",
     "StreamGroup",
     "StreamRangeTest",
@@ -40,11 +44,14 @@ __all__ = [
     "TimeSeriesRule",
     "XStream",
     "ZSet",
+    "dump_value",
     "get_all_commands_info",
     "get_categories",
     "get_command_info",
     "get_commands_by_category",
+    "has_valid_checksum",
     "is_write_command",
+    "load_value",
 ]
 
 try:

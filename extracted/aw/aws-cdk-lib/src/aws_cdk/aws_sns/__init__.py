@@ -483,13 +483,13 @@ class BackoffFunction(enum.Enum):
     '''
 
     ARITHMETIC = "ARITHMETIC"
-    '''Arithmetic, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
+    '''Arithmetic, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png|this image} for how this function compares to others.'''
     EXPONENTIAL = "EXPONENTIAL"
-    '''Exponential, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
+    '''Exponential, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png|this image} for how this function compares to others.'''
     GEOMETRIC = "GEOMETRIC"
-    '''Geometric, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
+    '''Geometric, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png|this image} for how this function compares to others.'''
     LINEAR = "LINEAR"
-    '''Linear, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png | this image} for how this function compares to others.'''
+    '''Linear, see {@link https://docs.aws.amazon.com/images/sns/latest/dg/images/backoff-graph.png|this image} for how this function compares to others.'''
 
 
 @jsii.data_type(
@@ -5113,7 +5113,7 @@ class SubscriptionOptions:
 
         :default: - the region where the CloudFormation stack is being deployed.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
         '''
         result = self._values.get("region")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -5319,7 +5319,7 @@ class SubscriptionProps(SubscriptionOptions):
 
         :default: - the region where the CloudFormation stack is being deployed.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
         '''
         result = self._values.get("region")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -7131,7 +7131,7 @@ class TopicSubscriptionConfig(SubscriptionOptions):
 
         :default: - the region where the CloudFormation stack is being deployed.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-region
         '''
         result = self._values.get("region")
         return typing.cast(typing.Optional[builtins.str], result)

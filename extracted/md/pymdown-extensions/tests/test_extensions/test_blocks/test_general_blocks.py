@@ -1,8 +1,13 @@
 """Using the "tab" Blocks extension, test general cases for Blocks."""
 from ... import util
+import time
 import unittest
-from pymdownx.blocks import block
+from unittest import mock
+from pymdownx.blocks import block, BlocksExtension, get_frontmatter
+from pymdownx.blocks.caption import Caption
+from pymdownx.blocks.html import HTML
 import markdown
+import xml.etree.ElementTree as etree
 
 
 class TestTypeFunctions(unittest.TestCase):
@@ -30,6 +35,25 @@ class TestTypeFunctions(unittest.TestCase):
         self.assertEqual(3, block.type_integer(3.0))
         with self.assertRaises(ValueError):
             block.type_integer(3.3)
+
+    def test_type_html_identifier_values(self):
+        """Test which values `type_html_identifier` accepts."""
+
+        for value in ('a', 'abc', 'a-b', 'a1_', '-a', '-a-1', '--', '--1', '_', '\u00e9a'):
+            with self.subTest(value=value):
+                self.assertEqual(value, block.type_html_identifier(value))
+        for value in ('', '-', '1', '1a', '-1', 'a b', 'a!', ' a', 'a\n', 3, None):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    block.type_html_identifier(value)
+
+    def test_type_html_identifier_long(self):
+        """Test that long, invalid values do not backtrack. This takes far longer than the limit if they do."""
+
+        start = time.perf_counter()
+        with self.assertRaises(ValueError):
+            block.type_html_identifier('a' * 100000 + '!')
+        self.assertLess(time.perf_counter() - start, 5)
 
     def test_type_ranged_number(self):
         """Test `type_ranged_number`."""
@@ -587,6 +611,20 @@ class TestNestedBlocksAndLists(util.MdCase):
             True
         )
 
+    def test_many_adjacent_blocks_in_block(self):
+        """Test that adjacent blocks in a block are not limited by the recursion limit."""
+
+        count = 500
+        for between, expected in (('', ''), ('text\n', '<p>text</p>\n')):
+            with self.subTest(between=between):
+                self.assertEqual(
+                    markdown.markdown(
+                        '//// html | section\n' + ('/// html | div\nbody\n///\n' + between) * count + '////\n\nafter',
+                        extensions=['pymdownx.blocks.html']
+                    ),
+                    '<section>\n' + ('<div>\n<p>body</p>\n</div>\n' + expected) * count + '</section>\n<p>after</p>'
+                )
+
     def test_adjacent_blocks_in_list_in_block(self):
         """Test adjacent blocks, with no blank line between them, in a list nested in a block."""
 
@@ -856,6 +894,735 @@ class TestNestedBlocksAndLists(util.MdCase):
             </li>
             </ol>
             </div>
+            """,
+            True
+        )
+
+
+class TestBlockAfterNestedBlock(util.MdCase):
+    """Test a block that directly follows, with no blank line, content that contains another block."""
+
+    extension = ['pymdownx.blocks.details', 'pymdownx.blocks.html', 'def_list']
+
+    def test_after_block_in_blockquote(self):
+        """Test a block after a blockquote with a closed block."""
+
+        self.check_markdown(
+            R"""
+            > /// details | Title
+            > content
+            > ///
+            /// html | div
+            text
+            ///
+            """,
+            """
+            <blockquote>
+            <details>
+            <summary>Title</summary>
+            <p>content</p>
+            </details>
+            </blockquote>
+            <div>
+            <p>text</p>
+            </div>
+            """,
+            True
+        )
+
+    def test_after_block_in_list(self):
+        """Test a block after a list with a closed block."""
+
+        self.check_markdown(
+            R"""
+            - /// details | Title
+              ///
+            /// html | div
+            text
+            ///
+            """,
+            """
+            <ul>
+            <li>
+            <details>
+            <summary>Title</summary>
+            </details>
+            </li>
+            </ul>
+            <div>
+            <p>text</p>
+            </div>
+            """,
+            True
+        )
+
+    def test_after_open_block_in_earlier_list_item(self):
+        """Test a block after a list with an open block that is not in the last item."""
+
+        self.check_markdown(
+            R"""
+            - /// details | Title
+            - item
+            /// html | div
+            text
+            ///
+            """,
+            """
+            <ul>
+            <li>
+            <details>
+            <summary>Title</summary>
+            </details>
+            </li>
+            <li>item</li>
+            </ul>
+            <div>
+            <p>text</p>
+            </div>
+            """,
+            True
+        )
+
+    def test_after_open_block_in_list(self):
+        """Test that a block after an open block is content of the open block, as it is after a blank line."""
+
+        expected = """
+            <ul>
+            <li>
+            <details>
+            <summary>Title</summary>
+            <div>
+            <p>text</p>
+            </div>
+            <p>more</p>
+            </details>
+            </li>
+            </ul>
+            """
+
+        self.check_markdown(
+            R"""
+            - //// details | Title
+            /// html | div
+            text
+            ///
+
+            more
+            """,
+            expected,
+            True
+        )
+
+        self.check_markdown(
+            R"""
+            - //// details | Title
+
+            /// html | div
+            text
+            ///
+
+            more
+            """,
+            expected,
+            True
+        )
+
+    def test_blank_lines_in_block_in_def_list(self):
+        """Test that a block in a definition can contain blank lines."""
+
+        self.check_markdown(
+            R"""
+            Term
+            :   item
+
+                /// html | section
+
+                first
+
+                - list
+
+                    more
+
+                ///
+
+            after
+            """,
+            """
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <p>item</p>
+            <section>
+            <p>first</p>
+            <ul>
+            <li>
+            <p>list</p>
+            <p>more</p>
+            </li>
+            </ul>
+            </section>
+            </dd>
+            </dl>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_blank_lines_in_nested_blocks_in_def_list(self):
+        """Test that blocks in a block, that starts with the definition, can contain blank lines."""
+
+        self.check_markdown(
+            R"""
+            Term
+            :   //// html | section
+                /// html | div
+
+                first
+
+                second
+
+                ///
+
+                third
+
+                ////
+
+            after
+            """,
+            """
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <section>
+            <div>
+            <p>first</p>
+            <p>second</p>
+            </div>
+            <p>third</p>
+            </section>
+            </dd>
+            </dl>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_blank_lines_in_nested_dl_blocks(self):
+        """Test that `def_list` does not take the content of open blocks that are themselves a `dl`."""
+
+        self.check_markdown(
+            R"""
+            ///// html | dl
+
+            - a
+
+                //// html | dl
+
+                - b
+
+                    /// html | div
+
+                    first
+
+                    second
+
+                    ///
+
+                ////
+
+                tail
+
+            /////
+
+            after
+            """,
+            """
+            <dl>
+            <ul>
+            <li>
+            <p>a</p>
+            <dl>
+            <ul>
+            <li>
+            <p>b</p>
+            <div>
+            <p>first</p>
+            <p>second</p>
+            </div>
+            </li>
+            </ul>
+            </dl>
+            <p>tail</p>
+            </li>
+            </ul>
+            </dl>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_list_block_in_list(self):
+        """Test that a block that is a list, in a list, does not lose indentation of its content."""
+
+        self.check_markdown(
+            R"""
+            - item
+
+                //// html | ul
+
+                /// html | li
+                    markdown: block
+
+                text
+
+                    code
+
+                ///
+
+                ////
+
+            after
+            """,
+            """
+            <ul>
+            <li>
+            <p>item</p>
+            <ul>
+            <li>
+            <p>text</p>
+            <pre><code>code
+            </code></pre>
+            </li>
+            </ul>
+            </li>
+            </ul>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_list_block_in_def_list(self):
+        """Test that a block that is a list, in a definition, does not lose indentation of its content."""
+
+        self.check_markdown(
+            R"""
+            Term
+            :   item
+
+                //// html | ul
+
+                /// html | li
+                    markdown: block
+
+                text
+
+                    code
+
+                ///
+
+                ////
+
+            after
+            """,
+            """
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <p>item</p>
+            <ul>
+            <li>
+            <p>text</p>
+            <pre><code>code
+            </code></pre>
+            </li>
+            </ul>
+            </dd>
+            </dl>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_raw_in_list_block_in_list(self):
+        """Test that raw content, in a block that is a list, in a list, keeps its indentation."""
+
+        self.check_markdown(
+            R"""
+            - item
+
+                //// html | ul
+
+                /// html | pre
+
+                a
+
+                    b
+
+                ///
+
+                ////
+
+            after
+            """,
+            """
+            <ul>
+            <li>
+            <p>item</p>
+            <ul>
+            <pre>a
+
+                b</pre>
+            </ul>
+            </li>
+            </ul>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_raw_in_list_item_block(self):
+        """Test that raw content, in a block that is a list item, keeps its indentation."""
+
+        self.check_markdown(
+            R"""
+            //// html | li
+                markdown: block
+
+            /// html | pre
+
+                a
+
+                    b
+
+            ///
+
+            ////
+            """,
+            """
+            <li>
+            <pre>a
+
+                b</pre>
+            </li>
+            """,
+            True
+        )
+
+    def test_list_in_list_block(self):
+        """Test that content of a list item, in a block that is a list, stays in the list item."""
+
+        self.check_markdown(
+            R"""
+            /// html | ul
+
+            - a
+
+                b
+
+                    code
+
+            - c
+
+            ///
+            """,
+            """
+            <ul>
+            <li>
+            <p>a</p>
+            <p>b</p>
+            <pre><code>code
+            </code></pre>
+            </li>
+            <li>c</li>
+            </ul>
+            """,
+            True
+        )
+
+    def test_list_in_list_item_block(self):
+        """Test that content of a list item, in a block that is a list item, stays in the list item."""
+
+        self.check_markdown(
+            R"""
+            /// html | li
+                markdown: block
+
+            - a
+
+                b
+
+            text
+
+            ///
+            """,
+            """
+            <li>
+            <ul>
+            <li>
+            <p>a</p>
+            <p>b</p>
+            </li>
+            </ul>
+            <p>text</p>
+            </li>
+            """,
+            True
+        )
+
+    def test_def_list_in_list_item_block(self):
+        """Test that content of a definition, in a block that is a list item, stays in the definition."""
+
+        self.check_markdown(
+            R"""
+            /// html | li
+                markdown: block
+
+            Term
+            :   a
+
+                b
+
+            text
+
+            ///
+            """,
+            """
+            <li>
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <p>a</p>
+            <p>b</p>
+            </dd>
+            </dl>
+            <p>text</p>
+            </li>
+            """,
+            True
+        )
+
+    def test_nested_block_ends_together(self):
+        """Test that nested blocks, at different list levels, can end together with no blank lines."""
+
+        self.check_markdown(
+            R"""
+            - a
+
+                //// html | section
+
+                - b
+
+                    /// html | div
+
+                    text
+
+                        code
+                    ///
+                ////
+
+            after
+            """,
+            """
+            <ul>
+            <li>
+            <p>a</p>
+            <section>
+            <ul>
+            <li>
+            <p>b</p>
+            <div>
+            <p>text</p>
+            <pre><code>code
+            </code></pre>
+            </div>
+            </li>
+            </ul>
+            </section>
+            </li>
+            </ul>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_deeply_nested_lists(self):
+        """Test that content is properly parsed when there are multiple lists between nested blocks."""
+
+        self.check_markdown(
+            R"""
+            - a
+
+                //// html | section
+
+                - b
+
+                    - c
+
+                        /// html | div
+
+                        text
+
+                        more
+
+                        ///
+
+                ////
+
+            after
+            """,
+            """
+            <ul>
+            <li>
+            <p>a</p>
+            <section>
+            <ul>
+            <li>
+            <p>b</p>
+            <ul>
+            <li>
+            <p>c</p>
+            <div>
+            <p>text</p>
+            <p>more</p>
+            </div>
+            </li>
+            </ul>
+            </li>
+            </ul>
+            </section>
+            </li>
+            </ul>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_list_after_multiple_block_ends(self):
+        """Test that a block in a list is parsed properly when it follows the end of multiple blocks."""
+
+        self.check_markdown(
+            R"""
+            ////// html | section
+
+            ///// html | dl
+
+            //// html | dd
+                markdown: block
+
+            /// html | ul
+
+            - a
+
+                b
+
+            ///
+
+            ////
+
+            /////
+
+            - c
+
+                ///// html | div
+
+                text
+
+                    code
+
+                /////
+
+            //////
+
+            after
+            """,
+            """
+            <section>
+            <dl>
+            <dd>
+            <ul>
+            <li>
+            <p>a</p>
+            <p>b</p>
+            </li>
+            </ul>
+            </dd>
+            </dl>
+            <ul>
+            <li>
+            <p>c</p>
+            <div>
+            <p>text</p>
+            <pre><code>code
+            </code></pre>
+            </div>
+            </li>
+            </ul>
+            </section>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_after_block_in_def_list(self):
+        """Test a block after a definition list with a closed block."""
+
+        self.check_markdown(
+            R"""
+            Term
+            :   item
+                /// html | div
+                nested
+                ///
+            /// html | section
+            text
+            ///
+
+            after
+            """,
+            """
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <p>item</p>
+            <div>
+            <p>nested</p>
+            </div>
+            </dd>
+            </dl>
+            <section>
+            <p>text</p>
+            </section>
+            <p>after</p>
+            """,
+            True
+        )
+
+    def test_after_open_block_in_def_list(self):
+        """Test that a block after a definition list with an open block is content of the open block."""
+
+        self.check_markdown(
+            R"""
+            Term
+            :   item
+                //// html | div
+                nested
+            /// html | section
+            text
+            ///
+            """,
+            """
+            <dl>
+            <dt>Term</dt>
+            <dd>
+            <p>item</p>
+            <div>
+            <p>nested</p>
+            <section>
+            <p>text</p>
+            </section>
+            </div>
+            </dd>
+            </dl>
             """,
             True
         )
@@ -1367,3 +2134,541 @@ class TestBlocksTab(util.MdCase):
             ''',  # noqa: E501
             True
         )
+
+
+class TestInnermostEnd(util.MdCase):
+    """Test that the end fence always ends the innermost Block, even if the fence was meant for the outer Block."""
+
+    extension = ['pymdownx.blocks.html', 'pymdownx.blocks.definition']
+
+    def test_hooks(self):
+        """Test that every Block is ended only once, and in the right order."""
+
+        events = []
+
+        class TrackBlock(block.Block):
+            """Block that tracks its events."""
+
+            NAME = 'track'
+            ARGUMENT = True
+
+            def on_create(self, parent):
+                """Create."""
+
+                events.append(f'create {self.argument}')
+                return etree.SubElement(parent, 'div')
+
+            def on_end(self, el):
+                """End."""
+
+                events.append(f'end {self.argument}')
+
+            def on_inline_end(self, el):
+                """Inline end."""
+
+                events.append(f'inline {self.argument}')
+
+        class TrackExtension(BlocksExtension):
+            """Extension to register the Block."""
+
+            def extendMarkdownBlocks(self, md, block_mgr):
+                """Register."""
+
+                block_mgr.register(TrackBlock, self.getConfigs())
+
+        for nested in ('///', '////'):
+            with self.subTest(nested=nested):
+                events.clear()
+                markdown.markdown(
+                    f'/// track | a\n{nested} track | b\ntext\n///\ntext\n///',
+                    extensions=[TrackExtension()]
+                )
+                self.assertEqual(events, ['create a', 'create b', 'end b', 'end a', 'inline b', 'inline a'])
+
+    def test_nested_definition(self):
+        """Test that a nested definition list is properly converted when it ends."""
+
+        self.check_markdown(
+            R'''
+            /// html | div
+            /// define
+            term
+            ///
+            ///
+            ''',
+            R'''
+            <div>
+            <dl>
+            <dt>term</dt>
+            </dl>
+            </div>
+            ''',
+            True
+        )
+
+    def test_unclosed_in_definition(self):
+        """Test that a definition list is only converted once when a Block nested in it is still open."""
+
+        self.check_markdown(
+            R'''
+            /// define
+            /// html | div
+            1. //// html | p
+            ///
+            ///
+            ///
+            ''',
+            R'''
+            <dl>
+            <dt>
+            <div>
+            <ol>
+            <li>
+            <p></p>
+            </li>
+            </ol>
+            </div>
+            </dt>
+            </dl>
+            ''',
+            True
+        )
+
+
+class TestRepeatedTests(unittest.TestCase):
+    """Test blocks of text that are tested again for every line that is removed from the start."""
+
+    LINES = 200
+
+    def count(self, text, extensions=('pymdownx.blocks.admonition',)):
+        """Return the output and how often the text was searched and options were parsed."""
+
+        md = markdown.Markdown(extensions=list(extensions))
+        search = md.parser.blockprocessors['blocks'].start_search
+        search.pattern = mock.Mock(wraps=search.pattern)
+        with mock.patch('pymdownx.blocks.get_frontmatter', wraps=get_frontmatter) as parse:
+            html = md.convert(text)
+        return html, search.pattern.search.call_count, parse.call_count
+
+    def test_lines(self):
+        """Test that the remaining lines are not searched again."""
+
+        for extension in ('pymdownx.blocks.admonition', 'pymdownx.fancylists'):
+            for line in ('# a\n', '***\n', '---\n'):
+                for end in ('', 'x ///'):
+                    with self.subTest(extension=extension, line=line, end=end):
+                        self.assertLess(self.count(line * self.LINES + end, [extension])[1], 10)
+
+    def test_rejected(self):
+        """Test that a rejected block is not searched for, or its options parsed, for every line before it."""
+
+        for header in (
+            '/// unknown',
+            '/// admonition\n    bad: option',
+            '/// admonition\n    type: [}',
+            '/// admonition\n    type: [1, 2]'
+        ):
+            with self.subTest(header=header):
+                html, searches, parses = self.count('# a\n' * self.LINES + header + '\n\ntext\n\n///')
+                self.assertEqual(html.count('<h1>a</h1>'), self.LINES)
+                self.assertNotIn('<div', html)
+                self.assertLess(searches, 10)
+                self.assertLess(parses, 10)
+
+    def test_valid_after_rejected(self):
+        """Test that a valid block is still found after a rejected one."""
+
+        html = self.count('# a\n# b\n/// unknown\n# c\n/// admonition | Title\ntext\n///')[0]
+        self.assertEqual(
+            html,
+            '<h1>a</h1>\n<h1>b</h1>\n<p>/// unknown</p>\n<h1>c</h1>\n'
+            '<div class="admonition">\n<p class="admonition-title">Title</p>\n<p>text</p>\n</div>'
+        )
+
+    def test_type_function_calls(self):
+        """Test that rejected values are not checked for every line, but are checked again for every block."""
+
+        calls = []
+
+        def type_picky(value):
+            """Only accept the value the third time."""
+
+            calls.append(value)
+            if len(calls) < 3:
+                raise ValueError('Not yet')
+            return value
+
+        class Picky(block.Block):
+            NAME = 'picky'
+            OPTIONS = {'value': ['', type_picky]}
+
+            def on_create(self, parent):
+                """Create the element."""
+
+                return etree.SubElement(parent, 'section')
+
+        class PickyExtension(BlocksExtension):
+            def extendMarkdownBlocks(self, md, block_mgr):
+                """Register the block."""
+
+                block_mgr.register(Picky, self.getConfigs())
+
+        text = '# a\n' * 10 + '/// picky\n    value: x\n///'
+        html = markdown.markdown(text, extensions=[PickyExtension()])
+        self.assertNotIn('<section>', html)
+        # Once when it is found, and once more when nothing is left before it
+        self.assertEqual(len(calls), 2)
+
+        calls.clear()
+        html = markdown.markdown(f'{text}\n\n{text}', extensions=[PickyExtension()])
+        self.assertEqual(html.count('<section>'), 1)
+        self.assertEqual(len(calls), 3)
+
+    def test_built_in_validation(self):
+        """Test that built-in blocks are not validated for every line, unless validation is overridden."""
+
+        class Custom(HTML):
+            def on_validate(self, parent):
+                """Override validation."""
+
+                return super().on_validate(parent)
+
+        for cls, name, argument in ((HTML, 'html', 'div['), (Caption, 'caption', '[')):
+            with self.subTest(name=name):
+                md = markdown.Markdown(extensions=[f'pymdownx.blocks.{name}'])
+                blocks = md.parser.blockprocessors['blocks'].blocks
+                self.assertTrue(issubclass(blocks[name], cls))
+                with mock.patch.object(blocks[name], '_validate', autospec=True, side_effect=cls._validate) as validate:
+                    html = md.convert('# a\n' * 10 + f'/// {name} | {argument}\n\ntext\n\n///')
+                self.assertIn(f'/// {name}', html)
+                self.assertEqual(validate.call_count, 2)
+
+        md = markdown.Markdown(extensions=['pymdownx.blocks.html'])
+        md.parser.blockprocessors['blocks'].blocks['html'] = Custom
+        with mock.patch.object(Custom, '_validate', autospec=True, side_effect=HTML._validate) as validate:
+            md.convert('# a\n' * 10 + '/// html | div[\n\ntext\n\n///')
+        self.assertEqual(validate.call_count, 11)
+
+    def test_text_only(self):
+        """Test that a custom `on_validate` is only repeated for every line if it is not marked with `text_only`."""
+
+        calls = []
+
+        class Plain(block.Block):
+            NAME = 'plain'
+            ARGUMENT = True
+
+            def on_validate(self, parent):
+                """Only accept a specific argument."""
+
+                calls.append(self.argument)
+                return self.argument == 'good'
+
+            def on_create(self, parent):
+                """Create the element."""
+
+                return etree.SubElement(parent, 'section')
+
+        class Marked(Plain):
+            NAME = 'marked'
+
+            @block.text_only
+            def on_validate(self, parent):
+                """Mark validation."""
+
+                return super().on_validate(parent)
+
+        class CustomExtension(BlocksExtension):
+            def extendMarkdownBlocks(self, md, block_mgr):
+                """Register the blocks."""
+
+                block_mgr.register(Plain, self.getConfigs())
+                block_mgr.register(Marked, self.getConfigs())
+
+        for name, count in (('plain', 11), ('marked', 2)):
+            with self.subTest(name=name):
+                calls.clear()
+                html = markdown.markdown(
+                    '# a\n' * 10 + f'/// {name} | bad\n///\n\n# b\n/// {name} | good\n///',
+                    extensions=[CustomExtension()]
+                )
+                self.assertEqual(calls.count('bad'), count)
+                self.assertEqual(html.count('<section>'), 1)
+
+    def test_validation_is_repeated(self):
+        """Test that a rejected block is validated again, with unaltered options."""
+
+        seen = []
+
+        class Picky(block.Block):
+            NAME = 'picky'
+            OPTIONS = {'values': [[], block.type_any]}
+
+            def on_validate(self, parent):
+                """Only accept the block the third time."""
+
+                seen.append(list(self.options['values']))
+                self.options['values'].append('altered')
+                return len(seen) == 3
+
+            def on_create(self, parent):
+                """Create the element."""
+
+                return etree.SubElement(parent, 'section')
+
+        class PickyExtension(BlocksExtension):
+            def extendMarkdownBlocks(self, md, block_mgr):
+                """Register the block."""
+
+                block_mgr.register(Picky, self.getConfigs())
+
+        html = markdown.markdown(
+            '# a\n# b\n# c\n/// picky\n    values: [1]\n\ntext\n///',
+            extensions=[PickyExtension()]
+        )
+        self.assertEqual(seen, [[1]] * 3)
+        self.assertEqual(html, '<h1>a</h1>\n<h1>b</h1>\n<h1>c</h1>\n<section>\n<p>text</p>\n</section>')
+
+    def test_reserved_option_names(self):
+        """Test that option names that cannot be passed as keywords are rejected."""
+
+        for name in ('self', 'parent', 'arg', '1'):
+            with self.subTest(name=name):
+                html = self.count(f'/// admonition\n    {name}: x\n\ntext\n///')[0]
+                self.assertNotIn('<div', html)
+                self.assertIn('/// admonition', html)
+
+
+class TestBlocksCycle(util.MdCase):
+    """
+    Test that a block is never moved into itself when capturing leaked content.
+
+    If this regresses, these tests will never finish.
+    """
+
+    extension = ['pymdownx.blocks.html', 'admonition', 'pymdownx.details']
+
+    def test_old_admonition(self):
+        """Test malformed blocks with an old school admonition."""
+
+        self.check_markdown(
+            R"""
+            - it
+
+                ///// html | div.admonition
+
+                    /// html | div.k1
+                    /// html | div.admonition
+                    !!! note
+                //// html | div.admonition
+
+                Term
+            - x
+
+            :   > q
+            """,
+            """
+            <ul>
+            <li>
+            <p>it</p>
+            <div class="admonition">
+            <div class="k1">
+            <div class="admonition"></div>
+            </div>
+            <div class="admonition note">
+            <p class="admonition-title">Note</p>
+            </div>
+            <div class="admonition">
+            <p>Term</p>
+            <ul>
+            <li>x</li>
+            </ul>
+            <p>:   &gt; q</p>
+            </div>
+            </div>
+            </li>
+            </ul>
+            """,
+            True
+        )
+
+    def test_old_details(self):
+        """Test malformed blocks with old school details."""
+
+        self.check_markdown(
+            R"""
+            - it
+
+                ///// html | details
+
+                    /// html | div.k1
+                    /// html | details
+                    ??? note
+                //// html | details
+
+                Term
+            - x
+
+            :   > q
+            """,
+            """
+            <ul>
+            <li>
+            <p>it</p>
+            <details>
+            <div class="k1">
+            <details></details>
+            </div>
+            <details class="note">
+            <summary>Note</summary>
+            </details>
+            <details>
+            <p>Term</p>
+            <ul>
+            <li>x</li>
+            </ul>
+            <p>:   &gt; q</p>
+            </details>
+            </details>
+            </li>
+            </ul>
+            """,
+            True
+        )
+
+
+class TestBlocksOnlyCycle(util.MdCase):
+    """Test that a block is never moved into itself when only blocks are used."""
+
+    extension = ['pymdownx.blocks.html']
+
+    def test_malformed_blocks(self):
+        """Test malformed blocks in a list."""
+
+        self.check_markdown(
+            R"""
+            - w1
+
+                ///// html | ul
+
+                    //// html | ul
+                    //// html | dl
+                    /// html | dd
+
+                        w42
+
+                /// html | div
+
+                ////
+
+                /////
+            """,
+            """
+            <ul>
+            <li>
+            <p>w1</p>
+            <ul>
+            <pre><code>//// html | ul
+            //// html | dl
+            /// html | dd
+
+                w42
+            </code></pre>
+            <div>
+            <p>////</p>
+            <p>/////</p>
+            </div>
+            </ul>
+            </li>
+            </ul>
+            """,
+            True
+        )
+
+
+class TestConsecutiveBlocks(unittest.TestCase):
+    """Test that many consecutive blocks do not repeatedly process the rest of the document."""
+
+    COUNT = 4000
+
+    def convert(self, text, **config):
+        """Convert the text."""
+
+        return markdown.markdown(
+            text,
+            extensions=['pymdownx.blocks.html', 'pymdownx.blocks.tab'],
+            extension_configs={'pymdownx.blocks.tab': config}
+        )
+
+    def test_detab_nothing_to_remove(self):
+        """Test that text is returned as is, not rebuilt, when there is no indentation to remove."""
+
+        md = markdown.Markdown(extensions=['pymdownx.blocks.html'])
+        detab = md.parser.blockprocessors['blocks'].detab_by_length
+
+        for text, length in (('a\n    b\nc', 0), ('    a\nb', 0), ('a\n    b\nc', 4), ('  a\n    b', 4), ('abc', 4)):
+            with self.subTest(text=text, length=length):
+                result, rest = detab(text, length)
+                self.assertIs(result, text)
+                self.assertEqual(rest, '')
+
+    def test_detab(self):
+        """Test that indentation is removed up to the first line that is not indented."""
+
+        md = markdown.Markdown(extensions=['pymdownx.blocks.html'])
+        detab = md.parser.blockprocessors['blocks'].detab_by_length
+
+        self.assertEqual(detab('    a\n\n        b\nc\n    d', 4), ('a\n\n    b', 'c\n    d'))
+        self.assertEqual(detab('\n    a\nb', 4), ('\na', 'b'))
+
+    def test_consecutive_blocks(self):
+        """Test many consecutive blocks."""
+
+        self.assertEqual(
+            self.convert('/// html | div\nbody\n///\n' * self.COUNT),
+            '\n'.join(['<div>\n<p>body</p>\n</div>'] * self.COUNT)
+        )
+
+    def test_consecutive_blocks_in_list_in_block(self):
+        """Test many consecutive blocks in a list that is in a block."""
+
+        result = self.convert(
+            '//// html | section\n\n- item\n\n' + '    /// html | div\n    body\n    ///\n' * self.COUNT + '\n////\n'
+        )
+        self.assertEqual(
+            result,
+            '<section>\n<ul>\n<li>\n<p>item</p>\n' +
+            '<div>\n<p>body</p>\n</div>\n' * self.COUNT +
+            '</li>\n</ul>\n</section>'
+        )
+
+    def test_consecutive_tabs(self):
+        """Test many consecutive tabs, all of which request to be selected."""
+
+        for alternate in (False, True):
+            with self.subTest(alternate_style=alternate):
+                result = self.convert(
+                    '/// tab | x\n    select: true\n\nbody\n///\n' * self.COUNT,
+                    alternate_style=alternate
+                )
+                self.assertIn(f'data-tabs="1:{self.COUNT}"', result)
+                self.assertEqual(result.count('<input '), self.COUNT)
+                self.assertEqual(result.count('<p>body</p>'), self.COUNT)
+                self.assertEqual(result.count('checked="checked"'), 1)
+                self.assertIn(f'<input checked="checked" id="__tabbed_1_{self.COUNT}"', result)
+
+    def test_nested_tab_select(self):
+        """Test that selecting a tab only affects the group that the tab is in."""
+
+        text = (
+            '//// tab | A\n    select: true\n\n'
+            '/// tab | A1\n///\n\n/// tab | A2\n    select: true\n///\n\n/// tab | A3\n///\n////\n\n'
+            '//// tab | B\n\n/// tab | B1\n///\n////\n\n'
+            '//// tab | C\n    select: true\n\n////\n'
+        )
+        for alternate in (False, True):
+            with self.subTest(alternate_style=alternate):
+                result = self.convert(text, alternate_style=alternate)
+                self.assertEqual(result.count('checked="checked"'), 3)
+                for tab in ('1_3', '2_2', '3_1'):
+                    self.assertIn(f'<input checked="checked" id="__tabbed_{tab}"', result)

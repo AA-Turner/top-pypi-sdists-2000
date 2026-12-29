@@ -371,7 +371,9 @@ class BaseClient:
         to create the URL used for the outgoing request.
         """
         merge_url = URL(url)
-        if merge_url.is_relative_url:
+        if merge_url.scheme in ("http", "https") and not merge_url.host:
+            raise InvalidURL(f"URL has a scheme but no host: {merge_url!r}")
+        if not merge_url.scheme:
             # To merge URLs we always append to the base URL. To get this
             # behaviour correct we always ensure the base URL ends in a '/'
             # separator, and strip any leading '/' from the merge URL.
@@ -536,8 +538,15 @@ class BaseClient:
         if method != request.method and method == "GET":
             # If we've switch to a 'GET' request, then strip any headers which
             # are only relevant to the request body.
-            headers.pop("Content-Length", None)
-            headers.pop("Transfer-Encoding", None)
+            for name in (
+                "Content-Encoding",
+                "Content-Language",
+                "Content-Length",
+                "Content-Location",
+                "Content-Type",
+                "Transfer-Encoding",
+            ):
+                headers.pop(name, None)
 
         # We should use the client cookie store to determine any cookie header,
         # rather than whatever was on the original outgoing request.

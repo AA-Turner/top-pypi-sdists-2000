@@ -301,31 +301,33 @@ class Asset(
         id: builtins.str,
         *,
         path: builtins.str,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param scope: -
         :param id: -
         :param path: The disk location of the asset. The path should refer to one of the following: - A regular file or a .zip file, in which case the file will be uploaded as-is to S3. - A directory, in which case it will be archived into a .zip file and uploaded to S3.
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__00df81fd3b746cf2ee52c0e7a23b6fdc1b45db97673ca7e25a9651e7e2a4976b)
@@ -333,16 +335,17 @@ class Asset(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = AssetProps(
             path=path,
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
@@ -467,43 +470,46 @@ class Asset(
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_s3_assets.AssetOptions",
     jsii_struct_bases=[
-        _aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOptions
+        _aws_cdk_0cae9daa.FileCopyOptions, _aws_cdk_0cae9daa.AssetOptions
     ],
     name_mapping={
-        "asset_hash": "assetHash",
-        "asset_hash_type": "assetHashType",
-        "bundling": "bundling",
         "exclude": "exclude",
         "follow_symlinks": "followSymlinks",
         "ignore_mode": "ignoreMode",
+        "asset_hash": "assetHash",
+        "asset_hash_type": "assetHashType",
+        "bundling": "bundling",
+        "allow_external_symlinks": "allowExternalSymlinks",
         "deploy_time": "deployTime",
         "display_name": "displayName",
         "readers": "readers",
         "source_kms_key": "sourceKMSKey",
     },
 )
-class AssetOptions(_aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOptions):
+class AssetOptions(_aws_cdk_0cae9daa.FileCopyOptions, _aws_cdk_0cae9daa.AssetOptions):
     def __init__(
         self,
         *,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
     ) -> None:
         '''
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
@@ -529,29 +535,32 @@ class AssetOptions(_aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOpt
             bundling = _aws_cdk_0cae9daa.BundlingOptions(**bundling)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__11950fe0327642dd25ddfeb2c620bb33847718475fe489bf003d096a07e81b69)
-            check_type(argname="argument asset_hash", value=asset_hash, expected_type=type_hints["asset_hash"])
-            check_type(argname="argument asset_hash_type", value=asset_hash_type, expected_type=type_hints["asset_hash_type"])
-            check_type(argname="argument bundling", value=bundling, expected_type=type_hints["bundling"])
             check_type(argname="argument exclude", value=exclude, expected_type=type_hints["exclude"])
             check_type(argname="argument follow_symlinks", value=follow_symlinks, expected_type=type_hints["follow_symlinks"])
             check_type(argname="argument ignore_mode", value=ignore_mode, expected_type=type_hints["ignore_mode"])
+            check_type(argname="argument asset_hash", value=asset_hash, expected_type=type_hints["asset_hash"])
+            check_type(argname="argument asset_hash_type", value=asset_hash_type, expected_type=type_hints["asset_hash_type"])
+            check_type(argname="argument bundling", value=bundling, expected_type=type_hints["bundling"])
+            check_type(argname="argument allow_external_symlinks", value=allow_external_symlinks, expected_type=type_hints["allow_external_symlinks"])
             check_type(argname="argument deploy_time", value=deploy_time, expected_type=type_hints["deploy_time"])
             check_type(argname="argument display_name", value=display_name, expected_type=type_hints["display_name"])
             check_type(argname="argument readers", value=readers, expected_type=type_hints["readers"])
             check_type(argname="argument source_kms_key", value=source_kms_key, expected_type=type_hints["source_kms_key"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
-        if asset_hash is not None:
-            self._values["asset_hash"] = asset_hash
-        if asset_hash_type is not None:
-            self._values["asset_hash_type"] = asset_hash_type
-        if bundling is not None:
-            self._values["bundling"] = bundling
         if exclude is not None:
             self._values["exclude"] = exclude
         if follow_symlinks is not None:
             self._values["follow_symlinks"] = follow_symlinks
         if ignore_mode is not None:
             self._values["ignore_mode"] = ignore_mode
+        if asset_hash is not None:
+            self._values["asset_hash"] = asset_hash
+        if asset_hash_type is not None:
+            self._values["asset_hash_type"] = asset_hash_type
+        if bundling is not None:
+            self._values["bundling"] = bundling
+        if allow_external_symlinks is not None:
+            self._values["allow_external_symlinks"] = allow_external_symlinks
         if deploy_time is not None:
             self._values["deploy_time"] = deploy_time
         if display_name is not None:
@@ -560,6 +569,105 @@ class AssetOptions(_aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOpt
             self._values["readers"] = readers
         if source_kms_key is not None:
             self._values["source_kms_key"] = source_kms_key
+
+    @builtins.property
+    def exclude(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior.
+
+
+
+        Without bundling
+
+        When used without the ``bundling`` property, the asset is just a regular file
+        copy operation. In that case, this controls the files that will be included
+        in the copy. Files matching the ``exclude`` patterns will not be included in
+        the copy.
+
+
+        With bundling
+
+        When used with the ``bundling`` property, the asset is produced by a
+        bundling operation. In that case, the value of ``exclude`` is only meaningful
+        if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for
+        other asset hash types. The ``exclude`` patterns will be used to determine
+        which files contribute to the asset, and the bundling command is skipped
+        if the source files have not changed since the last bundling operation.
+
+        **NOTE:** The bundling operation still has access to all files in the source path,
+        regardless of the ``exclude`` patterns. It is your responsibility to ensure
+        the ``exclude`` pattern accurately matches the files the bundling operation
+        will *actually* access and base its final output on.
+
+        For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored.
+
+        :default: - nothing is excluded
+        '''
+        result = self._values.get("exclude")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def follow_symlinks(self) -> typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"]:
+        '''A strategy for how to handle symlinks during asset staging.
+
+        Symlinks may be copied, materialized or rejected.
+
+        File assets go through 2 different operations before they end up in
+        S3, staging and publishing, which do not necessarily happen on the
+        same machine::
+
+           ┌──────────┐           ┌──────────┐            ┌──────────┐
+           │          │  staging  │  Cloud   │ publishing │          │
+           │  Source  │──────────▶│ Assembly │───────────▶│    S3    │
+           │          │  (app)    │          │   (cli)    │          │
+           └──────────┘    ^      └──────────┘            └──────────┘
+                           |
+                     followSymlinks
+
+        The ``followSymlinks`` flag controls the behavior of how symlinks are handled
+        during the staging operation. If symlinks are copied they should be
+        relative; absolute symlinks will lose their meaning if the cloud assembly
+        is moved to another machine.
+
+        The handling of symlinks during the publishing operation is controlled
+        by the ``allowExternalSymlinks`` option.
+
+
+        Without bundling
+
+        When used without the ``bundling`` property, the asset is just a regular file
+        copy operation. In that case, symlinks are materialized or blocked with respect
+        to the ``sourcePath`` directory as they are being copied.
+
+
+        With bundling
+
+        When used with the ``bundling`` property, the asset is produced by a
+        bundling operation. In that case, the bundling command is fully
+        in charge of producing a set of files in an output directory, and
+        the ``AssetStaging`` construct will never affect symlink materialization.
+
+        If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what
+        the source hash is based on, and the recommended value is one of
+        ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``.
+
+        If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used:
+
+        - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``.
+        - symlinks pointing outside the bundle output will be blocked.
+
+        :default: SymlinkFollowMode.EXTERNAL
+        '''
+        result = self._values.get("follow_symlinks")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"], result)
+
+    @builtins.property
+    def ignore_mode(self) -> typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"]:
+        '''What syntax the ``exclude`` patterns are written in.
+
+        :default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
+        '''
+        result = self._values.get("ignore_mode")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"], result)
 
     @builtins.property
     def asset_hash(self) -> typing.Optional[builtins.str]:
@@ -614,85 +722,40 @@ class AssetOptions(_aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOpt
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.BundlingOptions"], result)
 
     @builtins.property
-    def exclude(self) -> typing.Optional[typing.List[builtins.str]]:
-        '''File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior.
+    def allow_external_symlinks(self) -> typing.Optional[builtins.bool]:
+        '''A strategy for how to handle symlinks during asset publishing.
 
+        Symlinks may be materialized or rejected.
 
+        File assets go through 2 different operations before they end up in
+        S3, staging and publishing, which do not necessarily happen on the
+        same machine::
 
-        Without bundling
+           ┌──────────┐           ┌──────────┐            ┌──────────┐
+           │          │  staging  │  Cloud   │ publishing │          │
+           │  Source  │──────────▶│ Assembly │───────────▶│    S3    │
+           │          │  (app)    │          │   (cli)    │          │
+           └──────────┘           └──────────┘     ^      └──────────┘
+                                                   |
+                                            allowExternalSymlinks
 
-        When used without the ``bundling`` property, the asset is just a regular file
-        copy operation. In that case, this controls the files that will be included
-        in the copy. Files matching the ``exclude`` patterns will not be included in
-        the copy.
+        The handling of symlinks during the publishg operation is controlled
+        by the ``allowExternalSymlinks`` option.
 
+        Handling of symlinks during the staging operation is controlled by the
+        ``followSymlinks`` option.
 
-        With bundling
+        The default value of ``allowExternalSymlinks`` is ``false``, unless the
+        ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
+        If ``followSymlinks`` is left unset, it behaves like "never" but it will
+        NOT make ``allowExternalSymlinks`` true automatically.
 
-        When used with the ``bundling`` property, the asset is produced by a
-        bundling operation. In that case, the value of ``exclude`` is only meaningful
-        if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for
-        other asset hash types. The ``exclude`` patterns will be used to determine
-        which files contribute to the asset, and the bundling command is skipped
-        if the source files have not changed since the last bundling operation.
+        Explicitly setting this to ``true`` changes the asset hash.
 
-        **NOTE:** The bundling operation still has access to all files in the source path,
-        regardless of the ``exclude`` patterns. It is your responsibility to ensure
-        the ``exclude`` pattern accurately matches the files the bundling operation
-        will *actually* access and base its final output on.
-
-        For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored.
-
-        :default: - nothing is excluded
+        :default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         '''
-        result = self._values.get("exclude")
-        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
-
-    @builtins.property
-    def follow_symlinks(self) -> typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"]:
-        '''A strategy for how to handle symlinks.
-
-        Symlinks may be copied, materialized or rejected. Note that if symlinks are
-        copied they should be relative; absolute symlinks will lose their
-        meaning if the cloud assembly is moved to another machine.
-
-
-        Without bundling
-
-        When used without the ``bundling`` property, the asset is just a regular file
-        copy operation. In that case, symlinks are materialized or blocked with respect
-        to the ``sourcePath`` directory as they are being copied.
-
-
-        With bundling
-
-        When used with the ``bundling`` property, the asset is produced by a
-        bundling operation. In that case, the bundling command is fully
-        in charge of producing a set of files in an output directory, and
-        the ``AssetStaging`` construct will never affect symlink materialization.
-
-        If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what
-        the source hash is based on, and the recommended value is one of
-        ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``.
-
-        If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used:
-
-        - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``.
-        - symlinks pointing outside the bundle output will be blocked.
-
-        :default: SymlinkFollowMode.EXTERNAL
-        '''
-        result = self._values.get("follow_symlinks")
-        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"], result)
-
-    @builtins.property
-    def ignore_mode(self) -> typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"]:
-        '''What syntax the ``exclude`` patterns are written in.
-
-        :default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
-        '''
-        result = self._values.get("ignore_mode")
-        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"], result)
+        result = self._values.get("allow_external_symlinks")
+        return typing.cast(typing.Optional[builtins.bool], result)
 
     @builtins.property
     def deploy_time(self) -> typing.Optional[builtins.bool]:
@@ -773,12 +836,13 @@ class AssetOptions(_aws_cdk_0cae9daa.AssetOptions, _aws_cdk_0cae9daa.FileCopyOpt
     jsii_type="aws-cdk-lib.aws_s3_assets.AssetProps",
     jsii_struct_bases=[AssetOptions],
     name_mapping={
-        "asset_hash": "assetHash",
-        "asset_hash_type": "assetHashType",
-        "bundling": "bundling",
         "exclude": "exclude",
         "follow_symlinks": "followSymlinks",
         "ignore_mode": "ignoreMode",
+        "asset_hash": "assetHash",
+        "asset_hash_type": "assetHashType",
+        "bundling": "bundling",
+        "allow_external_symlinks": "allowExternalSymlinks",
         "deploy_time": "deployTime",
         "display_name": "displayName",
         "readers": "readers",
@@ -790,12 +854,13 @@ class AssetProps(AssetOptions):
     def __init__(
         self,
         *,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
@@ -803,12 +868,13 @@ class AssetProps(AssetOptions):
         path: builtins.str,
     ) -> None:
         '''
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
@@ -835,12 +901,13 @@ class AssetProps(AssetOptions):
             bundling = _aws_cdk_0cae9daa.BundlingOptions(**bundling)
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__f879318d3885bc2e9c71c124fac7ad5a955812e438be7c03244c3aad7bda9fbe)
-            check_type(argname="argument asset_hash", value=asset_hash, expected_type=type_hints["asset_hash"])
-            check_type(argname="argument asset_hash_type", value=asset_hash_type, expected_type=type_hints["asset_hash_type"])
-            check_type(argname="argument bundling", value=bundling, expected_type=type_hints["bundling"])
             check_type(argname="argument exclude", value=exclude, expected_type=type_hints["exclude"])
             check_type(argname="argument follow_symlinks", value=follow_symlinks, expected_type=type_hints["follow_symlinks"])
             check_type(argname="argument ignore_mode", value=ignore_mode, expected_type=type_hints["ignore_mode"])
+            check_type(argname="argument asset_hash", value=asset_hash, expected_type=type_hints["asset_hash"])
+            check_type(argname="argument asset_hash_type", value=asset_hash_type, expected_type=type_hints["asset_hash_type"])
+            check_type(argname="argument bundling", value=bundling, expected_type=type_hints["bundling"])
+            check_type(argname="argument allow_external_symlinks", value=allow_external_symlinks, expected_type=type_hints["allow_external_symlinks"])
             check_type(argname="argument deploy_time", value=deploy_time, expected_type=type_hints["deploy_time"])
             check_type(argname="argument display_name", value=display_name, expected_type=type_hints["display_name"])
             check_type(argname="argument readers", value=readers, expected_type=type_hints["readers"])
@@ -849,18 +916,20 @@ class AssetProps(AssetOptions):
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "path": path,
         }
-        if asset_hash is not None:
-            self._values["asset_hash"] = asset_hash
-        if asset_hash_type is not None:
-            self._values["asset_hash_type"] = asset_hash_type
-        if bundling is not None:
-            self._values["bundling"] = bundling
         if exclude is not None:
             self._values["exclude"] = exclude
         if follow_symlinks is not None:
             self._values["follow_symlinks"] = follow_symlinks
         if ignore_mode is not None:
             self._values["ignore_mode"] = ignore_mode
+        if asset_hash is not None:
+            self._values["asset_hash"] = asset_hash
+        if asset_hash_type is not None:
+            self._values["asset_hash_type"] = asset_hash_type
+        if bundling is not None:
+            self._values["bundling"] = bundling
+        if allow_external_symlinks is not None:
+            self._values["allow_external_symlinks"] = allow_external_symlinks
         if deploy_time is not None:
             self._values["deploy_time"] = deploy_time
         if display_name is not None:
@@ -869,6 +938,105 @@ class AssetProps(AssetOptions):
             self._values["readers"] = readers
         if source_kms_key is not None:
             self._values["source_kms_key"] = source_kms_key
+
+    @builtins.property
+    def exclude(self) -> typing.Optional[typing.List[builtins.str]]:
+        '''File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior.
+
+
+
+        Without bundling
+
+        When used without the ``bundling`` property, the asset is just a regular file
+        copy operation. In that case, this controls the files that will be included
+        in the copy. Files matching the ``exclude`` patterns will not be included in
+        the copy.
+
+
+        With bundling
+
+        When used with the ``bundling`` property, the asset is produced by a
+        bundling operation. In that case, the value of ``exclude`` is only meaningful
+        if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for
+        other asset hash types. The ``exclude`` patterns will be used to determine
+        which files contribute to the asset, and the bundling command is skipped
+        if the source files have not changed since the last bundling operation.
+
+        **NOTE:** The bundling operation still has access to all files in the source path,
+        regardless of the ``exclude`` patterns. It is your responsibility to ensure
+        the ``exclude`` pattern accurately matches the files the bundling operation
+        will *actually* access and base its final output on.
+
+        For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored.
+
+        :default: - nothing is excluded
+        '''
+        result = self._values.get("exclude")
+        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def follow_symlinks(self) -> typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"]:
+        '''A strategy for how to handle symlinks during asset staging.
+
+        Symlinks may be copied, materialized or rejected.
+
+        File assets go through 2 different operations before they end up in
+        S3, staging and publishing, which do not necessarily happen on the
+        same machine::
+
+           ┌──────────┐           ┌──────────┐            ┌──────────┐
+           │          │  staging  │  Cloud   │ publishing │          │
+           │  Source  │──────────▶│ Assembly │───────────▶│    S3    │
+           │          │  (app)    │          │   (cli)    │          │
+           └──────────┘    ^      └──────────┘            └──────────┘
+                           |
+                     followSymlinks
+
+        The ``followSymlinks`` flag controls the behavior of how symlinks are handled
+        during the staging operation. If symlinks are copied they should be
+        relative; absolute symlinks will lose their meaning if the cloud assembly
+        is moved to another machine.
+
+        The handling of symlinks during the publishing operation is controlled
+        by the ``allowExternalSymlinks`` option.
+
+
+        Without bundling
+
+        When used without the ``bundling`` property, the asset is just a regular file
+        copy operation. In that case, symlinks are materialized or blocked with respect
+        to the ``sourcePath`` directory as they are being copied.
+
+
+        With bundling
+
+        When used with the ``bundling`` property, the asset is produced by a
+        bundling operation. In that case, the bundling command is fully
+        in charge of producing a set of files in an output directory, and
+        the ``AssetStaging`` construct will never affect symlink materialization.
+
+        If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what
+        the source hash is based on, and the recommended value is one of
+        ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``.
+
+        If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used:
+
+        - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``.
+        - symlinks pointing outside the bundle output will be blocked.
+
+        :default: SymlinkFollowMode.EXTERNAL
+        '''
+        result = self._values.get("follow_symlinks")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"], result)
+
+    @builtins.property
+    def ignore_mode(self) -> typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"]:
+        '''What syntax the ``exclude`` patterns are written in.
+
+        :default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
+        '''
+        result = self._values.get("ignore_mode")
+        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"], result)
 
     @builtins.property
     def asset_hash(self) -> typing.Optional[builtins.str]:
@@ -923,85 +1091,40 @@ class AssetProps(AssetOptions):
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.BundlingOptions"], result)
 
     @builtins.property
-    def exclude(self) -> typing.Optional[typing.List[builtins.str]]:
-        '''File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior.
+    def allow_external_symlinks(self) -> typing.Optional[builtins.bool]:
+        '''A strategy for how to handle symlinks during asset publishing.
 
+        Symlinks may be materialized or rejected.
 
+        File assets go through 2 different operations before they end up in
+        S3, staging and publishing, which do not necessarily happen on the
+        same machine::
 
-        Without bundling
+           ┌──────────┐           ┌──────────┐            ┌──────────┐
+           │          │  staging  │  Cloud   │ publishing │          │
+           │  Source  │──────────▶│ Assembly │───────────▶│    S3    │
+           │          │  (app)    │          │   (cli)    │          │
+           └──────────┘           └──────────┘     ^      └──────────┘
+                                                   |
+                                            allowExternalSymlinks
 
-        When used without the ``bundling`` property, the asset is just a regular file
-        copy operation. In that case, this controls the files that will be included
-        in the copy. Files matching the ``exclude`` patterns will not be included in
-        the copy.
+        The handling of symlinks during the publishg operation is controlled
+        by the ``allowExternalSymlinks`` option.
 
+        Handling of symlinks during the staging operation is controlled by the
+        ``followSymlinks`` option.
 
-        With bundling
+        The default value of ``allowExternalSymlinks`` is ``false``, unless the
+        ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
+        If ``followSymlinks`` is left unset, it behaves like "never" but it will
+        NOT make ``allowExternalSymlinks`` true automatically.
 
-        When used with the ``bundling`` property, the asset is produced by a
-        bundling operation. In that case, the value of ``exclude`` is only meaningful
-        if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for
-        other asset hash types. The ``exclude`` patterns will be used to determine
-        which files contribute to the asset, and the bundling command is skipped
-        if the source files have not changed since the last bundling operation.
+        Explicitly setting this to ``true`` changes the asset hash.
 
-        **NOTE:** The bundling operation still has access to all files in the source path,
-        regardless of the ``exclude`` patterns. It is your responsibility to ensure
-        the ``exclude`` pattern accurately matches the files the bundling operation
-        will *actually* access and base its final output on.
-
-        For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored.
-
-        :default: - nothing is excluded
+        :default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         '''
-        result = self._values.get("exclude")
-        return typing.cast(typing.Optional[typing.List[builtins.str]], result)
-
-    @builtins.property
-    def follow_symlinks(self) -> typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"]:
-        '''A strategy for how to handle symlinks.
-
-        Symlinks may be copied, materialized or rejected. Note that if symlinks are
-        copied they should be relative; absolute symlinks will lose their
-        meaning if the cloud assembly is moved to another machine.
-
-
-        Without bundling
-
-        When used without the ``bundling`` property, the asset is just a regular file
-        copy operation. In that case, symlinks are materialized or blocked with respect
-        to the ``sourcePath`` directory as they are being copied.
-
-
-        With bundling
-
-        When used with the ``bundling`` property, the asset is produced by a
-        bundling operation. In that case, the bundling command is fully
-        in charge of producing a set of files in an output directory, and
-        the ``AssetStaging`` construct will never affect symlink materialization.
-
-        If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what
-        the source hash is based on, and the recommended value is one of
-        ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``.
-
-        If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used:
-
-        - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``.
-        - symlinks pointing outside the bundle output will be blocked.
-
-        :default: SymlinkFollowMode.EXTERNAL
-        '''
-        result = self._values.get("follow_symlinks")
-        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"], result)
-
-    @builtins.property
-    def ignore_mode(self) -> typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"]:
-        '''What syntax the ``exclude`` patterns are written in.
-
-        :default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
-        '''
-        result = self._values.get("ignore_mode")
-        return typing.cast(typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"], result)
+        result = self._values.get("allow_external_symlinks")
+        return typing.cast(typing.Optional[builtins.bool], result)
 
     @builtins.property
     def deploy_time(self) -> typing.Optional[builtins.bool]:
@@ -1104,16 +1227,17 @@ def _typecheckingstub__00df81fd3b746cf2ee52c0e7a23b6fdc1b45db97673ca7e25a9651e7e
     id: builtins.str,
     *,
     path: builtins.str,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1133,12 +1257,13 @@ def _typecheckingstub__c6425d5070c191fc82b7882c0028ef6e8289f1fb411fbbc4209d20b31
 
 def _typecheckingstub__11950fe0327642dd25ddfeb2c620bb33847718475fe489bf003d096a07e81b69(
     *,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
@@ -1149,12 +1274,13 @@ def _typecheckingstub__11950fe0327642dd25ddfeb2c620bb33847718475fe489bf003d096a0
 
 def _typecheckingstub__f879318d3885bc2e9c71c124fac7ad5a955812e438be7c03244c3aad7bda9fbe(
     *,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,

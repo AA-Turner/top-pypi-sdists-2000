@@ -113,7 +113,7 @@ class ArtifactManifest:
 
         Example::
 
-            from aws_cdk.cloud_assembly_schema import ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties
+            from aws_cdk.cloud_assembly_schema import ArtifactManifest, MetadataEntry, AssetManifestProperties
             # The code below shows an example of how to instantiate this type.
             # The values are placeholders you should change.
             from aws_cdk import cloud_assembly_schema
@@ -135,7 +135,7 @@ class ArtifactManifest:
                         trace=["trace"]
                     )]
                 },
-                properties=AwsCloudFormationStackProperties(
+                properties=AssetManifestProperties(
                     file="file",
             
                     # the properties below are optional
@@ -335,7 +335,7 @@ class AssemblyManifest:
 
         Example::
 
-            from aws_cdk.cloud_assembly_schema import AssemblyManifest, ArtifactManifest, MetadataEntry, AwsCloudFormationStackProperties, MissingContext, AmiContextQuery, RuntimeInfo
+            from aws_cdk.cloud_assembly_schema import AssemblyManifest, ArtifactManifest, MetadataEntry, AssetManifestProperties, MissingContext, AmiContextQuery, RuntimeInfo
             # The code below shows an example of how to instantiate this type.
             # The values are placeholders you should change.
             from aws_cdk import cloud_assembly_schema
@@ -364,7 +364,7 @@ class AssemblyManifest:
                                 trace=["trace"]
                             )]
                         },
-                        properties=AwsCloudFormationStackProperties(
+                        properties=AssetManifestProperties(
                             file="file",
             
                             # the properties below are optional
@@ -600,7 +600,8 @@ class AssetManifest:
                         source=FileSource(
                             executable=["executable"],
                             packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                            path="path"
+                            path="path",
+                            symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
                         ),
             
                         # the properties below are optional
@@ -5249,7 +5250,8 @@ class FileAsset:
                 source=FileSource(
                     executable=["executable"],
                     packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                    path="path"
+                    path="path",
+                    symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
                 ),
             
                 # the properties below are optional
@@ -5439,6 +5441,24 @@ class FileAssetPackaging(enum.Enum):
     '''The given path is a directory, zip it and upload.'''
 
 
+@jsii.enum(jsii_type="aws-cdk-lib.cloud_assembly_schema.FileAssetSymlinks")
+class FileAssetSymlinks(enum.Enum):
+    '''Symlink following strategy for file assets.
+
+    In the future, if we ever decide that it's worth it to ZIP symlinks as-is (only for use
+    on instances or inside containers), we can add that here. Not implemented yet.
+    '''
+
+    FOLLOW_ALL = "FOLLOW_ALL"
+    '''Follow symlinks when processing the given path.
+
+    For asset bundles that are extracted into S3, symlinks must be followed because there is
+    otherwise no meaningful way to represent symlinks in S3.
+    '''
+    FOLLOW_INTERNAL_REJECT_EXTERNAL = "FOLLOW_INTERNAL_REJECT_EXTERNAL"
+    '''Follow symlinks that point inside the base directory, but throw if any symlinks pointing outside it are encountered.'''
+
+
 @jsii.data_type(
     jsii_type="aws-cdk-lib.cloud_assembly_schema.FileDestination",
     jsii_struct_bases=[AwsDestination],
@@ -5592,6 +5612,7 @@ class FileDestination(AwsDestination):
         "executable": "executable",
         "packaging": "packaging",
         "path": "path",
+        "symlinks": "symlinks",
     },
 )
 class FileSource:
@@ -5601,12 +5622,14 @@ class FileSource:
         executable: typing.Optional[typing.Sequence[builtins.str]] = None,
         packaging: typing.Optional["FileAssetPackaging"] = None,
         path: typing.Optional[builtins.str] = None,
+        symlinks: typing.Optional["FileAssetSymlinks"] = None,
     ) -> None:
         '''Describe the source of a file asset.
 
         :param executable: External command which will produce the file asset to upload. Default: - Exactly one of ``executable`` and ``path`` is required.
         :param packaging: Packaging method. Only allowed when ``path`` is specified. Default: FILE
         :param path: The filesystem object to upload. This path is relative to the asset manifest location. Default: - Exactly one of ``executable`` and ``path`` is required.
+        :param symlinks: How to handle symlinks when processing the given path. Only allowed when ``path`` is specified and ``packaging`` is set to ``ZIP_DIRECTORY``. Default: FOLLOW_ALL
 
         :exampleMetadata: fixture=_generated
 
@@ -5620,7 +5643,8 @@ class FileSource:
             file_source = FileSource(
                 executable=["executable"],
                 packaging=cloud_assembly_schema.FileAssetPackaging.FILE,
-                path="path"
+                path="path",
+                symlinks=cloud_assembly_schema.FileAssetSymlinks.FOLLOW_ALL
             )
         '''
         if __debug__:
@@ -5628,6 +5652,7 @@ class FileSource:
             check_type(argname="argument executable", value=executable, expected_type=type_hints["executable"])
             check_type(argname="argument packaging", value=packaging, expected_type=type_hints["packaging"])
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
+            check_type(argname="argument symlinks", value=symlinks, expected_type=type_hints["symlinks"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if executable is not None:
             self._values["executable"] = executable
@@ -5635,6 +5660,8 @@ class FileSource:
             self._values["packaging"] = packaging
         if path is not None:
             self._values["path"] = path
+        if symlinks is not None:
+            self._values["symlinks"] = symlinks
 
     @builtins.property
     def executable(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -5666,6 +5693,17 @@ class FileSource:
         '''
         result = self._values.get("path")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def symlinks(self) -> typing.Optional["FileAssetSymlinks"]:
+        '''How to handle symlinks when processing the given path.
+
+        Only allowed when ``path`` is specified and ``packaging`` is set to ``ZIP_DIRECTORY``.
+
+        :default: FOLLOW_ALL
+        '''
+        result = self._values.get("symlinks")
+        return typing.cast(typing.Optional["FileAssetSymlinks"], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -6961,7 +6999,7 @@ class Manifest(
     ) -> "AssemblyManifest":
         '''Load and validates the cloud assembly manifest from file.
 
-        :param file_path: - path to the manifest file.
+        :param file_path: path to the manifest file.
         :param skip_enum_check: Skip enum checks. This means you may read enum values you don't know about yet. Make sure to always check the values of enums you encounter in the manifest. Default: false
         :param skip_version_check: Skip the version check. This means you may read a newer cloud assembly than the CX API is designed to support, and your application may not be aware of all features that in use in the Cloud Assembly. Default: false
         :param topo_sort: Topologically sort all artifacts. This parameter is only respected by the constructor of ``CloudAssembly``. The property lives here for backwards compatibility reasons. Default: true
@@ -6984,7 +7022,7 @@ class Manifest(
     def load_asset_manifest(cls, file_path: builtins.str) -> "AssetManifest":
         '''Load and validates the asset manifest from file.
 
-        :param file_path: - path to the manifest file.
+        :param file_path: path to the manifest file.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__252134c733b52c64fcb4e76c02ca1c3c29cbd4206194764bb4ccd634bf2b350a)
@@ -6996,7 +7034,7 @@ class Manifest(
     def load_integ_manifest(cls, file_path: builtins.str) -> "IntegManifest":
         '''Load and validates the integ manifest from file.
 
-        :param file_path: - path to the manifest file.
+        :param file_path: path to the manifest file.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__633f66b76e82fdca841018e97eb59fc4ea9aa150a20d1e0b3a69fbf5085bd783)
@@ -7011,7 +7049,7 @@ class Manifest(
     ) -> "PolicyValidationReportJson":
         '''Load and validate the policy validation report from file.
 
-        :param file_path: - path to the validation report file.
+        :param file_path: path to the validation report file.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__5273b743ff8d5d8e0340c8076476cf3a2c232d0ec30a51aef55a20f9762f3f41)
@@ -7027,8 +7065,8 @@ class Manifest(
     ) -> None:
         '''Validates and saves the cloud assembly manifest to file.
 
-        :param manifest: - manifest.
-        :param file_path: - output file path.
+        :param manifest: manifest.
+        :param file_path: output file path.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__1461b7e78a2d33c07931bce60df24a9c3db0ca9beb19b2f02d9d86e262073ffa)
@@ -7045,8 +7083,8 @@ class Manifest(
     ) -> None:
         '''Validates and saves the asset manifest to file.
 
-        :param manifest: - manifest.
-        :param file_path: - output file path.
+        :param manifest: manifest.
+        :param file_path: output file path.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__45cd3c37aac070d85d5695adc2f1e4ecf988ca34c895e29c1ececb7de61a5f67)
@@ -7063,8 +7101,8 @@ class Manifest(
     ) -> None:
         '''Validates and saves the integ manifest to file.
 
-        :param manifest: - manifest.
-        :param file_path: - output file path.
+        :param manifest: manifest.
+        :param file_path: output file path.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__87be211e9c3bb7ce042946888a960f69db963f2d5811832fbf0681bf94a6f450)
@@ -10355,6 +10393,7 @@ __all__ = [
     "FileAsset",
     "FileAssetMetadataEntry",
     "FileAssetPackaging",
+    "FileAssetSymlinks",
     "FileDestination",
     "FileSource",
     "Hooks",
@@ -10795,6 +10834,7 @@ def _typecheckingstub__eb32f591e1ddb63dd7deff0f14ccc9ca7747792ac0f97655b1066f5c8
     executable: typing.Optional[typing.Sequence[builtins.str]] = None,
     packaging: typing.Optional[FileAssetPackaging] = None,
     path: typing.Optional[builtins.str] = None,
+    symlinks: typing.Optional[FileAssetSymlinks] = None,
 ) -> None:
     """Type checking stubs"""
     pass

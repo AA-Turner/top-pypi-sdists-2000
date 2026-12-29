@@ -152,12 +152,12 @@ class CfnApplication(
         :param application_source_config: The configuration for where the application should be loaded from.
         :param name: The name of the application.
         :param namespace: The namespace of the application.
-        :param application_config: 
+        :param application_config: The configuration settings for the application.
         :param application_type: The type of application.
-        :param auth_config: 
+        :param auth_config: The authentication settings that Connect Customer uses to call an external application endpoint.
         :param description: The description of the application.
-        :param iframe_config: 
-        :param initialization_timeout: The initialization timeout in milliseconds. Required when IsService is true.
+        :param iframe_config: The iframe configuration for the application.
+        :param initialization_timeout: The maximum time in milliseconds allowed to establish a connection with the workspace. Required when IsService is true.
         :param is_service: Indicates whether the application is a service. Default: - false
         :param permissions: The configuration of events or requests that the application has access to.
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
@@ -276,7 +276,7 @@ class CfnApplication(
     @builtins.property
     @jsii.member(jsii_name="attrLastModifiedTime")
     def attr_last_modified_time(self) -> builtins.str:
-        '''The time when the application was last modified.
+        '''The last modified time of the application.
 
         :cloudformationAttribute: LastModifiedTime
         '''
@@ -347,6 +347,7 @@ class CfnApplication(
     def application_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.ApplicationConfigProperty"]]:
+        '''The configuration settings for the application.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.ApplicationConfigProperty"]], jsii.get(self, "applicationConfig"))
 
     @application_config.setter
@@ -377,6 +378,7 @@ class CfnApplication(
     def auth_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.AuthConfigProperty"]]:
+        '''The authentication settings that Connect Customer uses to call an external application endpoint.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.AuthConfigProperty"]], jsii.get(self, "authConfig"))
 
     @auth_config.setter
@@ -407,6 +409,7 @@ class CfnApplication(
     def iframe_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.IframeConfigProperty"]]:
+        '''The iframe configuration for the application.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.IframeConfigProperty"]], jsii.get(self, "iframeConfig"))
 
     @iframe_config.setter
@@ -422,7 +425,7 @@ class CfnApplication(
     @builtins.property
     @jsii.member(jsii_name="initializationTimeout")
     def initialization_timeout(self) -> typing.Optional[jsii.Number]:
-        '''The initialization timeout in milliseconds.'''
+        '''The maximum time in milliseconds allowed to establish a connection with the workspace.'''
         return typing.cast(typing.Optional[jsii.Number], jsii.get(self, "initializationTimeout"))
 
     @initialization_timeout.setter
@@ -490,8 +493,9 @@ class CfnApplication(
             *,
             contact_handling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnApplication.ContactHandlingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
-            '''
-            :param contact_handling: 
+            '''The configuration settings for the application.
+
+            :param contact_handling: The contact handling configuration for the application.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-applicationconfig.html
             :exampleMetadata: fixture=_generated
@@ -519,7 +523,8 @@ class CfnApplication(
         def contact_handling(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.ContactHandlingProperty"]]:
-            '''
+            '''The contact handling configuration for the application.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-applicationconfig.html#cfn-appintegrations-application-applicationconfig-contacthandling
             '''
             result = self._values.get("contact_handling")
@@ -615,10 +620,11 @@ class CfnApplication(
             audience_override: typing.Optional[builtins.str] = None,
             credential_provider_identifier: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''
-            :param auth_type: 
-            :param audience_override: 
-            :param credential_provider_identifier: 
+            '''The authentication settings that Connect Customer uses to call an external application endpoint.
+
+            :param auth_type: The type of authentication that Connect Customer uses to call the external application endpoint. Required for A2A_SERVER applications. API_KEY uses the AWS Secrets Manager secret in CredentialProviderIdentifier. CONNECT_JWT issues a short-lived, signed JSON Web Token (JWT) and doesn't need a stored credential.
+            :param audience_override: The value that Connect Customer uses as the audience (aud) claim of the JSON Web Token (JWT) that it issues. You can specify it only when AuthType is CONNECT_JWT. If you don't specify it, the audience is the AccessUrl of the application. The value can't contain connect.amazonaws.com.
+            :param credential_provider_identifier: The ARN of the AWS Secrets Manager secret that stores the credentials. The secret must be accessible to Connect Customer. Required when AuthType is API_KEY. Don't specify it when AuthType is CONNECT_JWT.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-authconfig.html
             :exampleMetadata: fixture=_generated
@@ -652,7 +658,10 @@ class CfnApplication(
 
         @builtins.property
         def auth_type(self) -> builtins.str:
-            '''
+            '''The type of authentication that Connect Customer uses to call the external application endpoint.
+
+            Required for A2A_SERVER applications. API_KEY uses the AWS Secrets Manager secret in CredentialProviderIdentifier. CONNECT_JWT issues a short-lived, signed JSON Web Token (JWT) and doesn't need a stored credential.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-authconfig.html#cfn-appintegrations-application-authconfig-authtype
             '''
             result = self._values.get("auth_type")
@@ -661,7 +670,10 @@ class CfnApplication(
 
         @builtins.property
         def audience_override(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The value that Connect Customer uses as the audience (aud) claim of the JSON Web Token (JWT) that it issues.
+
+            You can specify it only when AuthType is CONNECT_JWT. If you don't specify it, the audience is the AccessUrl of the application. The value can't contain connect.amazonaws.com.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-authconfig.html#cfn-appintegrations-application-authconfig-audienceoverride
             '''
             result = self._values.get("audience_override")
@@ -669,7 +681,10 @@ class CfnApplication(
 
         @builtins.property
         def credential_provider_identifier(self) -> typing.Optional[builtins.str]:
-            '''
+            '''The ARN of the AWS Secrets Manager secret that stores the credentials.
+
+            The secret must be accessible to Connect Customer. Required when AuthType is API_KEY. Don't specify it when AuthType is CONNECT_JWT.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-authconfig.html#cfn-appintegrations-application-authconfig-credentialprovideridentifier
             '''
             result = self._values.get("credential_provider_identifier")
@@ -693,8 +708,9 @@ class CfnApplication(
     )
     class ContactHandlingProperty:
         def __init__(self, *, scope: typing.Optional[builtins.str] = None) -> None:
-            '''
-            :param scope: 
+            '''The contact handling configuration for the application.
+
+            :param scope: Indicates whether the application refreshes for each contact or refreshes only with each new browser session.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-contacthandling.html
             :exampleMetadata: fixture=_generated
@@ -718,7 +734,8 @@ class CfnApplication(
 
         @builtins.property
         def scope(self) -> typing.Optional[builtins.str]:
-            '''
+            '''Indicates whether the application refreshes for each contact or refreshes only with each new browser session.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-contacthandling.html#cfn-appintegrations-application-contacthandling-scope
             '''
             result = self._values.get("scope")
@@ -823,9 +840,10 @@ class CfnApplication(
             allow: typing.Optional[typing.Sequence[builtins.str]] = None,
             sandbox: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
-            '''
-            :param allow: 
-            :param sandbox: 
+            '''The iframe configuration for the application.
+
+            :param allow: The list of features that are allowed in the iframe.
+            :param sandbox: The list of sandbox attributes for the iframe.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-iframeconfig.html
             :exampleMetadata: fixture=_generated
@@ -853,7 +871,8 @@ class CfnApplication(
 
         @builtins.property
         def allow(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''
+            '''The list of features that are allowed in the iframe.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-iframeconfig.html#cfn-appintegrations-application-iframeconfig-allow
             '''
             result = self._values.get("allow")
@@ -861,7 +880,8 @@ class CfnApplication(
 
         @builtins.property
         def sandbox(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''
+            '''The list of sandbox attributes for the iframe.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-appintegrations-application-iframeconfig.html#cfn-appintegrations-application-iframeconfig-sandbox
             '''
             result = self._values.get("sandbox")
@@ -919,12 +939,12 @@ class CfnApplicationProps:
         :param application_source_config: The configuration for where the application should be loaded from.
         :param name: The name of the application.
         :param namespace: The namespace of the application.
-        :param application_config: 
+        :param application_config: The configuration settings for the application.
         :param application_type: The type of application.
-        :param auth_config: 
+        :param auth_config: The authentication settings that Connect Customer uses to call an external application endpoint.
         :param description: The description of the application.
-        :param iframe_config: 
-        :param initialization_timeout: The initialization timeout in milliseconds. Required when IsService is true.
+        :param iframe_config: The iframe configuration for the application.
+        :param initialization_timeout: The maximum time in milliseconds allowed to establish a connection with the workspace. Required when IsService is true.
         :param is_service: Indicates whether the application is a service. Default: - false
         :param permissions: The configuration of events or requests that the application has access to.
         :param tags: The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.
@@ -1053,7 +1073,8 @@ class CfnApplicationProps:
     def application_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.ApplicationConfigProperty"]]:
-        '''
+        '''The configuration settings for the application.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-appintegrations-application.html#cfn-appintegrations-application-applicationconfig
         '''
         result = self._values.get("application_config")
@@ -1072,7 +1093,8 @@ class CfnApplicationProps:
     def auth_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.AuthConfigProperty"]]:
-        '''
+        '''The authentication settings that Connect Customer uses to call an external application endpoint.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-appintegrations-application.html#cfn-appintegrations-application-authconfig
         '''
         result = self._values.get("auth_config")
@@ -1091,7 +1113,8 @@ class CfnApplicationProps:
     def iframe_config(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnApplication.IframeConfigProperty"]]:
-        '''
+        '''The iframe configuration for the application.
+
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-appintegrations-application.html#cfn-appintegrations-application-iframeconfig
         '''
         result = self._values.get("iframe_config")
@@ -1099,7 +1122,7 @@ class CfnApplicationProps:
 
     @builtins.property
     def initialization_timeout(self) -> typing.Optional[jsii.Number]:
-        '''The initialization timeout in milliseconds.
+        '''The maximum time in milliseconds allowed to establish a connection with the workspace.
 
         Required when IsService is true.
 

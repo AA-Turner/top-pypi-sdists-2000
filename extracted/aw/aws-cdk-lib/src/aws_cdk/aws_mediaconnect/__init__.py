@@ -21158,6 +21158,7 @@ class CfnRouterOutput(
         
         # automatic: Any
         # default_: Any
+        # immediate: Any
         # public_: Any
         
         cfn_router_output = mediaconnect.CfnRouterOutput(self, "MyCfnRouterOutput",
@@ -21285,7 +21286,16 @@ class CfnRouterOutput(
             # the properties below are optional
             availability_zone="availabilityZone",
             fabric_configuration=mediaconnect.CfnRouterOutput.FabricConfigurationProperty(
-                recovery_latency_mode="recoveryLatencyMode"
+                recovery_latency_mode="recoveryLatencyMode",
+        
+                # the properties below are optional
+                switching_configuration=mediaconnect.CfnRouterOutput.FabricSwitchingConfigurationProperty(
+                    immediate=immediate,
+                    key_frame=mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty(
+                        key_frame_wait_milliseconds=123
+                    )
+                ),
+                switching_mode="switchingMode"
             ),
             maintenance_configuration=mediaconnect.CfnRouterOutput.MaintenanceConfigurationProperty(
                 default=default_,
@@ -21808,13 +21818,25 @@ class CfnRouterOutput(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_mediaconnect.CfnRouterOutput.FabricConfigurationProperty",
         jsii_struct_bases=[],
-        name_mapping={"recovery_latency_mode": "recoveryLatencyMode"},
+        name_mapping={
+            "recovery_latency_mode": "recoveryLatencyMode",
+            "switching_configuration": "switchingConfiguration",
+            "switching_mode": "switchingMode",
+        },
     )
     class FabricConfigurationProperty:
-        def __init__(self, *, recovery_latency_mode: builtins.str) -> None:
+        def __init__(
+            self,
+            *,
+            recovery_latency_mode: builtins.str,
+            switching_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRouterOutput.FabricSwitchingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            switching_mode: typing.Optional[builtins.str] = None,
+        ) -> None:
             '''The fabric configuration settings for the router output.
 
             :param recovery_latency_mode: 
+            :param switching_configuration: The configuration settings for switching between router inputs.
+            :param switching_mode: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -21825,16 +21847,33 @@ class CfnRouterOutput(
                 # The values are placeholders you should change.
                 from aws_cdk import aws_mediaconnect as mediaconnect
                 
+                # immediate: Any
+                
                 fabric_configuration_property = mediaconnect.CfnRouterOutput.FabricConfigurationProperty(
-                    recovery_latency_mode="recoveryLatencyMode"
+                    recovery_latency_mode="recoveryLatencyMode",
+                
+                    # the properties below are optional
+                    switching_configuration=mediaconnect.CfnRouterOutput.FabricSwitchingConfigurationProperty(
+                        immediate=immediate,
+                        key_frame=mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty(
+                            key_frame_wait_milliseconds=123
+                        )
+                    ),
+                    switching_mode="switchingMode"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__8d72d674b29d325a3cef4ccd5dad6d51e59a38d24abd5ba54a5ec52ffbabf377)
                 check_type(argname="argument recovery_latency_mode", value=recovery_latency_mode, expected_type=type_hints["recovery_latency_mode"])
+                check_type(argname="argument switching_configuration", value=switching_configuration, expected_type=type_hints["switching_configuration"])
+                check_type(argname="argument switching_mode", value=switching_mode, expected_type=type_hints["switching_mode"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "recovery_latency_mode": recovery_latency_mode,
             }
+            if switching_configuration is not None:
+                self._values["switching_configuration"] = switching_configuration
+            if switching_mode is not None:
+                self._values["switching_mode"] = switching_mode
 
         @builtins.property
         def recovery_latency_mode(self) -> builtins.str:
@@ -21845,6 +21884,25 @@ class CfnRouterOutput(
             assert result is not None, "Required property 'recovery_latency_mode' is missing"
             return typing.cast(builtins.str, result)
 
+        @builtins.property
+        def switching_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRouterOutput.FabricSwitchingConfigurationProperty"]]:
+            '''The configuration settings for switching between router inputs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricconfiguration.html#cfn-mediaconnect-routeroutput-fabricconfiguration-switchingconfiguration
+            '''
+            result = self._values.get("switching_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRouterOutput.FabricSwitchingConfigurationProperty"]], result)
+
+        @builtins.property
+        def switching_mode(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricconfiguration.html#cfn-mediaconnect-routeroutput-fabricconfiguration-switchingmode
+            '''
+            result = self._values.get("switching_mode")
+            return typing.cast(typing.Optional[builtins.str], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -21853,6 +21911,83 @@ class CfnRouterOutput(
 
         def __repr__(self) -> str:
             return "FabricConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_mediaconnect.CfnRouterOutput.FabricSwitchingConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"immediate": "immediate", "key_frame": "keyFrame"},
+    )
+    class FabricSwitchingConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            immediate: typing.Any = None,
+            key_frame: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param immediate: The switching configuration where the router output switches to the new router input immediately. This type does not require any additional settings.
+            :param key_frame: The switching configuration where the router output waits for a key frame on the new router input before it switches.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricswitchingconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_mediaconnect as mediaconnect
+                
+                # immediate: Any
+                
+                fabric_switching_configuration_property = mediaconnect.CfnRouterOutput.FabricSwitchingConfigurationProperty(
+                    immediate=immediate,
+                    key_frame=mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty(
+                        key_frame_wait_milliseconds=123
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3b49de9b934449f3fb45b88c360f7b047c97ffbacd73835635abc6d55eaa167b)
+                check_type(argname="argument immediate", value=immediate, expected_type=type_hints["immediate"])
+                check_type(argname="argument key_frame", value=key_frame, expected_type=type_hints["key_frame"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if immediate is not None:
+                self._values["immediate"] = immediate
+            if key_frame is not None:
+                self._values["key_frame"] = key_frame
+
+        @builtins.property
+        def immediate(self) -> typing.Any:
+            '''The switching configuration where the router output switches to the new router input immediately.
+
+            This type does not require any additional settings.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricswitchingconfiguration.html#cfn-mediaconnect-routeroutput-fabricswitchingconfiguration-immediate
+            '''
+            result = self._values.get("immediate")
+            return typing.cast(typing.Any, result)
+
+        @builtins.property
+        def key_frame(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty"]]:
+            '''The switching configuration where the router output waits for a key frame on the new router input before it switches.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-fabricswitchingconfiguration.html#cfn-mediaconnect-routeroutput-fabricswitchingconfiguration-keyframe
+            '''
+            result = self._values.get("key_frame")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "FabricSwitchingConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -22014,6 +22149,63 @@ class CfnRouterOutput(
 
         def __repr__(self) -> str:
             return "FlowTransitEncryptionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"key_frame_wait_milliseconds": "keyFrameWaitMilliseconds"},
+    )
+    class KeyFrameFabricSwitchingConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            key_frame_wait_milliseconds: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''The switching configuration where the router output waits for a key frame on the new router input before it switches.
+
+            :param key_frame_wait_milliseconds: The maximum time, in milliseconds, that the router output waits for a key frame on the new input before it switches. Set this value to at least the GOP (Group of Pictures) duration of your content, which your upstream encoder determines. If the wait time is shorter than the GOP duration, MediaConnect makes a best effort to switch without a key frame. The default is 3000.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-keyframefabricswitchingconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_mediaconnect as mediaconnect
+                
+                key_frame_fabric_switching_configuration_property = mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty(
+                    key_frame_wait_milliseconds=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__553beb37e28e31974dc394ab97980837230e7613314a5e20c615ffc497b00e35)
+                check_type(argname="argument key_frame_wait_milliseconds", value=key_frame_wait_milliseconds, expected_type=type_hints["key_frame_wait_milliseconds"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if key_frame_wait_milliseconds is not None:
+                self._values["key_frame_wait_milliseconds"] = key_frame_wait_milliseconds
+
+        @builtins.property
+        def key_frame_wait_milliseconds(self) -> typing.Optional[jsii.Number]:
+            '''The maximum time, in milliseconds, that the router output waits for a key frame on the new input before it switches.
+
+            Set this value to at least the GOP (Group of Pictures) duration of your content, which your upstream encoder determines. If the wait time is shorter than the GOP duration, MediaConnect makes a best effort to switch without a key frame. The default is 3000.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mediaconnect-routeroutput-keyframefabricswitchingconfiguration.html#cfn-mediaconnect-routeroutput-keyframefabricswitchingconfiguration-keyframewaitmilliseconds
+            '''
+            result = self._values.get("key_frame_wait_milliseconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "KeyFrameFabricSwitchingConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -24146,6 +24338,7 @@ class CfnRouterOutputProps:
             
             # automatic: Any
             # default_: Any
+            # immediate: Any
             # public_: Any
             
             cfn_router_output_props = mediaconnect.CfnRouterOutputProps(
@@ -24273,7 +24466,16 @@ class CfnRouterOutputProps:
                 # the properties below are optional
                 availability_zone="availabilityZone",
                 fabric_configuration=mediaconnect.CfnRouterOutput.FabricConfigurationProperty(
-                    recovery_latency_mode="recoveryLatencyMode"
+                    recovery_latency_mode="recoveryLatencyMode",
+            
+                    # the properties below are optional
+                    switching_configuration=mediaconnect.CfnRouterOutput.FabricSwitchingConfigurationProperty(
+                        immediate=immediate,
+                        key_frame=mediaconnect.CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty(
+                            key_frame_wait_milliseconds=123
+                        )
+                    ),
+                    switching_mode="switchingMode"
                 ),
                 maintenance_configuration=mediaconnect.CfnRouterOutput.MaintenanceConfigurationProperty(
                     default=default_,
@@ -29014,6 +29216,16 @@ def _typecheckingstub__d12603b6abd29a568d694c941b437e367c229f135f7582d2d2b5c8728
 def _typecheckingstub__8d72d674b29d325a3cef4ccd5dad6d51e59a38d24abd5ba54a5ec52ffbabf377(
     *,
     recovery_latency_mode: builtins.str,
+    switching_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRouterOutput.FabricSwitchingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    switching_mode: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3b49de9b934449f3fb45b88c360f7b047c97ffbacd73835635abc6d55eaa167b(
+    *,
+    immediate: typing.Any = None,
+    key_frame: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRouterOutput.KeyFrameFabricSwitchingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -29030,6 +29242,13 @@ def _typecheckingstub__eb7cec781c17f5df2ca2950847ce1a86c7e216d13b67c9830306688dd
     *,
     encryption_key_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnRouterOutput.FlowTransitEncryptionKeyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
     encryption_key_type: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__553beb37e28e31974dc394ab97980837230e7613314a5e20c615ffc497b00e35(
+    *,
+    key_frame_wait_milliseconds: typing.Optional[jsii.Number] = None,
 ) -> None:
     """Type checking stubs"""
     pass

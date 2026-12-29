@@ -551,6 +551,9 @@ class HighlightTreeprocessor(Treeprocessor):
                     code_attr_on_pre=self.config['code_attr_on_pre'],
                     auto_title=self.config['auto_title'],
                     auto_title_map=self.config['auto_title_map'],
+                    line_spans=self.config['line_spans'],
+                    line_anchors=self.config['line_anchors'],
+                    anchor_linenums=self.config['anchor_linenums'],
                     pygments_lang_class=self.config['pygments_lang_class'],
                     stripnl=self.config['stripnl'],
                     default_lang=self.config['default_lang']
@@ -564,8 +567,10 @@ class HighlightTreeprocessor(Treeprocessor):
                     )
                 )
 
-                # Clear code block in `etree` instance
+                # Clear code block in `etree` instance, but keep any text that follows it
+                tail = block.tail
                 block.clear()
+                block.tail = tail
                 # Change to `p` element which will later
                 # be removed when inserting raw HTML
                 block.tag = 'p'

@@ -10402,7 +10402,7 @@ class IStringListParameter(IParameter, typing_extensions.Protocol):
     def string_list_value(self) -> typing.List[builtins.str]:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value. Values in the array
+        Value must not nest another parameter. Do not use ``{{}}`` in the value. Values in the array
         cannot contain commas (``,``).
 
         :attribute: Value
@@ -10422,7 +10422,7 @@ class _IStringListParameterProxy(
     def string_list_value(self) -> typing.List[builtins.str]:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value. Values in the array
+        Value must not nest another parameter. Do not use ``{{}}`` in the value. Values in the array
         cannot contain commas (``,``).
 
         :attribute: Value
@@ -10442,7 +10442,7 @@ class IStringParameter(IParameter, typing_extensions.Protocol):
     def string_value(self) -> builtins.str:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value.
+        Value must not nest another parameter. Do not use ``{{}}`` in the value.
 
         :attribute: Value
         '''
@@ -10461,7 +10461,7 @@ class _IStringParameterProxy(
     def string_value(self) -> builtins.str:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value.
+        Value must not nest another parameter. Do not use ``{{}}`` in the value.
 
         :attribute: Value
         '''
@@ -11292,7 +11292,7 @@ class StringListParameter(
     def string_list_value(self) -> typing.List[builtins.str]:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value. Values in the array
+        Value must not nest another parameter. Do not use ``{{}}`` in the value. Values in the array
         cannot contain commas (``,``).
         '''
         return typing.cast(typing.List[builtins.str], jsii.get(self, "stringListValue"))
@@ -11856,7 +11856,7 @@ class StringParameter(
     def string_value(self) -> builtins.str:
         '''The parameter value.
 
-        Value must not nest another parameter. Do not use {{}} in the value.
+        Value must not nest another parameter. Do not use ``{{}}`` in the value.
         '''
         return typing.cast(builtins.str, jsii.get(self, "stringValue"))
 

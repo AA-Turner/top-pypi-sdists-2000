@@ -1,5 +1,5 @@
 from copy import deepcopy
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import math
 
@@ -22,6 +22,44 @@ def roundtrip(schema, records, *, reader_schema=None, writer_kwargs={}):
 
     new_records = list(reader)
     return new_records
+
+
+def test_json_reader_can_preserve_named_union_branches():
+    fields = [{"name": "id", "type": "int"}]
+    branches = [
+        "null",
+        {"type": "record", "name": "Fax", "fields": fields},
+        {"type": "record", "name": "Sms", "fields": fields},
+        {"type": "enum", "name": "Kind", "symbols": ["WORK"]},
+        {"type": "fixed", "name": "Code", "size": 1},
+    ]
+    schema = {
+        "type": "record",
+        "name": "example.Message",
+        "fields": [{"name": "contact", "type": branches}],
+    }
+    encoded = [
+        {"contact": {"example.Sms": {"id": 1}}},
+        {"contact": {"example.Fax": {"id": 1}}},
+        {"contact": {"example.Kind": "WORK"}},
+        {"contact": {"example.Code": "A"}},
+        {"contact": None},
+    ]
+    text = "\n".join(json.dumps(item) for item in encoded)
+    plain = list(json_reader(StringIO(text), schema))
+    assert plain[0] == plain[1] == {"contact": {"id": 1}}
+
+    records = list(json_reader(StringIO(text), schema, return_named_type=True))
+    assert [record["contact"] for record in records] == [
+        ("example.Sms", {"id": 1}),
+        ("example.Fax", {"id": 1}),
+        ("example.Kind", "WORK"),
+        ("example.Code", b"A"),
+        None,
+    ]
+    output = StringIO()
+    json_writer(output, schema, records)
+    assert [json.loads(line) for line in output.getvalue().splitlines()] == encoded
 
 
 @pytest.mark.parametrize("avro_type", ["float", "double"])
@@ -377,6 +415,43 @@ def test_empty_records(schema, record, count):
     assert list(json_reader(output, schema)) == records
 
 
+_EMPTY = {"type": "record", "name": "Empty", "fields": []}
+
+
+@pytest.mark.parametrize(
+    "values_type, entries",
+    [
+        (_EMPTY, {"a": {}, "b": {}}),
+        (
+            {
+                "type": "record",
+                "name": "LastEmpty",
+                "fields": [
+                    {"name": "x", "type": "int"},
+                    {"name": "empty", "type": _EMPTY},
+                ],
+            },
+            {"a": {"x": 1, "empty": {}}},
+        ),
+        ({"type": "map", "values": _EMPTY}, {"a": {"b": {}}, "c": {}}),
+        (["null", _EMPTY], {"a": {}, "b": None}),
+    ],
+    ids=["empty", "empty-last-field", "map-of-empty", "union"],
+)
+def test_map_of_empty_records(values_type, entries):
+    schema = {
+        "type": "record",
+        "name": "Root",
+        "fields": [
+            {"name": "m", "type": {"type": "map", "values": values_type}},
+            {"name": "after", "type": "int"},
+        ],
+    }
+    records = [{"m": entries, "after": 7}] * 2
+
+    assert records == roundtrip(schema, records)
+
+
 def test_union_in_array():
     """https://github.com/fastavro/fastavro/issues/399"""
     schema = {
@@ -594,6 +669,179 @@ def test_self_one_to_one_relationship_null_required():
 
     with pytest.raises(ValueError, match="no value and no default for friend"):
         roundtrip(schema, records)
+
+
+@pytest.mark.parametrize("namespace", [None, "example"])
+@pytest.mark.parametrize("operation", ["read", "write", "write_untagged"])
+def test_recursive_json_long_list(namespace, operation):
+    fullname = f"{namespace}.LongList" if namespace else "LongList"
+    schema = {
+        "type": "record",
+        "name": fullname,
+        "fields": [
+            {"name": "value", "type": "long"},
+            {"name": "next", "type": ["null", fullname]},
+        ],
+    }
+    records = [{"value": 0, "next": None}]
+    encoded = [{"value": 0, "next": None}]
+    for value in range(1, 7):
+        records.append({"value": value, "next": records[-1]})
+        encoded.append({"value": value, "next": {fullname: encoded[-1]}})
+
+    if operation == "read":
+        expected_json = "\n".join(json.dumps(record) for record in encoded)
+        assert list(json_reader(StringIO(expected_json), schema)) == records
+    else:
+        write_union_type = operation == "write"
+        output = StringIO()
+        json_writer(output, schema, records, write_union_type=write_union_type)
+        expected = encoded if write_union_type else records
+        lines = output.getvalue().splitlines()
+        assert [json.loads(line) for line in lines] == expected
+
+
+@pytest.mark.parametrize(
+    "container, child_key", [("array", "items"), ("map", "values")]
+)
+def test_recursive_json_collection(container, child_key):
+    schema = {
+        "type": "record",
+        "name": "Node",
+        "fields": [
+            {"name": "children", "type": {"type": container, child_key: "Node"}}
+        ],
+    }
+    if container == "array":
+        leaf = {"children": []}
+        record = {"children": [{"children": [leaf]}, leaf]}
+    else:
+        leaf = {"children": {}}
+        record = {"children": {"one": {"children": {"nested": leaf}}, "two": leaf}}
+
+    output = StringIO()
+    json_writer(output, schema, [record, leaf])
+    assert [json.loads(line) for line in output.getvalue().splitlines()] == [
+        record,
+        leaf,
+    ]
+    output.seek(0)
+    assert list(json_reader(output, schema)) == [record, leaf]
+
+
+def test_recursive_json_mutual_records():
+    schema = {
+        "type": "record",
+        "name": "A",
+        "fields": [
+            {
+                "name": "b",
+                "type": {
+                    "type": "record",
+                    "name": "B",
+                    "fields": [{"name": "a", "type": ["null", "A"], "default": None}],
+                },
+            }
+        ],
+    }
+    records = [{"b": {"a": {"b": {"a": {"b": {"a": None}}}}}}]
+    assert roundtrip(schema, records) == records
+
+
+def test_recursive_json_multiple_fields():
+    schema = {
+        "type": "record",
+        "name": "Tree",
+        "fields": [
+            {"name": "left", "type": ["null", "Tree"], "default": None},
+            {"name": "right", "type": ["null", "Tree"], "default": None},
+        ],
+    }
+    leaf = {"left": None, "right": None}
+    records = [{"left": {"left": leaf, "right": None}, "right": leaf}]
+    assert roundtrip(schema, records) == records
+    assert list(
+        json_reader(StringIO('{"left":{"Tree":{"right":{"Tree":{}}}}}'), schema)
+    ) == [{"left": {"left": None, "right": leaf}, "right": None}]
+
+
+def test_recursive_json_missing_required_field():
+    schema = {
+        "type": "record",
+        "name": "Node",
+        "fields": [{"name": "next", "type": ["null", "Node"]}],
+    }
+    with pytest.raises(ValueError, match="no value and no default"):
+        list(json_reader(StringIO('{"next":{"Node":{}}}'), schema))
+
+
+def test_recursive_json_named_record_defaults():
+    schema = {
+        "type": "record",
+        "name": "Pair",
+        "fields": [
+            {
+                "name": "left",
+                "type": {
+                    "type": "record",
+                    "name": "Node",
+                    "fields": [
+                        {"name": "value", "type": "int"},
+                        {"name": "next", "type": ["null", "Node"], "default": None},
+                    ],
+                },
+                "default": {"value": 1},
+            },
+            {"name": "right", "type": "Node", "default": {"value": 2}},
+            {"name": "required", "type": "Node"},
+        ],
+    }
+    records = StringIO('{"required":{"value":3}}\n{"required":{"value":4}}')
+    assert list(json_reader(records, schema)) == [
+        {
+            "left": {"value": 1, "next": None},
+            "right": {"value": 2, "next": None},
+            "required": {"value": value, "next": None},
+        }
+        for value in (3, 4)
+    ]
+    with pytest.raises(ValueError, match="no value and no default"):
+        list(json_reader(StringIO("{}"), schema))
+
+
+def test_repeated_json_record_with_similar_named_type():
+    schema = {
+        "type": "record",
+        "name": "Pair",
+        "fields": [
+            {
+                "name": "first",
+                "type": {
+                    "type": "record",
+                    "name": "Address",
+                    "fields": [
+                        {
+                            "name": "kind",
+                            "type": {
+                                "type": "enum",
+                                "name": "AddressType",
+                                "symbols": ["HOME", "WORK"],
+                            },
+                        },
+                        {"name": "other_kind", "type": "AddressType"},
+                    ],
+                },
+            },
+            {"name": "second", "type": "Address"},
+        ],
+    }
+    records = [
+        {
+            "first": {"kind": "HOME", "other_kind": "WORK"},
+            "second": {"kind": "WORK", "other_kind": "HOME"},
+        }
+    ]
+    assert roundtrip(schema, records) == records
 
 
 def test_enum_named_type():
@@ -1183,3 +1431,101 @@ def test_json_reader_preserves_mutable_map_and_nested_defaults():
     ]
     assert schema["fields"][0]["default"] == {"a": 1, "b": 2}
     assert schema["fields"][1]["default"] == {"nums": [3, 4]}
+
+
+_INNER = {"type": "record", "name": "Inner", "fields": [{"name": "x", "type": "int"}]}
+
+
+@pytest.mark.parametrize(
+    "inner_type,values",
+    [
+        (["null", _INNER], [{"x": 1}, None, {"x": 3}]),
+        (_INNER, [{"x": 1}, {"x": 2}]),
+        ({"type": "array", "items": _INNER}, [[{"x": 1}], [], [{"x": 2}]]),
+        ({"type": "map", "values": _INNER}, [{"a": {"x": 1}}, {}, {"b": {"x": 2}}]),
+    ],
+)
+def test_map_of_records_with_nested_record(inner_type, values):
+    """https://github.com/fastavro/fastavro/issues/937"""
+    outer = {
+        "type": "record",
+        "name": "Outer",
+        "fields": [{"name": "inner", "type": inner_type}],
+    }
+    schema = {
+        "type": "record",
+        "name": "Root",
+        "fields": [
+            {"name": "m", "type": {"type": "map", "values": outer}},
+            {"name": "after", "type": "int"},
+        ],
+    }
+    entries = {f"k{i}": {"inner": value} for i, value in enumerate(values)}
+    records = [{"m": entries, "after": 7}] * 2
+
+    assert records == roundtrip(schema, records)
+
+
+def test_default_for_named_enum_reference():
+    schema = {
+        "type": "record",
+        "name": "Pair",
+        "fields": [
+            {
+                "name": "left",
+                "type": {"type": "enum", "name": "Color", "symbols": ["RED", "BLUE"]},
+            },
+            {"name": "right", "type": "Color", "default": "BLUE"},
+        ],
+    }
+    records = StringIO('{"left":"RED"}\n{"left":"BLUE","right":"RED"}')
+    assert list(json_reader(records, schema)) == [
+        {"left": "RED", "right": "BLUE"},
+        {"left": "BLUE", "right": "RED"},
+    ]
+
+
+@pytest.mark.parametrize("indent", [None, 2])
+@pytest.mark.parametrize("separator", ["\n", "\r\n", "\n\n", " "])
+@pytest.mark.parametrize("binary", [False, True])
+def test_json_reader_does_not_depend_on_line_breaks(indent, separator, binary):
+    """https://github.com/fastavro/fastavro/issues/778"""
+    schema = {
+        "type": "record",
+        "name": "Reading",
+        "fields": [
+            {"name": "station", "type": "string"},
+            {"name": "temps", "type": {"type": "array", "items": "int"}},
+        ],
+    }
+    records = [
+        {"station": "Zürich\n{1}", "temps": [1, -2]},
+        {"station": "", "temps": []},
+    ]
+    text = separator.join(
+        json.dumps(record, indent=indent, ensure_ascii=False) for record in records
+    )
+    text += separator
+
+    fo = BytesIO(text.encode()) if binary else StringIO(text)
+    assert list(json_reader(fo, schema)) == records
+
+
+@pytest.mark.parametrize("text", ["", "\n", " \n\n"])
+def test_json_reader_without_records(text):
+    assert list(json_reader(StringIO(text), "int")) == []
+
+
+@pytest.mark.parametrize("text", ['{"a": 1}}', '{"a": 1', '{"a": 1}\n{"a": 2},\n'])
+def test_json_reader_rejects_malformed_json(text):
+    schema = {
+        "type": "record",
+        "name": "R",
+        "fields": [{"name": "a", "type": "int"}],
+    }
+    with pytest.raises(json.JSONDecodeError):
+        json_reader(StringIO(text), schema)
+
+
+def test_json_reader_accepts_an_iterable_of_lines():
+    assert list(json_reader(iter(["1", "2"]), "int")) == [1, 2]

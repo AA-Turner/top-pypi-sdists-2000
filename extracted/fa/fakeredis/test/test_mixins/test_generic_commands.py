@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta
 from time import sleep, time
+from typing import Any
 
 import pytest
 import redis
 import valkey
 
 from fakeredis import _msgs as msgs
+from fakeredis._core import Item
 from fakeredis._helpers import current_time
 from fakeredis._typing import ClientType
 from test import testtools
@@ -384,6 +386,47 @@ def test_restore_invalid_ttl(r: ClientType):
         r.restore("baz", -1, dump)
 
     assert isinstance(ctx.value, RESPONSE_ERRORS)
+
+
+def test_restore_absttl(r: ClientType):
+    r.set("foo", "bar")
+    dump = r.dump("foo")
+    r.restore("baz", int(time() * 1000) + 100_000, dump, absttl=True)
+    assert r.get("baz") == b"bar"
+    assert 90_000 <= r.pttl("baz") <= 100_000
+    r.restore("baz", 0, dump, replace=True, absttl=True)
+    assert r.ttl("baz") == -1
+
+
+def test_restore_absttl_in_the_past(r: ClientType):
+    r.set("foo", "bar")
+    r.set("baz", "old")
+    r.restore("baz", 1000, r.dump("foo"), replace=True, absttl=True)
+    assert r.exists("baz") == 0
+
+
+@pytest.mark.parametrize("options", [{"idletime": 10}, {"idletime": 0}, {"frequency": 0}, {"frequency": 255}])
+def test_restore_idletime_and_freq(r: ClientType, options: dict[str, int]):
+    r.set("foo", "bar")
+    r.restore("baz", 0, r.dump("foo"), **options)
+    assert r.get("baz") == b"bar"
+
+
+@pytest.mark.unsupported_server_types("dragonfly", "kividb")
+@pytest.mark.parametrize(
+    "options,error",
+    [
+        (("IDLETIME", -1), "Invalid IDLETIME value, must be >= 0"),
+        (("FREQ", 256), "Invalid FREQ value, must be >= 0 and <= 255"),
+        (("FREQ", "x"), "value is not an integer or out of range"),
+        (("FREQ",), "syntax error"),
+        (("IDLETIME", 1, "FREQ", 1), "syntax error"),
+    ],
+)
+def test_restore_invalid_options(r: ClientType, options: tuple[Any, ...], error: str):
+    r.set("foo", "bar")
+    with pytest.raises(RESPONSE_ERRORS, match=error):
+        r.execute_command("RESTORE", "baz", 0, r.dump("foo"), *options)
 
 
 def test_set_then_get(r: ClientType):
@@ -873,6 +916,30 @@ def test_copy_preserves_expiry(r: ClientType, real_server_details: ServerDetails
     assert r.get("bar") == b"0"
 
 
+def test_copy_does_not_touch_watched_source(r: ClientType):
+    r.set("a", "1")
+    with r.pipeline() as p:
+        p.watch("a")
+        r.copy("a", "b")
+        p.multi()
+        p.set("c", "1")
+        assert p.execute() == [True]
+
+
+@pytest.mark.fake_only
+@pytest.mark.unsupported_server_types("dragonfly")
+def test_copy_stores_a_plain_item(r: ClientType):
+    r.set("a", "1", ex=100)
+    r.copy("a", "b")
+    r.copy("a", "b", destination_db=3)
+    server = r.connection_pool.connection_kwargs["server"]
+    db = r.connection_pool.connection_kwargs["db"]
+    for item in (server.dbs[db][b"b"], server.dbs[3][b"b"]):
+        assert type(item) is Item
+        assert item.value == b"1"
+        assert item.expireat == server.dbs[db][b"a"].expireat
+
+
 def test_copy_replaces(r: ClientType):
     r.set("foo", "0")
     r.set("bar", "1")
@@ -1004,3 +1071,23 @@ def test_copy_to_db_0(r: ClientType):
     r.select(0)
     assert r.get("bar") == b"0"
     r.select(2)
+
+
+def test_wait_without_replicas(r: ClientType):
+    assert r.wait(0, 0) == 0
+    assert r.wait(1, 10) == 0
+
+
+@pytest.mark.unsupported_server_types("kividb")
+def test_wait_arguments_are_checked(r: ClientType):
+    for args in (("x", 0), (1, "x"), (1, -1)):
+        with pytest.raises(RESPONSE_ERRORS, match="not an integer or out of range|timeout is negative"):
+            raw_command(r, "WAIT", *args)
+
+
+def test_touch(r: ClientType):
+    r.mset({"a": 1, "b": 2})
+    assert r.touch("a", "b", "a", "nokey") == 3
+    assert r.touch("nokey") == 0
+    with pytest.raises(RESPONSE_ERRORS, match="wrong number of arguments for 'touch' command"):
+        raw_command(r, "TOUCH")

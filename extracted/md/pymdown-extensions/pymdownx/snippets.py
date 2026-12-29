@@ -283,14 +283,19 @@ class SnippetPreprocessor(Preprocessor):
             if is_dir:
                 if self.restrict_base_path:
                     filename = os.path.abspath(os.path.join(base, path))
+                    # Compare paths the way the file system does, as Windows ignores case (e.g. `c:` and `C:`).
+                    norm_filename = os.path.normcase(filename)
+                    norm_base = os.path.normcase(base)
+                    prefix = norm_base + os.sep if not norm_base.endswith(os.sep) else norm_base
                     # If the absolute path is no longer under the specified base path, reject the file
                     # Append `os.sep` so a sibling directory whose name shares a prefix
                     # (e.g. `/x/docs` vs `/x/docs_evil`) cannot satisfy the check.
-                    if not filename.startswith(base + os.sep if not base.endswith(os.sep) else base):
+                    if not norm_filename.startswith(prefix):
                         continue
                 else:
                     filename = os.path.join(base, path)
-                if os.path.exists(filename):
+                # A directory can't be included as a snippet
+                if os.path.isfile(filename):
                     snippet = filename
                     break
             else:
@@ -300,6 +305,17 @@ class SnippetPreprocessor(Preprocessor):
                     snippet = filename
                     break
         return snippet
+
+    def get_file_id(self, path):
+        """
+        Get an identifier for a local file that is the same no matter how its path is written.
+
+        The same file can be reached by paths that differ in case, on file systems that ignore it, or by a link.
+        """
+
+        stat = os.stat(path)
+        # Some file systems do not provide an inode, so all we can do is compare the path
+        return (stat.st_dev, stat.st_ino) if stat.st_ino else os.path.normcase(os.path.realpath(path))
 
     def get_retry_after(self, error):
         """
@@ -551,12 +567,12 @@ class SnippetPreprocessor(Preprocessor):
                 mask.append(m2 is not None and not m2.group('escape'))
         return mask
 
-    def parse_snippets(self, lines, file_name=None, is_url=False, is_section=False):
+    def parse_snippets(self, lines, file_id=None, is_url=False, is_section=False):
         """Parse snippets snippet."""
 
-        if file_name:
+        if file_id:
             # Track this file.
-            self.seen.add(file_name)
+            self.seen.add(file_id)
 
         new_lines = []
         inline = False
@@ -650,7 +666,8 @@ class SnippetPreprocessor(Preprocessor):
 
                     # This is in the stack and we don't want an infinite loop!
                     # Also, stop short of the recursion limit if the nested includes get too deep.
-                    if snippet in self.seen or nearing_recursion_limit():
+                    snippet_id = self.get_file_id(snippet) if not url else snippet
+                    if snippet_id in self.seen or nearing_recursion_limit():
                         continue
 
                     if not url:
@@ -679,7 +696,7 @@ class SnippetPreprocessor(Preprocessor):
                         [
                             space + l2 for l2 in self.parse_snippets(
                                 s_lines,
-                                snippet,
+                                snippet_id,
                                 is_url=url,
                                 is_section=target['section'] is not None
                             )
@@ -689,9 +706,9 @@ class SnippetPreprocessor(Preprocessor):
                 elif self.check_paths:
                     raise SnippetMissingError(f"Snippet at path '{path}' could not be found")
 
-        # Pop the current file name out of the cache
-        if file_name:
-            self.seen.remove(file_name)
+        # Pop the current file out of the cache
+        if file_id:
+            self.seen.remove(file_id)
 
         return new_lines
 

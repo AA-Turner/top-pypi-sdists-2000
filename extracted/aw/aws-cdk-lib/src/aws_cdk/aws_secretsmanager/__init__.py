@@ -40,14 +40,14 @@ instance2 = rds.DatabaseInstance(self, "PostgresInstance2",
 ```
 
 If you need to use a pre-existing secret, the recommended way is to manually
-provision the secret in *AWS SecretsManager* and use the `Secret.fromSecretArn`
-or `Secret.fromSecretAttributes` method to make it available in your CDK Application:
+provision the secret in *AWS SecretsManager* and use the `Secret.fromSecretCompleteArn`,
+`Secret.fromSecretPartialArn` or `Secret.fromSecretAttributes` method to make it available in your CDK Application:
 
 ```python
 # encryption_key: kms.Key
 
 secret = secretsmanager.Secret.from_secret_attributes(self, "ImportedSecret",
-    secret_arn="arn:aws:secretsmanager:<region>:<account-id-number>:secret:<secret-name>-<random-6-characters>",
+    secret_complete_arn="arn:aws:secretsmanager:<region>:<account-id-number>:secret:<secret-name>-<random-6-characters>",
     # If the secret is encrypted using a KMS-hosted CMK, either import or reference that key:
     encryption_key=encryption_key
 )
@@ -761,6 +761,8 @@ class CfnRotationSchedule(
                 kms_key_arn="kmsKeyArn",
                 master_secret_arn="masterSecretArn",
                 master_secret_kms_key_arn="masterSecretKmsKeyArn",
+                permissions_boundary_arn="permissionsBoundaryArn",
+                role_arn="roleArn",
                 rotation_lambda_name="rotationLambdaName",
                 runtime="runtime",
                 superuser_secret_arn="superuserSecretArn",
@@ -1083,6 +1085,8 @@ class CfnRotationSchedule(
             "kms_key_arn": "kmsKeyArn",
             "master_secret_arn": "masterSecretArn",
             "master_secret_kms_key_arn": "masterSecretKmsKeyArn",
+            "permissions_boundary_arn": "permissionsBoundaryArn",
+            "role_arn": "roleArn",
             "rotation_lambda_name": "rotationLambdaName",
             "runtime": "runtime",
             "superuser_secret_arn": "superuserSecretArn",
@@ -1100,6 +1104,8 @@ class CfnRotationSchedule(
             kms_key_arn: typing.Optional[builtins.str] = None,
             master_secret_arn: typing.Optional[builtins.str] = None,
             master_secret_kms_key_arn: typing.Optional[builtins.str] = None,
+            permissions_boundary_arn: typing.Optional[builtins.str] = None,
+            role_arn: typing.Optional[builtins.str] = None,
             rotation_lambda_name: typing.Optional[builtins.str] = None,
             runtime: typing.Optional[builtins.str] = None,
             superuser_secret_arn: typing.Optional[builtins.str] = None,
@@ -1120,6 +1126,8 @@ class CfnRotationSchedule(
             :param kms_key_arn: The ARN of the KMS key that Secrets Manager uses to encrypt the secret. If you don't specify this value, then Secrets Manager uses the key ``aws/secretsmanager`` . If ``aws/secretsmanager`` doesn't yet exist, then Secrets Manager creates it for you automatically the first time it encrypts the secret value.
             :param master_secret_arn: The ARN of the secret that contains superuser credentials, if you use the `Alternating users rotation strategy <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets_strategies.html#rotating-secrets-two-users>`_ . CloudFormation grants the execution role for the Lambda rotation function ``GetSecretValue`` permission to the secret in this property. For more information, see `Lambda rotation function execution role permissions for Secrets Manager <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets-required-permissions-function.html>`_ . You must create the superuser secret before you can set this property. You must also include the superuser secret ARN as a key in the JSON of the rotating secret so that the Lambda rotation function can find it. CloudFormation does not hardcode secret ARNs in the Lambda rotation function, so you can use the function to rotate multiple secrets. For more information, see `JSON structure of Secrets Manager secrets <https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_secret_json_structure.html>`_ . You can specify ``MasterSecretArn`` or ``SuperuserSecretArn`` but not both. They represent the same superuser secret.
             :param master_secret_kms_key_arn: The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the `alternating users strategy <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets_strategies.html#rotating-secrets-two-users>`_ and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key ``aws/secretsmanager`` . CloudFormation grants the execution role for the Lambda rotation function ``Decrypt`` , ``DescribeKey`` , and ``GenerateDataKey`` permission to the key in this property. For more information, see `Lambda rotation function execution role permissions for Secrets Manager <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets-required-permissions-function.html>`_ . You can specify ``MasterSecretKmsKeyArn`` or ``SuperuserSecretKmsKeyArn`` but not both. They represent the same superuser secret KMS key .
+            :param permissions_boundary_arn: The ARN of an IAM managed policy to use as the permissions boundary for the execution role that CloudFormation creates for the Lambda rotation function.
+            :param role_arn: The ARN of an IAM role to use as this function's execution role. If a role isn't specified, one is created for you automatically. This parameter cannot be used together with PermissionsBoundaryArn.
             :param rotation_lambda_name: The name of the Lambda rotation function.
             :param runtime: .. epigraph:: Do not set this value if you are using ``Transform: AWS::SecretsManager-2024-09-16`` . Over time, the updated rotation lambda artifacts vended by AWS may not be compatible with the code or shared object files defined in the rotation function deployment package. .. epigraph:: Only define the ``Runtime`` key if: - You are using ``Transform: AWS::SecretsManager-2020-07-23`` . - The code or shared object files defined in the rotation function deployment package are incompatible with Python 3.10. The Python Runtime version for with the rotation function. By default, CloudFormation deploys Python 3.10 binaries for the rotation function. To use a different version of Python, you must do the following two steps: - Deploy the matching version Python binaries with your rotation function. - Set the version number in this field. For example, for Python 3.10, enter *python3.10* . If you only do one of the steps, your rotation function will be incompatible with the binaries. For more information, see `Why did my Lambda rotation function fail with a "pg module not found" error <https://docs.aws.amazon.com/https://repost.aws/knowledge-center/secrets-manager-lambda-rotation>`_ .
             :param superuser_secret_arn: The ARN of the secret that contains superuser credentials, if you use the `Alternating users rotation strategy <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets_strategies.html#rotating-secrets-two-users>`_ . CloudFormation grants the execution role for the Lambda rotation function ``GetSecretValue`` permission to the secret in this property. For more information, see `Lambda rotation function execution role permissions for Secrets Manager <https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets-required-permissions-function.html>`_ . You must create the superuser secret before you can set this property. You must also include the superuser secret ARN as a key in the JSON of the rotating secret so that the Lambda rotation function can find it. CloudFormation does not hardcode secret ARNs in the Lambda rotation function, so you can use the function to rotate multiple secrets. For more information, see `JSON structure of Secrets Manager secrets <https://docs.aws.amazon.com/secretsmanager/latest/userguide/reference_secret_json_structure.html>`_ . You can specify ``MasterSecretArn`` or ``SuperuserSecretArn`` but not both. They represent the same superuser secret.
@@ -1144,6 +1152,8 @@ class CfnRotationSchedule(
                     kms_key_arn="kmsKeyArn",
                     master_secret_arn="masterSecretArn",
                     master_secret_kms_key_arn="masterSecretKmsKeyArn",
+                    permissions_boundary_arn="permissionsBoundaryArn",
+                    role_arn="roleArn",
                     rotation_lambda_name="rotationLambdaName",
                     runtime="runtime",
                     superuser_secret_arn="superuserSecretArn",
@@ -1159,6 +1169,8 @@ class CfnRotationSchedule(
                 check_type(argname="argument kms_key_arn", value=kms_key_arn, expected_type=type_hints["kms_key_arn"])
                 check_type(argname="argument master_secret_arn", value=master_secret_arn, expected_type=type_hints["master_secret_arn"])
                 check_type(argname="argument master_secret_kms_key_arn", value=master_secret_kms_key_arn, expected_type=type_hints["master_secret_kms_key_arn"])
+                check_type(argname="argument permissions_boundary_arn", value=permissions_boundary_arn, expected_type=type_hints["permissions_boundary_arn"])
+                check_type(argname="argument role_arn", value=role_arn, expected_type=type_hints["role_arn"])
                 check_type(argname="argument rotation_lambda_name", value=rotation_lambda_name, expected_type=type_hints["rotation_lambda_name"])
                 check_type(argname="argument runtime", value=runtime, expected_type=type_hints["runtime"])
                 check_type(argname="argument superuser_secret_arn", value=superuser_secret_arn, expected_type=type_hints["superuser_secret_arn"])
@@ -1176,6 +1188,10 @@ class CfnRotationSchedule(
                 self._values["master_secret_arn"] = master_secret_arn
             if master_secret_kms_key_arn is not None:
                 self._values["master_secret_kms_key_arn"] = master_secret_kms_key_arn
+            if permissions_boundary_arn is not None:
+                self._values["permissions_boundary_arn"] = permissions_boundary_arn
+            if role_arn is not None:
+                self._values["role_arn"] = role_arn
             if rotation_lambda_name is not None:
                 self._values["rotation_lambda_name"] = rotation_lambda_name
             if runtime is not None:
@@ -1260,6 +1276,26 @@ class CfnRotationSchedule(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-secretsmanager-rotationschedule-hostedrotationlambda.html#cfn-secretsmanager-rotationschedule-hostedrotationlambda-mastersecretkmskeyarn
             '''
             result = self._values.get("master_secret_kms_key_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def permissions_boundary_arn(self) -> typing.Optional[builtins.str]:
+            '''The ARN of an IAM managed policy to use as the permissions boundary for the execution role that CloudFormation creates for the Lambda rotation function.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-secretsmanager-rotationschedule-hostedrotationlambda.html#cfn-secretsmanager-rotationschedule-hostedrotationlambda-permissionsboundaryarn
+            '''
+            result = self._values.get("permissions_boundary_arn")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def role_arn(self) -> typing.Optional[builtins.str]:
+            '''The ARN of an IAM role to use as this function's execution role.
+
+            If a role isn't specified, one is created for you automatically. This parameter cannot be used together with PermissionsBoundaryArn.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-secretsmanager-rotationschedule-hostedrotationlambda.html#cfn-secretsmanager-rotationschedule-hostedrotationlambda-rolearn
+            '''
+            result = self._values.get("role_arn")
             return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
@@ -1527,6 +1563,8 @@ class CfnRotationScheduleProps:
                     kms_key_arn="kmsKeyArn",
                     master_secret_arn="masterSecretArn",
                     master_secret_kms_key_arn="masterSecretKmsKeyArn",
+                    permissions_boundary_arn="permissionsBoundaryArn",
+                    role_arn="roleArn",
                     rotation_lambda_name="rotationLambdaName",
                     runtime="runtime",
                     superuser_secret_arn="superuserSecretArn",
@@ -1768,7 +1806,7 @@ class CfnSecret(
         :param name: The name of the new secret. The secret name can contain ASCII letters, numbers, and the following characters: /_+=.@- Do not end your secret name with a hyphen followed by six characters. If you do so, you risk confusion and unexpected results when searching for a secret by partial ARN. Secrets Manager automatically adds a hyphen and six random characters after the secret name at the end of the ARN.
         :param replica_regions: A custom type that specifies a ``Region`` and the ``KmsKeyId`` for a replica secret.
         :param secret_string: The text to encrypt and store in the secret. We recommend you use a JSON structure of key/value pairs for your secret value. To generate a random password, use ``GenerateSecretString`` instead. If you omit both ``GenerateSecretString`` and ``SecretString`` , you create an empty secret. When you make a change to this property, a new secret version is created.
-        :param tags: A list of tags to attach to the secret. Each tag is a key and value pair of strings in a JSON text string, for example: ``[{"Key":"CostCenter","Value":"12345"},{"Key":"environment","Value":"production"}]`` Secrets Manager tag key names are case sensitive. A tag with the key "ABC" is a different tag from one with key "abc". Stack-level tags, tags you apply to the CloudFormation stack, are also attached to the secret. If you check tags in permissions policies as part of your security strategy, then adding or removing a tag can change permissions. If the completion of this operation would result in you losing your permissions for this secret, then Secrets Manager blocks the operation and returns an ``Access Denied`` error. For more information, see `Control access to secrets using tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#tag-secrets-abac>`_ and `Limit access to identities with tags that match secrets' tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#auth-and-access_tags2>`_ . For information about how to format a JSON parameter for the various command line tool environments, see `Using JSON for Parameters <https://docs.aws.amazon.com/cli/latest/userguide/cli-using-param.html#cli-using-param-json>`_ . If your command-line tool or SDK requires quotation marks around the parameter, you should use single quotes to avoid confusion with the double quotes required in the JSON text. The following restrictions apply to tags: - Maximum number of tags per secret: 50 - Maximum key length: 127 Unicode characters in UTF-8 - Maximum value length: 255 Unicode characters in UTF-8 - Tag keys and values are case sensitive. - Do not use the ``aws:`` prefix in your tag names or values because AWS reserves it for AWS use. You can't edit or delete tag names or values with this prefix. Tags with this prefix do not count against your tags per secret limit. - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : /
+        :param tags: A list of tags to attach to the secret. Each tag is a key and value pair of strings in a JSON text string, for example: ``[{"Key":"CostCenter","Value":"12345"},{"Key":"environment","Value":"production"}]`` Secrets Manager tag key names are case sensitive. A tag with the key "ABC" is a different tag from one with key "abc". Stack-level tags, tags you apply to the CloudFormation stack, are also attached to the secret. If you check tags in permissions policies as part of your security strategy, then adding or removing a tag can change permissions. If the completion of this operation would result in you losing your permissions for this secret, then Secrets Manager blocks the operation and returns an ``Access Denied`` error. For more information, see `Control access to secrets using tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#tag-secrets-abac>`_ and `Limit access to identities with tags that match secrets' tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#auth-and-access_tags2>`_ . For information about how to format a JSON parameter for the various command line tool environments, see `Using JSON for Parameters <https://docs.aws.amazon.com/cli/latest/userguide/cli-using-param.html#cli-using-param-json>`_ . If your command-line tool or SDK requires quotation marks around the parameter, you should use single quotes to avoid confusion with the double quotes required in the JSON text. The following restrictions apply to tags: - Maximum number of tags per secret: 50 - Maximum key length: 127 Unicode characters in UTF-8 - Maximum value length: 255 Unicode characters in UTF-8 - Tag keys and values are case sensitive. - Do not use the ``aws:`` prefix in your tag names or values because AWS reserves it for AWS use. You can't edit or delete tag names or values with this prefix. Tags with this prefix do not count against your tags per secret limit. - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : / @.
         :param type: The exact string that identifies the third-party partner that holds the external secret. For more information, see `Managed external secret partners <https://docs.aws.amazon.com/secretsmanager/latest/userguide/mes-partners.html>`_ .
         '''
         if __debug__:
@@ -2360,7 +2398,7 @@ class CfnSecretProps:
         :param name: The name of the new secret. The secret name can contain ASCII letters, numbers, and the following characters: /_+=.@- Do not end your secret name with a hyphen followed by six characters. If you do so, you risk confusion and unexpected results when searching for a secret by partial ARN. Secrets Manager automatically adds a hyphen and six random characters after the secret name at the end of the ARN.
         :param replica_regions: A custom type that specifies a ``Region`` and the ``KmsKeyId`` for a replica secret.
         :param secret_string: The text to encrypt and store in the secret. We recommend you use a JSON structure of key/value pairs for your secret value. To generate a random password, use ``GenerateSecretString`` instead. If you omit both ``GenerateSecretString`` and ``SecretString`` , you create an empty secret. When you make a change to this property, a new secret version is created.
-        :param tags: A list of tags to attach to the secret. Each tag is a key and value pair of strings in a JSON text string, for example: ``[{"Key":"CostCenter","Value":"12345"},{"Key":"environment","Value":"production"}]`` Secrets Manager tag key names are case sensitive. A tag with the key "ABC" is a different tag from one with key "abc". Stack-level tags, tags you apply to the CloudFormation stack, are also attached to the secret. If you check tags in permissions policies as part of your security strategy, then adding or removing a tag can change permissions. If the completion of this operation would result in you losing your permissions for this secret, then Secrets Manager blocks the operation and returns an ``Access Denied`` error. For more information, see `Control access to secrets using tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#tag-secrets-abac>`_ and `Limit access to identities with tags that match secrets' tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#auth-and-access_tags2>`_ . For information about how to format a JSON parameter for the various command line tool environments, see `Using JSON for Parameters <https://docs.aws.amazon.com/cli/latest/userguide/cli-using-param.html#cli-using-param-json>`_ . If your command-line tool or SDK requires quotation marks around the parameter, you should use single quotes to avoid confusion with the double quotes required in the JSON text. The following restrictions apply to tags: - Maximum number of tags per secret: 50 - Maximum key length: 127 Unicode characters in UTF-8 - Maximum value length: 255 Unicode characters in UTF-8 - Tag keys and values are case sensitive. - Do not use the ``aws:`` prefix in your tag names or values because AWS reserves it for AWS use. You can't edit or delete tag names or values with this prefix. Tags with this prefix do not count against your tags per secret limit. - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : /
+        :param tags: A list of tags to attach to the secret. Each tag is a key and value pair of strings in a JSON text string, for example: ``[{"Key":"CostCenter","Value":"12345"},{"Key":"environment","Value":"production"}]`` Secrets Manager tag key names are case sensitive. A tag with the key "ABC" is a different tag from one with key "abc". Stack-level tags, tags you apply to the CloudFormation stack, are also attached to the secret. If you check tags in permissions policies as part of your security strategy, then adding or removing a tag can change permissions. If the completion of this operation would result in you losing your permissions for this secret, then Secrets Manager blocks the operation and returns an ``Access Denied`` error. For more information, see `Control access to secrets using tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#tag-secrets-abac>`_ and `Limit access to identities with tags that match secrets' tags <https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html#auth-and-access_tags2>`_ . For information about how to format a JSON parameter for the various command line tool environments, see `Using JSON for Parameters <https://docs.aws.amazon.com/cli/latest/userguide/cli-using-param.html#cli-using-param-json>`_ . If your command-line tool or SDK requires quotation marks around the parameter, you should use single quotes to avoid confusion with the double quotes required in the JSON text. The following restrictions apply to tags: - Maximum number of tags per secret: 50 - Maximum key length: 127 Unicode characters in UTF-8 - Maximum value length: 255 Unicode characters in UTF-8 - Tag keys and values are case sensitive. - Do not use the ``aws:`` prefix in your tag names or values because AWS reserves it for AWS use. You can't edit or delete tag names or values with this prefix. Tags with this prefix do not count against your tags per secret limit. - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : / @.
         :param type: The exact string that identifies the third-party partner that holds the external secret. For more information, see `Managed external secret partners <https://docs.aws.amazon.com/secretsmanager/latest/userguide/mes-partners.html>`_ .
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-secretsmanager-secret.html
@@ -2532,10 +2570,9 @@ class CfnSecretProps:
         - Maximum value length: 255 Unicode characters in UTF-8
         - Tag keys and values are case sensitive.
         - Do not use the ``aws:`` prefix in your tag names or values because AWS reserves it for AWS use. You can't edit or delete tag names or values with this prefix. Tags with this prefix do not count against your tags per secret limit.
-        - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : /
+        - If you use your tagging schema across multiple services and resources, other services might have restrictions on allowed characters. Generally allowed characters: letters, spaces, and numbers representable in UTF-8, plus the following special characters: + - = . _ : / @.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-secretsmanager-secret.html#cfn-secretsmanager-secret-tags
-        :: .
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -2870,7 +2907,7 @@ class HostedRotation(
         '''MariaDB Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -2900,7 +2937,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''MariaDB Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -2931,7 +2968,7 @@ class HostedRotation(
         '''MongoDB Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -2961,7 +2998,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''MongoDB Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -2992,7 +3029,7 @@ class HostedRotation(
         '''MySQL Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3022,7 +3059,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''MySQL Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3053,7 +3090,7 @@ class HostedRotation(
         '''Oracle Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3083,7 +3120,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''Oracle Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3114,7 +3151,7 @@ class HostedRotation(
         '''PostgreSQL Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3144,7 +3181,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''PostgreSQL Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3175,7 +3212,7 @@ class HostedRotation(
         '''Redshift Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3205,7 +3242,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''Redshift Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3236,7 +3273,7 @@ class HostedRotation(
         '''SQL Server Multi User.
 
         :param master_secret: The master secret for a multi user rotation scheme.
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3266,7 +3303,7 @@ class HostedRotation(
     ) -> "HostedRotation":
         '''SQL Server Single User.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -3460,7 +3497,7 @@ class ISecret(
         '''The name of the secret.
 
         For "owned" secrets, this will be the full resource name (secret name + suffix), unless the
-        '@aws-cdk/aws-secretsmanager:parseOwnedSecretName' feature flag is set.
+        ``'@aws-cdk/aws-secretsmanager:parseOwnedSecretName'`` feature flag is set.
         '''
         ...
 
@@ -3622,7 +3659,7 @@ class _ISecretProxy(
         '''The name of the secret.
 
         For "owned" secrets, this will be the full resource name (secret name + suffix), unless the
-        '@aws-cdk/aws-secretsmanager:parseOwnedSecretName' feature flag is set.
+        ``'@aws-cdk/aws-secretsmanager:parseOwnedSecretName'`` feature flag is set.
         '''
         return typing.cast(builtins.str, jsii.get(self, "secretName"))
 
@@ -4752,7 +4789,7 @@ class Secret(
         '''The name of the secret.
 
         For "owned" secrets, this will be the full resource name (secret name + suffix), unless the
-        '@aws-cdk/aws-secretsmanager:parseOwnedSecretName' feature flag is set.
+        ``'@aws-cdk/aws-secretsmanager:parseOwnedSecretName'`` feature flag is set.
         '''
         return typing.cast(builtins.str, jsii.get(self, "secretName"))
 
@@ -5307,8 +5344,8 @@ class SecretRotationApplication(
         is_multi_user: typing.Optional[builtins.bool] = None,
     ) -> None:
         '''
-        :param application_name: - The name of the rotation application.
-        :param aws_semantic_version: - AWS partition semantic version for the application.
+        :param application_name: The name of the rotation application.
+        :param aws_semantic_version: AWS partition semantic version for the application.
         :param additional_semantic_versions: Semantic versions for partitions other than 'aws'. If not specified, it is assumed that non aws partitions (eg aws-cn, aws-us-gov) are not supported. Default: - no additional partition versions (only 'aws' partition is supported)
         :param is_multi_user: Whether the rotation application uses the multi user scheme. Default: false
         '''
@@ -5836,7 +5873,7 @@ class SecretStringGenerator:
                 generate_secret_string=secretsmanager.SecretStringGenerator(
                     secret_string_template=JSON.stringify({"username": "postgres"}),
                     generate_string_key="password",
-                    exclude_characters="/@\""
+                    exclude_characters="/@\\""
                 )
             )
             # Using the templated secret as credentials
@@ -6330,7 +6367,7 @@ class SecretTargetAttachment(
         '''The name of the secret.
 
         For "owned" secrets, this will be the full resource name (secret name + suffix), unless the
-        '@aws-cdk/aws-secretsmanager:parseOwnedSecretName' feature flag is set.
+        ``'@aws-cdk/aws-secretsmanager:parseOwnedSecretName'`` feature flag is set.
         '''
         return typing.cast(builtins.str, jsii.get(self, "secretName"))
 
@@ -6469,7 +6506,7 @@ class SingleUserHostedRotationOptions:
     ) -> None:
         '''Single user hosted rotation options.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -6516,7 +6553,7 @@ class SingleUserHostedRotationOptions:
         :default:
 
         the same exclude characters as the ones used for the
-        secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -6596,7 +6633,7 @@ class MultiUserHostedRotationOptions(SingleUserHostedRotationOptions):
     ) -> None:
         '''Multi user hosted rotation options.
 
-        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        :param exclude_characters: A string of the characters that you don't want in the password. Default: the same exclude characters as the ones used for the secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         :param function_name: A name for the Lambda created to rotate the secret. Default: - a CloudFormation generated name
         :param security_groups: A list of security groups for the Lambda created to rotate the secret. Default: - a new security group is created
         :param vpc: The VPC where the Lambda rotation function will run. Default: - the Lambda is not deployed in a VPC
@@ -6667,7 +6704,7 @@ class MultiUserHostedRotationOptions(SingleUserHostedRotationOptions):
         :default:
 
         the same exclude characters as the ones used for the
-        secret or " %+~`#$&*()|[]{}:;<>?!'/@"\\"
+        secret or, if none, a space, a backtick and ``%+~#$&*()|[]{}:;<>?!'/@"\\``
         '''
         result = self._values.get("exclude_characters")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -6922,6 +6959,8 @@ def _typecheckingstub__7ff7639807bef0199e139522b2fa91d38b52b3f5908547564db81341e
     kms_key_arn: typing.Optional[builtins.str] = None,
     master_secret_arn: typing.Optional[builtins.str] = None,
     master_secret_kms_key_arn: typing.Optional[builtins.str] = None,
+    permissions_boundary_arn: typing.Optional[builtins.str] = None,
+    role_arn: typing.Optional[builtins.str] = None,
     rotation_lambda_name: typing.Optional[builtins.str] = None,
     runtime: typing.Optional[builtins.str] = None,
     superuser_secret_arn: typing.Optional[builtins.str] = None,

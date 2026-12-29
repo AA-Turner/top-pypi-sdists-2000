@@ -3,6 +3,7 @@ import datetime
 import inspect
 import pickle
 import time
+from unittest import mock
 
 from huey.api import ChordResult
 from huey.api import MemoryHuey
@@ -575,6 +576,22 @@ class TestQueue(BaseTestCase):
         self.assertRaises(ResultTimeout,
                           lambda: result.get(blocking=True))
 
+    def test_reschedule_invalid(self):
+        @self.huey.task()
+        def task_a(n):
+            return n + 1
+
+        r = task_a(2)
+        eta = datetime.datetime(2000, 1, 1)
+        self.assertRaises(ValueError, r.reschedule, eta=eta, delay=60)
+        self.assertRaises(ValueError, r.reschedule, eta='2000-01-01')
+        self.assertRaises(TypeError, r.reschedule, delay='60')
+
+        # The original task is unaffected.
+        self.assertFalse(r.is_revoked())
+        self.assertEqual(len(self.huey), 1)
+        self.assertEqual(self.execute_next(), 3)
+
     def test_reschedule_while_executing(self):
         state = []
         rescheduled = []
@@ -888,6 +905,38 @@ class TestQueue(BaseTestCase):
         self.assertIn('uh-oh', err.metadata['traceback'])
 
         self.assertEqual(self.huey.result_count(), 0)
+        self.assertEqual(len(self.huey), 0)
+
+    def test_unserializable_result(self):
+        # Task fails if the return value cannot be stored.
+        @self.huey.task(retries=1)
+        def task_a():
+            return (i for i in range(3))
+
+        state = []
+        @self.huey.post_execute()
+        def hook(task, task_value, exc):
+            state.append((task_value, type(exc)))
+
+        r = task_a()
+        self.assertTrue(self.execute_next() is None)
+        self.assertEqual(len(self.huey), 1)  # Retry.
+        self.assertTrue(self.execute_next() is None)
+        self.assertEqual(len(self.huey), 0)
+
+        err = self.trap_exception(r)
+        self.assertIn('pickle', err.metadata['error'])
+        self.assertEqual(state, [(None, TypeError)] * 2)
+
+    def test_store_result_error(self):
+        # Storage failure does not cause a successful task to be retried.
+        @self.huey.task(retries=1)
+        def task_a():
+            return 1
+
+        task_a()
+        with mock.patch.object(self.s, 'put_data', side_effect=OSError):
+            self.assertRaises(OSError, self.execute_next)
         self.assertEqual(len(self.huey), 0)
 
     def test_subtask_error(self):
@@ -1777,6 +1826,24 @@ class TestGroupPrimitive(BaseTestCase):
         self.assertEqual(self.execute_next(), ('p', ['a', 'b'], 's'))
         self.assertEqual(r(), ('p', ['a', 'b'], 's'))
 
+    def test_as_completed(self):
+        @self.huey.task()
+        def task_a(n):
+            return n
+
+        # Higher priority runs first, so tasks finish in reverse order.
+        rg = self.huey.enqueue(group([task_a.s(i, priority=i)
+                                      for i in range(4)]))
+        delays = []
+        def sleep(delay):
+            delays.append(delay)
+            self.execute_next()
+
+        with mock.patch('time.sleep', side_effect=sleep):
+            results = list(rg.as_completed(max_delay=0.11))
+        self.assertEqual(results, [3, 2, 1, 0])
+        self.assertEqual(delays, [0.1, 0.11, 0.11, 0.11])
+
     def test_group_error_handler(self):
         error_state = []
 
@@ -2147,6 +2214,20 @@ class TestChordPrimitive(BaseTestCase):
         self.assertEqual(state, [1, 1])  # Each attempt's handler gets one error.
         self.assertEqual(self.execute_next(), -1)  # chord cb (err).
         self.assertEqual(r(), -1)
+
+    def test_chord_error_cb_unserializable(self):
+        @self.huey.task()
+        def fail():
+            raise TestError(lambda: None)
+
+        @self.huey.task()
+        def noop(arg): return arg
+
+        self.huey.enqueue(chord([fail.s().error(noop)], noop))
+        self.assertTrue(self.execute_next() is None)
+        self.assertEqual(len(self.huey), 1)  # chord cb.
+        error, = self.execute_next()
+        self.assertTrue(isinstance(error, Error))
 
     def test_chord_total_failure(self):
         prod, agg = self.funcs()
@@ -2642,6 +2723,25 @@ class TestTaskChaining(BaseTestCase):
         self.assertEqual(state, ['TestError(boom)', 'TestError(boom)'])
         self.assertEqual(len(self.huey), 0)
 
+    def test_error_callback_unserializable(self):
+        # Failing to enqueue the on_error handler does not prevent the retry.
+        state = []
+        @self.huey.task(retries=1)
+        def task_a():
+            state.append(1)
+            if len(state) == 1:
+                raise TestError(lambda: None)
+            return 'ok'
+
+        @self.huey.task()
+        def task_e(err): pass
+
+        r = self.huey.enqueue(task_a.s().error(task_e))
+        self.assertTrue(self.execute_next() is None)
+        self.assertEqual(len(self.huey), 1)  # Retry.
+        self.assertEqual(self.execute_next(), 'ok')
+        self.assertEqual(r(), 'ok')
+
     def test_pipeline_error_midway(self):
         @self.huey.task()
         def task_a(n):
@@ -2813,6 +2913,46 @@ class TestRateLimit(BaseTestCase):
         rl.reset()
 
         rl.acquire()
+
+    def test_new_window(self):
+        rl = self.huey.rate_limit('test', limit=1, per=60)
+        def acquire(ts):
+            with mock.patch('time.time', return_value=ts):
+                rl.acquire()
+
+        def usage(ts):
+            with mock.patch('time.time', return_value=ts):
+                return rl.current_usage()
+
+        acquire(1000)
+        with self.assertRaises(RateLimitExceeded) as ctx:
+            acquire(1010)
+        self.assertEqual(ctx.exception.delay, 10)  # Windows at 960, 1020...
+        self.assertEqual(usage(1019), 2)
+        self.assertEqual(usage(1020), 0)
+
+        acquire(1020)
+        self.assertEqual(usage(1020), 1)
+        self.assertEqual(len(self.s._counters), 1)  # Old counter removed.
+
+        # Worker that read the clock before the window changed.
+        acquire(1019)
+        with self.assertRaises(RateLimitExceeded):
+            acquire(1021)
+
+    def test_new_window_race(self):
+        # Another worker acquires while the first is starting the window.
+        rl = self.huey.rate_limit('test', limit=1, per=60)
+        def race(*args, **kwargs):
+            data = get(*args, **kwargs)
+            with mock.patch.object(self.huey, 'get', get):
+                self.assertRaises(RateLimitExceeded, rl.acquire)
+            return data
+
+        get = self.huey.get
+        with mock.patch.object(self.huey, 'get', race):
+            rl.acquire()
+        self.assertEqual(rl.current_usage(), 2)
 
     def test_ctx_decorator(self):
         rl = self.huey.rate_limit('test', limit=2, per=60)

@@ -1,4 +1,4 @@
-from io import BytesIO
+from io import BytesIO, StringIO
 import math
 import fastavro
 from fastavro.io.binary_decoder import BinaryDecoder
@@ -9,6 +9,7 @@ import pytest
 
 import copy
 import datetime
+from decimal import Decimal
 import os
 import sys
 import traceback
@@ -1278,6 +1279,47 @@ def test_long_bounds():
     ]
 
     assert records == roundtrip(schema, records)
+
+
+def test_int_out_of_range_top_level_and_nested():
+    # https://github.com/fastavro/fastavro/issues/587
+    schema = {
+        "type": "record",
+        "name": "test_int_range",
+        "fields": [
+            {"name": "amount", "type": "int"},
+            {
+                "name": "nested",
+                "type": {
+                    "type": "record",
+                    "name": "nested_record",
+                    "fields": [{"name": "amount", "type": "int"}],
+                },
+            },
+        ],
+    }
+
+    record = {"amount": (1 << 31) - 1, "nested": {"amount": -(1 << 31)}}
+    assert [record] == roundtrip(schema, [record])
+
+    for bad in (
+        {"amount": 1 << 31, "nested": {"amount": 0}},
+        {"amount": 0, "nested": {"amount": 1 << 31}},
+        {"amount": -(1 << 31) - 1, "nested": {"amount": 0}},
+    ):
+        with pytest.raises(ValueError, match="out of range for int"):
+            fastavro.schemaless_writer(BytesIO(), schema, bad)
+
+
+def test_long_out_of_range():
+    schema = {
+        "type": "record",
+        "name": "test_long_range",
+        "fields": [{"name": "time", "type": "long"}],
+    }
+
+    with pytest.raises(ValueError, match="out of range for long"):
+        fastavro.schemaless_writer(BytesIO(), schema, {"time": 1 << 63})
 
 
 def test_py37_runtime_error():
@@ -3069,6 +3111,114 @@ def test_union_of_float_and_no_double():
     assert records == roundtrip(parsed_schema, records)
 
 
+@pytest.mark.parametrize(
+    "schema,value,expected_type,expected_value",
+    [
+        (["double", "long"], (1 << 53) + 1, int, (1 << 53) + 1),
+        (["double", "long"], -(1 << 53) - 1, int, -(1 << 53) - 1),
+        (["null", "double", "long"], (1 << 53) + 1, int, (1 << 53) + 1),
+        (["float", "long"], (1 << 24) + 1, int, (1 << 24) + 1),
+        (["float", "int"], (1 << 24) + 1, int, (1 << 24) + 1),
+        (["double", "int"], 42, int, 42),
+        (["double", "long"], 42, int, 42),
+        (["float", "int", "long"], 1 << 31, int, 1 << 31),
+        # Out-of-range for int32 falls back to double rather than failing
+        (["double", "int"], 1 << 32, float, float(1 << 32)),
+        # Out-of-range for int64 falls back to double (not float)
+        (["float", "double", "int", "long"], 1 << 64, float, float(1 << 64)),
+        # Never downgrade already-matched double to float
+        (["double", "float", "int"], 1 << 32, float, float(1 << 32)),
+        # Float inputs keep double preference (even if double carries a logicalType)
+        (["float", "long", "double"], 1e200, float, 1e200),
+        (["float", {"type": "double", "logicalType": "x.custom"}], 0.1, float, 0.1),
+        (["double", "long"], 1.5, float, 1.5),
+        # Booleans must never be treated as integers
+        (["double", "long", "boolean"], True, bool, True),
+        (["boolean", "double", "long"], False, bool, False),
+        # Do not jump past double into a date/timestamp logical type for raw int
+        (["double", {"type": "int", "logicalType": "date"}], 42, float, 42.0),
+        (
+            ["double", {"type": "long", "logicalType": "timestamp-millis"}],
+            42,
+            float,
+            42.0,
+        ),
+    ],
+)
+def test_union_prefers_exact_integer_over_lossy_float_or_double(
+    schema, value, expected_type, expected_value
+):
+    """https://github.com/fastavro/fastavro/issues/924"""
+    from fastavro import _write_py
+
+    parsed_schema = fastavro.parse_schema(schema)
+
+    # 1. Default (Cython when built) binary roundtrip
+    buf = BytesIO()
+    fastavro.schemaless_writer(buf, parsed_schema, value)
+    buf.seek(0)
+    decoded = fastavro.schemaless_reader(buf, parsed_schema)
+    assert type(decoded) is expected_type
+    assert decoded == expected_value
+
+    # 2. Pure-Python binary writer roundtrip
+    buf_py = BytesIO()
+    _write_py.schemaless_writer(buf_py, parsed_schema, value)
+    buf_py.seek(0)
+    decoded_py = fastavro.schemaless_reader(buf_py, parsed_schema)
+    assert type(decoded_py) is expected_type
+    assert decoded_py == expected_value
+
+
+def test_union_int_precision_explicit_tuple_and_json():
+    """https://github.com/fastavro/fastavro/issues/924"""
+    from io import StringIO
+    import json as stdjson
+
+    schema = fastavro.parse_schema(
+        {
+            "type": "record",
+            "name": "UnionIntPrecision",
+            "fields": [{"name": "v", "type": ["double", "long"]}],
+        }
+    )
+    exact_i64 = (1 << 53) + 1
+
+    # Explicit tuple notation still selects the requested floating branch
+    buf = BytesIO()
+    fastavro.schemaless_writer(buf, schema, {"v": ("double", 42)})
+    buf.seek(0)
+    decoded = fastavro.schemaless_reader(buf, schema)
+    assert type(decoded["v"]) is float
+    assert decoded["v"] == 42.0
+
+    # json_writer encodes using the exact "long" branch
+    jbuf = StringIO()
+    fastavro.json_writer(jbuf, schema, [{"v": exact_i64}])
+    assert stdjson.loads(jbuf.getvalue()) == {"v": {"long": exact_i64}}
+
+
+def test_union_int_precision_numpy_integral():
+    """https://github.com/fastavro/fastavro/issues/924"""
+    np = pytest.importorskip("numpy")
+
+    schema = fastavro.parse_schema(
+        {
+            "type": "record",
+            "name": "UnionIntPrecisionNumpy",
+            "fields": [{"name": "v", "type": ["double", "long"]}],
+        }
+    )
+    exact_i64 = (1 << 53) + 1
+
+    buf_np = BytesIO()
+    fastavro.schemaless_writer(buf_np, schema, {"v": np.int64(exact_i64)})
+    buf_np.seek(0)
+    decoded_np = fastavro.schemaless_reader(buf_np, schema)
+    assert type(decoded_np["v"]) is int
+    assert decoded_np["v"] == exact_i64
+
+
 def test_error_if_trying_to_write_the_wrong_number_of_bytes():
     """https://github.com/fastavro/fastavro/issues/522"""
     schema = {"type": "fixed", "size": 2, "name": "fixed"}
@@ -3417,6 +3567,50 @@ def test_union_type_hint_allowed_under_strict_options():
     for option in ("strict", "strict_allow_default"):
         with pytest.raises(ValueError, match="z"):
             roundtrip(schema, [unknown], writer_kwargs={option: True})
+
+
+@pytest.mark.parametrize("option", ["strict", "strict_allow_default"])
+def test_union_type_hint_is_extra_on_plain_records(option):
+    """https://github.com/fastavro/fastavro/issues/949"""
+    child = {
+        "type": "record",
+        "name": "Child",
+        "fields": [{"name": "x", "type": "int"}],
+    }
+    record = {"-type": "Child", "x": 1}
+    assert roundtrip(child, [record]) == [{"x": 1}]
+    with pytest.raises(ValueError, match="record contains more fields .*?-type"):
+        roundtrip(child, [record], writer_kwargs={option: True})
+
+    # Select the parent explicitly so branch matching cannot reject the child first.
+    parent = {
+        "type": "record",
+        "name": "Parent",
+        "fields": [{"name": "child", "type": child}],
+    }
+    with pytest.raises(ValueError, match="record contains more fields .*?-type"):
+        roundtrip(
+            ["null", parent],
+            [("Parent", {"child": record})],
+            writer_kwargs={option: True},
+        )
+
+
+@pytest.mark.parametrize("kind", ["record", "error"])
+def test_union_type_hint_on_named_branch(kind):
+    schema = {
+        "type": "record",
+        "name": "Parent",
+        "fields": [
+            {"name": "first", "type": {"type": kind, "name": "Child", "fields": []}},
+            {"name": "second", "type": ["null", "Child"]},
+        ],
+    }
+    record = {"first": {}, "second": {"-type": "Child"}}
+    for option in ("strict", "strict_allow_default"):
+        assert roundtrip(schema, [record], writer_kwargs={option: True}) == [
+            {"first": {}, "second": {}}
+        ]
 
 
 def test_disable_tuple_notation_option():
@@ -3887,3 +4081,223 @@ def test_return_record_name_is_ignored():
         return_named_type=True,
     )
     assert [{"my_union": None}, {"my_union": ("bar", {"some_field": 2})}] == rt_records
+
+
+def test_union_skips_date_branch_for_non_iso_string():
+    """A plain string must fall through an int-date branch (whose ISO date
+    string conversion raises ValueError) to the string branch."""
+    schema = {
+        "type": "record",
+        "name": "test_union_skips_date_branch_for_non_iso_string",
+        "fields": [
+            {
+                "name": "field",
+                "type": ["null", {"type": "int", "logicalType": "date"}, "string"],
+            }
+        ],
+    }
+    records = [{"field": "hello"}]
+
+    assert roundtrip(schema, records) == records
+    assert fastavro.validation.validate(records[0], schema)
+    assert not fastavro.validation.validate({"field": 1.5}, schema, raise_errors=False)
+
+
+def test_union_skips_decimal_branch_with_too_small_precision():
+    """A decimal that does not fit the first decimal branch must be written
+    with a later decimal branch that it fits."""
+    schema = {
+        "type": "record",
+        "name": "test_union_skips_decimal_branch_with_too_small_precision",
+        "fields": [
+            {
+                "name": "field",
+                "type": [
+                    "null",
+                    {
+                        "type": "bytes",
+                        "logicalType": "decimal",
+                        "precision": 3,
+                        "scale": 1,
+                    },
+                    {
+                        "type": "fixed",
+                        "name": "wide_decimal",
+                        "size": 8,
+                        "logicalType": "decimal",
+                        "precision": 10,
+                        "scale": 1,
+                    },
+                ],
+            }
+        ],
+    }
+    records = [{"field": Decimal("12.3")}, {"field": Decimal("123456.7")}]
+
+    assert roundtrip(schema, records) == records
+    assert fastavro.validation.validate_many(records, schema)
+
+
+def test_union_no_match_keeps_logical_type_conversion_error():
+    """If no union branch matches, the logical type conversion error that
+    explains why is kept as the cause of the raised error."""
+    schema = {
+        "type": "record",
+        "name": "test_union_no_match_keeps_logical_type_conversion_error",
+        "fields": [
+            {
+                "name": "field",
+                "type": [
+                    "null",
+                    {
+                        "type": "bytes",
+                        "logicalType": "decimal",
+                        "precision": 3,
+                        "scale": 1,
+                    },
+                ],
+            }
+        ],
+    }
+    with pytest.raises(ValueError) as exc_info:
+        fastavro.schemaless_writer(
+            BytesIO(), fastavro.parse_schema(schema), {"field": Decimal("123456.7")}
+        )
+    assert isinstance(exc_info.value.__cause__, ValueError)
+    assert "precision" in str(exc_info.value.__cause__)
+
+
+def test_union_no_match_keeps_validation_error_for_int_overflow():
+    """https://github.com/fastavro/fastavro/issues/794"""
+    schema = {
+        "type": "record",
+        "name": "PostbackDoneEvent",
+        "fields": [
+            {
+                "name": "encoded_transaction_id",
+                "type": [
+                    {
+                        "type": "record",
+                        "name": "EncodedTransactionId",
+                        "fields": [
+                            {"name": "first", "type": "int"},
+                            {"name": "second", "type": "int"},
+                            {"name": "service_type", "type": "int"},
+                        ],
+                    },
+                    "null",
+                ],
+            }
+        ],
+    }
+    parsed_schema = fastavro.parse_schema(schema)
+    record = {
+        "encoded_transaction_id": {
+            "first": 2147638521,
+            "second": 0,
+            "service_type": 0,
+        }
+    }
+
+    with pytest.raises(ValueError) as exc_info:
+        fastavro.schemaless_writer(BytesIO(), parsed_schema, record)
+    cause = exc_info.value.__cause__
+    assert isinstance(cause, fastavro.validation.ValidationError)
+    assert "EncodedTransactionId.first" in str(cause)
+    assert "2147638521" in str(cause)
+    assert "out of range for int" in str(cause)
+
+    with pytest.raises(ValueError) as exc_info_py:
+        fastavro.json_writer(StringIO(), parsed_schema, [record])
+    cause_py = exc_info_py.value.__cause__
+    assert isinstance(cause_py, fastavro.validation.ValidationError)
+    assert "EncodedTransactionId.first" in str(cause_py)
+    assert "out of range for int" in str(cause_py)
+
+
+@pytest.mark.parametrize(
+    "logical_type",
+    [
+        "timestamp-millis",
+        "timestamp-micros",
+        "local-timestamp-millis",
+        "local-timestamp-micros",
+    ],
+)
+def test_union_datetime_prefers_timestamp_over_date(logical_type):
+    """datetime is a subclass of date, but writing it to a 'date' branch drops
+    the time of day, so a timestamp branch must win even if listed later."""
+    schema = [
+        "null",
+        {"type": "int", "logicalType": "date"},
+        {"type": "long", "logicalType": logical_type},
+    ]
+    value = datetime.datetime(2026, 3, 4, 15, 30, 45)
+    if not logical_type.startswith("local"):
+        value = value.replace(tzinfo=datetime.timezone.utc)
+
+    assert roundtrip(schema, [value]) == [value]
+    assert roundtrip(schema, [value.date()]) == [value.date()]
+    assert roundtrip(schema, [None]) == [None]
+
+    json_output = StringIO()
+    fastavro.json_writer(json_output, schema, [value])
+    assert json_output.getvalue().startswith('{"long":')
+
+
+@pytest.mark.parametrize(
+    "other_branch",
+    [
+        "long",
+        "string",
+        # there is no writer for timestamp-nanos, so it cannot take a datetime
+        {"type": "long", "logicalType": "timestamp-nanos"},
+    ],
+)
+def test_union_datetime_still_written_as_date_without_timestamp(other_branch):
+    schema = [{"type": "int", "logicalType": "date"}, other_branch]
+    value = datetime.datetime(2026, 3, 4, 15, 30, 45)
+
+    assert roundtrip(schema, [value]) == [value.date()]
+
+
+def test_recursion_error():
+    schema = fastavro.parse_schema(
+        {
+            "type": "record",
+            "name": "Node",
+            "fields": [{"name": "next", "type": ["null", "Node"]}],
+        }
+    )
+    with pytest.raises(RecursionError):
+        for depth in (5_000, 200_000):
+            data = (
+                b"\x02" * depth + b"\x00"
+            )  # "next is a Node", depth times, then "next is null"
+            fastavro.schemaless_reader(BytesIO(data), schema, None)
+            print("read", depth, "levels from", len(data), "bytes", flush=True)
+
+
+@pytest.mark.parametrize(
+    "field_type,level",
+    [
+        (["null", "Node"], b"\x02"),
+        ({"type": "array", "items": "Node"}, b"\x02"),
+        ({"type": "map", "values": "Node"}, b"\x02\x00"),
+    ],
+    ids=["union", "array", "map"],
+)
+def test_recursion_error_when_skipping_field(field_type, level):
+    """The reader schema drops the recursive field, so its data is skipped."""
+    schema = {
+        "type": "record",
+        "name": "Node",
+        "fields": [{"name": "next", "type": field_type}],
+    }
+    reader_schema = {"type": "record", "name": "Node", "fields": []}
+
+    shallow = level * 50 + b"\x00" * 51
+    assert fastavro.schemaless_reader(BytesIO(shallow), schema, reader_schema) == {}
+
+    with pytest.raises(RecursionError):
+        fastavro.schemaless_reader(BytesIO(level * 200_000), schema, reader_schema)

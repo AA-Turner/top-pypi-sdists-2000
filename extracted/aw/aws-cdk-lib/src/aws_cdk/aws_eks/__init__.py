@@ -542,7 +542,7 @@ cluster = eks.Cluster(self, "cluster-to-rename",
 )
 
 # allow the cluster admin role to delete the cluster 'foo'
-cluster.admin_role.add_to_policy(iam.PolicyStatement(
+cluster.admin_role.add_to_principal_policy(iam.PolicyStatement(
     actions=["eks:DeleteCluster", "eks:DescribeCluster"
     ],
     resources=[
@@ -1378,7 +1378,7 @@ from aws_cdk.lambda_layer_kubectl_v37 import KubectlV37Layer
 # Option 1: Add your current assumed IAM role to system:masters. Make sure to add relevant policies.
 cluster.aws_auth.add_masters_role(your_current_role)
 
-your_current_role.add_to_policy(iam.PolicyStatement(
+your_current_role.add_to_principal_policy(iam.PolicyStatement(
     actions=["eks:AccessKubernetesApi", "eks:Describe*", "eks:List*"
     ],
     resources=[cluster.cluster_arn]
@@ -1402,7 +1402,7 @@ cluster = eks.Cluster(self, "EksCluster",
     masters_role=masters_role
 )
 
-masters_role.add_to_policy(iam.PolicyStatement(
+masters_role.add_to_principal_policy(iam.PolicyStatement(
     actions=["eks:AccessKubernetesApi", "eks:Describe*", "eks:List*"
     ],
     resources=[cluster.cluster_arn]
@@ -1417,7 +1417,7 @@ masters_role.add_to_policy(iam.PolicyStatement(
 console_read_only_role = iam.Role(self, "ConsoleReadOnlyRole",
     assumed_by=iam.ArnPrincipal("arn_for_trusted_principal")
 )
-console_read_only_role.add_to_policy(iam.PolicyStatement(
+console_read_only_role.add_to_principal_policy(iam.PolicyStatement(
     actions=["eks:AccessKubernetesApi", "eks:Describe*", "eks:List*"
     ],
     resources=[cluster.cluster_arn]
@@ -2669,7 +2669,6 @@ class AccessEntryProps:
 class AccessEntryType(enum.Enum):
     '''Represents the different types of access entries that can be used in an Amazon EKS cluster.
 
-    :enum: true
     :exampleMetadata: infused
 
     Example::
@@ -2752,7 +2751,7 @@ class AccessPolicyArn(
     def __init__(self, policy_name: builtins.str) -> None:
         '''Constructs a new instance of the ``AccessEntry`` class.
 
-        :param policy_name: - The name of the Amazon EKS access policy. This is used to construct the policy ARN.
+        :param policy_name: The name of the Amazon EKS access policy. This is used to construct the policy ARN.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0ac946189967c669f9d1c47c0772f99ed1ce20197e6c76e4496836bbe19d2a72)
@@ -2839,7 +2838,7 @@ class AccessPolicyArn(
     @builtins.property
     @jsii.member(jsii_name="policyName")
     def policy_name(self) -> builtins.str:
-        '''- The name of the Amazon EKS access policy.
+        '''The name of the Amazon EKS access policy.
 
         This is used to construct the policy ARN.
         '''
@@ -3011,8 +3010,6 @@ class AccessScope:
         :param type: The scope type of the policy, either 'namespace' or 'cluster'.
         :param namespaces: A Kubernetes namespace that an access policy is scoped to. A value is required if you specified namespace for Type. Default: - no specific namespaces for this scope.
 
-        :interface: AccessScope
-        :property: {AccessScopeType} type - The scope type of the policy, either 'namespace' or 'cluster'.
         :exampleMetadata: fixture=_generated
 
         Example::
@@ -3075,8 +3072,6 @@ class AccessScopeType(enum.Enum):
 
     The scope type determines the level of access granted by the policy.
 
-    :enum: true
-    :export: true
     :exampleMetadata: infused
 
     Example::
@@ -3185,7 +3180,7 @@ class AddonProps:
 
         :param addon_name: Name of the Add-On.
         :param cluster: The EKS cluster the Add-On is associated with.
-        :param addon_version: Version of the Add-On. You can check all available versions with describe-addon-versions. For example, this lists all available versions for the ``eks-pod-identity-agent`` addon: $ aws eks describe-addon-versions --addon-name eks-pod-identity-agent --query 'addons[*].addonVersions[*].addonVersion' Default: the latest version.
+        :param addon_version: Version of the Add-On. You can check all available versions with describe-addon-versions. For example, this lists all available versions for the ``eks-pod-identity-agent`` addon: ``$ aws eks describe-addon-versions --addon-name eks-pod-identity-agent --query 'addons[*].addonVersions[*].addonVersion'`` Default: the latest version.
         :param configuration_values: The configuration values for the Add-on. Default: - Use default configuration.
         :param preserve_on_delete: Specifying this option preserves the add-on software on your cluster but Amazon EKS stops managing any settings for the add-on. If an IAM account is associated with the add-on, it isn't removed. Default: true
         :param removal_policy: The removal policy applied to the EKS add-on. The removal policy controls what happens to the resource if it stops being managed by CloudFormation. This can happen in one of three situations: - The resource is removed from the template, so CloudFormation stops managing it - A change to the resource is made that requires it to be replaced, so CloudFormation stops managing it - The stack is deleted, so CloudFormation stops managing all resources in it Default: RemovalPolicy.DESTROY
@@ -3249,8 +3244,7 @@ class AddonProps:
 
         You can check all available versions with describe-addon-versions.
         For example, this lists all available versions for the ``eks-pod-identity-agent`` addon:
-        $ aws eks describe-addon-versions --addon-name eks-pod-identity-agent
-        --query 'addons[*].addonVersions[*].addonVersion'
+        ``$ aws eks describe-addon-versions --addon-name eks-pod-identity-agent --query 'addons[*].addonVersions[*].addonVersion'``
 
         :default: the latest version.
         '''
@@ -16057,7 +16051,7 @@ class CfnPodIdentityAssociation(
         :param service_account: The name of the Kubernetes service account inside the cluster to associate the IAM credentials with.
         :param disable_session_tags: The state of the automatic sessions tags. The value of *true* disables these tags. EKS Pod Identity adds a pre-defined set of session tags when it assumes the role. You can use these tags to author a single role that can work across resources by allowing access to AWS resources based on matching tags. By default, EKS Pod Identity attaches six tags, including tags for cluster name, namespace, and service account name. For the list of tags added by EKS Pod Identity, see `List of session tags added by EKS Pod Identity <https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html#pod-id-abac-tags>`_ in the *Amazon EKS User Guide* .
         :param policy: The policy of the pod identity association.
-        :param tags: Metadata that assists with categorization and organization. Each tag consists of a key and an optional value. You define both. Tags don't propagate to any other cluster or AWS resources. The following basic restrictions apply to tags: - Maximum number of tags per resource – 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length – 128 Unicode characters in UTF-8 - Maximum value length – 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: Metadata that assists with categorization and organization. Each tag consists of a key and an optional value. You define both. Tags don't propagate to any other cluster or AWS resources. The following basic restrictions apply to tags: - Maximum number of tags per resource – 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length – 128 Unicode characters in UTF-8 - Maximum value length – 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param target_role_arn: The Amazon Resource Name (ARN) of the target IAM role to associate with the service account. This role is assumed by using the EKS Pod Identity association role, then the credentials for this role are injected into the Pod.
         :param workload_identity_config: The workload identity configuration of the pod identity association. When enabled, the association also provisions a SPIFFE identity for the workload. Setting Enabled to false disables workload identity and keeps the ARNs. Removing the property from the template leaves the association unchanged; set Enabled to false to disable workload identity.
         '''
@@ -16446,7 +16440,7 @@ class CfnPodIdentityAssociationProps:
         :param service_account: The name of the Kubernetes service account inside the cluster to associate the IAM credentials with.
         :param disable_session_tags: The state of the automatic sessions tags. The value of *true* disables these tags. EKS Pod Identity adds a pre-defined set of session tags when it assumes the role. You can use these tags to author a single role that can work across resources by allowing access to AWS resources based on matching tags. By default, EKS Pod Identity attaches six tags, including tags for cluster name, namespace, and service account name. For the list of tags added by EKS Pod Identity, see `List of session tags added by EKS Pod Identity <https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html#pod-id-abac-tags>`_ in the *Amazon EKS User Guide* .
         :param policy: The policy of the pod identity association.
-        :param tags: Metadata that assists with categorization and organization. Each tag consists of a key and an optional value. You define both. Tags don't propagate to any other cluster or AWS resources. The following basic restrictions apply to tags: - Maximum number of tags per resource – 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length – 128 Unicode characters in UTF-8 - Maximum value length – 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
+        :param tags: Metadata that assists with categorization and organization. Each tag consists of a key and an optional value. You define both. Tags don't propagate to any other cluster or AWS resources. The following basic restrictions apply to tags: - Maximum number of tags per resource – 50 - For each resource, each tag key must be unique, and each tag key can have only one value. - Maximum key length – 128 Unicode characters in UTF-8 - Maximum value length – 256 Unicode characters in UTF-8 - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @. - Tag keys and values are case-sensitive. - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
         :param target_role_arn: The Amazon Resource Name (ARN) of the target IAM role to associate with the service account. This role is assumed by using the EKS Pod Identity association role, then the credentials for this role are injected into the Pod.
         :param workload_identity_config: The workload identity configuration of the pod identity association. When enabled, the association also provisions a SPIFFE identity for the workload. Setting Enabled to false disables workload identity and keeps the ARNs. Removing the property from the template leaves the association unchanged; set Enabled to false to disable workload identity.
 
@@ -16589,15 +16583,11 @@ class CfnPodIdentityAssociationProps:
         - For each resource, each tag key must be unique, and each tag key can have only one value.
         - Maximum key length – 128 Unicode characters in UTF-8
         - Maximum value length – 256 Unicode characters in UTF-8
-        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : /
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eks-podidentityassociation.html#cfn-eks-podidentityassociation-tags
-        ::
-
-        .
-
+        - If your tagging schema is used across multiple services and resources, remember that other services may have restrictions on allowed characters. Generally allowed characters are: letters, numbers, and spaces representable in UTF-8, and the following characters: + - = . _ : / @.
         - Tag keys and values are case-sensitive.
         - Do not use ``aws:`` , ``AWS:`` , or any upper or lowercase combination of such as a prefix for either keys or values as it is reserved for AWS use. You cannot edit or delete tag keys or values with this prefix. Tags with this prefix do not count against your tags per resource limit.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-eks-podidentityassociation.html#cfn-eks-podidentityassociation-tags
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
@@ -18166,7 +18156,7 @@ class HelmChart(
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
         '''
@@ -18275,7 +18265,7 @@ class HelmChartOptions:
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
 
@@ -18447,13 +18437,14 @@ class HelmChartOptions:
 
     @builtins.property
     def values(self) -> typing.Optional[typing.Mapping[builtins.str, typing.Any]]:
-        '''The values to be used by the chart.
+        '''The values to be used by the chart. For nested values use a nested dictionary. For example:.
 
-        For nested values use a nested dictionary. For example:
-        values: {
-        installationCRDs: true,
-        webhook: { port: 9443 }
-        }
+        Example::
+
+           values: {
+            installationCRDs: true,
+            webhook: { port: 9443 }
+           }
 
         In languages other than TypeScript and JavaScript, ``null`` values (such as
         ``None`` in Python) are dropped when crossing the jsii boundary. To pass
@@ -18545,7 +18536,7 @@ class HelmChartProps(HelmChartOptions):
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
         :param cluster: The EKS cluster to apply this configuration to. [disable-awslint:ref-via-interface]
@@ -18721,13 +18712,14 @@ class HelmChartProps(HelmChartOptions):
 
     @builtins.property
     def values(self) -> typing.Optional[typing.Mapping[builtins.str, typing.Any]]:
-        '''The values to be used by the chart.
+        '''The values to be used by the chart. For nested values use a nested dictionary. For example:.
 
-        For nested values use a nested dictionary. For example:
-        values: {
-        installationCRDs: true,
-        webhook: { port: 9443 }
-        }
+        Example::
+
+           values: {
+            installationCRDs: true,
+            webhook: { port: 9443 }
+           }
 
         In languages other than TypeScript and JavaScript, ``null`` values (such as
         ``None`` in Python) are dropped when crossing the jsii boundary. To pass
@@ -18787,10 +18779,6 @@ class IAccessEntry(
     '''Represents an access entry in an Amazon EKS cluster.
 
     An access entry defines the permissions and scope for a user or role to access an Amazon EKS cluster.
-
-    :extends: IResource *
-    :interface: IAccessEntry
-    :property: {string} accessEntryArn - The Amazon Resource Name (ARN) of the access entry.
     '''
 
     @builtins.property
@@ -18819,10 +18807,6 @@ class _IAccessEntryProxy(
     '''Represents an access entry in an Amazon EKS cluster.
 
     An access entry defines the permissions and scope for a user or role to access an Amazon EKS cluster.
-
-    :extends: IResource *
-    :interface: IAccessEntry
-    :property: {string} accessEntryArn - The Amazon Resource Name (ARN) of the access entry.
     '''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_eks.IAccessEntry"
@@ -18851,10 +18835,7 @@ typing.cast(typing.Any, IAccessEntry).__jsii_proxy_class__ = lambda : _IAccessEn
 
 @jsii.interface(jsii_type="aws-cdk-lib.aws_eks.IAccessPolicy")
 class IAccessPolicy(typing_extensions.Protocol):
-    '''Represents an access policy that defines the permissions and scope for a user or role to access an Amazon EKS cluster.
-
-    :interface: IAccessPolicy
-    '''
+    '''Represents an access policy that defines the permissions and scope for a user or role to access an Amazon EKS cluster.'''
 
     @builtins.property
     @jsii.member(jsii_name="accessScope")
@@ -18870,10 +18851,7 @@ class IAccessPolicy(typing_extensions.Protocol):
 
 
 class _IAccessPolicyProxy:
-    '''Represents an access policy that defines the permissions and scope for a user or role to access an Amazon EKS cluster.
-
-    :interface: IAccessPolicy
-    '''
+    '''Represents an access policy that defines the permissions and scope for a user or role to access an Amazon EKS cluster.'''
 
     __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.aws_eks.IAccessPolicy"
 
@@ -19035,7 +19013,8 @@ class ICluster(
 
         When
         this is enabled (default), prune labels will be allocated and injected to
-        each resource. These labels will then be used when issuing the ``kubectl apply`` operation with the ``--prune`` switch.
+        each resource. These labels will then be used when issuing the
+        ``kubectl apply`` operation with the ``--prune`` switch.
         '''
         ...
 
@@ -19251,7 +19230,7 @@ class ICluster(
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
 
@@ -19425,7 +19404,8 @@ class _IClusterProxy(
 
         When
         this is enabled (default), prune labels will be allocated and injected to
-        each resource. These labels will then be used when issuing the ``kubectl apply`` operation with the ``--prune`` switch.
+        each resource. These labels will then be used when issuing the
+        ``kubectl apply`` operation with the ``--prune`` switch.
         '''
         return typing.cast(builtins.bool, jsii.get(self, "prune"))
 
@@ -19653,7 +19633,7 @@ class _IClusterProxy(
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
 
@@ -21579,7 +21559,7 @@ class LaunchTemplateSpec:
             #!/bin/bash
             echo "Running custom user data script"
             
-            --==MYBOUNDARY==--\\
+            --==MYBOUNDARY==--\\\\
             """
             lt = ec2.CfnLaunchTemplate(self, "LaunchTemplate",
                 launch_template_data=ec2.CfnLaunchTemplate.LaunchTemplateDataProperty(
@@ -23442,6 +23422,18 @@ class ServiceAccount(
 
         jsii.create(self.__class__, self, [scope, id, props])
 
+    @builtins.property
+    @jsii.member(jsii_name="principalAccount")
+    def principal_account(self) -> typing.Optional[builtins.str]:
+        '''The AWS account ID of this principal.
+
+        Can be undefined when the account is not known
+        (for example, for service principals).
+        Can be a Token - in that case,
+        it's assumed to be AWS::AccountId.
+        '''
+        return None
+
     @jsii.member(jsii_name="addToPrincipalPolicy")
     def add_to_principal_policy(
         self,
@@ -24050,7 +24042,6 @@ class AccessEntry(
 
     An access entry defines the permissions and scope for a user or role to access an Amazon EKS cluster.
 
-    :implements: IAccessEntry
     :exampleMetadata: fixture=_generated
 
     Example::
@@ -24124,8 +24115,8 @@ class AccessEntry(
     ) -> "IAccessEntry":
         '''Imports an ``AccessEntry`` from its attributes.
 
-        :param scope: - The parent construct.
-        :param id: - The ID of the imported construct.
+        :param scope: The parent construct.
+        :param id: The ID of the imported construct.
         :param access_entry_arn: The Amazon Resource Name (ARN) of the access entry.
         :param access_entry_name: The name of the access entry.
 
@@ -24148,7 +24139,7 @@ class AccessEntry(
     ) -> None:
         '''Add the access policies for this entry.
 
-        :param new_access_policies: - The new access policies to add.
+        :param new_access_policies: The new access policies to add.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e1007432e51c3db7b596578b73c0068b372fc6af638d2adb2faa12db70799372)
@@ -24188,7 +24179,6 @@ class AccessPolicy(
 ):
     '''Represents an Amazon EKS Access Policy that implements the IAccessPolicy interface.
 
-    :implements: IAccessPolicy
     :exampleMetadata: infused
 
     Example::
@@ -24301,7 +24291,7 @@ class Addon(
         :param id: The construct ID.
         :param addon_name: Name of the Add-On.
         :param cluster: The EKS cluster the Add-On is associated with.
-        :param addon_version: Version of the Add-On. You can check all available versions with describe-addon-versions. For example, this lists all available versions for the ``eks-pod-identity-agent`` addon: $ aws eks describe-addon-versions --addon-name eks-pod-identity-agent --query 'addons[*].addonVersions[*].addonVersion' Default: the latest version.
+        :param addon_version: Version of the Add-On. You can check all available versions with describe-addon-versions. For example, this lists all available versions for the ``eks-pod-identity-agent`` addon: ``$ aws eks describe-addon-versions --addon-name eks-pod-identity-agent --query 'addons[*].addonVersions[*].addonVersion'`` Default: the latest version.
         :param configuration_values: The configuration values for the Add-on. Default: - Use default configuration.
         :param preserve_on_delete: Specifying this option preserves the add-on software on your cluster but Amazon EKS stops managing any settings for the add-on. If an IAM account is associated with the add-on, it isn't removed. Default: true
         :param removal_policy: The removal policy applied to the EKS add-on. The removal policy controls what happens to the resource if it stops being managed by CloudFormation. This can happen in one of three situations: - The resource is removed from the template, so CloudFormation stops managing it - A change to the resource is made that requires it to be replaced, so CloudFormation stops managing it - The stack is deleted, so CloudFormation stops managing all resources in it Default: RemovalPolicy.DESTROY
@@ -24331,9 +24321,9 @@ class Addon(
     ) -> "IAddon":
         '''Creates an ``IAddon`` from an existing addon ARN.
 
-        :param scope: - The parent construct.
-        :param id: - The ID of the construct.
-        :param addon_arn: - The ARN of the addon.
+        :param scope: The parent construct.
+        :param id: The ID of the construct.
+        :param addon_arn: The ARN of the addon.
 
         :return: An ``IAddon`` implementation.
         '''
@@ -24356,8 +24346,8 @@ class Addon(
     ) -> "IAddon":
         '''Creates an ``IAddon`` instance from the given addon attributes.
 
-        :param scope: - The parent construct.
-        :param id: - The construct ID.
+        :param scope: The parent construct.
+        :param id: The construct ID.
         :param addon_name: The name of the addon.
         :param cluster_name: The name of the Amazon EKS cluster the addon is associated with.
 
@@ -24480,7 +24470,7 @@ class Cluster(
         :param bootstrap_cluster_creator_admin_permissions: Whether or not IAM principal of the cluster creator was set as a cluster admin access entry during cluster creation time. Changing this value after the cluster has been created will result in the cluster being replaced. Default: true
         :param bootstrap_self_managed_addons: If you set this value to False when creating a cluster, the default networking add-ons will not be installed. The default networking addons include vpc-cni, coredns, and kube-proxy. Use this option when you plan to install third-party alternative add-ons or self-manage the default networking add-ons. Changing this value after the cluster has been created will result in the cluster being replaced. Default: true
         :param default_capacity: Number of instances to allocate as an initial capacity for this cluster. Instance type can be configured through ``defaultCapacityInstanceType``, which defaults to ``m5.large``. Use ``cluster.addAutoScalingGroupCapacity`` to add additional customized capacity. Set this to ``0`` is you wish to avoid the initial capacity allocation. Default: 2
-        :param default_capacity_instance: The instance type to use for the default capacity. This will only be taken into account if ``defaultCapacity`` is > 0. Default: m5.large
+        :param default_capacity_instance: The instance type to use for the default capacity. This will only be taken into account if ``defaultCapacity`` is ``>`` 0. Default: m5.large
         :param default_capacity_type: The default capacity type for the cluster. Default: NODEGROUP
         :param kubectl_lambda_role: The IAM role to pass to the Kubectl Lambda Handler. Default: - Default Lambda IAM Execution Role
         :param tags: The tags assigned to the EKS cluster. Default: - none
@@ -24564,6 +24554,15 @@ class Cluster(
         )
 
         jsii.create(self.__class__, self, [scope, id, props])
+
+    @builtins.property
+    @jsii.member(jsii_name="kubectlProvider")
+    def kubectl_provider(self) -> typing.Optional["IKubectlProvider"]:
+        '''Kubectl Provider for issuing kubectl commands against it.
+
+        If not defined, a default provider will be used
+        '''
+        return None
 
     @jsii.member(jsii_name="fromClusterAttributes")
     @builtins.classmethod
@@ -24896,7 +24895,7 @@ class Cluster(
         :param repository: The repository which contains the chart. For example: https://charts.helm.sh/stable/ Default: - No repository will be used, which means that the chart needs to be an absolute URL.
         :param skip_crds: if set, no CRDs will be installed. Default: - CRDs are installed if not already present
         :param timeout: Amount of time to wait for any individual Kubernetes operation. Maximum 15 minutes. Default: Duration.minutes(5)
-        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
+        :param values: The values to be used by the chart. For nested values use a nested dictionary. For example:. Example:: values: { installationCRDs: true, webhook: { port: 9443 } } In languages other than TypeScript and JavaScript, ``null`` values (such as ``None`` in Python) are dropped when crossing the jsii boundary. To pass ``null`` values to the chart, see the "Helm Charts" section of the module README. Default: - No values are provided to the chart.
         :param version: The chart version to install. Default: - If this is not specified, the latest version is installed
         :param wait: Whether or not Helm should wait until all Pods, PVCs, Services, and minimum number of Pods of a Deployment, StatefulSet, or ReplicaSet are in a ready state before marking the release as successful. Default: - Helm will not wait before marking release as successful
 
@@ -25177,9 +25176,9 @@ class Cluster(
         defined by the provided ``IAccessPolicy`` array. This allows the IAM principal to perform the actions permitted
         by the access policies within the EKS cluster.
 
-        :param id: - The ID of the ``AccessEntry`` construct to be created.
-        :param principal: - The IAM principal (role or user) to be granted access to the EKS cluster.
-        :param access_policies: - An array of ``IAccessPolicy`` objects that define the access permissions to be granted to the IAM principal.
+        :param id: The ID of the ``AccessEntry`` construct to be created.
+        :param principal: The IAM principal (role or user) to be granted access to the EKS cluster.
+        :param access_policies: An array of ``IAccessPolicy`` objects that define the access permissions to be granted to the IAM principal.
         :param access_entry_type: The type of the access entry. Specify ``AccessEntryType.EC2`` for EKS Auto Mode node roles, ``AccessEntryType.HYBRID_LINUX`` for EKS Hybrid Nodes, or ``AccessEntryType.HYPERPOD_LINUX`` for SageMaker HyperPod. Note that HYBRID_LINUX and HYPERPOD_LINUX types cannot have access policies attached per AWS EKS API constraints. Default: AccessEntryType.STANDARD - Standard access entry type that supports access policies
         '''
         if __debug__:
@@ -25295,11 +25294,7 @@ class Cluster(
     @builtins.property
     @jsii.member(jsii_name="connections")
     def connections(self) -> "_aws_ec2_09840e12.Connections":
-        '''Manages connection rules (Security Group Rules) for the cluster.
-
-        :memberof: Cluster
-        :type: {ec2.Connections}
-        '''
+        '''Manages connection rules (Security Group Rules) for the cluster.'''
         return typing.cast("_aws_ec2_09840e12.Connections", jsii.get(self, "connections"))
 
     @builtins.property
@@ -25346,8 +25341,6 @@ class Cluster(
         The authentication mode determines how users and applications authenticate to the Kubernetes API server.
 
         :default: CONFIG_MAP.
-
-        :property: {AuthenticationMode} [authenticationMode] - The authentication mode for the Amazon EKS cluster.
         '''
         return typing.cast(typing.Optional["AuthenticationMode"], jsii.get(self, "authenticationMode"))
 
@@ -26323,7 +26316,7 @@ class ClusterProps(ClusterOptions):
         :param bootstrap_cluster_creator_admin_permissions: Whether or not IAM principal of the cluster creator was set as a cluster admin access entry during cluster creation time. Changing this value after the cluster has been created will result in the cluster being replaced. Default: true
         :param bootstrap_self_managed_addons: If you set this value to False when creating a cluster, the default networking add-ons will not be installed. The default networking addons include vpc-cni, coredns, and kube-proxy. Use this option when you plan to install third-party alternative add-ons or self-manage the default networking add-ons. Changing this value after the cluster has been created will result in the cluster being replaced. Default: true
         :param default_capacity: Number of instances to allocate as an initial capacity for this cluster. Instance type can be configured through ``defaultCapacityInstanceType``, which defaults to ``m5.large``. Use ``cluster.addAutoScalingGroupCapacity`` to add additional customized capacity. Set this to ``0`` is you wish to avoid the initial capacity allocation. Default: 2
-        :param default_capacity_instance: The instance type to use for the default capacity. This will only be taken into account if ``defaultCapacity`` is > 0. Default: m5.large
+        :param default_capacity_instance: The instance type to use for the default capacity. This will only be taken into account if ``defaultCapacity`` is ``>`` 0. Default: m5.large
         :param default_capacity_type: The default capacity type for the cluster. Default: NODEGROUP
         :param kubectl_lambda_role: The IAM role to pass to the Kubectl Lambda Handler. Default: - Default Lambda IAM Execution Role
         :param tags: The tags assigned to the EKS cluster. Default: - none
@@ -26898,7 +26891,7 @@ class ClusterProps(ClusterOptions):
         '''The instance type to use for the default capacity.
 
         This will only be taken
-        into account if ``defaultCapacity`` is > 0.
+        into account if ``defaultCapacity`` is ``>`` 0.
 
         :default: m5.large
         '''

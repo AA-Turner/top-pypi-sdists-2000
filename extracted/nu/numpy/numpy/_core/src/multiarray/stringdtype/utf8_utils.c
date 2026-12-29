@@ -87,12 +87,12 @@ num_utf8_bytes_for_codepoint(uint32_t code)
 // is the number of codepoints that are not trailing null codepoints. Returns
 // 0 on success and -1 when an invalid code point is found.
 NPY_NO_EXPORT int
-utf8_size(const Py_UCS4 *codepoints, long max_length, size_t *num_codepoints,
+utf8_size(const char *codepoints, long max_length, size_t *num_codepoints,
           size_t *utf8_bytes)
 {
     size_t ucs4len = max_length;
 
-    while (ucs4len > 0 && codepoints[ucs4len - 1] == 0) {
+    while (ucs4len > 0 && read_ucs4(codepoints, ucs4len - 1) == 0) {
         ucs4len--;
     }
     // ucs4len is now the number of codepoints that aren't trailing nulls.
@@ -100,7 +100,7 @@ utf8_size(const Py_UCS4 *codepoints, long max_length, size_t *num_codepoints,
     size_t num_bytes = 0;
 
     for (size_t i = 0; i < ucs4len; i++) {
-        Py_UCS4 code = codepoints[i];
+        Py_UCS4 code = read_ucs4(codepoints, i);
         int codepoint_bytes = num_utf8_bytes_for_codepoint((uint32_t)code);
         if (codepoint_bytes == -1) {
             return -1;
@@ -209,47 +209,6 @@ utf8_decode(uint32_t* state, uint32_t* codep, uint32_t byte) {
 }
 
 /*******************************************************************************/
-
-// calculate the number of bytes, excluding trailing null bytes, needed to
-// store the UTF-8 encoded buffer **s**, which is **max_bytes** long. Returns
-// -1 if **s** is not valid, complete UTF-8.
-NPY_NO_EXPORT Py_ssize_t
-utf8_buffer_size(const uint8_t *s, size_t max_bytes)
-{
-    uint32_t codepoint;
-    uint32_t state = 0;
-    size_t num_bytes = 0;
-    Py_ssize_t encoded_size_in_bytes = 0;
-
-    // ignore trailing nulls
-    while (max_bytes > 0 && s[max_bytes - 1] == 0) {
-        max_bytes--;
-    }
-
-    if (max_bytes == 0) {
-        return 0;
-    }
-
-    for (; num_bytes < max_bytes; ++s)
-    {
-        utf8_decode(&state, &codepoint, *s);
-        if (state == UTF8_REJECT)
-        {
-            return -1;
-        }
-        else if(state == UTF8_ACCEPT)
-        {
-            encoded_size_in_bytes += num_utf8_bytes_for_codepoint(codepoint);
-        }
-        num_bytes += 1;
-    }
-
-    if (state != UTF8_ACCEPT) {
-        return -1;
-    }
-    return encoded_size_in_bytes;
-}
-
 
 // calculate the number of UTF-32 code points in the UTF-8 encoded string
 // stored in **s**, which is **max_bytes** long. Unlike the fixed-width

@@ -1,13 +1,13 @@
 Metadata-Version: 2.5
 Name: httpx2
-Version: 2.18.3
+Version: 2.18.4
 Summary: The next generation HTTP client.
 Project-URL: Changelog, https://github.com/pydantic/httpx2/blob/main/src/httpx2/CHANGELOG.md
 Project-URL: Homepage, https://github.com/pydantic/httpx2
 Project-URL: Source, https://github.com/pydantic/httpx2
 Author-email: Tom Christie <tom@tomchristie.com>
 Maintainer-email: "Pydantic Services Inc." <engineering@pydantic.dev>
-License-Expression: BSD-3-Clause
+License-Expression: BSD-3-Clause AND MIT
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Environment :: Web Environment
 Classifier: Framework :: AnyIO
@@ -26,7 +26,7 @@ Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Internet :: WWW/HTTP
 Requires-Python: >=3.11
 Requires-Dist: anyio>=4.10; sys_platform != 'emscripten'
-Requires-Dist: httpcore2==2.18.3; sys_platform != 'emscripten'
+Requires-Dist: httpcore2==2.18.4; sys_platform != 'emscripten'
 Requires-Dist: httpx2-jsfetch; sys_platform == 'emscripten' and python_version >= '3.12'
 Requires-Dist: idna>=3.18
 Requires-Dist: truststore>=0.10; sys_platform != 'emscripten'
@@ -214,12 +214,31 @@ inspiration around the lower-level networking details.
 
 ## Release Information
 
-## 2.18.3 (December 24th, 2026)
+## 2.18.4 (December 28th, 2026)
+
+### Changed
+
+* Ignore the `punycode` and `idna` charsets declared by a response, since they are hostname encodings rather than text charsets. `response.charset_encoding` still reports the declared charset, and `default_encoding` is used to decode the text. To decode a trusted response as `punycode`, set `response.encoding = "punycode"` before reading the text.
+  ([#1442](https://github.com/pydantic/httpx2/pull/1442))
+* Declare the license as `BSD-3-Clause AND MIT`, since the WebSocket and server-sent events support includes MIT-licensed code.
+  ([#1325](https://github.com/pydantic/httpx2/pull/1325))
 
 ### Fixed
 
-* Avoid repeatedly copying trailing data when decoding multi-frame Zstandard responses.
-  ([#1438](https://github.com/pydantic/httpx2/pull/1438))
+* Strip `Content-Type`, `Content-Encoding`, `Content-Language`, and `Content-Location` when a redirect changes the method to `GET` and drops the request body.
+  ([#1444](https://github.com/pydantic/httpx2/pull/1444))
+* Raise `io.UnsupportedOperation` instead of sending an empty body when a file passed as `content` cannot be rewound after measuring its length, such as a gzip stream read from a pipe.
+  ([#1445](https://github.com/pydantic/httpx2/pull/1445))
+* Send the right `Content-Length` when a file in `files` reads differently from its size on disk, such as a gzip file, and use chunked encoding for a pipe.
+  ([#1320](https://github.com/pydantic/httpx2/pull/1320))
+* Allow pickling and copying `HTTPStatusError`, `StreamConsumed`, `StreamClosed`, `ResponseNotRead`, and `RequestNotRead`, so that raising them in a worker no longer breaks a `ProcessPoolExecutor`.
+  ([#1448](https://github.com/pydantic/httpx2/pull/1448))
+* Raise `StreamConsumed` instead of sending an empty body when a request with an iterator body is sent again, such as on a 307 redirect.
+  ([#1449](https://github.com/pydantic/httpx2/pull/1449))
+* Raise `InvalidURL` for an `http` or `https` URL without a host, such as `https:/example.org`, instead of appending its path to `base_url`. `InvalidURL` is not a subclass of `HTTPError`, and `http://` raised `UnsupportedProtocol` before.
+  ([#1313](https://github.com/pydantic/httpx2/pull/1313))
+* Route URLs with a custom scheme and no host, such as `file:///path`, to the matching transport in `mounts`.
+  ([#1313](https://github.com/pydantic/httpx2/pull/1313))
 
 ---
 

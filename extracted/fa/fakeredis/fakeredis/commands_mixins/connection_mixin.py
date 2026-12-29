@@ -13,7 +13,8 @@ from fakeredis.commands_mixins._mixin_base import CommandsMixinBase
 
 PONG = SimpleString(b"PONG")
 RESET = SimpleString(b"RESET")
-# Client types accepted by CLIENT KILL. fakeredis has no replication, so `master`, `replica` and `slave` are valid
+CLIENT_LIST_INVALID_ID_MSG = "ERR Invalid client ID"
+# Client types accepted by CLIENT KILL and CLIENT LIST. fakeredis has no replication, so `master`, `replica` and `slave` are valid
 # filters that never match a live connection.
 CLIENT_KILL_TYPES = {b"normal", b"master", b"replica", b"slave", b"pubsub"}
 
@@ -25,6 +26,7 @@ class ConnectionCommandsMixin(CommandsMixinBase):
         super().__init__(*args, **kwargs)
         self._db_num: int
         self._pubsub: int
+        self._shard_pubsub: int
         self._transaction: list[Any] | None
         self._transaction_failed: bool
         self._killed: bool
@@ -87,38 +89,77 @@ class ConnectionCommandsMixin(CommandsMixinBase):
     @command(name="CLIENT LIST", fixed=(), repeat=(bytes,))
     def client_list_cmd(self, *args: bytes) -> bytes:
         sockets = self._server.sockets.copy()
+        client_type: bytes | None = None
+        filter_ids: set[int] = set()
         i = 0
-        filter_ids = set()
         while i < len(args):
+            if i > 0 and self.server_type not in ("valkey", "kividb"):
+                raise SimpleError(msgs.SYNTAX_ERROR_MSG)  # Only valkey and KiviDB combine filters
             if casematch(args[i], b"TYPE") and i + 1 < len(args):
+                client_type = args[i + 1].lower()
+                if client_type not in CLIENT_KILL_TYPES:
+                    raise SimpleError(msgs.CLIENT_KILL_UNKNOWN_TYPE_MSG.format(args[i + 1].decode(errors="replace")))
                 i += 2
-            if casematch(args[i], b"ID") and i + 1 < len(args):
+            elif casematch(args[i], b"ID") and i + 1 < len(args):
                 i += 1
-                while i < len(args):
-                    filter_ids.add(Int.decode(args[i]))
+                while i < len(args) and not (filter_ids and casematch(args[i], b"TYPE")):
+                    filter_ids.add(self._decode_client_list_id(args[i]))
                     i += 1
             else:
                 raise SimpleError(msgs.SYNTAX_ERROR_MSG)
+        if client_type is not None:
+            sockets = [sock for sock in sockets if self._client_type(sock) == client_type]
         if len(filter_ids) > 0:
             sockets = [sock for sock in sockets if sock._client_info["id"] in filter_ids]
         res = [item._client_info.as_bytes() for item in sockets]
         return b"\n".join(res)
 
+    def _decode_client_list_id(self, value: bytes) -> int:
+        if self.server_type not in ("valkey", "kividb"):
+            return Int.decode(value, CLIENT_LIST_INVALID_ID_MSG)
+        client_id = Int.decode(
+            value, msgs.SYNTAX_ERROR_MSG if self.server_type == "valkey" else msgs.CLIENT_KILL_INVALID_ID_MSG
+        )
+        if client_id <= 0:
+            raise SimpleError(msgs.CLIENT_KILL_INVALID_ID_MSG)
+        return client_id
+
+    def _hello_auth(self, username: bytes, password: bytes) -> None:
+        acl = self._server.acl
+        if username not in acl.get_users():
+            # A real server refuses these. Here the client stays the default user, so that an application can connect
+            # with the credentials of its real server without having to create the user first.
+            return
+        requirepass = self._server.config.get(b"requirepass", b"")
+        if username == b"default" and requirepass:
+            valid = password == requirepass
+        else:
+            valid = acl.check_password(username, password)
+        if not valid:
+            acl.add_log_record(b"auth", b"toplevel", b"HELLO", username, self._client_info.as_bytes())
+            raise SimpleError(msgs.AUTH_FAILURE)
+        self._client_info["user"] = username.decode()
+
     @command(name="HELLO", fixed=(), repeat=(bytes,))
     def hello(self, *args: bytes) -> dict[str, Any]:
-        self._client_info["resp"] = 2 if len(args) == 0 else Int.decode(args[0])
+        protocol = 2 if len(args) == 0 else Int.decode(args[0])
+        name: bytes | None = None
+        credentials: tuple[bytes, bytes] | None = None
         i = 1
         while i < len(args):
-            if args[i] == b"SETNAME" and i + 1 < len(args):
-                self._client_info["name"] = args[i + 1].decode("utf-8")
+            if casematch(args[i], b"SETNAME") and i + 1 < len(args):
+                name = args[i + 1]
                 i += 2
-            elif args[i] == b"AUTH" and i + 2 < len(args):
-                user = args[i + 1]
-                password = args[i + 2]
-                self._server.acl.get_user_acl(user).check_password(password)
+            elif casematch(args[i], b"AUTH") and i + 2 < len(args):
+                credentials = args[i + 1], args[i + 2]
                 i += 3
             else:
                 raise SimpleError(msgs.SYNTAX_ERROR_MSG)
+        if credentials is not None:
+            self._hello_auth(*credentials)
+        self._client_info["resp"] = protocol
+        if name is not None:
+            self._client_info["name"] = name.decode("utf-8")
         data = {
             "server": "fakeredis",
             "version": lib_version,
@@ -324,6 +365,7 @@ class ConnectionCommandsMixin(CommandsMixinBase):
                 if not subs:
                     del subscribers[channel]
         self._pubsub = 0
+        self._shard_pubsub = 0
 
     @command(name="RESET", fixed=(), repeat=(), flags=[msgs.FLAG_NO_SCRIPT, msgs.FLAG_TRANSACTION])
     def reset(self) -> SimpleString:

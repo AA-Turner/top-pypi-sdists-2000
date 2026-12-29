@@ -95,60 +95,80 @@ class CfnEnvironment(
         # tags: Any
         
         cfn_environment = mwaa.CfnEnvironment(self, "MyCfnEnvironment",
+            dag_s3_path="dagS3Path",
+            execution_role_arn="executionRoleArn",
             name="name",
+            network_configuration=mwaa.CfnEnvironment.NetworkConfigurationProperty(
+                security_group_ids=["securityGroupIds"],
+                subnet_ids=["subnetIds"]
+            ),
+            source_bucket_arn="sourceBucketArn",
         
             # the properties below are optional
             airflow_configuration_options=airflow_configuration_options,
             airflow_version="airflowVersion",
-            dag_s3_path="dagS3Path",
             endpoint_management="endpointManagement",
             environment_class="environmentClass",
-            execution_role_arn="executionRoleArn",
+            identity_center_configuration=mwaa.CfnEnvironment.IdentityCenterConfigurationProperty(
+                identity_store_id="identityStoreId",
+                start_url="startUrl"
+            ),
             kms_key="kmsKey",
             logging_configuration=mwaa.CfnEnvironment.LoggingConfigurationProperty(
                 dag_processing_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+        
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 ),
                 scheduler_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+        
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 ),
                 task_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+        
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 ),
                 webserver_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+        
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 ),
                 worker_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+        
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 )
             ),
             max_webservers=123,
             max_workers=123,
             min_webservers=123,
             min_workers=123,
-            network_configuration=mwaa.CfnEnvironment.NetworkConfigurationProperty(
-                security_group_ids=["securityGroupIds"],
-                subnet_ids=["subnetIds"]
-            ),
             plugins_s3_object_version="pluginsS3ObjectVersion",
             plugins_s3_path="pluginsS3Path",
             requirements_s3_object_version="requirementsS3ObjectVersion",
             requirements_s3_path="requirementsS3Path",
             schedulers=123,
-            source_bucket_arn="sourceBucketArn",
             startup_script_s3_object_version="startupScriptS3ObjectVersion",
             startup_script_s3_path="startupScriptS3Path",
             tags=tags,
+            teams={
+                "teams_key": mwaa.CfnEnvironment.TeamConfigProperty(
+                    dag_s3_path="dagS3Path",
+                    source_bucket_arn="sourceBucketArn"
+                )
+            },
             webserver_access_mode="webserverAccessMode",
             weekly_maintenance_window_start="weeklyMaintenanceWindowStart",
             worker_replacement_strategy="workerReplacementStrategy"
@@ -160,29 +180,31 @@ class CfnEnvironment(
         scope: "_constructs_77d1e7e8.Construct",
         id: builtins.str,
         *,
+        dag_s3_path: builtins.str,
+        execution_role_arn: typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"],
         name: builtins.str,
+        network_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.NetworkConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        source_bucket_arn: typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"],
         airflow_configuration_options: typing.Any = None,
         airflow_version: typing.Optional[builtins.str] = None,
-        dag_s3_path: typing.Optional[builtins.str] = None,
         endpoint_management: typing.Optional[builtins.str] = None,
         environment_class: typing.Optional[builtins.str] = None,
-        execution_role_arn: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
+        identity_center_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.IdentityCenterConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         kms_key: typing.Optional[typing.Union[builtins.str, "_aws_kms_18db7412.IKeyRef"]] = None,
         logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         max_webservers: typing.Optional[jsii.Number] = None,
         max_workers: typing.Optional[jsii.Number] = None,
         min_webservers: typing.Optional[jsii.Number] = None,
         min_workers: typing.Optional[jsii.Number] = None,
-        network_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.NetworkConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         plugins_s3_object_version: typing.Optional[builtins.str] = None,
         plugins_s3_path: typing.Optional[builtins.str] = None,
         requirements_s3_object_version: typing.Optional[builtins.str] = None,
         requirements_s3_path: typing.Optional[builtins.str] = None,
         schedulers: typing.Optional[jsii.Number] = None,
-        source_bucket_arn: typing.Optional[typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"]] = None,
         startup_script_s3_object_version: typing.Optional[builtins.str] = None,
         startup_script_s3_path: typing.Optional[builtins.str] = None,
         tags: typing.Any = None,
+        teams: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.TeamConfigProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         webserver_access_mode: typing.Optional[builtins.str] = None,
         weekly_maintenance_window_start: typing.Optional[builtins.str] = None,
         worker_replacement_strategy: typing.Optional[builtins.str] = None,
@@ -191,29 +213,31 @@ class CfnEnvironment(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
+        :param dag_s3_path: The relative path to the DAGs folder on your Amazon S3 bucket. For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
+        :param execution_role_arn: The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment. For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
         :param name: The name of your Amazon MWAA environment.
+        :param network_configuration: The VPC networking components used to secure and enable network traffic between the AWS resources for your environment. To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
+        :param source_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored. For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
         :param airflow_configuration_options: A list of key-value pairs containing the Airflow configuration options for your environment. For example, ``core.default_timezone: utc`` . To learn more, see `Apache Airflow configuration options <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-env-variables.html>`_ .
         :param airflow_version: The version of Apache Airflow to use for the environment. If no value is specified, defaults to the latest version. If you specify a newer version number for an existing environment, the version update requires some service interruption before taking effect. *Allowed Values* : ``2.7.2`` | ``2.8.1`` | ``2.9.2`` | ``2.10.1`` | ``2.10.3`` | ``3.0.6`` (latest)
-        :param dag_s3_path: The relative path to the DAGs folder on your Amazon S3 bucket. For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
         :param endpoint_management: Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA. If set to ``SERVICE`` , Amazon MWAA will create and manage the required VPC endpoints in your VPC. If set to ``CUSTOMER`` , you must create, and manage, the VPC endpoints in your VPC.
         :param environment_class: The environment class type. Valid values: ``mw1.micro`` , ``mw1.small`` , ``mw1.medium`` , ``mw1.large`` , ``mw1.1large`` , and ``mw1.2large`` . To learn more, see `Amazon MWAA environment class <https://docs.aws.amazon.com/mwaa/latest/userguide/environment-class.html>`_ .
-        :param execution_role_arn: The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment. For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
+        :param identity_center_configuration: The AWS IAM Identity Center (IdC) configuration for the environment.
         :param kms_key: The AWS Key Management Service (KMS) key to encrypt and decrypt the data in your environment. You can use an AWS KMS key managed by MWAA, or a customer-managed KMS key (advanced).
         :param logging_configuration: The Apache Airflow logs being sent to CloudWatch Logs: ``DagProcessingLogs`` , ``SchedulerLogs`` , ``TaskLogs`` , ``WebserverLogs`` , ``WorkerLogs`` .
         :param max_webservers: The maximum number of web servers that you want to run in your environment. Amazon MWAA scales the number of Apache Airflow web servers up to the number you specify for ``MaxWebservers`` when you interact with your Apache Airflow environment using Apache Airflow REST API, or the Apache Airflow CLI. For example, in scenarios where your workload requires network calls to the Apache Airflow REST API with a high transaction-per-second (TPS) rate, Amazon MWAA will increase the number of web servers up to the number set in ``MaxWebserers`` . As TPS rates decrease Amazon MWAA disposes of the additional web servers, and scales down to the number set in ``MinxWebserers`` . Valid values: For environments larger than mw1.micro, accepts values from ``2`` to ``5`` . Defaults to ``2`` for all environment sizes except mw1.micro, which defaults to ``1`` .
         :param max_workers: The maximum number of workers that you want to run in your environment. MWAA scales the number of Apache Airflow workers up to the number you specify in the ``MaxWorkers`` field. For example, ``20`` . When there are no more tasks running, and no more in the queue, MWAA disposes of the extra workers leaving the one worker that is included with your environment, or the number you specify in ``MinWorkers`` .
         :param min_webservers: The minimum number of web servers that you want to run in your environment. Amazon MWAA scales the number of Apache Airflow web servers up to the number you specify for ``MaxWebservers`` when you interact with your Apache Airflow environment using Apache Airflow REST API, or the Apache Airflow CLI. As the transaction-per-second rate, and the network load, decrease, Amazon MWAA disposes of the additional web servers, and scales down to the number set in ``MinxWebserers`` . Valid values: For environments larger than mw1.micro, accepts values from ``2`` to ``5`` . Defaults to ``2`` for all environment sizes except mw1.micro, which defaults to ``1`` .
         :param min_workers: The minimum number of workers that you want to run in your environment. MWAA scales the number of Apache Airflow workers up to the number you specify in the ``MaxWorkers`` field. When there are no more tasks running, and no more in the queue, MWAA disposes of the extra workers leaving the worker count you specify in the ``MinWorkers`` field. For example, ``2`` .
-        :param network_configuration: The VPC networking components used to secure and enable network traffic between the AWS resources for your environment. To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
         :param plugins_s3_object_version: The version of the plugins.zip file on your Amazon S3 bucket. To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .
         :param plugins_s3_path: The relative path to the ``plugins.zip`` file on your Amazon S3 bucket. For example, ``plugins.zip`` . To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .
         :param requirements_s3_object_version: The version of the requirements.txt file on your Amazon S3 bucket. To learn more, see `Installing Python dependencies <https://docs.aws.amazon.com/mwaa/latest/userguide/working-dags-dependencies.html>`_ .
         :param requirements_s3_path: The relative path to the ``requirements.txt`` file on your Amazon S3 bucket. For example, ``requirements.txt`` . To learn more, see `Installing Python dependencies <https://docs.aws.amazon.com/mwaa/latest/userguide/working-dags-dependencies.html>`_ .
         :param schedulers: The number of schedulers that you want to run in your environment. Valid values:. - *v2* - For environments larger than mw1.micro, accepts values from 2 to 5. Defaults to 2 for all environment sizes except mw1.micro, which defaults to 1. - *v1* - Accepts 1.
-        :param source_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored. For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
         :param startup_script_s3_object_version: The version of the startup shell script in your Amazon S3 bucket. You must specify the `version ID <https://docs.aws.amazon.com/AmazonS3/latest/userguide/versioning-workflows.html>`_ that Amazon S3 assigns to the file every time you update the script. Version IDs are Unicode, UTF-8 encoded, URL-ready, opaque strings that are no more than 1,024 bytes long. The following is an example: ``3sL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo`` For more information, see `Using a startup script <https://docs.aws.amazon.com/mwaa/latest/userguide/using-startup-script.html>`_ .
         :param startup_script_s3_path: The relative path to the startup shell script in your Amazon S3 bucket. For example, ``s3://mwaa-environment/startup.sh`` . Amazon MWAA runs the script as your environment starts, and before running the Apache Airflow process. You can use this script to install dependencies, modify Apache Airflow configuration options, and set environment variables. For more information, see `Using a startup script <https://docs.aws.amazon.com/mwaa/latest/userguide/using-startup-script.html>`_ .
         :param tags: The key-value tag pairs associated to your environment. For example, ``"Environment": "Staging"`` . To learn more, see `Tagging <https://docs.aws.amazon.com/general/latest/gr/aws_tagging.html>`_ . If you specify new tags for an existing environment, the update requires service interruption before taking effect.
+        :param teams: A map of team names to their configuration, for multi-team environments (1 to 20 teams). Team names must be 3 to 50 characters, alphanumeric with hyphens and underscores.
         :param webserver_access_mode: The Apache Airflow *Web server* access mode. To learn more, see `Apache Airflow access modes <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-networking.html>`_ . Valid values: ``PRIVATE_ONLY`` or ``PUBLIC_ONLY`` .
         :param weekly_maintenance_window_start: The day and time of the week to start weekly maintenance updates of your environment in the following format: ``DAY:HH:MM`` . For example: ``TUE:03:30`` . You can specify a start time in 30 minute increments only. Supported input includes the following: - MON|TUE|WED|THU|FRI|SAT|SUN:([01]\\d|2[0-3]):(00|30)
         :param worker_replacement_strategy: The worker replacement strategy to use when updating the environment. Valid values: ``FORCED``, ``GRACEFUL``. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.
@@ -223,29 +247,31 @@ class CfnEnvironment(
             check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnEnvironmentProps(
+            dag_s3_path=dag_s3_path,
+            execution_role_arn=execution_role_arn,
             name=name,
+            network_configuration=network_configuration,
+            source_bucket_arn=source_bucket_arn,
             airflow_configuration_options=airflow_configuration_options,
             airflow_version=airflow_version,
-            dag_s3_path=dag_s3_path,
             endpoint_management=endpoint_management,
             environment_class=environment_class,
-            execution_role_arn=execution_role_arn,
+            identity_center_configuration=identity_center_configuration,
             kms_key=kms_key,
             logging_configuration=logging_configuration,
             max_webservers=max_webservers,
             max_workers=max_workers,
             min_webservers=min_webservers,
             min_workers=min_workers,
-            network_configuration=network_configuration,
             plugins_s3_object_version=plugins_s3_object_version,
             plugins_s3_path=plugins_s3_path,
             requirements_s3_object_version=requirements_s3_object_version,
             requirements_s3_path=requirements_s3_path,
             schedulers=schedulers,
-            source_bucket_arn=source_bucket_arn,
             startup_script_s3_object_version=startup_script_s3_object_version,
             startup_script_s3_path=startup_script_s3_path,
             tags=tags,
+            teams=teams,
             webserver_access_mode=webserver_access_mode,
             weekly_maintenance_window_start=weekly_maintenance_window_start,
             worker_replacement_strategy=worker_replacement_strategy,
@@ -488,6 +514,32 @@ class CfnEnvironment(
         jsii.set(self, "airflowConfigurationOptions", value)
 
     @builtins.property
+    @jsii.member(jsii_name="dagS3Path")
+    def dag_s3_path(self) -> builtins.str:
+        '''The relative path to the DAGs folder on your Amazon S3 bucket.'''
+        return typing.cast(builtins.str, jsii.get(self, "dagS3Path"))
+
+    @dag_s3_path.setter
+    def dag_s3_path(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__a1a71a5a0b8013ee757182629297ba4a75e6806173de11972da672ba8f44967c)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "dagS3Path", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="executionRoleArn")
+    def execution_role_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment.'''
+        return typing.cast(builtins.str, jsii.get(self, "executionRoleArn"))
+
+    @execution_role_arn.setter
+    def execution_role_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__54cc7f09d2b32c1f74a7f471eec9d0c7e97de13b8efd25ca2add91285402fdbc)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "executionRoleArn", value)
+
+    @builtins.property
     @jsii.member(jsii_name="name")
     def name(self) -> builtins.str:
         '''The name of your Amazon MWAA environment.'''
@@ -499,6 +551,37 @@ class CfnEnvironment(
             type_hints = cached_type_hints(_typecheckingstub__a37ddb6096a60d8065a1dc2caf7d063561818ed0c4e6e97ad86b9a3d907d4c8f)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="networkConfiguration")
+    def network_configuration(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]:
+        '''The VPC networking components used to secure and enable network traffic between the AWS resources for your environment.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"], jsii.get(self, "networkConfiguration"))
+
+    @network_configuration.setter
+    def network_configuration(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aa2a5da444619534928020a611413143accbcdd88aa14355626af4899385c73a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "networkConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="sourceBucketArn")
+    def source_bucket_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored.'''
+        return typing.cast(builtins.str, jsii.get(self, "sourceBucketArn"))
+
+    @source_bucket_arn.setter
+    def source_bucket_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__aedd02a13d0dcf7970ae346c08229240911bc7b9d7cbf71d281e5995215d4aa6)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "sourceBucketArn", value)
 
     @builtins.property
     @jsii.member(jsii_name="tagsRaw")
@@ -530,19 +613,6 @@ class CfnEnvironment(
         jsii.set(self, "airflowVersion", value)
 
     @builtins.property
-    @jsii.member(jsii_name="dagS3Path")
-    def dag_s3_path(self) -> typing.Optional[builtins.str]:
-        '''The relative path to the DAGs folder on your Amazon S3 bucket.'''
-        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "dagS3Path"))
-
-    @dag_s3_path.setter
-    def dag_s3_path(self, value: typing.Optional[builtins.str]) -> None:
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__a1a71a5a0b8013ee757182629297ba4a75e6806173de11972da672ba8f44967c)
-            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
-        jsii.set(self, "dagS3Path", value)
-
-    @builtins.property
     @jsii.member(jsii_name="endpointManagement")
     def endpoint_management(self) -> typing.Optional[builtins.str]:
         '''Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA.'''
@@ -569,17 +639,22 @@ class CfnEnvironment(
         jsii.set(self, "environmentClass", value)
 
     @builtins.property
-    @jsii.member(jsii_name="executionRoleArn")
-    def execution_role_arn(self) -> typing.Optional[builtins.str]:
-        '''The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment.'''
-        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "executionRoleArn"))
+    @jsii.member(jsii_name="identityCenterConfiguration")
+    def identity_center_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.IdentityCenterConfigurationProperty"]]:
+        '''The AWS IAM Identity Center (IdC) configuration for the environment.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.IdentityCenterConfigurationProperty"]], jsii.get(self, "identityCenterConfiguration"))
 
-    @execution_role_arn.setter
-    def execution_role_arn(self, value: typing.Optional[builtins.str]) -> None:
+    @identity_center_configuration.setter
+    def identity_center_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.IdentityCenterConfigurationProperty"]],
+    ) -> None:
         if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__54cc7f09d2b32c1f74a7f471eec9d0c7e97de13b8efd25ca2add91285402fdbc)
+            type_hints = cached_type_hints(_typecheckingstub__81084e652e7239e5cc26e4cb32a7b8fe1dcc2d704e0f4096dce789e0486b98ce)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
-        jsii.set(self, "executionRoleArn", value)
+        jsii.set(self, "identityCenterConfiguration", value)
 
     @builtins.property
     @jsii.member(jsii_name="kmsKey")
@@ -665,24 +740,6 @@ class CfnEnvironment(
         jsii.set(self, "minWorkers", value)
 
     @builtins.property
-    @jsii.member(jsii_name="networkConfiguration")
-    def network_configuration(
-        self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]]:
-        '''The VPC networking components used to secure and enable network traffic between the AWS resources for your environment.'''
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]], jsii.get(self, "networkConfiguration"))
-
-    @network_configuration.setter
-    def network_configuration(
-        self,
-        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]],
-    ) -> None:
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__aa2a5da444619534928020a611413143accbcdd88aa14355626af4899385c73a)
-            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
-        jsii.set(self, "networkConfiguration", value)
-
-    @builtins.property
     @jsii.member(jsii_name="pluginsS3ObjectVersion")
     def plugins_s3_object_version(self) -> typing.Optional[builtins.str]:
         '''The version of the plugins.zip file on your Amazon S3 bucket. To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .'''
@@ -754,19 +811,6 @@ class CfnEnvironment(
         jsii.set(self, "schedulers", value)
 
     @builtins.property
-    @jsii.member(jsii_name="sourceBucketArn")
-    def source_bucket_arn(self) -> typing.Optional[builtins.str]:
-        '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored.'''
-        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "sourceBucketArn"))
-
-    @source_bucket_arn.setter
-    def source_bucket_arn(self, value: typing.Optional[builtins.str]) -> None:
-        if __debug__:
-            type_hints = cached_type_hints(_typecheckingstub__aedd02a13d0dcf7970ae346c08229240911bc7b9d7cbf71d281e5995215d4aa6)
-            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
-        jsii.set(self, "sourceBucketArn", value)
-
-    @builtins.property
     @jsii.member(jsii_name="startupScriptS3ObjectVersion")
     def startup_script_s3_object_version(self) -> typing.Optional[builtins.str]:
         '''The version of the startup shell script in your Amazon S3 bucket.'''
@@ -797,6 +841,24 @@ class CfnEnvironment(
             type_hints = cached_type_hints(_typecheckingstub__9be888a29bdd036c7a17e6251a771f0f88b203aacc22033b8c42adc9dc7ed8c7)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "startupScriptS3Path", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="teams")
+    def teams(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.TeamConfigProperty"]]]]:
+        '''A map of team names to their configuration, for multi-team environments (1 to 20 teams).'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.TeamConfigProperty"]]]], jsii.get(self, "teams"))
+
+    @teams.setter
+    def teams(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.TeamConfigProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6b16bdfad252889245bf7e578f6462bc29b484a79fd1b0b2665cba59c3ecfbaf)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "teams", value)
 
     @builtins.property
     @jsii.member(jsii_name="webserverAccessMode")
@@ -841,6 +903,77 @@ class CfnEnvironment(
         jsii.set(self, "workerReplacementStrategy", value)
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_mwaa.CfnEnvironment.IdentityCenterConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"identity_store_id": "identityStoreId", "start_url": "startUrl"},
+    )
+    class IdentityCenterConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            identity_store_id: builtins.str,
+            start_url: builtins.str,
+        ) -> None:
+            '''The AWS IAM Identity Center (IdC) configuration for the environment.
+
+            :param identity_store_id: The ID of the AWS IAM Identity Center (IdC) identity store, either in the form d-xxxxxxxxxx or as a UUID.
+            :param start_url: The AWS IAM Identity Center (IdC) access portal start URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-identitycenterconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_mwaa as mwaa
+                
+                identity_center_configuration_property = mwaa.CfnEnvironment.IdentityCenterConfigurationProperty(
+                    identity_store_id="identityStoreId",
+                    start_url="startUrl"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8fe6ebcf1bd037d085a9a9d3b95f97b44c944879fc9c22c92555882d51ae0984)
+                check_type(argname="argument identity_store_id", value=identity_store_id, expected_type=type_hints["identity_store_id"])
+                check_type(argname="argument start_url", value=start_url, expected_type=type_hints["start_url"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "identity_store_id": identity_store_id,
+                "start_url": start_url,
+            }
+
+        @builtins.property
+        def identity_store_id(self) -> builtins.str:
+            '''The ID of the AWS IAM Identity Center (IdC) identity store, either in the form d-xxxxxxxxxx or as a UUID.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-identitycenterconfiguration.html#cfn-mwaa-environment-identitycenterconfiguration-identitystoreid
+            '''
+            result = self._values.get("identity_store_id")
+            assert result is not None, "Required property 'identity_store_id' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def start_url(self) -> builtins.str:
+            '''The AWS IAM Identity Center (IdC) access portal start URL.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-identitycenterconfiguration.html#cfn-mwaa-environment-identitycenterconfiguration-starturl
+            '''
+            result = self._values.get("start_url")
+            assert result is not None, "Required property 'start_url' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IdentityCenterConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_mwaa.CfnEnvironment.LoggingConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -880,29 +1013,39 @@ class CfnEnvironment(
                 
                 logging_configuration_property = mwaa.CfnEnvironment.LoggingConfigurationProperty(
                     dag_processing_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+                
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     scheduler_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+                
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     task_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+                
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     webserver_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+                
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     worker_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+                
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     )
                 )
             '''
@@ -995,24 +1138,24 @@ class CfnEnvironment(
         jsii_type="aws-cdk-lib.aws_mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
-            "cloud_watch_log_group_arn": "cloudWatchLogGroupArn",
             "enabled": "enabled",
             "log_level": "logLevel",
+            "cloud_watch_log_group_arn": "cloudWatchLogGroupArn",
         },
     )
     class ModuleLoggingConfigurationProperty:
         def __init__(
             self,
             *,
+            enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+            log_level: builtins.str,
             cloud_watch_log_group_arn: typing.Optional[builtins.str] = None,
-            enabled: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
-            log_level: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Defines the type of logs to send for the Apache Airflow log type (e.g. ``DagProcessingLogs`` ).
 
-            :param cloud_watch_log_group_arn: The ARN of the CloudWatch Logs log group for each type of Apache Airflow log type that you have enabled. .. epigraph:: ``CloudWatchLogGroupArn`` is available only as a return value, accessible when specified as an attribute in the ```Fn:GetAtt`` <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#aws-resource-mwaa-environment-return-values>`_ intrinsic function. Any value you provide for ``CloudWatchLogGroupArn`` is discarded by Amazon MWAA.
             :param enabled: Indicates whether to enable the Apache Airflow log type (e.g. ``DagProcessingLogs`` ) in CloudWatch Logs.
             :param log_level: Defines the Apache Airflow logs to send for the log type (e.g. ``DagProcessingLogs`` ) to CloudWatch Logs.
+            :param cloud_watch_log_group_arn: The ARN of the CloudWatch Logs log group for each type of Apache Airflow log type that you have enabled. .. epigraph:: ``CloudWatchLogGroupArn`` is available only as a return value, accessible when specified as an attribute in the ```Fn:GetAtt`` <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#aws-resource-mwaa-environment-return-values>`_ intrinsic function. Any value you provide for ``CloudWatchLogGroupArn`` is discarded by Amazon MWAA.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -1024,23 +1167,46 @@ class CfnEnvironment(
                 from aws_cdk import aws_mwaa as mwaa
                 
                 module_logging_configuration_property = mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                    cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                     enabled=False,
-                    log_level="logLevel"
+                    log_level="logLevel",
+                
+                    # the properties below are optional
+                    cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__c6a5117b2e48950b9cf3cb6591ccb275c4038c591a1df52effcf41e32ad5f232)
-                check_type(argname="argument cloud_watch_log_group_arn", value=cloud_watch_log_group_arn, expected_type=type_hints["cloud_watch_log_group_arn"])
                 check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
                 check_type(argname="argument log_level", value=log_level, expected_type=type_hints["log_level"])
-            self._values: typing.Dict[builtins.str, typing.Any] = {}
+                check_type(argname="argument cloud_watch_log_group_arn", value=cloud_watch_log_group_arn, expected_type=type_hints["cloud_watch_log_group_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "enabled": enabled,
+                "log_level": log_level,
+            }
             if cloud_watch_log_group_arn is not None:
                 self._values["cloud_watch_log_group_arn"] = cloud_watch_log_group_arn
-            if enabled is not None:
-                self._values["enabled"] = enabled
-            if log_level is not None:
-                self._values["log_level"] = log_level
+
+        @builtins.property
+        def enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Indicates whether to enable the Apache Airflow log type (e.g. ``DagProcessingLogs`` ) in CloudWatch Logs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html#cfn-mwaa-environment-moduleloggingconfiguration-enabled
+            '''
+            result = self._values.get("enabled")
+            assert result is not None, "Required property 'enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        @builtins.property
+        def log_level(self) -> builtins.str:
+            '''Defines the Apache Airflow logs to send for the log type (e.g. ``DagProcessingLogs`` ) to CloudWatch Logs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html#cfn-mwaa-environment-moduleloggingconfiguration-loglevel
+            '''
+            result = self._values.get("log_level")
+            assert result is not None, "Required property 'log_level' is missing"
+            return typing.cast(builtins.str, result)
 
         @builtins.property
         def cloud_watch_log_group_arn(self) -> typing.Optional[builtins.str]:
@@ -1053,26 +1219,6 @@ class CfnEnvironment(
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html#cfn-mwaa-environment-moduleloggingconfiguration-cloudwatchloggrouparn
             '''
             result = self._values.get("cloud_watch_log_group_arn")
-            return typing.cast(typing.Optional[builtins.str], result)
-
-        @builtins.property
-        def enabled(
-            self,
-        ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
-            '''Indicates whether to enable the Apache Airflow log type (e.g. ``DagProcessingLogs`` ) in CloudWatch Logs.
-
-            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html#cfn-mwaa-environment-moduleloggingconfiguration-enabled
-            '''
-            result = self._values.get("enabled")
-            return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
-
-        @builtins.property
-        def log_level(self) -> typing.Optional[builtins.str]:
-            '''Defines the Apache Airflow logs to send for the log type (e.g. ``DagProcessingLogs`` ) to CloudWatch Logs.
-
-            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-moduleloggingconfiguration.html#cfn-mwaa-environment-moduleloggingconfiguration-loglevel
-            '''
-            result = self._values.get("log_level")
             return typing.cast(typing.Optional[builtins.str], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
@@ -1165,34 +1311,110 @@ class CfnEnvironment(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_mwaa.CfnEnvironment.TeamConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "dag_s3_path": "dagS3Path",
+            "source_bucket_arn": "sourceBucketArn",
+        },
+    )
+    class TeamConfigProperty:
+        def __init__(
+            self,
+            *,
+            dag_s3_path: builtins.str,
+            source_bucket_arn: builtins.str,
+        ) -> None:
+            '''The configuration of a single team in a multi-team environment.
+
+            :param dag_s3_path: Represents an S3 prefix relative to the root of an S3 bucket.
+            :param source_bucket_arn: ARN for the AWS S3 bucket to use as the source of DAGs and plugins for the environment.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-teamconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_mwaa as mwaa
+                
+                team_config_property = mwaa.CfnEnvironment.TeamConfigProperty(
+                    dag_s3_path="dagS3Path",
+                    source_bucket_arn="sourceBucketArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__267b5ab5b3df03b3de074b513bad12ae4df6335b88a0be04c6921847abb26e0a)
+                check_type(argname="argument dag_s3_path", value=dag_s3_path, expected_type=type_hints["dag_s3_path"])
+                check_type(argname="argument source_bucket_arn", value=source_bucket_arn, expected_type=type_hints["source_bucket_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "dag_s3_path": dag_s3_path,
+                "source_bucket_arn": source_bucket_arn,
+            }
+
+        @builtins.property
+        def dag_s3_path(self) -> builtins.str:
+            '''Represents an S3 prefix relative to the root of an S3 bucket.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-teamconfig.html#cfn-mwaa-environment-teamconfig-dags3path
+            '''
+            result = self._values.get("dag_s3_path")
+            assert result is not None, "Required property 'dag_s3_path' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def source_bucket_arn(self) -> builtins.str:
+            '''ARN for the AWS S3 bucket to use as the source of DAGs and plugins for the environment.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-mwaa-environment-teamconfig.html#cfn-mwaa-environment-teamconfig-sourcebucketarn
+            '''
+            result = self._values.get("source_bucket_arn")
+            assert result is not None, "Required property 'source_bucket_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TeamConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_mwaa.CfnEnvironmentProps",
     jsii_struct_bases=[],
     name_mapping={
+        "dag_s3_path": "dagS3Path",
+        "execution_role_arn": "executionRoleArn",
         "name": "name",
+        "network_configuration": "networkConfiguration",
+        "source_bucket_arn": "sourceBucketArn",
         "airflow_configuration_options": "airflowConfigurationOptions",
         "airflow_version": "airflowVersion",
-        "dag_s3_path": "dagS3Path",
         "endpoint_management": "endpointManagement",
         "environment_class": "environmentClass",
-        "execution_role_arn": "executionRoleArn",
+        "identity_center_configuration": "identityCenterConfiguration",
         "kms_key": "kmsKey",
         "logging_configuration": "loggingConfiguration",
         "max_webservers": "maxWebservers",
         "max_workers": "maxWorkers",
         "min_webservers": "minWebservers",
         "min_workers": "minWorkers",
-        "network_configuration": "networkConfiguration",
         "plugins_s3_object_version": "pluginsS3ObjectVersion",
         "plugins_s3_path": "pluginsS3Path",
         "requirements_s3_object_version": "requirementsS3ObjectVersion",
         "requirements_s3_path": "requirementsS3Path",
         "schedulers": "schedulers",
-        "source_bucket_arn": "sourceBucketArn",
         "startup_script_s3_object_version": "startupScriptS3ObjectVersion",
         "startup_script_s3_path": "startupScriptS3Path",
         "tags": "tags",
+        "teams": "teams",
         "webserver_access_mode": "webserverAccessMode",
         "weekly_maintenance_window_start": "weeklyMaintenanceWindowStart",
         "worker_replacement_strategy": "workerReplacementStrategy",
@@ -1202,58 +1424,62 @@ class CfnEnvironmentProps:
     def __init__(
         self,
         *,
+        dag_s3_path: builtins.str,
+        execution_role_arn: typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"],
         name: builtins.str,
+        network_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.NetworkConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        source_bucket_arn: typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"],
         airflow_configuration_options: typing.Any = None,
         airflow_version: typing.Optional[builtins.str] = None,
-        dag_s3_path: typing.Optional[builtins.str] = None,
         endpoint_management: typing.Optional[builtins.str] = None,
         environment_class: typing.Optional[builtins.str] = None,
-        execution_role_arn: typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]] = None,
+        identity_center_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.IdentityCenterConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         kms_key: typing.Optional[typing.Union[builtins.str, "_aws_kms_18db7412.IKeyRef"]] = None,
         logging_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.LoggingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         max_webservers: typing.Optional[jsii.Number] = None,
         max_workers: typing.Optional[jsii.Number] = None,
         min_webservers: typing.Optional[jsii.Number] = None,
         min_workers: typing.Optional[jsii.Number] = None,
-        network_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.NetworkConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         plugins_s3_object_version: typing.Optional[builtins.str] = None,
         plugins_s3_path: typing.Optional[builtins.str] = None,
         requirements_s3_object_version: typing.Optional[builtins.str] = None,
         requirements_s3_path: typing.Optional[builtins.str] = None,
         schedulers: typing.Optional[jsii.Number] = None,
-        source_bucket_arn: typing.Optional[typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"]] = None,
         startup_script_s3_object_version: typing.Optional[builtins.str] = None,
         startup_script_s3_path: typing.Optional[builtins.str] = None,
         tags: typing.Any = None,
+        teams: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnEnvironment.TeamConfigProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         webserver_access_mode: typing.Optional[builtins.str] = None,
         weekly_maintenance_window_start: typing.Optional[builtins.str] = None,
         worker_replacement_strategy: typing.Optional[builtins.str] = None,
     ) -> None:
         '''Properties for defining a ``CfnEnvironment``.
 
+        :param dag_s3_path: The relative path to the DAGs folder on your Amazon S3 bucket. For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
+        :param execution_role_arn: The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment. For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
         :param name: The name of your Amazon MWAA environment.
+        :param network_configuration: The VPC networking components used to secure and enable network traffic between the AWS resources for your environment. To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
+        :param source_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored. For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
         :param airflow_configuration_options: A list of key-value pairs containing the Airflow configuration options for your environment. For example, ``core.default_timezone: utc`` . To learn more, see `Apache Airflow configuration options <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-env-variables.html>`_ .
         :param airflow_version: The version of Apache Airflow to use for the environment. If no value is specified, defaults to the latest version. If you specify a newer version number for an existing environment, the version update requires some service interruption before taking effect. *Allowed Values* : ``2.7.2`` | ``2.8.1`` | ``2.9.2`` | ``2.10.1`` | ``2.10.3`` | ``3.0.6`` (latest)
-        :param dag_s3_path: The relative path to the DAGs folder on your Amazon S3 bucket. For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
         :param endpoint_management: Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA. If set to ``SERVICE`` , Amazon MWAA will create and manage the required VPC endpoints in your VPC. If set to ``CUSTOMER`` , you must create, and manage, the VPC endpoints in your VPC.
         :param environment_class: The environment class type. Valid values: ``mw1.micro`` , ``mw1.small`` , ``mw1.medium`` , ``mw1.large`` , ``mw1.1large`` , and ``mw1.2large`` . To learn more, see `Amazon MWAA environment class <https://docs.aws.amazon.com/mwaa/latest/userguide/environment-class.html>`_ .
-        :param execution_role_arn: The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment. For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
+        :param identity_center_configuration: The AWS IAM Identity Center (IdC) configuration for the environment.
         :param kms_key: The AWS Key Management Service (KMS) key to encrypt and decrypt the data in your environment. You can use an AWS KMS key managed by MWAA, or a customer-managed KMS key (advanced).
         :param logging_configuration: The Apache Airflow logs being sent to CloudWatch Logs: ``DagProcessingLogs`` , ``SchedulerLogs`` , ``TaskLogs`` , ``WebserverLogs`` , ``WorkerLogs`` .
         :param max_webservers: The maximum number of web servers that you want to run in your environment. Amazon MWAA scales the number of Apache Airflow web servers up to the number you specify for ``MaxWebservers`` when you interact with your Apache Airflow environment using Apache Airflow REST API, or the Apache Airflow CLI. For example, in scenarios where your workload requires network calls to the Apache Airflow REST API with a high transaction-per-second (TPS) rate, Amazon MWAA will increase the number of web servers up to the number set in ``MaxWebserers`` . As TPS rates decrease Amazon MWAA disposes of the additional web servers, and scales down to the number set in ``MinxWebserers`` . Valid values: For environments larger than mw1.micro, accepts values from ``2`` to ``5`` . Defaults to ``2`` for all environment sizes except mw1.micro, which defaults to ``1`` .
         :param max_workers: The maximum number of workers that you want to run in your environment. MWAA scales the number of Apache Airflow workers up to the number you specify in the ``MaxWorkers`` field. For example, ``20`` . When there are no more tasks running, and no more in the queue, MWAA disposes of the extra workers leaving the one worker that is included with your environment, or the number you specify in ``MinWorkers`` .
         :param min_webservers: The minimum number of web servers that you want to run in your environment. Amazon MWAA scales the number of Apache Airflow web servers up to the number you specify for ``MaxWebservers`` when you interact with your Apache Airflow environment using Apache Airflow REST API, or the Apache Airflow CLI. As the transaction-per-second rate, and the network load, decrease, Amazon MWAA disposes of the additional web servers, and scales down to the number set in ``MinxWebserers`` . Valid values: For environments larger than mw1.micro, accepts values from ``2`` to ``5`` . Defaults to ``2`` for all environment sizes except mw1.micro, which defaults to ``1`` .
         :param min_workers: The minimum number of workers that you want to run in your environment. MWAA scales the number of Apache Airflow workers up to the number you specify in the ``MaxWorkers`` field. When there are no more tasks running, and no more in the queue, MWAA disposes of the extra workers leaving the worker count you specify in the ``MinWorkers`` field. For example, ``2`` .
-        :param network_configuration: The VPC networking components used to secure and enable network traffic between the AWS resources for your environment. To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
         :param plugins_s3_object_version: The version of the plugins.zip file on your Amazon S3 bucket. To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .
         :param plugins_s3_path: The relative path to the ``plugins.zip`` file on your Amazon S3 bucket. For example, ``plugins.zip`` . To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .
         :param requirements_s3_object_version: The version of the requirements.txt file on your Amazon S3 bucket. To learn more, see `Installing Python dependencies <https://docs.aws.amazon.com/mwaa/latest/userguide/working-dags-dependencies.html>`_ .
         :param requirements_s3_path: The relative path to the ``requirements.txt`` file on your Amazon S3 bucket. For example, ``requirements.txt`` . To learn more, see `Installing Python dependencies <https://docs.aws.amazon.com/mwaa/latest/userguide/working-dags-dependencies.html>`_ .
         :param schedulers: The number of schedulers that you want to run in your environment. Valid values:. - *v2* - For environments larger than mw1.micro, accepts values from 2 to 5. Defaults to 2 for all environment sizes except mw1.micro, which defaults to 1. - *v1* - Accepts 1.
-        :param source_bucket_arn: The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored. For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
         :param startup_script_s3_object_version: The version of the startup shell script in your Amazon S3 bucket. You must specify the `version ID <https://docs.aws.amazon.com/AmazonS3/latest/userguide/versioning-workflows.html>`_ that Amazon S3 assigns to the file every time you update the script. Version IDs are Unicode, UTF-8 encoded, URL-ready, opaque strings that are no more than 1,024 bytes long. The following is an example: ``3sL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo`` For more information, see `Using a startup script <https://docs.aws.amazon.com/mwaa/latest/userguide/using-startup-script.html>`_ .
         :param startup_script_s3_path: The relative path to the startup shell script in your Amazon S3 bucket. For example, ``s3://mwaa-environment/startup.sh`` . Amazon MWAA runs the script as your environment starts, and before running the Apache Airflow process. You can use this script to install dependencies, modify Apache Airflow configuration options, and set environment variables. For more information, see `Using a startup script <https://docs.aws.amazon.com/mwaa/latest/userguide/using-startup-script.html>`_ .
         :param tags: The key-value tag pairs associated to your environment. For example, ``"Environment": "Staging"`` . To learn more, see `Tagging <https://docs.aws.amazon.com/general/latest/gr/aws_tagging.html>`_ . If you specify new tags for an existing environment, the update requires service interruption before taking effect.
+        :param teams: A map of team names to their configuration, for multi-team environments (1 to 20 teams). Team names must be 3 to 50 characters, alphanumeric with hyphens and underscores.
         :param webserver_access_mode: The Apache Airflow *Web server* access mode. To learn more, see `Apache Airflow access modes <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-networking.html>`_ . Valid values: ``PRIVATE_ONLY`` or ``PUBLIC_ONLY`` .
         :param weekly_maintenance_window_start: The day and time of the week to start weekly maintenance updates of your environment in the following format: ``DAY:HH:MM`` . For example: ``TUE:03:30`` . You can specify a start time in 30 minute increments only. Supported input includes the following: - MON|TUE|WED|THU|FRI|SAT|SUN:([01]\\d|2[0-3]):(00|30)
         :param worker_replacement_strategy: The worker replacement strategy to use when updating the environment. Valid values: ``FORCED``, ``GRACEFUL``. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.
@@ -1271,60 +1497,80 @@ class CfnEnvironmentProps:
             # tags: Any
             
             cfn_environment_props = mwaa.CfnEnvironmentProps(
+                dag_s3_path="dagS3Path",
+                execution_role_arn="executionRoleArn",
                 name="name",
+                network_configuration=mwaa.CfnEnvironment.NetworkConfigurationProperty(
+                    security_group_ids=["securityGroupIds"],
+                    subnet_ids=["subnetIds"]
+                ),
+                source_bucket_arn="sourceBucketArn",
             
                 # the properties below are optional
                 airflow_configuration_options=airflow_configuration_options,
                 airflow_version="airflowVersion",
-                dag_s3_path="dagS3Path",
                 endpoint_management="endpointManagement",
                 environment_class="environmentClass",
-                execution_role_arn="executionRoleArn",
+                identity_center_configuration=mwaa.CfnEnvironment.IdentityCenterConfigurationProperty(
+                    identity_store_id="identityStoreId",
+                    start_url="startUrl"
+                ),
                 kms_key="kmsKey",
                 logging_configuration=mwaa.CfnEnvironment.LoggingConfigurationProperty(
                     dag_processing_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+            
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     scheduler_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+            
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     task_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+            
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     webserver_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+            
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     ),
                     worker_logs=mwaa.CfnEnvironment.ModuleLoggingConfigurationProperty(
-                        cloud_watch_log_group_arn="cloudWatchLogGroupArn",
                         enabled=False,
-                        log_level="logLevel"
+                        log_level="logLevel",
+            
+                        # the properties below are optional
+                        cloud_watch_log_group_arn="cloudWatchLogGroupArn"
                     )
                 ),
                 max_webservers=123,
                 max_workers=123,
                 min_webservers=123,
                 min_workers=123,
-                network_configuration=mwaa.CfnEnvironment.NetworkConfigurationProperty(
-                    security_group_ids=["securityGroupIds"],
-                    subnet_ids=["subnetIds"]
-                ),
                 plugins_s3_object_version="pluginsS3ObjectVersion",
                 plugins_s3_path="pluginsS3Path",
                 requirements_s3_object_version="requirementsS3ObjectVersion",
                 requirements_s3_path="requirementsS3Path",
                 schedulers=123,
-                source_bucket_arn="sourceBucketArn",
                 startup_script_s3_object_version="startupScriptS3ObjectVersion",
                 startup_script_s3_path="startupScriptS3Path",
                 tags=tags,
+                teams={
+                    "teams_key": mwaa.CfnEnvironment.TeamConfigProperty(
+                        dag_s3_path="dagS3Path",
+                        source_bucket_arn="sourceBucketArn"
+                    )
+                },
                 webserver_access_mode="webserverAccessMode",
                 weekly_maintenance_window_start="weeklyMaintenanceWindowStart",
                 worker_replacement_strategy="workerReplacementStrategy"
@@ -1332,47 +1578,51 @@ class CfnEnvironmentProps:
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9d7baed808ece1f6aca4fce5dbeac04c731d688aec6f3395e1f0892eae95adc4)
+            check_type(argname="argument dag_s3_path", value=dag_s3_path, expected_type=type_hints["dag_s3_path"])
+            check_type(argname="argument execution_role_arn", value=execution_role_arn, expected_type=type_hints["execution_role_arn"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument network_configuration", value=network_configuration, expected_type=type_hints["network_configuration"])
+            check_type(argname="argument source_bucket_arn", value=source_bucket_arn, expected_type=type_hints["source_bucket_arn"])
             check_type(argname="argument airflow_configuration_options", value=airflow_configuration_options, expected_type=type_hints["airflow_configuration_options"])
             check_type(argname="argument airflow_version", value=airflow_version, expected_type=type_hints["airflow_version"])
-            check_type(argname="argument dag_s3_path", value=dag_s3_path, expected_type=type_hints["dag_s3_path"])
             check_type(argname="argument endpoint_management", value=endpoint_management, expected_type=type_hints["endpoint_management"])
             check_type(argname="argument environment_class", value=environment_class, expected_type=type_hints["environment_class"])
-            check_type(argname="argument execution_role_arn", value=execution_role_arn, expected_type=type_hints["execution_role_arn"])
+            check_type(argname="argument identity_center_configuration", value=identity_center_configuration, expected_type=type_hints["identity_center_configuration"])
             check_type(argname="argument kms_key", value=kms_key, expected_type=type_hints["kms_key"])
             check_type(argname="argument logging_configuration", value=logging_configuration, expected_type=type_hints["logging_configuration"])
             check_type(argname="argument max_webservers", value=max_webservers, expected_type=type_hints["max_webservers"])
             check_type(argname="argument max_workers", value=max_workers, expected_type=type_hints["max_workers"])
             check_type(argname="argument min_webservers", value=min_webservers, expected_type=type_hints["min_webservers"])
             check_type(argname="argument min_workers", value=min_workers, expected_type=type_hints["min_workers"])
-            check_type(argname="argument network_configuration", value=network_configuration, expected_type=type_hints["network_configuration"])
             check_type(argname="argument plugins_s3_object_version", value=plugins_s3_object_version, expected_type=type_hints["plugins_s3_object_version"])
             check_type(argname="argument plugins_s3_path", value=plugins_s3_path, expected_type=type_hints["plugins_s3_path"])
             check_type(argname="argument requirements_s3_object_version", value=requirements_s3_object_version, expected_type=type_hints["requirements_s3_object_version"])
             check_type(argname="argument requirements_s3_path", value=requirements_s3_path, expected_type=type_hints["requirements_s3_path"])
             check_type(argname="argument schedulers", value=schedulers, expected_type=type_hints["schedulers"])
-            check_type(argname="argument source_bucket_arn", value=source_bucket_arn, expected_type=type_hints["source_bucket_arn"])
             check_type(argname="argument startup_script_s3_object_version", value=startup_script_s3_object_version, expected_type=type_hints["startup_script_s3_object_version"])
             check_type(argname="argument startup_script_s3_path", value=startup_script_s3_path, expected_type=type_hints["startup_script_s3_path"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument teams", value=teams, expected_type=type_hints["teams"])
             check_type(argname="argument webserver_access_mode", value=webserver_access_mode, expected_type=type_hints["webserver_access_mode"])
             check_type(argname="argument weekly_maintenance_window_start", value=weekly_maintenance_window_start, expected_type=type_hints["weekly_maintenance_window_start"])
             check_type(argname="argument worker_replacement_strategy", value=worker_replacement_strategy, expected_type=type_hints["worker_replacement_strategy"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
+            "dag_s3_path": dag_s3_path,
+            "execution_role_arn": execution_role_arn,
             "name": name,
+            "network_configuration": network_configuration,
+            "source_bucket_arn": source_bucket_arn,
         }
         if airflow_configuration_options is not None:
             self._values["airflow_configuration_options"] = airflow_configuration_options
         if airflow_version is not None:
             self._values["airflow_version"] = airflow_version
-        if dag_s3_path is not None:
-            self._values["dag_s3_path"] = dag_s3_path
         if endpoint_management is not None:
             self._values["endpoint_management"] = endpoint_management
         if environment_class is not None:
             self._values["environment_class"] = environment_class
-        if execution_role_arn is not None:
-            self._values["execution_role_arn"] = execution_role_arn
+        if identity_center_configuration is not None:
+            self._values["identity_center_configuration"] = identity_center_configuration
         if kms_key is not None:
             self._values["kms_key"] = kms_key
         if logging_configuration is not None:
@@ -1385,8 +1635,6 @@ class CfnEnvironmentProps:
             self._values["min_webservers"] = min_webservers
         if min_workers is not None:
             self._values["min_workers"] = min_workers
-        if network_configuration is not None:
-            self._values["network_configuration"] = network_configuration
         if plugins_s3_object_version is not None:
             self._values["plugins_s3_object_version"] = plugins_s3_object_version
         if plugins_s3_path is not None:
@@ -1397,20 +1645,46 @@ class CfnEnvironmentProps:
             self._values["requirements_s3_path"] = requirements_s3_path
         if schedulers is not None:
             self._values["schedulers"] = schedulers
-        if source_bucket_arn is not None:
-            self._values["source_bucket_arn"] = source_bucket_arn
         if startup_script_s3_object_version is not None:
             self._values["startup_script_s3_object_version"] = startup_script_s3_object_version
         if startup_script_s3_path is not None:
             self._values["startup_script_s3_path"] = startup_script_s3_path
         if tags is not None:
             self._values["tags"] = tags
+        if teams is not None:
+            self._values["teams"] = teams
         if webserver_access_mode is not None:
             self._values["webserver_access_mode"] = webserver_access_mode
         if weekly_maintenance_window_start is not None:
             self._values["weekly_maintenance_window_start"] = weekly_maintenance_window_start
         if worker_replacement_strategy is not None:
             self._values["worker_replacement_strategy"] = worker_replacement_strategy
+
+    @builtins.property
+    def dag_s3_path(self) -> builtins.str:
+        '''The relative path to the DAGs folder on your Amazon S3 bucket.
+
+        For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-dags3path
+        '''
+        result = self._values.get("dag_s3_path")
+        assert result is not None, "Required property 'dag_s3_path' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def execution_role_arn(
+        self,
+    ) -> typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]:
+        '''The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment.
+
+        For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-executionrolearn
+        '''
+        result = self._values.get("execution_role_arn")
+        assert result is not None, "Required property 'execution_role_arn' is missing"
+        return typing.cast(typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"], result)
 
     @builtins.property
     def name(self) -> builtins.str:
@@ -1421,6 +1695,34 @@ class CfnEnvironmentProps:
         result = self._values.get("name")
         assert result is not None, "Required property 'name' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def network_configuration(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]:
+        '''The VPC networking components used to secure and enable network traffic between the AWS resources for your environment.
+
+        To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-networkconfiguration
+        '''
+        result = self._values.get("network_configuration")
+        assert result is not None, "Required property 'network_configuration' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"], result)
+
+    @builtins.property
+    def source_bucket_arn(
+        self,
+    ) -> typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"]:
+        '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored.
+
+        For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-sourcebucketarn
+        '''
+        result = self._values.get("source_bucket_arn")
+        assert result is not None, "Required property 'source_bucket_arn' is missing"
+        return typing.cast(typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"], result)
 
     @builtins.property
     def airflow_configuration_options(self) -> typing.Any:
@@ -1449,17 +1751,6 @@ class CfnEnvironmentProps:
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
-    def dag_s3_path(self) -> typing.Optional[builtins.str]:
-        '''The relative path to the DAGs folder on your Amazon S3 bucket.
-
-        For example, ``dags`` . To learn more, see `Adding or updating DAGs <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html>`_ .
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-dags3path
-        '''
-        result = self._values.get("dag_s3_path")
-        return typing.cast(typing.Optional[builtins.str], result)
-
-    @builtins.property
     def endpoint_management(self) -> typing.Optional[builtins.str]:
         '''Defines whether the VPC endpoints configured for the environment are created, and managed, by the customer or by Amazon MWAA.
 
@@ -1482,17 +1773,15 @@ class CfnEnvironmentProps:
         return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
-    def execution_role_arn(
+    def identity_center_configuration(
         self,
-    ) -> typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]]:
-        '''The Amazon Resource Name (ARN) of the execution role in IAM that allows MWAA to access AWS resources in your environment.
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.IdentityCenterConfigurationProperty"]]:
+        '''The AWS IAM Identity Center (IdC) configuration for the environment.
 
-        For example, ``arn:aws:iam::123456789:role/my-execution-role`` . To learn more, see `Amazon MWAA Execution role <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-create-role.html>`_ .
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-executionrolearn
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-identitycenterconfiguration
         '''
-        result = self._values.get("execution_role_arn")
-        return typing.cast(typing.Optional[typing.Union[builtins.str, "_aws_iam_632e20f6.IRoleRef"]], result)
+        result = self._values.get("identity_center_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.IdentityCenterConfigurationProperty"]], result)
 
     @builtins.property
     def kms_key(
@@ -1567,19 +1856,6 @@ class CfnEnvironmentProps:
         return typing.cast(typing.Optional[jsii.Number], result)
 
     @builtins.property
-    def network_configuration(
-        self,
-    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]]:
-        '''The VPC networking components used to secure and enable network traffic between the AWS resources for your environment.
-
-        To learn more, see `About networking on Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/networking-about.html>`_ .
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-networkconfiguration
-        '''
-        result = self._values.get("network_configuration")
-        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.NetworkConfigurationProperty"]], result)
-
-    @builtins.property
     def plugins_s3_object_version(self) -> typing.Optional[builtins.str]:
         '''The version of the plugins.zip file on your Amazon S3 bucket. To learn more, see `Installing custom plugins <https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-import-plugins.html>`_ .
 
@@ -1628,19 +1904,6 @@ class CfnEnvironmentProps:
         return typing.cast(typing.Optional[jsii.Number], result)
 
     @builtins.property
-    def source_bucket_arn(
-        self,
-    ) -> typing.Optional[typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"]]:
-        '''The Amazon Resource Name (ARN) of the Amazon S3 bucket where your DAG code and supporting files are stored.
-
-        For example, ``arn:aws:s3:::my-airflow-bucket-unique-name`` . To learn more, see `Create an Amazon S3 bucket for Amazon MWAA <https://docs.aws.amazon.com/mwaa/latest/userguide/mwaa-s3-bucket.html>`_ .
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-sourcebucketarn
-        '''
-        result = self._values.get("source_bucket_arn")
-        return typing.cast(typing.Optional[typing.Union[builtins.str, "_aws_s3_03fe213b.IBucketRef"]], result)
-
-    @builtins.property
     def startup_script_s3_object_version(self) -> typing.Optional[builtins.str]:
         '''The version of the startup shell script in your Amazon S3 bucket.
 
@@ -1678,6 +1941,19 @@ class CfnEnvironmentProps:
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Any, result)
+
+    @builtins.property
+    def teams(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.TeamConfigProperty"]]]]:
+        '''A map of team names to their configuration, for multi-team environments (1 to 20 teams).
+
+        Team names must be 3 to 50 characters, alphanumeric with hyphens and underscores.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-mwaa-environment.html#cfn-mwaa-environment-teams
+        '''
+        result = self._values.get("teams")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Mapping[builtins.str, typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnEnvironment.TeamConfigProperty"]]]], result)
 
     @builtins.property
     def webserver_access_mode(self) -> typing.Optional[builtins.str]:
@@ -1737,29 +2013,31 @@ def _typecheckingstub__558d6a60af086ab1a40ad8057fcb128456129bbbd328752ab90d8a6d5
     scope: _constructs_77d1e7e8.Construct,
     id: builtins.str,
     *,
+    dag_s3_path: builtins.str,
+    execution_role_arn: typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef],
     name: builtins.str,
+    network_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.NetworkConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    source_bucket_arn: typing.Union[builtins.str, _aws_s3_03fe213b.IBucketRef],
     airflow_configuration_options: typing.Any = None,
     airflow_version: typing.Optional[builtins.str] = None,
-    dag_s3_path: typing.Optional[builtins.str] = None,
     endpoint_management: typing.Optional[builtins.str] = None,
     environment_class: typing.Optional[builtins.str] = None,
-    execution_role_arn: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
+    identity_center_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.IdentityCenterConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     kms_key: typing.Optional[typing.Union[builtins.str, _aws_kms_18db7412.IKeyRef]] = None,
     logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     max_webservers: typing.Optional[jsii.Number] = None,
     max_workers: typing.Optional[jsii.Number] = None,
     min_webservers: typing.Optional[jsii.Number] = None,
     min_workers: typing.Optional[jsii.Number] = None,
-    network_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.NetworkConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     plugins_s3_object_version: typing.Optional[builtins.str] = None,
     plugins_s3_path: typing.Optional[builtins.str] = None,
     requirements_s3_object_version: typing.Optional[builtins.str] = None,
     requirements_s3_path: typing.Optional[builtins.str] = None,
     schedulers: typing.Optional[jsii.Number] = None,
-    source_bucket_arn: typing.Optional[typing.Union[builtins.str, _aws_s3_03fe213b.IBucketRef]] = None,
     startup_script_s3_object_version: typing.Optional[builtins.str] = None,
     startup_script_s3_path: typing.Optional[builtins.str] = None,
     tags: typing.Any = None,
+    teams: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.TeamConfigProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     webserver_access_mode: typing.Optional[builtins.str] = None,
     weekly_maintenance_window_start: typing.Optional[builtins.str] = None,
     worker_replacement_strategy: typing.Optional[builtins.str] = None,
@@ -1813,7 +2091,31 @@ def _typecheckingstub__476e2a2b5d2734b1339237aa0804e10a76308f821b346eabe83069510
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a1a71a5a0b8013ee757182629297ba4a75e6806173de11972da672ba8f44967c(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__54cc7f09d2b32c1f74a7f471eec9d0c7e97de13b8efd25ca2add91285402fdbc(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a37ddb6096a60d8065a1dc2caf7d063561818ed0c4e6e97ad86b9a3d907d4c8f(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aa2a5da444619534928020a611413143accbcdd88aa14355626af4899385c73a(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEnvironment.NetworkConfigurationProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__aedd02a13d0dcf7970ae346c08229240911bc7b9d7cbf71d281e5995215d4aa6(
     value: builtins.str,
 ) -> None:
     """Type checking stubs"""
@@ -1831,12 +2133,6 @@ def _typecheckingstub__ed975d4df99a5fde779ae3f2b186497fa36ce1bb285a1b7f55f1605d5
     """Type checking stubs"""
     pass
 
-def _typecheckingstub__a1a71a5a0b8013ee757182629297ba4a75e6806173de11972da672ba8f44967c(
-    value: typing.Optional[builtins.str],
-) -> None:
-    """Type checking stubs"""
-    pass
-
 def _typecheckingstub__e4476ed787b8ff178cb6d755b6bfdd138a76cfef6627272fc1c40f20ade5978c(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -1849,8 +2145,8 @@ def _typecheckingstub__0ceab871f965a8fc1ba17f7d497490fb21a3199979b4953a98322571b
     """Type checking stubs"""
     pass
 
-def _typecheckingstub__54cc7f09d2b32c1f74a7f471eec9d0c7e97de13b8efd25ca2add91285402fdbc(
-    value: typing.Optional[builtins.str],
+def _typecheckingstub__81084e652e7239e5cc26e4cb32a7b8fe1dcc2d704e0f4096dce789e0486b98ce(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEnvironment.IdentityCenterConfigurationProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1891,12 +2187,6 @@ def _typecheckingstub__a55d820acc52ddec2ba61ae2c198accc1e02d19de67a71e84a3356d73
     """Type checking stubs"""
     pass
 
-def _typecheckingstub__aa2a5da444619534928020a611413143accbcdd88aa14355626af4899385c73a(
-    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEnvironment.NetworkConfigurationProperty]],
-) -> None:
-    """Type checking stubs"""
-    pass
-
 def _typecheckingstub__a99940c0cc4f750c45db524f9ae8daba6f5ad859ffcf11a0ae6fd25e322512f2(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -1927,12 +2217,6 @@ def _typecheckingstub__5aefd5d0ab5fb759bc82b90e20d34dae2b9a92e035c60918d41a48b6f
     """Type checking stubs"""
     pass
 
-def _typecheckingstub__aedd02a13d0dcf7970ae346c08229240911bc7b9d7cbf71d281e5995215d4aa6(
-    value: typing.Optional[builtins.str],
-) -> None:
-    """Type checking stubs"""
-    pass
-
 def _typecheckingstub__6027cf352b46c42abb5a9a07b830322d6a170945f459de6ceae996b6e0d3bf80(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -1941,6 +2225,12 @@ def _typecheckingstub__6027cf352b46c42abb5a9a07b830322d6a170945f459de6ceae996b6e
 
 def _typecheckingstub__9be888a29bdd036c7a17e6251a771f0f88b203aacc22033b8c42adc9dc7ed8c7(
     value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6b16bdfad252889245bf7e578f6462bc29b484a79fd1b0b2665cba59c3ecfbaf(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnEnvironment.TeamConfigProperty]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1963,6 +2253,14 @@ def _typecheckingstub__6a69a886eac1c8570e29fe73891b3d0a6bf8bc1d04ac36bc656c130c6
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__8fe6ebcf1bd037d085a9a9d3b95f97b44c944879fc9c22c92555882d51ae0984(
+    *,
+    identity_store_id: builtins.str,
+    start_url: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d823c014bd64bec48bc3afd2f5085d92c0e9f9e6f7641f491eeb3020665639f5(
     *,
     dag_processing_logs: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.ModuleLoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -1976,9 +2274,9 @@ def _typecheckingstub__d823c014bd64bec48bc3afd2f5085d92c0e9f9e6f7641f491eeb30206
 
 def _typecheckingstub__c6a5117b2e48950b9cf3cb6591ccb275c4038c591a1df52effcf41e32ad5f232(
     *,
+    enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+    log_level: builtins.str,
     cloud_watch_log_group_arn: typing.Optional[builtins.str] = None,
-    enabled: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
-    log_level: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -1991,31 +2289,41 @@ def _typecheckingstub__8495822577cf5da4312474c3eb2f73589ac26428a858fe9413976d151
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__267b5ab5b3df03b3de074b513bad12ae4df6335b88a0be04c6921847abb26e0a(
+    *,
+    dag_s3_path: builtins.str,
+    source_bucket_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__9d7baed808ece1f6aca4fce5dbeac04c731d688aec6f3395e1f0892eae95adc4(
     *,
+    dag_s3_path: builtins.str,
+    execution_role_arn: typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef],
     name: builtins.str,
+    network_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.NetworkConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    source_bucket_arn: typing.Union[builtins.str, _aws_s3_03fe213b.IBucketRef],
     airflow_configuration_options: typing.Any = None,
     airflow_version: typing.Optional[builtins.str] = None,
-    dag_s3_path: typing.Optional[builtins.str] = None,
     endpoint_management: typing.Optional[builtins.str] = None,
     environment_class: typing.Optional[builtins.str] = None,
-    execution_role_arn: typing.Optional[typing.Union[builtins.str, _aws_iam_632e20f6.IRoleRef]] = None,
+    identity_center_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.IdentityCenterConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     kms_key: typing.Optional[typing.Union[builtins.str, _aws_kms_18db7412.IKeyRef]] = None,
     logging_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.LoggingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     max_webservers: typing.Optional[jsii.Number] = None,
     max_workers: typing.Optional[jsii.Number] = None,
     min_webservers: typing.Optional[jsii.Number] = None,
     min_workers: typing.Optional[jsii.Number] = None,
-    network_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.NetworkConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     plugins_s3_object_version: typing.Optional[builtins.str] = None,
     plugins_s3_path: typing.Optional[builtins.str] = None,
     requirements_s3_object_version: typing.Optional[builtins.str] = None,
     requirements_s3_path: typing.Optional[builtins.str] = None,
     schedulers: typing.Optional[jsii.Number] = None,
-    source_bucket_arn: typing.Optional[typing.Union[builtins.str, _aws_s3_03fe213b.IBucketRef]] = None,
     startup_script_s3_object_version: typing.Optional[builtins.str] = None,
     startup_script_s3_path: typing.Optional[builtins.str] = None,
     tags: typing.Any = None,
+    teams: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Mapping[builtins.str, typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnEnvironment.TeamConfigProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     webserver_access_mode: typing.Optional[builtins.str] = None,
     weekly_maintenance_window_start: typing.Optional[builtins.str] = None,
     worker_replacement_strategy: typing.Optional[builtins.str] = None,

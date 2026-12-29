@@ -2,11 +2,10 @@
 import xml.etree.ElementTree as etree
 from .block import Block, type_html_identifier
 from .. blocks import BlocksExtension
-from ..saneheaders import RE_HEADER, SaneHeadersProcessor
+from ..saneheaders import RE_HEADER, RE_NORMAL_HEADING, SaneHeadersProcessor
 import re
 
 RE_SEP = re.compile(r'[_-]+')
-RE_NORMAL_HEADING = re.compile(r'^(?P<level>#{1,6})(?P<header>(?:\\.|[^\\]|#+(?=[^#\n]))*?)#*$')
 
 
 class Admonition(Block):
@@ -50,9 +49,9 @@ class Admonition(Block):
 
         if self.NAME != 'admonition':
             self.options['type'] = {'name': self.NAME}
-            if self.DEF_TITLE:
+            if self.DEF_TITLE is not None:
                 self.options['type']['title'] = self.DEF_TITLE
-            if self.DEF_TITLE:
+            if self.DEF_CLASS:
                 self.options['type']['class'] = self.DEF_CLASS
         return True
 
@@ -81,7 +80,7 @@ class Admonition(Block):
         # Create the title
         title = None
         if self.argument is None:
-            if atype:
+            if atype and def_title:
                 title = def_title
         elif self.argument:
             title = self.argument
@@ -121,7 +120,8 @@ class AdmonitionExtension(BlocksExtension):
         for obj in self.getConfig('types', []):
             if isinstance(obj, dict):
                 name = obj['name']
-                class_name = obj.get('class', name)
+                # An empty class is the same as no class
+                class_name = obj.get('class') or name
                 title = obj.get('title', RE_SEP.sub(' ', class_name).title())
             else:
                 name = obj

@@ -1383,6 +1383,13 @@ class CfnFleet(
                         standby_worker_count=123,
                         worker_idle_duration_seconds=123
                     ),
+                    multi_region_configuration=deadline.CfnFleet.MultiRegionConfigurationProperty(
+                        region_selection=deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                            regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                                region="region"
+                            )]
+                        )
+                    ),
                     persistent_volume_configuration=deadline.CfnFleet.PersistentVolumeConfigurationProperty(
                         mount_path="mountPath",
         
@@ -3052,6 +3059,13 @@ class CfnFleet(
                             standby_worker_count=123,
                             worker_idle_duration_seconds=123
                         ),
+                        multi_region_configuration=deadline.CfnFleet.MultiRegionConfigurationProperty(
+                            region_selection=deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                                regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                                    region="region"
+                                )]
+                            )
+                        ),
                         persistent_volume_configuration=deadline.CfnFleet.PersistentVolumeConfigurationProperty(
                             mount_path="mountPath",
                 
@@ -3329,6 +3343,66 @@ class CfnFleet(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_deadline.CfnFleet.MultiRegionConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region_selection": "regionSelection"},
+    )
+    class MultiRegionConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            region_selection: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.RegionSelectionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''
+            :param region_selection: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-multiregionconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_deadline as deadline
+                
+                multi_region_configuration_property = deadline.CfnFleet.MultiRegionConfigurationProperty(
+                    region_selection=deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                        regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                            region="region"
+                        )]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3d2bdeea87817ef50e9adc0de9b8e755821d02496e7415af4e0e8b03ddd79e84)
+                check_type(argname="argument region_selection", value=region_selection, expected_type=type_hints["region_selection"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region_selection": region_selection,
+            }
+
+        @builtins.property
+        def region_selection(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.RegionSelectionConfigurationProperty"]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-multiregionconfiguration.html#cfn-deadline-fleet-multiregionconfiguration-regionselection
+            '''
+            result = self._values.get("region_selection")
+            assert result is not None, "Required property 'region_selection' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.RegionSelectionConfigurationProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "MultiRegionConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_deadline.CfnFleet.PersistentVolumeConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -3455,6 +3529,114 @@ class CfnFleet(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_deadline.CfnFleet.RegionConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region": "region"},
+    )
+    class RegionConfigurationProperty:
+        def __init__(self, *, region: builtins.str) -> None:
+            '''
+            :param region: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-regionconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_deadline as deadline
+                
+                region_configuration_property = deadline.CfnFleet.RegionConfigurationProperty(
+                    region="region"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d3a19be9acb7acbb9de64b5e674058c7c974464f7b30e2e8ca7fbe9b52b714f1)
+                check_type(argname="argument region", value=region, expected_type=type_hints["region"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region": region,
+            }
+
+        @builtins.property
+        def region(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-regionconfiguration.html#cfn-deadline-fleet-regionconfiguration-region
+            '''
+            result = self._values.get("region")
+            assert result is not None, "Required property 'region' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RegionConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_deadline.CfnFleet.RegionSelectionConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"regions": "regions"},
+    )
+    class RegionSelectionConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            regions: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.RegionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        ) -> None:
+            '''
+            :param regions: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-regionselectionconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_deadline as deadline
+                
+                region_selection_configuration_property = deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                    regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                        region="region"
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__54edef951f707ef3de3e8811665d9cd7921816a3b68dd64af0e7d8c48fb628e6)
+                check_type(argname="argument regions", value=regions, expected_type=type_hints["regions"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "regions": regions,
+            }
+
+        @builtins.property
+        def regions(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.RegionConfigurationProperty"]]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-regionselectionconfiguration.html#cfn-deadline-fleet-regionselectionconfiguration-regions
+            '''
+            result = self._values.get("regions")
+            assert result is not None, "Required property 'regions' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.RegionConfigurationProperty"]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RegionSelectionConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_deadline.CfnFleet.ServiceManagedEc2AutoScalingConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -3546,6 +3728,7 @@ class CfnFleet(
             "instance_capabilities": "instanceCapabilities",
             "instance_market_options": "instanceMarketOptions",
             "auto_scaling_configuration": "autoScalingConfiguration",
+            "multi_region_configuration": "multiRegionConfiguration",
             "persistent_volume_configuration": "persistentVolumeConfiguration",
             "storage_profile_id": "storageProfileId",
             "vpc_configuration": "vpcConfiguration",
@@ -3558,6 +3741,7 @@ class CfnFleet(
             instance_capabilities: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.ServiceManagedEc2InstanceCapabilitiesProperty", typing.Dict[builtins.str, typing.Any]]],
             instance_market_options: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.ServiceManagedEc2InstanceMarketOptionsProperty", typing.Dict[builtins.str, typing.Any]]],
             auto_scaling_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.ServiceManagedEc2AutoScalingConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            multi_region_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.MultiRegionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             persistent_volume_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.PersistentVolumeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             storage_profile_id: typing.Optional[builtins.str] = None,
             vpc_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnFleet.VpcConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -3567,6 +3751,7 @@ class CfnFleet(
             :param instance_capabilities: The instance capabilities for the service managed EC2 fleet.
             :param instance_market_options: The instance market options for the service managed EC2 fleet.
             :param auto_scaling_configuration: 
+            :param multi_region_configuration: 
             :param persistent_volume_configuration: 
             :param storage_profile_id: The storage profile ID for the service managed EC2 fleet.
             :param vpc_configuration: The VPC configuration for the service managed EC2 fleet.
@@ -3646,6 +3831,13 @@ class CfnFleet(
                         standby_worker_count=123,
                         worker_idle_duration_seconds=123
                     ),
+                    multi_region_configuration=deadline.CfnFleet.MultiRegionConfigurationProperty(
+                        region_selection=deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                            regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                                region="region"
+                            )]
+                        )
+                    ),
                     persistent_volume_configuration=deadline.CfnFleet.PersistentVolumeConfigurationProperty(
                         mount_path="mountPath",
                 
@@ -3666,6 +3858,7 @@ class CfnFleet(
                 check_type(argname="argument instance_capabilities", value=instance_capabilities, expected_type=type_hints["instance_capabilities"])
                 check_type(argname="argument instance_market_options", value=instance_market_options, expected_type=type_hints["instance_market_options"])
                 check_type(argname="argument auto_scaling_configuration", value=auto_scaling_configuration, expected_type=type_hints["auto_scaling_configuration"])
+                check_type(argname="argument multi_region_configuration", value=multi_region_configuration, expected_type=type_hints["multi_region_configuration"])
                 check_type(argname="argument persistent_volume_configuration", value=persistent_volume_configuration, expected_type=type_hints["persistent_volume_configuration"])
                 check_type(argname="argument storage_profile_id", value=storage_profile_id, expected_type=type_hints["storage_profile_id"])
                 check_type(argname="argument vpc_configuration", value=vpc_configuration, expected_type=type_hints["vpc_configuration"])
@@ -3675,6 +3868,8 @@ class CfnFleet(
             }
             if auto_scaling_configuration is not None:
                 self._values["auto_scaling_configuration"] = auto_scaling_configuration
+            if multi_region_configuration is not None:
+                self._values["multi_region_configuration"] = multi_region_configuration
             if persistent_volume_configuration is not None:
                 self._values["persistent_volume_configuration"] = persistent_volume_configuration
             if storage_profile_id is not None:
@@ -3715,6 +3910,16 @@ class CfnFleet(
             '''
             result = self._values.get("auto_scaling_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.ServiceManagedEc2AutoScalingConfigurationProperty"]], result)
+
+        @builtins.property
+        def multi_region_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.MultiRegionConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-fleet-servicemanagedec2fleetconfiguration.html#cfn-deadline-fleet-servicemanagedec2fleetconfiguration-multiregionconfiguration
+            '''
+            result = self._values.get("multi_region_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnFleet.MultiRegionConfigurationProperty"]], result)
 
         @builtins.property
         def persistent_volume_configuration(
@@ -4385,6 +4590,13 @@ class CfnFleetProps:
                             scale_out_workers_per_minute=123,
                             standby_worker_count=123,
                             worker_idle_duration_seconds=123
+                        ),
+                        multi_region_configuration=deadline.CfnFleet.MultiRegionConfigurationProperty(
+                            region_selection=deadline.CfnFleet.RegionSelectionConfigurationProperty(
+                                regions=[deadline.CfnFleet.RegionConfigurationProperty(
+                                    region="region"
+                                )]
+                            )
                         ),
                         persistent_volume_configuration=deadline.CfnFleet.PersistentVolumeConfigurationProperty(
                             mount_path="mountPath",
@@ -6002,7 +6214,16 @@ class CfnQueue(
             description="description",
             job_attachment_settings=deadline.CfnQueue.JobAttachmentSettingsProperty(
                 root_prefix="rootPrefix",
-                s3_bucket_name="s3BucketName"
+                s3_bucket_name="s3BucketName",
+        
+                # the properties below are optional
+                multi_region_settings=deadline.CfnQueue.MultiRegionJobAttachmentSettingsProperty(
+                    regions=[deadline.CfnQueue.RegionalJobAttachmentSettingProperty(
+                        region="region",
+                        root_prefix="rootPrefix",
+                        s3_bucket_name="s3BucketName"
+                    )]
+                )
             ),
             job_run_as_user=deadline.CfnQueue.JobRunAsUserProperty(
                 run_as="runAs",
@@ -6366,7 +6587,11 @@ class CfnQueue(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_deadline.CfnQueue.JobAttachmentSettingsProperty",
         jsii_struct_bases=[],
-        name_mapping={"root_prefix": "rootPrefix", "s3_bucket_name": "s3BucketName"},
+        name_mapping={
+            "root_prefix": "rootPrefix",
+            "s3_bucket_name": "s3BucketName",
+            "multi_region_settings": "multiRegionSettings",
+        },
     )
     class JobAttachmentSettingsProperty:
         def __init__(
@@ -6374,6 +6599,7 @@ class CfnQueue(
             *,
             root_prefix: builtins.str,
             s3_bucket_name: builtins.str,
+            multi_region_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.MultiRegionJobAttachmentSettingsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''The job attachment settings.
 
@@ -6381,6 +6607,7 @@ class CfnQueue(
 
             :param root_prefix: The root prefix.
             :param s3_bucket_name: The Amazon S3 bucket name.
+            :param multi_region_settings: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-jobattachmentsettings.html
             :exampleMetadata: fixture=_generated
@@ -6393,17 +6620,29 @@ class CfnQueue(
                 
                 job_attachment_settings_property = deadline.CfnQueue.JobAttachmentSettingsProperty(
                     root_prefix="rootPrefix",
-                    s3_bucket_name="s3BucketName"
+                    s3_bucket_name="s3BucketName",
+                
+                    # the properties below are optional
+                    multi_region_settings=deadline.CfnQueue.MultiRegionJobAttachmentSettingsProperty(
+                        regions=[deadline.CfnQueue.RegionalJobAttachmentSettingProperty(
+                            region="region",
+                            root_prefix="rootPrefix",
+                            s3_bucket_name="s3BucketName"
+                        )]
+                    )
                 )
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__a91b9031e7181044273ba1904b3e19809ee9a8ab762fe24c5dbe20fcf400ff60)
                 check_type(argname="argument root_prefix", value=root_prefix, expected_type=type_hints["root_prefix"])
                 check_type(argname="argument s3_bucket_name", value=s3_bucket_name, expected_type=type_hints["s3_bucket_name"])
+                check_type(argname="argument multi_region_settings", value=multi_region_settings, expected_type=type_hints["multi_region_settings"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "root_prefix": root_prefix,
                 "s3_bucket_name": s3_bucket_name,
             }
+            if multi_region_settings is not None:
+                self._values["multi_region_settings"] = multi_region_settings
 
         @builtins.property
         def root_prefix(self) -> builtins.str:
@@ -6424,6 +6663,16 @@ class CfnQueue(
             result = self._values.get("s3_bucket_name")
             assert result is not None, "Required property 's3_bucket_name' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def multi_region_settings(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.MultiRegionJobAttachmentSettingsProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-jobattachmentsettings.html#cfn-deadline-queue-jobattachmentsettings-multiregionsettings
+            '''
+            result = self._values.get("multi_region_settings")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.MultiRegionJobAttachmentSettingsProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -6531,6 +6780,66 @@ class CfnQueue(
 
         def __repr__(self) -> str:
             return "JobRunAsUserProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_deadline.CfnQueue.MultiRegionJobAttachmentSettingsProperty",
+        jsii_struct_bases=[],
+        name_mapping={"regions": "regions"},
+    )
+    class MultiRegionJobAttachmentSettingsProperty:
+        def __init__(
+            self,
+            *,
+            regions: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnQueue.RegionalJobAttachmentSettingProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        ) -> None:
+            '''
+            :param regions: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-multiregionjobattachmentsettings.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_deadline as deadline
+                
+                multi_region_job_attachment_settings_property = deadline.CfnQueue.MultiRegionJobAttachmentSettingsProperty(
+                    regions=[deadline.CfnQueue.RegionalJobAttachmentSettingProperty(
+                        region="region",
+                        root_prefix="rootPrefix",
+                        s3_bucket_name="s3BucketName"
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__b01772e2daac26828506aca8496fcb29d71db7d63edc4237fb5c128daf486d41)
+                check_type(argname="argument regions", value=regions, expected_type=type_hints["regions"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "regions": regions,
+            }
+
+        @builtins.property
+        def regions(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.RegionalJobAttachmentSettingProperty"]]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-multiregionjobattachmentsettings.html#cfn-deadline-queue-multiregionjobattachmentsettings-regions
+            '''
+            result = self._values.get("regions")
+            assert result is not None, "Required property 'regions' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnQueue.RegionalJobAttachmentSettingProperty"]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "MultiRegionJobAttachmentSettingsProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -6652,6 +6961,92 @@ class CfnQueue(
 
         def __repr__(self) -> str:
             return "PriorityBalancedSchedulingConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_deadline.CfnQueue.RegionalJobAttachmentSettingProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "region": "region",
+            "root_prefix": "rootPrefix",
+            "s3_bucket_name": "s3BucketName",
+        },
+    )
+    class RegionalJobAttachmentSettingProperty:
+        def __init__(
+            self,
+            *,
+            region: builtins.str,
+            root_prefix: builtins.str,
+            s3_bucket_name: builtins.str,
+        ) -> None:
+            '''
+            :param region: 
+            :param root_prefix: 
+            :param s3_bucket_name: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-regionaljobattachmentsetting.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_deadline as deadline
+                
+                regional_job_attachment_setting_property = deadline.CfnQueue.RegionalJobAttachmentSettingProperty(
+                    region="region",
+                    root_prefix="rootPrefix",
+                    s3_bucket_name="s3BucketName"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c4e925c699fc4bea6167cd44ba6a8eb349ee348161321f2cae081b91cc8480d7)
+                check_type(argname="argument region", value=region, expected_type=type_hints["region"])
+                check_type(argname="argument root_prefix", value=root_prefix, expected_type=type_hints["root_prefix"])
+                check_type(argname="argument s3_bucket_name", value=s3_bucket_name, expected_type=type_hints["s3_bucket_name"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region": region,
+                "root_prefix": root_prefix,
+                "s3_bucket_name": s3_bucket_name,
+            }
+
+        @builtins.property
+        def region(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-regionaljobattachmentsetting.html#cfn-deadline-queue-regionaljobattachmentsetting-region
+            '''
+            result = self._values.get("region")
+            assert result is not None, "Required property 'region' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def root_prefix(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-regionaljobattachmentsetting.html#cfn-deadline-queue-regionaljobattachmentsetting-rootprefix
+            '''
+            result = self._values.get("root_prefix")
+            assert result is not None, "Required property 'root_prefix' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def s3_bucket_name(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-deadline-queue-regionaljobattachmentsetting.html#cfn-deadline-queue-regionaljobattachmentsetting-s3bucketname
+            '''
+            result = self._values.get("s3_bucket_name")
+            assert result is not None, "Required property 's3_bucket_name' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "RegionalJobAttachmentSettingProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -7982,7 +8377,16 @@ class CfnQueueProps:
                 description="description",
                 job_attachment_settings=deadline.CfnQueue.JobAttachmentSettingsProperty(
                     root_prefix="rootPrefix",
-                    s3_bucket_name="s3BucketName"
+                    s3_bucket_name="s3BucketName",
+            
+                    # the properties below are optional
+                    multi_region_settings=deadline.CfnQueue.MultiRegionJobAttachmentSettingsProperty(
+                        regions=[deadline.CfnQueue.RegionalJobAttachmentSettingProperty(
+                            region="region",
+                            root_prefix="rootPrefix",
+                            s3_bucket_name="s3BucketName"
+                        )]
+                    )
                 ),
                 job_run_as_user=deadline.CfnQueue.JobRunAsUserProperty(
                     run_as="runAs",
@@ -9645,6 +10049,13 @@ def _typecheckingstub__e0c49c5364d9d5abab3267eb2a6afca69f203020da3e42493624297dd
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__3d2bdeea87817ef50e9adc0de9b8e755821d02496e7415af4e0e8b03ddd79e84(
+    *,
+    region_selection: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.RegionSelectionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__237d2daa93e1b42c238b68b44d692ee0a00060e89e7633a8a4a03d971c95aca4(
     *,
     mount_path: builtins.str,
@@ -9652,6 +10063,20 @@ def _typecheckingstub__237d2daa93e1b42c238b68b44d692ee0a00060e89e7633a8a4a03d971
     last_used_ttl_hours: typing.Optional[jsii.Number] = None,
     size_gib: typing.Optional[jsii.Number] = None,
     throughput_mib: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d3a19be9acb7acbb9de64b5e674058c7c974464f7b30e2e8ca7fbe9b52b714f1(
+    *,
+    region: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__54edef951f707ef3de3e8811665d9cd7921816a3b68dd64af0e7d8c48fb628e6(
+    *,
+    regions: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.RegionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -9670,6 +10095,7 @@ def _typecheckingstub__a24a660b503191048581077a517891d27502b69620643c50907360328
     instance_capabilities: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.ServiceManagedEc2InstanceCapabilitiesProperty, typing.Dict[builtins.str, typing.Any]]],
     instance_market_options: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.ServiceManagedEc2InstanceMarketOptionsProperty, typing.Dict[builtins.str, typing.Any]]],
     auto_scaling_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.ServiceManagedEc2AutoScalingConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    multi_region_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.MultiRegionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     persistent_volume_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.PersistentVolumeConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     storage_profile_id: typing.Optional[builtins.str] = None,
     vpc_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnFleet.VpcConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -10126,6 +10552,7 @@ def _typecheckingstub__a91b9031e7181044273ba1904b3e19809ee9a8ab762fe24c5dbe20fcf
     *,
     root_prefix: builtins.str,
     s3_bucket_name: builtins.str,
+    multi_region_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.MultiRegionJobAttachmentSettingsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -10135,6 +10562,13 @@ def _typecheckingstub__06247d11c191e79686284edad9440c4d5c7e8038f712251f72b1a6014
     run_as: builtins.str,
     posix: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.PosixUserProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     windows: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.WindowsUserProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b01772e2daac26828506aca8496fcb29d71db7d63edc4237fb5c128daf486d41(
+    *,
+    regions: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnQueue.RegionalJobAttachmentSettingProperty, typing.Dict[builtins.str, typing.Any]]]]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -10150,6 +10584,15 @@ def _typecheckingstub__e675ce01c62a0076a355385ac17aeacd32612beedb164bb4511f338c9
 def _typecheckingstub__dd20b1e94c0290d72dd64fc68f5c411ea253cfe384b8a27868dd41f47f2feed3(
     *,
     rendering_task_buffer: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__c4e925c699fc4bea6167cd44ba6a8eb349ee348161321f2cae081b91cc8480d7(
+    *,
+    region: builtins.str,
+    root_prefix: builtins.str,
+    s3_bucket_name: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

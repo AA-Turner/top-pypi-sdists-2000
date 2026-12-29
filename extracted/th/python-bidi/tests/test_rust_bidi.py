@@ -85,6 +85,34 @@ class TestRustBidiAlgorithm(unittest.TestCase):
         self.assertEqual(get_base_level(HELLO_HEB_LOGICAL), 1)
         self.assertEqual(get_base_level("Hello"), 0)
 
+    def test_mirroring(self):
+        """Test L4 mirroring of characters in RTL runs"""
+
+        tests = (
+            ("(שלום)", "(םולש)"),
+            ("שלום (עולם)", "(םלוע) םולש"),
+            ("שלום [1]", "[1] םולש"),
+            ("א)א", "א(א"),
+            ("a (b)", "a (b)"),
+        )
+        for storage, display in tests:
+            self.assertEqual(get_display(storage), display)
+
+    def test_combining_marks(self):
+        """Test L3 handling of combining marks in RTL runs"""
+
+        tests = (
+            ("אָ", "אָ"),
+            ("אָב", "באָ"),
+            ("(אָ)", "(אָ)"),
+            ("אָ)", "(אָ"),
+            ("אִָ", "אִָ"),
+            ("بَ", "بَ"),
+            ("a\u0301", "a\u0301"),
+        )
+        for storage, display in tests:
+            self.assertEqual(get_display(storage), display)
+
 
 if __name__ == "__main__":
     unittest.main()

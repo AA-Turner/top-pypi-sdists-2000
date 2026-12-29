@@ -225,21 +225,32 @@ class MSSQLConnection:
             *server* unless *server* has a port or an instance name.
         tds_version (str): TDS protocol version to ask for: ``'4.2'``, ``'7.0'``,
             ``'7.1'``, ``'7.2'``, ``'7.3'`` or ``'7.4'`` (``'8.0'`` means
-            ``'7.1'``). When ``None`` (the default), the version configured in
-            FreeTDS is used.
+            ``'7.1'``, unless *encryption* is ``'strict'``). When ``None`` (the
+            default), the version configured in FreeTDS is used.
+            ``encryption='strict'`` always uses TDS 8.0, whatever version is given
+            here.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt the login if the server supports it) and
-            ``'require'`` (encrypt everything, or fail to connect). With
-            ``'request'`` queries and results are **not** encrypted, unless the
-            server requires encryption. ``'default'`` selects the FreeTDS default,
-            which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
-            When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
-            applies. The setting applies to this connection only and does not
+            ``'request'`` (encrypt the login if the server supports it),
+            ``'require'`` (encrypt everything, or fail to connect) and
+            ``'strict'`` (as ``'require'``, but with TDS 8.0 and a checked
+            certificate). With ``'request'`` queries and results are **not**
+            encrypted, unless the server requires encryption.
+            When ``None`` or ``'default'``, the FreeTDS configuration (e.g.
+            ``freetds.conf``) applies. If it does not set ``encryption``, FreeTDS
+            uses ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
+            The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
             The certificate of the server is **not** checked, even with
-            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
-            :doc:`FAQ </faq>`.
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``. With
+            ``'strict'`` it is always checked, by default against the CA
+            certificates of the system. It must also match the host name, unless
+            ``check certificate hostname`` is off in ``freetds.conf``. The whole
+            connection is encrypted from its first byte. This needs SQL Server 2022
+            or newer; see the :doc:`FAQ </faq>`.
+            ``tds version = 8.0`` in ``freetds.conf`` turns on strict encryption
+            as well, whatever is given here, even ``'off'``, unless *tds_version*
+            is given, which overrides it.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         use_datetime2 (bool): Whether :class:`datetime.datetime` query
@@ -271,6 +282,11 @@ class MSSQLConnection:
             so a larger packet size allows larger queries; see
             :attr:`max_query_size`. When ``None`` (the default), the
             size configured in FreeTDS is used, or 4096.
+        server_side_params (bool): Whether the parameters of a query are sent
+            separately from the SQL text, through ``sp_executesql``, so that the
+            server never reads them as SQL. When ``False`` (the default), pymssql
+            quotes the values and puts them into the SQL text. It needs TDS 7.2 or
+            later. See :attr:`MSSQLConnection.server_side_params`.
 
     Raises:
         ValueError: *encryption* is not one of the supported values.
@@ -280,7 +296,8 @@ class MSSQLConnection:
         MSSQLDatabaseException: The server reported an error while connecting.
         MSSQLDriverException: DB-Library failed, e.g. it could not set up the
             login or the connection properties, or the connection failed and the
-            server gave no error message.
+            server gave no error message, or *server_side_params* is
+            true and the TDS version is below 7.2.
 
     .. versionadded:: 2.1.1
         The *conn_properties* parameter.
@@ -305,6 +322,12 @@ class MSSQLConnection:
 
     .. versionadded:: 2.4.9
         The *packet_size* parameter.
+
+    .. versionchanged:: 2.5.1
+        *encryption* accepts ``'strict'``.
+
+    .. versionadded:: 2.5.1
+        The *server_side_params* parameter.
     """
 
     debug_queries: bool
@@ -328,6 +351,10 @@ class MSSQLConnection:
 
         ``None`` if the previous operation did not insert a row into a table with
         an identity column. Reading it runs ``SELECT SCOPE_IDENTITY()``, which
+        discards any pending results.
+
+        After an ``INSERT`` with :attr:`server_side_params` the server has already
+        sent the value with the results, so reading it runs no query. It still
         discards any pending results.
 
         Example:
@@ -371,8 +398,8 @@ class MSSQLConnection:
     def tds_version(self) -> float | None:
         """float: The TDS version used by this connection.
 
-        One of ``4.2``, ``5.0``, ``7.0``, ``7.1``, ``7.2``, ``7.3``, ``7.4``, or
-        ``None`` if no TDS version could be detected.
+        One of ``4.2``, ``5.0``, ``7.0``, ``7.1``, ``7.2``, ``7.3``, ``7.4``,
+        ``8.0``, or ``None`` if no TDS version could be detected.
 
         .. versionchanged:: 2.1.3
             ``7.3`` was added as a possible value.
@@ -380,6 +407,10 @@ class MSSQLConnection:
         .. versionchanged:: 2.1.4
             For correctness and consistency the value used to indicate TDS 7.1
             changed from ``8.0`` to ``7.1``.
+
+        .. versionchanged:: 2.5.1
+            ``8.0`` was added again, now for the real TDS 8.0 of strict
+            encryption.
         """
         ...
 
@@ -388,23 +419,47 @@ class MSSQLConnection:
         """tuple: The TDS version used by this connection, as a tuple.
 
         The tuple form is easier to parse and compare in code. One of ``(4, 2)``,
-        ``(5, 0)``, ``(7, 0)``, ``(7, 1)``, ``(7, 2)``, ``(7, 3)``, ``(7, 4)``, or
-        ``None`` if no TDS version could be detected.
+        ``(5, 0)``, ``(7, 0)``, ``(7, 1)``, ``(7, 2)``, ``(7, 3)``, ``(7, 4)``,
+        ``(8, 0)``, or ``None`` if no TDS version could be detected.
 
         .. versionadded:: 2.2.0
+
+        .. versionchanged:: 2.5.1
+            ``(8, 0)`` was added.
         """
         ...
 
+    @property
+    def server_side_params(self) -> bool:
+        """bool: Whether query parameters are sent separately from the SQL text.
+
+        If true, queries with parameters run through ``sp_executesql``. If false,
+        pymssql quotes the values and puts them into the SQL text. It applies to
+        the queries sent after it is set. Read/write.
+
+        Raises:
+            MSSQLDriverException: It is set to true on a connection that is closed or
+                uses a TDS version below 7.2.
+
+        .. versionadded:: 2.5.1
+        """
+        ...
+
+    @server_side_params.setter
+    def server_side_params(self, value: bool) -> None: ...
     @property
     def max_query_size(self) -> int:
         """int: The maximum size in bytes of a batch sent by :meth:`executemany`.
 
         :meth:`executemany` sends a batch earlier if adding the next query would
         make it reach this size; the size is that of the formatted SQL in the
-        client character set. After connecting it is the server's batch limit
-        for the negotiated packet size, ``(65535 * (packet size - 8) - 22) / 2``
-        characters (133,953,529 for 4096-byte packets); 127 MiB before
-        connecting or if the packet size is unknown. Read/write.
+        client character set. If :attr:`server_side_params` is true, it is that of
+        the SQL, the declarations of the parameters and their values.
+
+        After connecting it is the server's batch limit for the negotiated packet
+        size, ``(65535 * (packet size - 8) - 22) / 2`` characters (133,953,529 for
+        4096-byte packets); 127 MiB before connecting or if the packet size is
+        unknown. Read/write.
         """
         ...
 
@@ -425,6 +480,7 @@ class MSSQLConnection:
         use_datetime2: bool = False,
         conn_properties: str | list[str] | None = None,
         packet_size: int | None = None,
+        server_side_params: bool = False,
     ) -> None: ...
     def __dealloc__(self) -> None: ...
     def __enter__(self) -> MSSQLConnection:
@@ -626,6 +682,10 @@ class MSSQLConnection:
         *batch_size* at a time. A batch is sent earlier if adding the next query
         would make it reach :attr:`max_query_size`. The results of each batch are
         read and discarded, except those of the last batch.
+
+        If :attr:`server_side_params` is true, the values are not put into the
+        queries. Each batch is then one call of ``sp_executesql`` and has at most
+        2097 parameters.
 
         Args:
             query_string (str): The SQL to execute; see :meth:`execute_query` for
@@ -908,6 +968,15 @@ def substitute_params(
     """
     ...
 
+def bind_params(
+    toformat: str | bytes, params: QueryParams, use_datetime2: bool = False, charset: str = "utf-8", first: int = 1
+) -> tuple[bytes, list[bytes], list[tuple[int, bytes]], int]:
+    """Bind parameters for ``sp_executesql``; exposed for unit tests.
+
+    :meta private:
+    """
+    ...
+
 def connect(
     server: str = "localhost",
     user: str | None = None,
@@ -922,6 +991,7 @@ def connect(
     use_datetime2: bool = False,
     conn_properties: str | list[str] | None = None,
     packet_size: int | None = None,
+    server_side_params: bool = False,
 ) -> MSSQLConnection:
     """Create a :class:`MSSQLConnection`; accepts its arguments.
 

@@ -32,6 +32,7 @@ from ._read_common import (
     SYNC_SIZE,
     HEADER_SCHEMA,
     missing_codec_lib,
+    reader_union_candidates,
 )
 from .const import NAMED_TYPES, AVRO_TYPES
 
@@ -83,6 +84,59 @@ cpdef match_types(writer_type, reader_type, named_schemas):
     return False
 
 
+cpdef _full_aliases(schema):
+    """An alias without a namespace is in the namespace of the type"""
+    namespace = schema["name"].rpartition(".")[0]
+    return [
+        f"{namespace}.{alias}" if namespace and "." not in alias else alias
+        for alias in schema["aliases"]
+    ]
+
+
+cpdef _match_union_branch(w_schema, r_union, named_schemas):
+    """Return the branch of the reader's union that the writer's schema should
+    be resolved against, or None if no branch matches.
+
+    Named types match by their unqualified name, so more than one branch can
+    match, e.g. ``v1.Order`` and ``v2.Order``. In that case the branch that has
+    the full name of the writer's type as its name or as an alias is used, if it
+    is the same kind of type. Otherwise it is the first match.
+    """
+    r_union = reader_union_candidates(w_schema, r_union)
+    for index, first_match in enumerate(r_union):
+        if match_types(w_schema, first_match, named_schemas):
+            break
+    else:
+        return None
+
+    if index == len(r_union) - 1 or not named_schemas:
+        return first_match
+
+    if isinstance(w_schema, str):
+        if w_schema in AVRO_TYPES:
+            return first_match
+        w_schema = named_schemas["writer"].get(w_schema)
+    if w_schema is None or w_schema["type"] not in NAMED_TYPES:
+        return first_match
+
+    w_name = w_schema["name"]
+    for schema in r_union[index:]:
+        r_schema = schema
+        if isinstance(schema, str):
+            r_schema = named_schemas["reader"].get(schema)
+        if (
+            r_schema is not None
+            and r_schema["type"] == w_schema["type"]
+            and (
+                r_schema.get("name") == w_name
+                or ("aliases" in r_schema and w_name in _full_aliases(r_schema))
+            )
+            and r_schema.get("size") == w_schema.get("size")
+        ):
+            return schema
+    return first_match
+
+
 cpdef match_schemas(w_schema, r_schema, named_schemas, raise_on_error=True):
     if isinstance(w_schema, list):
         # If the writer is a union, checks will happen in read_union after the
@@ -91,16 +145,20 @@ cpdef match_schemas(w_schema, r_schema, named_schemas, raise_on_error=True):
     elif isinstance(r_schema, list):
         # If the reader is a union, ensure one of the new schemas is the same
         # as the writer
-        for schema in r_schema:
-            if match_types(w_schema, schema, named_schemas):
-                return schema
+        schema = _match_union_branch(w_schema, r_schema, named_schemas)
+        if schema is not None:
+            if isinstance(w_schema, dict) != isinstance(schema, dict):
+                # One of them can refer to a named schema that the other one
+                # defines inline. Match them again to get the reader's schema
+                # in the form that the writer's schema needs.
+                return match_schemas(w_schema, schema, named_schemas, raise_on_error)
+            return schema
+        elif raise_on_error:
+            raise SchemaResolutionError(
+                f"Schema mismatch: {w_schema} is not {r_schema}"
+            )
         else:
-            if raise_on_error:
-                raise SchemaResolutionError(
-                    f"Schema mismatch: {w_schema} is not {r_schema}"
-                )
-            else:
-                return None
+            return None
     else:
         # Check for dicts as primitive types are just strings
         if isinstance(w_schema, dict):
@@ -119,7 +177,14 @@ cpdef match_schemas(w_schema, r_schema, named_schemas, raise_on_error=True):
             if match_types(w_schema["items"], r_schema["items"], named_schemas):
                 return r_schema
         elif w_type in NAMED_TYPES and r_type in NAMED_TYPES:
-            if w_type == r_type == "fixed" and w_schema["size"] != r_schema["size"]:
+            if w_type != r_type:
+                if raise_on_error:
+                    raise SchemaResolutionError(
+                        f"Schema mismatch: {w_schema} is not {r_schema}"
+                    )
+                else:
+                    return None
+            if w_type == "fixed" and w_schema["size"] != r_schema["size"]:
                 if raise_on_error:
                     raise SchemaResolutionError(
                         f"Schema mismatch: {w_schema} size is different than {r_schema} size"
@@ -388,6 +453,7 @@ cpdef read_array(
     named_schemas,
     reader_schema=None,
     options={},
+    depth=0,
 ):
     """Arrays are encoded as a series of blocks.
 
@@ -421,6 +487,7 @@ cpdef read_array(
                     named_schemas,
                     reader_schema["items"],
                     options,
+                    depth,
                 ))
         else:
             for i in range(block_count):
@@ -430,13 +497,14 @@ cpdef read_array(
                     named_schemas,
                     None,
                     options,
+                    depth,
                 ))
         block_count = read_long(fo)
 
     return read_items
 
 
-cpdef skip_array(fo, writer_schema, named_schemas):
+cpdef skip_array(fo, writer_schema, named_schemas, depth=0):
     """Arrays are encoded as a series of blocks.
 
     Each block consists of a long count value, followed by that many array
@@ -458,7 +526,7 @@ cpdef skip_array(fo, writer_schema, named_schemas):
             fo.read(block_size)
         else:
             for i in range(block_count):
-                _skip_data(fo, writer_schema["items"], named_schemas)
+                _skip_data(fo, writer_schema["items"], named_schemas, depth)
 
         block_count = read_long(fo)
 
@@ -469,6 +537,7 @@ cpdef read_map(
     named_schemas,
     reader_schema=None,
     options={},
+    depth=0,
 ):
     """Maps are encoded as a series of blocks.
 
@@ -502,6 +571,7 @@ cpdef read_map(
                     named_schemas,
                     reader_schema["values"],
                     options,
+                    depth,
                 )
         else:
             for i in range(block_count):
@@ -512,13 +582,14 @@ cpdef read_map(
                     named_schemas,
                     None,
                     options,
+                    depth,
                 )
         block_count = read_long(fo)
 
     return read_items
 
 
-cpdef skip_map(fo, writer_schema, named_schemas):
+cpdef skip_map(fo, writer_schema, named_schemas, depth=0):
     """Maps are encoded as a series of blocks.
 
     Each block consists of a long count value, followed by that many key/value
@@ -540,9 +611,25 @@ cpdef skip_map(fo, writer_schema, named_schemas):
         else:
             for i in range(block_count):
                 skip_utf8(fo)
-                _skip_data(fo, writer_schema["values"], named_schemas)
+                _skip_data(fo, writer_schema["values"], named_schemas, depth)
 
         block_count = read_long(fo)
+
+
+def _union_branch_name(idx_schema, idx_reader_schema, named_schemas):
+    """Return the name of the named type that was selected from a union.
+
+    The writer and the reader may each spell that branch either as a full
+    definition or as a reference to a type defined elsewhere in the schema,
+    and the two don't have to agree, so resolve whichever one is used.
+    """
+    if idx_reader_schema:
+        schema, side = idx_reader_schema, "reader"
+    else:
+        schema, side = idx_schema, "writer"
+    if isinstance(schema, dict):
+        return schema["name"]
+    return named_schemas[side][schema]["name"]
 
 
 cpdef read_union(
@@ -550,7 +637,8 @@ cpdef read_union(
     writer_schema,
     named_schemas,
     reader_schema=None,
-    options={}
+    options={},
+    depth=0,
 ):
     """A union is encoded by first writing a long value indicating the
     zero-based position within the union of the schema of its value.
@@ -572,29 +660,30 @@ cpdef read_union(
                     named_schemas,
                     reader_schema,
                     options,
+                    depth,
                 )
             else:
                 raise SchemaResolutionError(
                     f"schema mismatch: {writer_schema} not found in {reader_schema}"
                 )
         else:
-            for schema in reader_schema:
-                if match_types(idx_schema, schema, named_schemas):
-                    idx_reader_schema = schema
-                    result = _read_data(
-                        fo,
-                        idx_schema,
-                        named_schemas,
-                        schema,
-                        options,
-                    )
-                    break
-            else:
+            idx_reader_schema = _match_union_branch(
+                idx_schema, reader_schema, named_schemas
+            )
+            if idx_reader_schema is None:
                 raise SchemaResolutionError(
                     f"schema mismatch: {writer_schema} not found in {reader_schema}"
                 )
+            result = _read_data(
+                fo,
+                idx_schema,
+                named_schemas,
+                idx_reader_schema,
+                options,
+                depth,
+            )
     else:
-        result = _read_data(fo, idx_schema, named_schemas, None, options)
+        result = _read_data(fo, idx_schema, named_schemas, None, options, depth)
 
     return_record_name_override = options.get("return_record_name_override")
     return_record_name = options.get("return_record_name")
@@ -603,38 +692,26 @@ cpdef read_union(
     if return_named_type_override and is_single_name_union(writer_schema):
         return result
     elif return_named_type and extract_record_type(idx_schema) in NAMED_TYPES:
-        schema_name = (
-            idx_reader_schema["name"] if idx_reader_schema else idx_schema["name"]
-        )
+        schema_name = _union_branch_name(idx_schema, idx_reader_schema, named_schemas)
         return (schema_name, result)
     elif return_named_type and extract_record_type(idx_schema) not in AVRO_TYPES:
         # idx_schema is a named type
-        schema_name = (
-            named_schemas["reader"][idx_reader_schema]["name"]
-            if idx_reader_schema
-            else named_schemas["writer"][idx_schema]["name"]
-        )
+        schema_name = _union_branch_name(idx_schema, idx_reader_schema, named_schemas)
         return (schema_name, result)
     elif return_record_name_override and is_single_record_union(writer_schema):
         return result
     elif return_record_name and extract_record_type(idx_schema) == "record":
-        schema_name = (
-            idx_reader_schema["name"] if idx_reader_schema else idx_schema["name"]
-        )
+        schema_name = _union_branch_name(idx_schema, idx_reader_schema, named_schemas)
         return (schema_name, result)
     elif return_record_name and extract_record_type(idx_schema) not in AVRO_TYPES:
         # idx_schema is a named type
-        schema_name = (
-            named_schemas["reader"][idx_reader_schema]["name"]
-            if idx_reader_schema
-            else named_schemas["writer"][idx_schema]["name"]
-        )
+        schema_name = _union_branch_name(idx_schema, idx_reader_schema, named_schemas)
         return (schema_name, result)
     else:
         return result
 
 
-cpdef skip_union(fo, writer_schema, named_schemas):
+cpdef skip_union(fo, writer_schema, named_schemas, depth=0):
     """A union is encoded by first writing a long value indicating the
     zero-based position within the union of the schema of its value.
 
@@ -642,7 +719,7 @@ cpdef skip_union(fo, writer_schema, named_schemas):
     """
     # schema resolution
     index = read_long(fo)
-    _skip_data(fo, writer_schema[index], named_schemas)
+    _skip_data(fo, writer_schema[index], named_schemas, depth)
 
 
 cpdef _read_default_value(schema, default, named_schemas):
@@ -702,6 +779,7 @@ cpdef read_record(
     named_schemas,
     reader_schema=None,
     options={},
+    depth=0,
 ):
     """A record is encoded by encoding the values of its fields in the order
     that they are declared. In other words, a record is encoded as just the
@@ -730,6 +808,7 @@ cpdef read_record(
                 named_schemas,
                 None,
                 options,
+                depth,
             )
     else:
         readers_field_dict = {}
@@ -752,10 +831,11 @@ cpdef read_record(
                     named_schemas,
                     readers_field["type"],
                     options,
+                    depth,
                 )
                 del readers_field_dict[readers_field_name]
             else:
-                _skip_data(fo, field["type"], named_schemas)
+                _skip_data(fo, field["type"], named_schemas, depth)
 
         # fill in default values
         for f_name, field in readers_field_dict.items():
@@ -770,9 +850,9 @@ cpdef read_record(
     return record
 
 
-cpdef skip_record(fo, writer_schema, named_schemas):
+cpdef skip_record(fo, writer_schema, named_schemas, depth=0):
     for field in writer_schema["fields"]:
-        _skip_data(fo, field["type"], named_schemas)
+        _skip_data(fo, field["type"], named_schemas, depth)
 
 
 cpdef maybe_promote(data, writer_type, reader_type):
@@ -796,9 +876,13 @@ cpdef _read_data(
     named_schemas,
     reader_schema=None,
     options={},
+    depth=0,
 ):
     """Read data from file object according to schema."""
-
+    if depth > 200:
+        raise RecursionError("Maximum fastavro reader recursion depth of 200 exceeded")
+    else:
+        depth += 1
     record_type = extract_record_type(writer_schema)
 
     if reader_schema:
@@ -834,6 +918,7 @@ cpdef _read_data(
                 named_schemas,
                 reader_schema,
                 options,
+                depth,
             )
         elif record_type == "map":
             data = read_map(
@@ -842,6 +927,7 @@ cpdef _read_data(
                 named_schemas,
                 reader_schema,
                 options,
+                depth,
             )
         elif record_type == "union" or record_type == "error_union":
             data = read_union(
@@ -850,6 +936,7 @@ cpdef _read_data(
                 named_schemas,
                 reader_schema,
                 options,
+                depth,
             )
         elif record_type == "record" or record_type == "error":
             data = read_record(
@@ -858,6 +945,7 @@ cpdef _read_data(
                 named_schemas,
                 reader_schema,
                 options,
+                depth,
             )
         else:
             return _read_data(
@@ -866,6 +954,7 @@ cpdef _read_data(
                 named_schemas,
                 named_schemas["reader"].get(reader_schema),
                 options,
+                depth,
             )
     except ReadError:
         raise EOFError(f"cannot read {record_type} from {fo}")
@@ -890,7 +979,12 @@ cpdef _skip_data(
     fo,
     writer_schema,
     named_schemas,
+    depth=0,
 ):
+    if depth > 200:
+        raise RecursionError("Maximum fastavro reader recursion depth of 200 exceeded")
+    else:
+        depth += 1
     record_type = extract_record_type(writer_schema)
 
     if record_type == "null":
@@ -912,15 +1006,15 @@ cpdef _skip_data(
     elif record_type == "enum":
         skip_enum(fo)
     elif record_type == "array":
-        skip_array(fo, writer_schema, named_schemas)
+        skip_array(fo, writer_schema, named_schemas, depth)
     elif record_type == "map":
-        skip_map(fo, writer_schema, named_schemas)
+        skip_map(fo, writer_schema, named_schemas, depth)
     elif record_type == "union" or record_type == "error_union":
-        skip_union(fo, writer_schema, named_schemas)
+        skip_union(fo, writer_schema, named_schemas, depth)
     elif record_type == "record" or record_type == "error":
-        skip_record(fo, writer_schema, named_schemas)
+        skip_record(fo, writer_schema, named_schemas, depth)
     else:
-        _skip_data(fo, named_schemas["writer"][record_type], named_schemas)
+        _skip_data(fo, named_schemas["writer"][record_type], named_schemas, depth)
 
 
 cpdef skip_sync(fo, sync_marker):
@@ -1052,6 +1146,7 @@ def _iter_avro_records(
                 named_schemas,
                 reader_schema,
                 options,
+                depth=0,
             )
 
         skip_sync(fo, sync_marker)
@@ -1122,6 +1217,7 @@ class Block:
                 self._named_schemas,
                 self.reader_schema,
                 self.options,
+                depth=0,
             )
 
     def __str__(self):
@@ -1136,7 +1232,7 @@ class file_reader:
         self.fo = fo
         self.options = options
         try:
-            self._header = _read_data(self.fo, HEADER_SCHEMA, {}, None, self.options)
+            self._header = _read_data(self.fo, HEADER_SCHEMA, {}, None, self.options, depth=0)
         except EOFError:
             raise ValueError("cannot read header - is it an avro file?")
 
@@ -1282,6 +1378,7 @@ cpdef schemaless_reader(
         named_schemas,
         reader_schema,
         options,
+        depth=0,
     )
 
 

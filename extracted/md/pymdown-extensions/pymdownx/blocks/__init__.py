@@ -8,6 +8,7 @@ from markdown import util as mutil
 from .. import util
 import xml.etree.ElementTree as etree
 import re
+import copy
 import yaml
 import textwrap
 from typing import cast, Any, TYPE_CHECKING
@@ -153,6 +154,138 @@ class BlocksTreeprocessor(Treeprocessor):
             entry.block.on_inline_end(entry.el)
 
 
+class BlocksIndentProcessor(BlockProcessor):
+    """
+    Remove the list indentation from content that belongs to an open Block.
+
+    Python Markdown (and `def_list`) determines how much indentation to remove by looking at the tags of the most recent
+    content. It cannot tell its own lists from an open Block that is a list or list item, and it does not look for lists
+    inside of an open Block. Blocks do not indent their content, but we know exactly where the content is going, so
+    count only the actual list items that are found on the way to the open Block.
+    """
+
+    LIST_TYPES = ('ul', 'ol', 'dl')
+    ITEM_TYPES = ('li', 'dd')
+
+    def __init__(self, parser: BlockParser, blocks: BlocksProcessor) -> None:
+        """Initialize."""
+
+        super().__init__(parser)
+
+        self.blocks = blocks
+        # Cache what we found when testing so we can quickly retrieve it when running
+        self.cached: tuple[etree.Element, int] | None = None
+        self.cached_list: tuple[BlockProcessor, etree.Element] | None = None
+
+    def find_container(self, parent: etree.Element, target: etree.Element) -> tuple[etree.Element, int]:
+        """
+        Find the container that the content should be parsed under and how many list levels are above it.
+
+        Normally this is right before the first open Block, as the end of multiple Blocks may be found in the content.
+        If something else that controls its own indentation is found on the way, such as an old school admonition,
+        we should stop there and let it handle the content.
+        """
+
+        # Gather the open Blocks once so that we do not search all of them for every element on the way
+        opened = {entry.el: entry for entry in self.blocks.stack}
+        level = 0
+        container: etree.Element | None = None
+        while parent is not target:
+            child = self.lastChild(parent)
+            if child is None:  # pragma: no cover
+                break
+            entry = opened.get(child)
+            if entry is not None:
+                # Blocks do not add indentation, continue looking inside the Block
+                if container is None:
+                    container = parent
+                child = entry.block.on_add(entry.el)
+            elif child.tag in self.ITEM_TYPES:
+                level += 1
+            elif child.tag not in self.LIST_TYPES:
+                break
+            parent = child
+
+        # Blocks will remove the indentation of the list item that directly contains a nested Block
+        if parent is target and level:
+            level -= self.blocks.get_item_level(target)
+        return container if container is not None and parent is target else parent, level
+
+    def test_list_block(self, parent: etree.Element, block: str) -> bool:
+        """
+        Test if this is indented content for a list that is directly in a Block that is itself a list or list item.
+
+        The normal list handling assumes it is already in the list and will not look for the appropriate list item.
+        If we place the list under a different parent, it can be handled like any other list.
+        """
+
+        if self.blocks.get_open(parent) is None:
+            return False
+
+        child = self.lastChild(parent)
+        if child is None:
+            return False
+
+        # List items are added directly to the Block if it is a list
+        if parent.tag in ('ul', 'ol') and child.tag == 'li':
+            child = parent
+        elif parent.tag not in self.ITEM_TYPES or child.tag not in self.LIST_TYPES:
+            return False
+
+        name = 'defindent' if child.tag == 'dl' else 'indent'
+        if name not in self.parser.blockprocessors:
+            return False
+
+        indent = self.parser.blockprocessors[name]
+        surrogate = etree.Element('div')
+        surrogate.append(child)
+        if not indent.test(surrogate, block):
+            return False
+        self.cached_list = (indent, surrogate)
+        return True
+
+    def test(self, parent: etree.Element, block: str) -> bool:
+        """Test if this is indented content, within a list, that belongs to an open Block."""
+
+        if not block.startswith(' ' * self.tab_length) or self.parser.state.isstate('detabbed'):
+            return False
+
+        target = self.blocks.get_parent(parent)
+        self.blocks.cached_parent = None
+        if target is None:
+            return self.test_list_block(parent, block)
+
+        container, level = self.find_container(parent, target)
+        if self.parser.state.isstate('list'):
+            level += 1
+
+        # Even if there is nothing to remove, do not let the normal list handling do so
+        if level or self.parser.blockprocessors['indent'].test(parent, block):
+            self.cached = (container, level)
+            return True
+        return False
+
+    def run(self, parent: etree.Element, blocks: list[str]) -> None:
+        """Remove the indentation and send the content back to be handled by the open Block."""
+
+        # Let the normal list handling find the appropriate list item
+        if self.cached_list is not None:
+            indent, surrogate = self.cached_list
+            self.cached_list = None
+            indent.run(surrogate, blocks)
+            return
+
+        container, level = cast('tuple[etree.Element, int]', self.cached)
+        self.cached = None
+
+        # Some lines may be indented less, such as the end of a Block that is higher up
+        block = re.sub(rf'(?m)^(?:[ ]{{{self.tab_length}}}){{0,{level}}}', '', blocks.pop(0))
+
+        self.parser.state.set('detabbed')
+        self.parser.parseBlocks(container, [block])
+        self.parser.state.reset()
+
+
 class BlocksProcessor(BlockProcessor):
     """Generic block processor."""
 
@@ -192,14 +325,31 @@ class BlocksProcessor(BlockProcessor):
         # so we can quickly retrieve it when running
         self.cached_parent: etree.Element | None = None
         self.cached_block: tuple['Block', str] | None = None
+        # Cached remaining content when the text before a new block left another block open
+        self.cached_content: str | None = None
+        # Cache the last parsed header as a rejected Block is tested again for every line removed before it
+        self.cached_header: tuple[str, int, dict[str, Any] | None, str] | None = None
+        # The start of the last Block that was rejected only due to its text
+        self.rejected: re.Match[str] | None = None
 
         # Used during the alpha/beta stage
         self.start = RE_START
+        self.start_search = util.BlockSearch(self.start)
         self.end = RE_END
         self.yaml_line = RE_INDENT_YAML_LINE
 
     def detab_by_length(self, text: str, length: int) -> tuple[str, str]:
         """Remove a tab from the front of each line of the given text."""
+
+        # `text` can be the entire remainder of the document, and this is called for every block,
+        # so avoid processing all the lines if there is nothing to remove.
+        if not length:
+            return text, ''
+
+        end = text.find('\n')
+        first = text if end == -1 else text[:end]
+        if first.strip() and not first.startswith(' ' * length):
+            return text, ''
 
         newtext = []
         lines = text.split('\n')
@@ -231,7 +381,11 @@ class BlocksProcessor(BlockProcessor):
             return True
 
         # Is this the start of a new block?
-        m = self.start.search(block)
+        m, offset = self.start_search.search(block)
+
+        # The search returns the very same match if only lines before it were removed
+        if m and m is self.rejected:
+            return False
 
         # Stop short of the recursion limit and let the content be handled by other processors.
         if m and util.nearing_depth_limit(self.parser, parent):
@@ -239,7 +393,9 @@ class BlocksProcessor(BlockProcessor):
 
         if m:
 
-            pre_text = block[:m.start()] if m.start() > 0 else None
+            start = m.start() - offset
+            pre_text = block[:start] if start > 0 else None
+            content = block[start:]
 
             # Create a block object
             name = m.group(2).lower()
@@ -247,26 +403,41 @@ class BlocksProcessor(BlockProcessor):
                 generic_block = self.blocks[name](len(m.group(1)), self.trackers[name], self, self.config[name])
 
                 # Remove first line
-                block = block[m.end():]
+                block = block[m.end() - offset:]
 
                 # Get frontmatter and argument(s)
-                options, the_rest = self.split_header(block, generic_block.length)
+                options, the_rest = self.get_header(block, generic_block.length)
                 arguments = m.group(3)
 
-                # Options must be valid
-                status = options is not None
+                # Options must be valid and known
+                status = options is not None and all(k in generic_block.option_spec for k in options)
 
-                # Update the config for the Block
+                text_only = True
+
+                # Update the config for the Block. Validation can alter the options, so always provide a copy.
                 if status:
+                    options = copy.deepcopy(options)
                     status = generic_block._validate(parent, arguments, **options)  # type: ignore[arg-type]
+                    text_only = generic_block._text_only
+
+                # Validation can also depend on things like the parent. Only remember rejections that do not.
+                if not status and text_only:
+                    self.rejected = m
 
                 # Cache the found Block and any remaining content
                 if status:
-                    self.cached_block = (generic_block, the_rest)
-
-                    # Any text before the block should get handled
+                    # Any text before the block should get handled.
+                    # This can run other Blocks, so do it before we cache anything.
                     if pre_text is not None:
                         self.parser.parseBlocks(parent, [pre_text])
+
+                        # The text opened a Block, such as in a list item, that is still open.
+                        # Everything that follows is content of that Block.
+                        if self.get_parent(parent) is not None:
+                            self.cached_content = content
+                            return True
+
+                    self.cached_block = (generic_block, the_rest)
 
                 return status
         return False
@@ -277,6 +448,9 @@ class BlocksProcessor(BlockProcessor):
         self.stack.clear()
         self.inline_stack.clear()
         self.working = None
+        self.start_search.reset()
+        self.cached_header = None
+        self.rejected = None
         self.trackers = {d: {} for d in self.blocks.keys()}
 
     def split_end(self, block: str, length: int) -> tuple[str | None, str | None, bool]:
@@ -310,6 +484,13 @@ class BlocksProcessor(BlockProcessor):
 
         # Send back the new list of blocks to parse and note whether we found our end
         return good, bad, end
+
+    def get_header(self, block: str, length: int) -> tuple[dict[str, Any] | None, str]:
+        """Get the header, only parsing it if it is not the one that was last parsed. Options must not be altered."""
+
+        if self.cached_header is None or self.cached_header[:2] != (block, length):
+            self.cached_header = (block, length, *self.split_header(block, length))
+        return self.cached_header[2:]
 
     def split_header(self, block: str, length: int) -> tuple[dict[str, Any] | None, str]:
         """Split, YAML-ish header out."""
@@ -359,6 +540,20 @@ class BlocksProcessor(BlockProcessor):
                 temp = self.lastChild(temp)
         return None
 
+    def get_open(self, el: etree.Element) -> BlockEntry | None:
+        """Get the entry of the open Block that created the element."""
+
+        for entry in self.stack:
+            if entry.el is el:
+                return entry
+        return None
+
+    def get_item_level(self, parent: etree.Element) -> int:
+        """Get the list level that is removed from content when the innermost Block is directly under the parent."""
+
+        # Blocks do not indent their content, even if they are a list item.
+        return int(len(self.stack) > 1 and parent.tag in ('li', 'dd') and self.get_open(parent) is None)
+
     def is_raw(self, tag: etree.Element) -> bool:
         """Is tag raw."""
 
@@ -401,7 +596,9 @@ class BlocksProcessor(BlockProcessor):
                         iters.pop()
                         path.pop()
                     elif child is target_el:
-                        li = sum(1 for e in path if e.tag in ('li', 'dd'))
+                        # Blocks do not indent their content, even if they are a list item.
+                        opened = {e.el for e in self.stack}
+                        li = sum(1 for e in path if e.tag in ('li', 'dd') and e not in opened)
                         break
                     else:
                         path.append(child)
@@ -456,13 +653,25 @@ class BlocksProcessor(BlockProcessor):
 
             # Run "on end" event when we finish a block
             if end:
-                entry.block._end(entry.el)
-                self.inline_stack.append(entry)
+                # The content may have opened a nested Block that is still open.
+                # An end always closes the innermost Block.
+                innermost = self.stack[-1]
+                innermost.block._end(innermost.el)
+                self.inline_stack.append(innermost)
                 del self.stack[-1]
+
+                # We are no longer in the Block, so what remains is relative to the parent of the Block.
+                if target is current_parent:
+                    current_parent = entry.parent
 
                 # The Block was opened inside a container of the parent Block, such as a list item:
                 # the rest of the chunk belongs to that container, not to the parent Block.
-                if self.stack and entry.parent is not self.stack[-1].block.on_add(self.stack[-1].el):
+                # Also, if the parent Block is the one actively being parsed, let its parser loop handle
+                # the rest of the chunk instead of recursing deeper for every sibling.
+                if self.stack and (
+                    self.working is self.stack[-1] or
+                    entry.parent is not self.stack[-1].block.on_add(self.stack[-1].el)
+                ):
                     break
 
             # The Block does not or no longer accepts more content
@@ -484,6 +693,14 @@ class BlocksProcessor(BlockProcessor):
 
         last_child = self.lastChild(parent)
         if last_child is not None and last_child is not entry.el:
+            # The content may already contain the Block if it, or a parent, was previously moved.
+            # Never move a Block into itself as following the last child would then never end.
+            child = self.lastChild(last_child)
+            while child is not None:
+                if child is entry.el:
+                    return
+                child = self.lastChild(child)
+
             target = entry.block.on_add(entry.el)
             parent.remove(last_child)
             target.append(last_child)
@@ -495,6 +712,11 @@ class BlocksProcessor(BlockProcessor):
         temp = self.get_parent(parent)
         if temp is not None:
             parent = temp
+
+        # Text before the content has already been processed
+        if self.cached_content is not None:
+            blocks[0] = self.cached_content
+            self.cached_content = None
 
         # Did we find a new Block?
         if self.cached_block:
@@ -550,6 +772,8 @@ class BlocksMgrExtension(Extension):
         self.extension = BlocksProcessor(md.parser, md)
         # We want to be right after list indentations are processed
         md.parser.blockprocessors.register(self.extension, "blocks", 89.99)
+        # Content of open blocks must have list indentation removed by us, not by the normal list handling
+        md.parser.blockprocessors.register(BlocksIndentProcessor(md.parser, self.extension), "blocks-indent", 90.01)
 
         tree = BlocksTreeprocessor(md, self.extension)
         md.treeprocessors.register(tree, 'blocks_on_inline_end', 19.99)

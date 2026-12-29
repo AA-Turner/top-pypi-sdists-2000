@@ -1,8 +1,10 @@
 from io import BytesIO
+import pickle
 from os.path import join, abspath, dirname
 import pytest
 import fastavro
-from fastavro.repository import AbstractSchemaRepository
+from fastavro import _schema_py
+from fastavro.repository import AbstractSchemaRepository, SchemaRepositoryError
 from fastavro.schema import (
     SchemaParseException,
     UnknownType,
@@ -246,7 +248,39 @@ def test_decimal_fixed_accommodates_precision():
 
     with pytest.raises(
         SchemaParseException,
-        match=r"decimal precision of \d+ doesn't fit into array of length \d+",
+        match=r"decimal precision of \d+ doesn't fit into array of length \d+ which has a max precision of \d+",
+    ):
+        parse_schema(schema)
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "bytes", "logicalType": "decimal"},
+        {"type": "bytes", "logicalType": "decimal", "precision": 0},
+        {"type": "bytes", "logicalType": "decimal", "precision": True},
+        {
+            "type": "bytes",
+            "logicalType": "decimal",
+            "precision": 5,
+            "scale": True,
+        },
+    ],
+)
+def test_decimal_precision_is_required(schema):
+    with pytest.raises(
+        SchemaParseException,
+        match="decimal (precision|scale) must be a positive integer",
+    ):
+        parse_schema(schema)
+
+
+@pytest.mark.parametrize("size", [None, 0, -1, 1.5, "3", True])
+def test_fixed_size_is_a_positive_int(size):
+    schema = {"type": "fixed", "name": "fixed_size", "size": size}
+
+    with pytest.raises(
+        SchemaParseException, match="fixed size must be a positive integer"
     ):
         parse_schema(schema)
 
@@ -1408,3 +1442,119 @@ def test_namespace_respected():
     }
 
     fastavro.parse_schema(schema)
+
+
+def _record(name, field_type, **kwargs):
+    return {
+        "type": "record",
+        "name": name,
+        "fields": [{"name": "field", "type": field_type}],
+        **kwargs,
+    }
+
+
+# fastavro.schema is the compiled module when it is available, so the pure python
+# module needs to be tested explicitly
+both_implementations = pytest.mark.parametrize(
+    "schema_module", [fastavro.schema, _schema_py], ids=["default", "pure_python"]
+)
+
+
+@both_implementations
+@pytest.mark.parametrize("options", [{}, {"expand": True}, {"_force": True}])
+@pytest.mark.parametrize(
+    "schema,location",
+    [
+        (_record("outer", "bad"), "outer.field"),
+        (_record("outer", {"type": "bad"}), "outer.field"),
+        (_record("outer", ["null", "bad"]), "outer.field"),
+        (_record("outer", {"type": "array", "items": "bad"}), "outer.field[]"),
+        (_record("outer", {"type": "map", "values": "bad"}), "outer.field{}"),
+        (
+            _record("outer", {"type": "map", "values": {"type": "bad"}}),
+            "outer.field{}",
+        ),
+        (_record("outer", _record("sub", "bad")), "outer.field.sub.field"),
+        (_record("some.namespace.outer", {"type": "bad"}), "outer.field"),
+        (["null", _record("outer", "bad")], "outer.field"),
+        ({"type": "array", "items": _record("sub", "bad")}, "[].sub.field"),
+        (
+            {
+                "type": "record",
+                "name": "outer",
+                "fields": [
+                    {"name": "first", "type": _record("sub", "int")},
+                    {"name": "second", "type": "bad"},
+                ],
+            },
+            "outer.second",
+        ),
+    ],
+)
+def test_unknown_type_location(schema, location, options, schema_module):
+    """https://github.com/fastavro/fastavro/issues/656"""
+    with pytest.raises(UnknownType) as exc_info:
+        schema_module.parse_schema(schema, **options)
+
+    assert str(exc_info.value) == f"unknown type 'bad' used in {location}"
+
+
+@both_implementations
+def test_unknown_type_location_nested_with_namespace(schema_module):
+    """https://github.com/fastavro/fastavro/issues/656"""
+    schema = {
+        "name": "outer",
+        "namespace": "test",
+        "type": "record",
+        "fields": [
+            {
+                "name": "nested",
+                "type": {
+                    "type": "array",
+                    "items": {"type": "array", "items": _record("sub", "invalid_type")},
+                },
+            }
+        ],
+    }
+
+    with pytest.raises(UnknownType) as exc_info:
+        schema_module.parse_schema(schema)
+
+    error = exc_info.value
+    assert error.name == "test.invalid_type"
+    expected = "unknown type 'test.invalid_type' used in outer.nested[][].sub.field"
+    assert str(error) == expected
+    assert str(pickle.loads(pickle.dumps(error))) == expected
+
+
+@both_implementations
+def test_unknown_type_location_in_already_parsed_schema(schema_module):
+    """Old parsed schemas without __named_schemas get parsed again"""
+    schema = _record("test.outer", "test.bad", __fastavro_parsed=True)
+
+    with pytest.raises(UnknownType, match="'test.bad' used in outer.field$"):
+        schema_module.parse_schema(schema)
+
+
+@both_implementations
+def test_unknown_type_location_with_load_schema(schema_module):
+    """https://github.com/fastavro/fastavro/issues/656"""
+
+    class Repo(AbstractSchemaRepository):
+        schemas = {"A": _record("A", "B"), "B": _record("B", "C")}
+
+        def load(self, name):
+            if name not in self.schemas:
+                raise SchemaRepositoryError(name)
+            return self.schemas[name]
+
+    with pytest.raises(UnknownType, match="^unknown type 'C' used in B.field$"):
+        schema_module.load_schema("A", repo=Repo())
+
+
+@both_implementations
+def test_unknown_type_without_a_location(schema_module):
+    with pytest.raises(UnknownType) as exc_info:
+        schema_module.parse_schema("bad")
+
+    assert str(exc_info.value) == "bad"

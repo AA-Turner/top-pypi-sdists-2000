@@ -1,3 +1,8 @@
+import gc
+import time
+import uuid
+import weakref
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 
@@ -322,3 +327,99 @@ def test_connection_keeps_the_driver_info_it_is_given():
     c2 = pool_get_connection(fakeredis.FakeRedis(server=server).connection_pool)
     assert c1.driver_info == c2.driver_info
     assert c1.driver_info is not c2.driver_info
+
+
+@pytest.mark.fake
+@pytest.mark.parametrize("client_class", [fakeredis.FakeRedis, fakeredis.FakeStrictRedis])
+def test_server_of_client_without_address_is_freed_with_the_client(client_class: Any):
+    r = client_class()
+    r.set("foo", "bar")
+    server = weakref.ref(pool_get_connection(r.connection_pool)._server)
+    del r
+    gc.collect()
+    assert server() is None
+
+
+@pytest.mark.fake
+@pytest.mark.asyncio
+async def test_server_of_async_client_without_address_is_freed_with_the_client():
+    r = fakeredis.FakeAsyncRedis()
+    await r.set("foo", "bar")
+    server = weakref.ref(r.connection_pool._available_connections[0]._server)
+    await r.connection_pool.disconnect()
+    del r
+    gc.collect()
+    assert server() is None
+
+
+@pytest.mark.fake
+def test_server_of_client_without_address_outlives_its_connections():
+    r = fakeredis.FakeRedis()
+    r.set("foo", "bar")
+    r.connection_pool.disconnect()
+    r.connection_pool.reset()
+    gc.collect()
+    assert r.get("foo") == b"bar"
+
+
+@pytest.mark.fake
+def test_client_without_address_shares_its_server_by_connection_kwargs():
+    """Libraries such as rq build a second client from the connection kwargs of the first."""
+    r = fakeredis.FakeRedis()
+    r.set("foo", "bar")
+    other = fakeredis.FakeRedis(host=r.connection_pool.connection_kwargs["host"])
+    assert other.get("foo") == b"bar"
+
+
+@pytest.mark.fake
+def test_server_of_client_with_address_outlives_the_client():
+    fakeredis.FakeRedis(host="outlives-the-client").set("foo", "bar")
+    gc.collect()
+    assert fakeredis.FakeRedis(host="outlives-the-client").get("foo") == b"bar"
+
+
+@pytest.mark.fake
+def test_default_version_is_the_same_everywhere():
+    clients = [
+        fakeredis.FakeRedis(),
+        fakeredis.FakeStrictRedis(host="default-version"),
+        fakeredis.FakeRedis.from_url("redis://default-version:6390/0"),
+        fakeredis.FakeRedis(server=fakeredis.FakeServer()),
+    ]
+    for client in clients:
+        assert client.info("server")["redis_version"] == "8.0.0"
+
+
+@pytest.mark.fake
+@pytest.mark.asyncio
+async def test_async_default_version():
+    for client in (fakeredis.FakeAsyncRedis(), fakeredis.FakeAsyncRedis.from_url("redis://default-version:6390/0")):
+        assert (await client.info("server"))["redis_version"] == "8.0.0"
+        await client.aclose() if hasattr(client, "aclose") else await client.close()
+
+
+@pytest.mark.fake
+@pytest.mark.parametrize("version", ["7.4.0-rc1", "7.4.0-M02", "7.4.0-int.1", "7.4.0", "7.4", (7, 4)])
+def test_version_formats(version: Any):
+    assert fakeredis.FakeRedis(version=version).info("server")["redis_version"] == "7.4.0"
+
+
+@pytest.mark.fake
+@pytest.mark.parametrize("version", ["latest", "", "7.", "7.x", "7.4.0rc1", "7.4.0-"])
+def test_invalid_version(version: str):
+    with pytest.raises(ValueError, match=f"Unsupported version: '{version}'"):
+        fakeredis.FakeRedis(version=version)
+
+
+def test_threads_connecting_to_one_address_share_a_server(monkeypatch: pytest.MonkeyPatch):
+    init = fakeredis.FakeServer.__init__
+
+    def slow_init(self: fakeredis.FakeServer, *args: Any, **kwargs: Any) -> None:
+        time.sleep(0.05)  # long enough for the other threads to find no server either
+        init(self, *args, **kwargs)
+
+    monkeypatch.setattr(fakeredis.FakeServer, "__init__", slow_init)
+    key = f"shared-by-threads-{uuid.uuid4()}"
+    with ThreadPoolExecutor(4) as executor:
+        servers = list(executor.map(lambda _: fakeredis.FakeServer.get_server(key, (8,), "redis"), range(4)))
+    assert len({id(server) for server in servers}) == 1

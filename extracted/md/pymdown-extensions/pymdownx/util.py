@@ -16,7 +16,7 @@ import re
 import html
 from html.entities import html5
 from urllib.request import pathname2url, url2pathname
-from urllib.parse import urlparse
+from urllib.parse import quote, urlsplit
 from functools import wraps
 import warnings
 from typing import Sequence, Callable, Any
@@ -57,8 +57,17 @@ HTML_ATTR = _HTML_ATTR.format(name='(?:', value='(?:')
 # or if the value has an opening quote that is never closed.
 RE_HTML_ATTR = re.compile(r'(?x)' + _HTML_ATTR.format(name='(?P<name>', value='(?P<value>'))
 
+# HTML only ignores the case of ASCII letters in tag and attribute names
+ASCII_LOWER = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
+
 # Stop this many levels short of the recursion limit (the same margin Python Markdown uses)
 RECURSION_MARGIN = 100
+
+
+def ascii_lower(string: str) -> str:
+    """Lower ASCII letters only."""
+
+    return string.translate(ASCII_LOWER)
 
 
 def nearing_depth_limit(parser: BlockParser, parent: etree.Element | None = None) -> bool:
@@ -88,6 +97,48 @@ def nearing_depth_limit(parser: BlockParser, parent: etree.Element | None = None
         node = node[-1] if len(node) else None
 
     return sys.getrecursionlimit() - (stack_depth + tree_depth) < RECURSION_MARGIN
+
+
+class BlockSearch:
+    r"""
+    Search a block for a line, reusing the last result if only lines from the start of the block were removed.
+
+    Python Markdown's header and rule processors handle one line and put the rest of the block back, so the same text is
+    tested again and again. Searching all of it every time takes quadratic time.
+
+    The pattern must start with `(?:^|\n)`, not use multi-line mode, and not look at anything before that. The result
+    then only depends on the text: anything found in the remaining lines would have been found in the original block.
+    """
+
+    def __init__(self, pattern: re.Pattern[str]) -> None:
+        """Initialize."""
+
+        self.pattern = pattern
+        self.reset()
+
+    def reset(self) -> None:
+        """Forget the last result."""
+
+        self.text = ''
+        self.match: re.Match[str] | None = None
+
+    def search(self, text: str) -> tuple[re.Match[str] | None, int]:
+        """Return the match, if any, and the offset to subtract from its positions to get positions in `text`."""
+
+        offset = len(self.text) - len(text)
+        if (
+            offset > 0 and
+            # The remaining text must start at the beginning of a line
+            self.text[offset - 1] == '\n' and
+            # What was found must not have been removed
+            (self.match is None or self.match.start() >= offset) and
+            self.text.endswith(text)
+        ):
+            return self.match, offset
+
+        self.text = text
+        self.match = self.pattern.search(text)
+        return self.match, 0
 
 
 def escape_attribute_quotes(value: Any) -> str:
@@ -152,6 +203,11 @@ RE_WIN_DEFAULT_PROTOCOL = re.compile(r"^///[A-Za-z]:(?:/.*)?$")
 # Windows file URL that uses backslashes: `file://c:\path` or `file://\c:\path`
 RE_WIN_FILE_BACKSLASH = re.compile(r'\s*file://(?=(?:[a-z]:)?\\)[^?#]*', re.IGNORECASE | re.ASCII)
 
+# Browsers ignore C0 control characters and spaces around a URL
+URL_STRIP = ''.join(chr(c) for c in range(0x21))
+# A `%` that is not the start of a percent-encoded character
+RE_STRAY_PERCENT = re.compile(r'%(?![0-9a-fA-F]{2})')
+
 
 def url2path(path: str) -> str:
     """Path to URL."""
@@ -169,6 +225,12 @@ def path2url(url: str) -> str:
     if PY314:
         path = path.replace('///', '/')
     return path
+
+
+def quote_url_path(path: str) -> str:
+    """Quote what is not allowed in the path of a URL. What is already percent-encoded is left alone."""
+
+    return quote(RE_STRAY_PERCENT.sub('%25', path), safe="/%:@!$&'()*+,;=")
 
 
 def get_code_points(s: str) -> list[str]:
@@ -219,11 +281,14 @@ def parse_url(url: str, unescape: bool = True) -> tuple[str, str, str, str, str,
     'nix users really shouldn't be creating weird names like c: for their folder.
 
     Character references are resolved first. Disable `unescape` if this has already been done.
+
+    Browsers do not treat `;` in a path as special, so it is left in the path. The path parameters are always empty and
+    are only returned for compatibility.
     """
 
     is_url = False
     is_absolute = False
-    unescaped = unescape_attribute(url) if unescape else url
+    unescaped = (unescape_attribute(url) if unescape else url).strip(URL_STRIP)
 
     # Python 3.16+ rejects backslashes after a colon in the network location as an invalid port,
     # so normalize them in Windows file URLs before parsing.
@@ -231,7 +296,7 @@ def parse_url(url: str, unescape: bool = True) -> tuple[str, str, str, str, str,
     if win_file:
         unescaped = win_file[0].replace('\\', '/') + unescaped[win_file.end():]
 
-    scheme, netloc, path, params, query, fragment = urlparse(unescaped)
+    scheme, netloc, path, query, fragment = urlsplit(unescaped)
 
     if RE_URL.match(scheme):
         # Clearly a URL
@@ -253,7 +318,7 @@ def parse_url(url: str, unescape: bool = True) -> tuple[str, str, str, str, str,
         scheme = 'file'
         netloc = ''
         is_absolute = True
-    elif scheme == '' and netloc != '' and url.startswith('//'):
+    elif scheme == '' and netloc != '':
         # //file/path
         path = '//' + netloc + path
         scheme = 'file'
@@ -266,7 +331,7 @@ def parse_url(url: str, unescape: bool = True) -> tuple[str, str, str, str, str,
         # /root path
         is_absolute = True
 
-    return (scheme, netloc, path, params, query, fragment, is_url, is_absolute)
+    return (scheme, netloc, path, '', query, fragment, is_url, is_absolute)
 
 
 def deprecated(message: str, stacklevel: int = 2) -> Callable[..., Any]:  # pragma: no cover

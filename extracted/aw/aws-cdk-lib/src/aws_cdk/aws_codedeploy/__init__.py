@@ -7581,7 +7581,7 @@ class LambdaDeploymentConfigImportProps:
 
         :param deployment_config_name: The physical, human-readable name of the custom CodeDeploy Lambda Deployment Configuration that we are referencing.
 
-        :see: LambdaDeploymentConfig# import
+        :see: LambdaDeploymentConfig#import
         :exampleMetadata: fixture=_generated
 
         Example::
@@ -8961,7 +8961,7 @@ class ServerDeploymentGroupAttributes:
         :param deployment_group_name: The physical, human-readable name of the CodeDeploy EC2/on-premise Deployment Group that we are referencing.
         :param deployment_config: The Deployment Configuration this Deployment Group uses. Default: ServerDeploymentConfig#OneAtATime
 
-        :see: ServerDeploymentGroup# import
+        :see: ServerDeploymentGroup#import
         :exampleMetadata: infused
 
         Example::

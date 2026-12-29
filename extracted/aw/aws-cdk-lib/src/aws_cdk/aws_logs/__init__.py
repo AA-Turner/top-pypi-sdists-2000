@@ -1600,10 +1600,27 @@ class CfnDeliveryDestination(
         
         # Create destination bucket
         dest_bucket = s3.Bucket(scope, "DeliveryBucket")
+        env = dest_bucket.env
         # Add permissions to bucket to facilitate log delivery
         bucket_policy = s3.BucketPolicy(scope, "DeliveryBucketPolicy",
             bucket=dest_bucket,
-            document=iam.PolicyDocument()
+            document=iam.PolicyDocument(statements=[
+                iam.PolicyStatement(
+                    effect=iam.Effect.ALLOW,
+                    principals=[iam.ServicePrincipal("delivery.logs.amazonaws.com")],
+                    actions=["s3:PutObject"],
+                    resources=[f"{destBucket.bucketArn}/AWSLogs/{env.account}/*"],
+                    conditions={
+                        "StringEquals": {
+                            "s3:x-amz-acl": "bucket-owner-full-control",
+                            "aws:SourceAccount": env.account
+                        },
+                        "ArnLike": {
+                            "aws:SourceArn": f"arn:aws:logs:{env.region}:{env.account}:delivery-source:*"
+                        }
+                    }
+                )
+            ])
         )
         # Create S3 delivery destination for logs
         destination = logs.CfnDeliveryDestination(scope, "Destination",
@@ -1999,10 +2016,27 @@ class CfnDeliveryDestinationProps:
             
             # Create destination bucket
             dest_bucket = s3.Bucket(scope, "DeliveryBucket")
+            env = dest_bucket.env
             # Add permissions to bucket to facilitate log delivery
             bucket_policy = s3.BucketPolicy(scope, "DeliveryBucketPolicy",
                 bucket=dest_bucket,
-                document=iam.PolicyDocument()
+                document=iam.PolicyDocument(statements=[
+                    iam.PolicyStatement(
+                        effect=iam.Effect.ALLOW,
+                        principals=[iam.ServicePrincipal("delivery.logs.amazonaws.com")],
+                        actions=["s3:PutObject"],
+                        resources=[f"{destBucket.bucketArn}/AWSLogs/{env.account}/*"],
+                        conditions={
+                            "StringEquals": {
+                                "s3:x-amz-acl": "bucket-owner-full-control",
+                                "aws:SourceAccount": env.account
+                            },
+                            "ArnLike": {
+                                "aws:SourceArn": f"arn:aws:logs:{env.region}:{env.account}:delivery-source:*"
+                            }
+                        }
+                    )
+                ])
             )
             # Create S3 delivery destination for logs
             destination = logs.CfnDeliveryDestination(scope, "Destination",
@@ -4274,6 +4308,14 @@ class CfnLogGroup(
         :cloudformationAttribute: Arn
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLogGroupArn")
+    def attr_log_group_arn(self) -> builtins.str:
+        '''
+        :cloudformationAttribute: LogGroupArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLogGroupArn"))
 
     @builtins.property
     @jsii.member(jsii_name="cfnProperties")
@@ -11627,7 +11669,7 @@ class CrossAccountDestinationProps:
     ) -> None:
         '''Properties for a CrossAccountDestination.
 
-        :param role: The role to assume that grants permissions to write to 'target'. The role must be assumable by 'logs.{REGION}.amazonaws.com'.
+        :param role: The role to assume that grants permissions to write to 'target'. The role must be assumable by ``'logs.{REGION}.amazonaws.com'``.
         :param target_arn: The log destination target's ARN.
         :param destination_name: The name of the log destination. Default: Automatically generated
 
@@ -11666,7 +11708,7 @@ class CrossAccountDestinationProps:
     def role(self) -> "_aws_iam_632e20f6.IRoleRef":
         '''The role to assume that grants permissions to write to 'target'.
 
-        The role must be assumable by 'logs.{REGION}.amazonaws.com'.
+        The role must be assumable by ``'logs.{REGION}.amazonaws.com'``.
         '''
         result = self._values.get("role")
         assert result is not None, "Required property 'role' is missing"
@@ -11965,7 +12007,7 @@ class DataIdentifier(
             description="policy description",
             identifiers=[logs.DataIdentifier.DRIVERSLICENSE_US,  # managed data identifier
                 logs.DataIdentifier("EmailAddress"),  # forward compatibility for new managed data identifiers
-                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\d{9}")
+                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\\\d{9}")
             ],  # custom data identifier
             log_group_audit_destination=log_group_destination,
             s3_bucket_audit_destination=bucket,
@@ -11983,7 +12025,7 @@ class DataIdentifier(
 
         This is used to maintain forward compatibility, in case a new managed identifier is supported but not updated in CDK yet.
 
-        :param name: - name of the identifier.
+        :param name: name of the identifier.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__15f2f9a4aba70e88d25dcda444a45fe96535b0317fb974d64d2b70c8e6982915)
@@ -12585,7 +12627,7 @@ class DataIdentifier(
     @builtins.property
     @jsii.member(jsii_name="name")
     def name(self) -> builtins.str:
-        '''- name of the identifier.'''
+        '''name of the identifier.'''
         return typing.cast(builtins.str, jsii.get(self, "name"))
 
 
@@ -12618,7 +12660,7 @@ class DataProtectionPolicy(
             description="policy description",
             identifiers=[logs.DataIdentifier.DRIVERSLICENSE_US,  # managed data identifier
                 logs.DataIdentifier("EmailAddress"),  # forward compatibility for new managed data identifiers
-                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\d{9}")
+                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\\\d{9}")
             ],  # custom data identifier
             log_group_audit_destination=log_group_destination,
             s3_bucket_audit_destination=bucket,
@@ -12716,7 +12758,7 @@ class DataProtectionPolicyProps:
                 description="policy description",
                 identifiers=[logs.DataIdentifier.DRIVERSLICENSE_US,  # managed data identifier
                     logs.DataIdentifier("EmailAddress"),  # forward compatibility for new managed data identifiers
-                    logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\d{9}")
+                    logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\\\d{9}")
                 ],  # custom data identifier
                 log_group_audit_destination=log_group_destination,
                 s3_bucket_audit_destination=bucket,
@@ -13311,7 +13353,7 @@ class FilterPattern(
         https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html
 
         :param json_field: Field inside JSON. Example: "$.myField"
-        :param comparison: Comparison to carry out. One of =, !=, <, <=, >, >=.
+        :param comparison: Comparison to carry out. One of =, !=, ``<``, ``<=``, ``>``, ``>=``.
         :param value: The numerical value to compare to.
         '''
         if __debug__:
@@ -15189,7 +15231,7 @@ class LogGroup(
     ) -> "_aws_cloudwatch_386c5543.Metric":
         '''Creates a CloudWatch metric for this log group.
 
-        :param metric_name: - The name of the metric to create.
+        :param metric_name: The name of the metric to create.
         :param account: Account which this metric comes from. Default: - Deployment account.
         :param color: The hex color code, prefixed with '#' (e.g. '#00ff00'), to use when this metric is rendered on a graph. The ``Color`` class has a set of standard colors that can be used here. Default: - Automatic color
         :param dimensions_map: Dimensions of the metric. Default: - No dimensions.
@@ -15216,8 +15258,6 @@ class LogGroup(
 
         - 'IncomingBytes': The volume of log data in bytes ingested into the log group.
         - 'IncomingLogEvents': The number of log events ingested into the log group.
-
-        Example::
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__afd13314ef52ff283429f1992d9ab29ab14998262e884015dc1d0af12ff9df43)
@@ -17801,9 +17841,9 @@ class QueryDefinition(
             query_definition_name="MyQuery",
             query_string=logs.QueryString(
                 fields=["@timestamp", "@message"],
-                parse_statements=["@message \"[*] *\" as loggingType, loggingMessage", "@message \"<*>: *\" as differentLoggingType, differentLoggingMessage"
+                parse_statements=["@message \\"[*] *\\" as loggingType, loggingMessage", "@message \\"<*>: *\\" as differentLoggingType, differentLoggingMessage"
                 ],
-                filter_statements=["loggingType = \"ERROR\"", "loggingMessage = \"A very strange error occurred!\""
+                filter_statements=["loggingType = \\"ERROR\\"", "loggingMessage = \\"A very strange error occurred!\\""
                 ],
                 stats_statements=["count(loggingMessage) as loggingErrors", "count(differentLoggingMessage) as differentLoggingErrors"
                 ],
@@ -17889,9 +17929,9 @@ class QueryDefinitionProps:
                 query_definition_name="MyQuery",
                 query_string=logs.QueryString(
                     fields=["@timestamp", "@message"],
-                    parse_statements=["@message \"[*] *\" as loggingType, loggingMessage", "@message \"<*>: *\" as differentLoggingType, differentLoggingMessage"
+                    parse_statements=["@message \\"[*] *\\" as loggingType, loggingMessage", "@message \\"<*>: *\\" as differentLoggingType, differentLoggingMessage"
                     ],
-                    filter_statements=["loggingType = \"ERROR\"", "loggingMessage = \"A very strange error occurred!\""
+                    filter_statements=["loggingType = \\"ERROR\\"", "loggingMessage = \\"A very strange error occurred!\\""
                     ],
                     stats_statements=["count(loggingMessage) as loggingErrors", "count(differentLoggingMessage) as differentLoggingErrors"
                     ],
@@ -17963,9 +18003,9 @@ class QueryString(
             query_definition_name="MyQuery",
             query_string=logs.QueryString(
                 fields=["@timestamp", "@message"],
-                parse_statements=["@message \"[*] *\" as loggingType, loggingMessage", "@message \"<*>: *\" as differentLoggingType, differentLoggingMessage"
+                parse_statements=["@message \\"[*] *\\" as loggingType, loggingMessage", "@message \\"<*>: *\\" as differentLoggingType, differentLoggingMessage"
                 ],
-                filter_statements=["loggingType = \"ERROR\"", "loggingMessage = \"A very strange error occurred!\""
+                filter_statements=["loggingType = \\"ERROR\\"", "loggingMessage = \\"A very strange error occurred!\\""
                 ],
                 stats_statements=["count(loggingMessage) as loggingErrors", "count(differentLoggingMessage) as differentLoggingErrors"
                 ],
@@ -18086,9 +18126,9 @@ class QueryStringProps:
                 query_definition_name="MyQuery",
                 query_string=logs.QueryString(
                     fields=["@timestamp", "@message"],
-                    parse_statements=["@message \"[*] *\" as loggingType, loggingMessage", "@message \"<*>: *\" as differentLoggingType, differentLoggingMessage"
+                    parse_statements=["@message \\"[*] *\\" as loggingType, loggingMessage", "@message \\"<*>: *\\" as differentLoggingType, differentLoggingMessage"
                     ],
-                    filter_statements=["loggingType = \"ERROR\"", "loggingMessage = \"A very strange error occurred!\""
+                    filter_statements=["loggingType = \\"ERROR\\"", "loggingMessage = \\"A very strange error occurred!\\""
                     ],
                     stats_statements=["count(loggingMessage) as loggingErrors", "count(differentLoggingMessage) as differentLoggingErrors"
                     ],
@@ -20192,7 +20232,7 @@ class CrossAccountDestination(
         '''
         :param scope: -
         :param id: -
-        :param role: The role to assume that grants permissions to write to 'target'. The role must be assumable by 'logs.{REGION}.amazonaws.com'.
+        :param role: The role to assume that grants permissions to write to 'target'. The role must be assumable by ``'logs.{REGION}.amazonaws.com'``.
         :param target_arn: The log destination target's ARN.
         :param destination_name: The name of the log destination. Default: Automatically generated
         '''
@@ -20304,7 +20344,7 @@ class CustomDataIdentifier(
             description="policy description",
             identifiers=[logs.DataIdentifier.DRIVERSLICENSE_US,  # managed data identifier
                 logs.DataIdentifier("EmailAddress"),  # forward compatibility for new managed data identifiers
-                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\d{9}")
+                logs.CustomDataIdentifier("EmployeeId", "EmployeeId-\\\\d{9}")
             ],  # custom data identifier
             log_group_audit_destination=log_group_destination,
             s3_bucket_audit_destination=bucket,
@@ -20320,8 +20360,8 @@ class CustomDataIdentifier(
     def __init__(self, name: builtins.str, regex: builtins.str) -> None:
         '''Create a custom data identifier.
 
-        :param name: - the name of the custom data identifier. This cannot share the same name as a managed data identifier.
-        :param regex: - the regular expression to detect and mask log events for.
+        :param name: the name of the custom data identifier. This cannot share the same name as a managed data identifier.
+        :param regex: the regular expression to detect and mask log events for.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8962f986463b4e81629495838f26c8990feeca56061597cb66e94771b4cfb79d)
@@ -20340,7 +20380,7 @@ class CustomDataIdentifier(
     @builtins.property
     @jsii.member(jsii_name="name")
     def name(self) -> builtins.str:
-        '''- the name of the custom data identifier.
+        '''the name of the custom data identifier.
 
         This cannot share the same name as a managed data identifier.
         '''
@@ -20349,7 +20389,7 @@ class CustomDataIdentifier(
     @builtins.property
     @jsii.member(jsii_name="regex")
     def regex(self) -> builtins.str:
-        '''- the regular expression to detect and mask log events for.'''
+        '''the regular expression to detect and mask log events for.'''
         return typing.cast(builtins.str, jsii.get(self, "regex"))
 
 

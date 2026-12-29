@@ -3529,7 +3529,7 @@ class FileSystemProps:
         :param encrypted: Defines if the data at rest in the file system is encrypted or not. Default: - If your application has the '@aws-cdk/aws-efs:defaultEncryptionAtRest' feature flag set, the default is true, otherwise, the default is false.
         :param file_system_name: The file system's name. Default: - CDK generated name
         :param file_system_policy: File system policy is an IAM resource policy used to control NFS access to an EFS file system. Default: none
-        :param kms_key: The KMS key used for encryption. This is required to encrypt the data at rest if Default: - if 'encrypted' is true, the default key for EFS (/aws/elasticfilesystem) is used
+        :param kms_key: The KMS key used for encryption. This is required to encrypt the data at rest if ``encrypted`` is set to true. Default: - if 'encrypted' is true, the default key for EFS (/aws/elasticfilesystem) is used
         :param lifecycle_policy: A policy used by EFS lifecycle management to transition files to the Infrequent Access (IA) storage class. Default: - None. EFS will not transition files to the IA storage class.
         :param one_zone: Whether this is a One Zone file system. If enabled, ``performanceMode`` must be set to ``GENERAL_PURPOSE`` and ``vpcSubnets`` cannot be set. Default: false
         :param out_of_infrequent_access_policy: A policy used by EFS lifecycle management to transition files from Infrequent Access (IA) storage class to primary storage class. Default: - None. EFS will not transition files from IA storage to primary storage.
@@ -3657,7 +3657,7 @@ class FileSystemProps:
 
         :default: - If your application has the '@aws-cdk/aws-efs:defaultEncryptionAtRest' feature flag set, the default is true, otherwise, the default is false.
 
-        :link: https://docs.aws.amazon.com/cdk/latest/guide/featureflags.html
+        :see: https://docs.aws.amazon.com/cdk/latest/guide/featureflags.html
         '''
         result = self._values.get("encrypted")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -3684,11 +3684,9 @@ class FileSystemProps:
     def kms_key(self) -> typing.Optional["_aws_kms_18db7412.IKeyRef"]:
         '''The KMS key used for encryption.
 
-        This is required to encrypt the data at rest if
+        This is required to encrypt the data at rest if ``encrypted`` is set to true.
 
         :default: - if 'encrypted' is true, the default key for EFS (/aws/elasticfilesystem) is used
-
-        :encrypted: is set to true.
         '''
         result = self._values.get("kms_key")
         return typing.cast(typing.Optional["_aws_kms_18db7412.IKeyRef"], result)
@@ -3710,7 +3708,7 @@ class FileSystemProps:
 
         :default: false
 
-        :link: https://docs.aws.amazon.com/efs/latest/ug/availability-durability.html#file-system-type
+        :see: https://docs.aws.amazon.com/efs/latest/ug/availability-durability.html#file-system-type
         '''
         result = self._values.get("one_zone")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -4962,7 +4960,7 @@ class FileSystem(
         :param encrypted: Defines if the data at rest in the file system is encrypted or not. Default: - If your application has the '@aws-cdk/aws-efs:defaultEncryptionAtRest' feature flag set, the default is true, otherwise, the default is false.
         :param file_system_name: The file system's name. Default: - CDK generated name
         :param file_system_policy: File system policy is an IAM resource policy used to control NFS access to an EFS file system. Default: none
-        :param kms_key: The KMS key used for encryption. This is required to encrypt the data at rest if Default: - if 'encrypted' is true, the default key for EFS (/aws/elasticfilesystem) is used
+        :param kms_key: The KMS key used for encryption. This is required to encrypt the data at rest if ``encrypted`` is set to true. Default: - if 'encrypted' is true, the default key for EFS (/aws/elasticfilesystem) is used
         :param lifecycle_policy: A policy used by EFS lifecycle management to transition files to the Infrequent Access (IA) storage class. Default: - None. EFS will not transition files to the IA storage class.
         :param one_zone: Whether this is a One Zone file system. If enabled, ``performanceMode`` must be set to ``GENERAL_PURPOSE`` and ``vpcSubnets`` cannot be set. Default: false
         :param out_of_infrequent_access_policy: A policy used by EFS lifecycle management to transition files from Infrequent Access (IA) storage class to primary storage class. Default: - None. EFS will not transition files from IA storage to primary storage.

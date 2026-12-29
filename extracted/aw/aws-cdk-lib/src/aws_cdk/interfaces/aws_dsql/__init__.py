@@ -120,9 +120,93 @@ class _IClusterRefProxy(
 typing.cast(typing.Any, IClusterRef).__jsii_proxy_class__ = lambda : _IClusterRefProxy
 
 
+@jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_dsql.IStreamRef")
+class IStreamRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a Stream.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="streamRef")
+    def stream_ref(self) -> "StreamReference":
+        '''A reference to a Stream resource.'''
+        ...
+
+
+class _IStreamRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a Stream.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_dsql.IStreamRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="streamRef")
+    def stream_ref(self) -> "StreamReference":
+        '''A reference to a Stream resource.'''
+        return typing.cast("StreamReference", jsii.get(self, "streamRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IStreamRef).__jsii_proxy_class__ = lambda : _IStreamRefProxy
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_dsql.StreamReference",
+    jsii_struct_bases=[],
+    name_mapping={"stream_arn": "streamArn"},
+)
+class StreamReference:
+    def __init__(self, *, stream_arn: builtins.str) -> None:
+        '''A reference to a Stream resource.
+
+        :param stream_arn: The Arn of the Stream resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_dsql as interfaces_dsql
+            
+            stream_reference = interfaces_dsql.StreamReference(
+                stream_arn="streamArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__16b00e6e8875e1805ba83640a4801aa8b45b2091152d8e70fe0b5521f733b3ec)
+            check_type(argname="argument stream_arn", value=stream_arn, expected_type=type_hints["stream_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "stream_arn": stream_arn,
+        }
+
+    @builtins.property
+    def stream_arn(self) -> builtins.str:
+        '''The Arn of the Stream resource.'''
+        result = self._values.get("stream_arn")
+        assert result is not None, "Required property 'stream_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "StreamReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 __all__ = [
     "ClusterReference",
     "IClusterRef",
+    "IStreamRef",
+    "StreamReference",
 ]
 
 publication.publish()
@@ -134,5 +218,12 @@ def _typecheckingstub__70254b27bba37065a6c841ca5c55c8cf4a8f3f49499e27fe887a70772
     """Type checking stubs"""
     pass
 
-for cls in [IClusterRef]:
+def _typecheckingstub__16b00e6e8875e1805ba83640a4801aa8b45b2091152d8e70fe0b5521f733b3ec(
+    *,
+    stream_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+for cls in [IClusterRef, IStreamRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

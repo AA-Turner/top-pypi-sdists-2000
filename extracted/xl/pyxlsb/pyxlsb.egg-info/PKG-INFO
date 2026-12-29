@@ -1,12 +1,11 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: pyxlsb
-Version: 1.0.10
+Version: 1.0.11
 Summary: Excel 2007-2010 Binary Workbook (xlsb) parser
 Home-page: https://github.com/willtrnr/pyxlsb
 Author: William Turner
 Author-email: willtur.will@gmail.com
 License: LGPLv3+
-Platform: UNKNOWN
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)
 Classifier: Programming Language :: Python :: 2
@@ -17,8 +16,21 @@ Classifier: Programming Language :: Python :: 3.6
 Classifier: Programming Language :: Python :: 3.7
 Classifier: Programming Language :: Python :: 3.8
 Classifier: Programming Language :: Python :: 3.9
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
 License-File: COPYING
 License-File: COPYING.LESSER
+Dynamic: author
+Dynamic: author-email
+Dynamic: classifier
+Dynamic: description
+Dynamic: home-page
+Dynamic: license
+Dynamic: license-file
+Dynamic: summary
 
 pyxlsb
 ======
@@ -62,8 +74,15 @@ Worksheet instance.
    with wb.get_sheet('Sheet1') as sheet:
        # Do stuff with sheet
 
+Close each worksheet as well as the workbook, either with the context
+managers shown above or by calling ``close()`` on each object. Closing a
+workbook does not close worksheets that have already been opened. If opening
+a workbook or worksheet fails, its acquired resources are closed automatically.
+
 Tip: A ``sheets`` property containing the sheet names is available on
-the Workbook instance.
+the Workbook instance. Use ``wb.visible_sheets`` for the names of visible
+sheets only. Numeric indices passed to ``get_sheet`` still refer to the full
+workbook, so use sheet names when iterating over the filtered list.
 
 The ``rows()`` method will hand out an iterator to read the worksheet
 rows.
@@ -87,5 +106,3 @@ into ``datetime`` instances.
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/pyxlsb.svg
    :target: https://pypi.python.org/pypi/pyxlsb
-
-

@@ -527,11 +527,11 @@ class CertificateValidation(
 
         ACM will send validation emails to the following addresses:
 
-        admin@domain.com
-        administrator@domain.com
-        hostmaster@domain.com
-        postmaster@domain.com
-        webmaster@domain.com
+        ``admin@domain.com``
+        ``administrator@domain.com``
+        ``hostmaster@domain.com``
+        ``postmaster@domain.com``
+        ``webmaster@domain.com``
 
         For every domain that you register.
 
@@ -4336,7 +4336,7 @@ class DnsValidatedCertificate(
     Will be automatically
     validated using DNS validation against the specified Route 53 hosted zone.
 
-    :deprecated: use {@link Certificate } instead
+    :deprecated: use {@link Certificate} instead
 
     :stability: deprecated
     :resource: AWS::CertificateManager::Certificate

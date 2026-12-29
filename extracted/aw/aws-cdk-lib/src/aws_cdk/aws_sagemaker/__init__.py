@@ -5766,6 +5766,11 @@ class CfnCluster(
                         ),
                         wait_interval_in_seconds=123
                     ),
+                    drain_policy=sagemaker.CfnCluster.DrainPolicyProperty(
+                        drain_timeout_in_seconds=123,
+                        on_drain_timeout="onDrainTimeout"
+                    ),
+                    idle_wait_window_in_seconds=123,
                     patch_schedule=sagemaker.CfnCluster.PatchScheduleProperty(
                         next_patch_date="nextPatchDate"
                     )
@@ -5775,6 +5780,24 @@ class CfnCluster(
                     spot=spot
                 ),
                 current_count=123,
+                deployment_config=sagemaker.CfnCluster.DeploymentConfigProperty(
+                    auto_rollback_configuration=[sagemaker.CfnCluster.AlarmDetailsProperty(
+                        alarm_name="alarmName"
+                    )],
+                    rolling_update_policy=sagemaker.CfnCluster.RollingUpdatePolicyProperty(
+                        maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                            type="type",
+                            value=123
+                        ),
+        
+                        # the properties below are optional
+                        rollback_maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                            type="type",
+                            value=123
+                        )
+                    ),
+                    wait_interval_in_seconds=123
+                ),
                 image_id="imageId",
                 image_release_version="imageReleaseVersion",
                 instance_requirements=sagemaker.CfnCluster.InstanceRequirementsProperty(
@@ -6370,6 +6393,8 @@ class CfnCluster(
         name_mapping={
             "patching_strategy": "patchingStrategy",
             "deployment_config": "deploymentConfig",
+            "drain_policy": "drainPolicy",
+            "idle_wait_window_in_seconds": "idleWaitWindowInSeconds",
             "patch_schedule": "patchSchedule",
         },
     )
@@ -6379,14 +6404,18 @@ class CfnCluster(
             *,
             patching_strategy: builtins.str,
             deployment_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.DeploymentConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            drain_policy: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.DrainPolicyProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            idle_wait_window_in_seconds: typing.Optional[jsii.Number] = None,
             patch_schedule: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.PatchScheduleProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''The configuration for automatic patching of the instance group.
 
             Enables workload-aware, patch-level AMI updates.
 
-            :param patching_strategy: The patching strategy that determines when and how instances are patched. WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle.
+            :param patching_strategy: The patching strategy that determines when and how instances are patched. WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle. DrainFirst evicts the running pods and then patches instances in batches; it requires MaximumBatchSize in DeploymentConfig and is available only for clusters that use Amazon EKS as the orchestrator.
             :param deployment_config: The configuration to use when updating the AMI versions.
+            :param drain_policy: Specifies how pods are evicted from an instance before it is patched with the DrainFirst strategy. Valid only when PatchingStrategy is DrainFirst.
+            :param idle_wait_window_in_seconds: The maximum time, in seconds, that automatic patching waits for instances to become idle after a scheduled patch starts. Applies only to the WhenIdle and WhenAllIdle strategies. The default is 86400 (24 hours).
             :param patch_schedule: The schedule configuration for automatic patching.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-autopatchconfig.html
@@ -6420,6 +6449,11 @@ class CfnCluster(
                         ),
                         wait_interval_in_seconds=123
                     ),
+                    drain_policy=sagemaker.CfnCluster.DrainPolicyProperty(
+                        drain_timeout_in_seconds=123,
+                        on_drain_timeout="onDrainTimeout"
+                    ),
+                    idle_wait_window_in_seconds=123,
                     patch_schedule=sagemaker.CfnCluster.PatchScheduleProperty(
                         next_patch_date="nextPatchDate"
                     )
@@ -6429,12 +6463,18 @@ class CfnCluster(
                 type_hints = cached_type_hints(_typecheckingstub__04178ce69034804b23d2f808bd399bb8f6d79cecd045e1d63ca14d4bf79c231c)
                 check_type(argname="argument patching_strategy", value=patching_strategy, expected_type=type_hints["patching_strategy"])
                 check_type(argname="argument deployment_config", value=deployment_config, expected_type=type_hints["deployment_config"])
+                check_type(argname="argument drain_policy", value=drain_policy, expected_type=type_hints["drain_policy"])
+                check_type(argname="argument idle_wait_window_in_seconds", value=idle_wait_window_in_seconds, expected_type=type_hints["idle_wait_window_in_seconds"])
                 check_type(argname="argument patch_schedule", value=patch_schedule, expected_type=type_hints["patch_schedule"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "patching_strategy": patching_strategy,
             }
             if deployment_config is not None:
                 self._values["deployment_config"] = deployment_config
+            if drain_policy is not None:
+                self._values["drain_policy"] = drain_policy
+            if idle_wait_window_in_seconds is not None:
+                self._values["idle_wait_window_in_seconds"] = idle_wait_window_in_seconds
             if patch_schedule is not None:
                 self._values["patch_schedule"] = patch_schedule
 
@@ -6442,7 +6482,7 @@ class CfnCluster(
         def patching_strategy(self) -> builtins.str:
             '''The patching strategy that determines when and how instances are patched.
 
-            WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle.
+            WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle. DrainFirst evicts the running pods and then patches instances in batches; it requires MaximumBatchSize in DeploymentConfig and is available only for clusters that use Amazon EKS as the orchestrator.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-autopatchconfig.html#cfn-sagemaker-cluster-autopatchconfig-patchingstrategy
             '''
@@ -6460,6 +6500,30 @@ class CfnCluster(
             '''
             result = self._values.get("deployment_config")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.DeploymentConfigProperty"]], result)
+
+        @builtins.property
+        def drain_policy(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.DrainPolicyProperty"]]:
+            '''Specifies how pods are evicted from an instance before it is patched with the DrainFirst strategy.
+
+            Valid only when PatchingStrategy is DrainFirst.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-autopatchconfig.html#cfn-sagemaker-cluster-autopatchconfig-drainpolicy
+            '''
+            result = self._values.get("drain_policy")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.DrainPolicyProperty"]], result)
+
+        @builtins.property
+        def idle_wait_window_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The maximum time, in seconds, that automatic patching waits for instances to become idle after a scheduled patch starts.
+
+            Applies only to the WhenIdle and WhenAllIdle strategies. The default is 86400 (24 hours).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-autopatchconfig.html#cfn-sagemaker-cluster-autopatchconfig-idlewaitwindowinseconds
+            '''
+            result = self._values.get("idle_wait_window_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
 
         @builtins.property
         def patch_schedule(
@@ -7103,6 +7167,7 @@ class CfnCluster(
             "auto_patch_config": "autoPatchConfig",
             "capacity_requirements": "capacityRequirements",
             "current_count": "currentCount",
+            "deployment_config": "deploymentConfig",
             "image_id": "imageId",
             "image_release_version": "imageReleaseVersion",
             "instance_requirements": "instanceRequirements",
@@ -7130,6 +7195,7 @@ class CfnCluster(
             auto_patch_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.AutoPatchConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             capacity_requirements: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.ClusterCapacityRequirementsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             current_count: typing.Optional[jsii.Number] = None,
+            deployment_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.DeploymentConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             image_id: typing.Optional[builtins.str] = None,
             image_release_version: typing.Optional[builtins.str] = None,
             instance_requirements: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.InstanceRequirementsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -7154,6 +7220,7 @@ class CfnCluster(
             :param auto_patch_config: The configuration for automatic patching of the instance group. Enables workload-aware, patch-level AMI updates.
             :param capacity_requirements: Specifies the capacity requirements configuration for an instance group.
             :param current_count: The number of instances that are currently in the instance group of a SageMaker HyperPod cluster.
+            :param deployment_config: The configuration to use when updating the AMI versions.
             :param image_id: AMI Id to be used for launching EC2 instances - HyperPodPublicAmiId or CustomAmiId.
             :param image_release_version: The version of the HyperPod-managed AMI for the instance group, in semantic version format MAJOR.MINOR.PATCH (for example, 1.2.3). Supported only for EKS-orchestrated clusters. If omitted at creation, the latest available version is used (or the version of an existing same-architecture instance group when adding a group). Changing this value on an existing instance group triggers a software update via UpdateClusterSoftware. Automatic patching (AutoPatchConfig) and out-of-band software updates can advance the running version past this value; CloudFormation does not revert such changes and may report the property as drifted. Only an explicit change to this value in the template triggers an update.
             :param instance_requirements: The instance requirements for the instance group. Specifies a list of instance types that can be used.
@@ -7210,6 +7277,11 @@ class CfnCluster(
                             ),
                             wait_interval_in_seconds=123
                         ),
+                        drain_policy=sagemaker.CfnCluster.DrainPolicyProperty(
+                            drain_timeout_in_seconds=123,
+                            on_drain_timeout="onDrainTimeout"
+                        ),
+                        idle_wait_window_in_seconds=123,
                         patch_schedule=sagemaker.CfnCluster.PatchScheduleProperty(
                             next_patch_date="nextPatchDate"
                         )
@@ -7219,6 +7291,24 @@ class CfnCluster(
                         spot=spot
                     ),
                     current_count=123,
+                    deployment_config=sagemaker.CfnCluster.DeploymentConfigProperty(
+                        auto_rollback_configuration=[sagemaker.CfnCluster.AlarmDetailsProperty(
+                            alarm_name="alarmName"
+                        )],
+                        rolling_update_policy=sagemaker.CfnCluster.RollingUpdatePolicyProperty(
+                            maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                                type="type",
+                                value=123
+                            ),
+                
+                            # the properties below are optional
+                            rollback_maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                                type="type",
+                                value=123
+                            )
+                        ),
+                        wait_interval_in_seconds=123
+                    ),
                     image_id="imageId",
                     image_release_version="imageReleaseVersion",
                     instance_requirements=sagemaker.CfnCluster.InstanceRequirementsProperty(
@@ -7312,6 +7402,7 @@ class CfnCluster(
                 check_type(argname="argument auto_patch_config", value=auto_patch_config, expected_type=type_hints["auto_patch_config"])
                 check_type(argname="argument capacity_requirements", value=capacity_requirements, expected_type=type_hints["capacity_requirements"])
                 check_type(argname="argument current_count", value=current_count, expected_type=type_hints["current_count"])
+                check_type(argname="argument deployment_config", value=deployment_config, expected_type=type_hints["deployment_config"])
                 check_type(argname="argument image_id", value=image_id, expected_type=type_hints["image_id"])
                 check_type(argname="argument image_release_version", value=image_release_version, expected_type=type_hints["image_release_version"])
                 check_type(argname="argument instance_requirements", value=instance_requirements, expected_type=type_hints["instance_requirements"])
@@ -7338,6 +7429,8 @@ class CfnCluster(
                 self._values["capacity_requirements"] = capacity_requirements
             if current_count is not None:
                 self._values["current_count"] = current_count
+            if deployment_config is not None:
+                self._values["deployment_config"] = deployment_config
             if image_id is not None:
                 self._values["image_id"] = image_id
             if image_release_version is not None:
@@ -7431,6 +7524,17 @@ class CfnCluster(
             '''
             result = self._values.get("current_count")
             return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def deployment_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.DeploymentConfigProperty"]]:
+            '''The configuration to use when updating the AMI versions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-clusterinstancegroup.html#cfn-sagemaker-cluster-clusterinstancegroup-deploymentconfig
+            '''
+            result = self._values.get("deployment_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.DeploymentConfigProperty"]], result)
 
         @builtins.property
         def image_id(self) -> typing.Optional[builtins.str]:
@@ -8620,6 +8724,85 @@ class CfnCluster(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_sagemaker.CfnCluster.DrainPolicyProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "drain_timeout_in_seconds": "drainTimeoutInSeconds",
+            "on_drain_timeout": "onDrainTimeout",
+        },
+    )
+    class DrainPolicyProperty:
+        def __init__(
+            self,
+            *,
+            drain_timeout_in_seconds: typing.Optional[jsii.Number] = None,
+            on_drain_timeout: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Specifies how pods are evicted from an instance before it is patched with the DrainFirst strategy.
+
+            Valid only when PatchingStrategy is DrainFirst.
+
+            :param drain_timeout_in_seconds: The maximum time, in seconds, to wait for the pods on an instance to drain. The default is 3600 (1 hour).
+            :param on_drain_timeout: The action to take if the pods on an instance don't drain within DrainTimeoutInSeconds. Skip leaves the instance on the previous AMI version. Force deletes the remaining pods without respecting Pod Disruption Budgets, and then patches the instance. The default is Skip.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-drainpolicy.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_sagemaker as sagemaker
+                
+                drain_policy_property = sagemaker.CfnCluster.DrainPolicyProperty(
+                    drain_timeout_in_seconds=123,
+                    on_drain_timeout="onDrainTimeout"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__539655795673dbec07411ed41c259c74544d382887abd8108ee1b9234591ea8e)
+                check_type(argname="argument drain_timeout_in_seconds", value=drain_timeout_in_seconds, expected_type=type_hints["drain_timeout_in_seconds"])
+                check_type(argname="argument on_drain_timeout", value=on_drain_timeout, expected_type=type_hints["on_drain_timeout"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if drain_timeout_in_seconds is not None:
+                self._values["drain_timeout_in_seconds"] = drain_timeout_in_seconds
+            if on_drain_timeout is not None:
+                self._values["on_drain_timeout"] = on_drain_timeout
+
+        @builtins.property
+        def drain_timeout_in_seconds(self) -> typing.Optional[jsii.Number]:
+            '''The maximum time, in seconds, to wait for the pods on an instance to drain.
+
+            The default is 3600 (1 hour).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-drainpolicy.html#cfn-sagemaker-cluster-drainpolicy-draintimeoutinseconds
+            '''
+            result = self._values.get("drain_timeout_in_seconds")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def on_drain_timeout(self) -> typing.Optional[builtins.str]:
+            '''The action to take if the pods on an instance don't drain within DrainTimeoutInSeconds.
+
+            Skip leaves the instance on the previous AMI version. Force deletes the remaining pods without respecting Pod Disruption Budgets, and then patches the instance. The default is Skip.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-sagemaker-cluster-drainpolicy.html#cfn-sagemaker-cluster-drainpolicy-ondraintimeout
+            '''
+            result = self._values.get("on_drain_timeout")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DrainPolicyProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_sagemaker.CfnCluster.EnvironmentConfigProperty",
         jsii_struct_bases=[],
         name_mapping={"f_sx_lustre_config": "fSxLustreConfig"},
@@ -9536,6 +9719,11 @@ class CfnClusterProps:
                             ),
                             wait_interval_in_seconds=123
                         ),
+                        drain_policy=sagemaker.CfnCluster.DrainPolicyProperty(
+                            drain_timeout_in_seconds=123,
+                            on_drain_timeout="onDrainTimeout"
+                        ),
+                        idle_wait_window_in_seconds=123,
                         patch_schedule=sagemaker.CfnCluster.PatchScheduleProperty(
                             next_patch_date="nextPatchDate"
                         )
@@ -9545,6 +9733,24 @@ class CfnClusterProps:
                         spot=spot
                     ),
                     current_count=123,
+                    deployment_config=sagemaker.CfnCluster.DeploymentConfigProperty(
+                        auto_rollback_configuration=[sagemaker.CfnCluster.AlarmDetailsProperty(
+                            alarm_name="alarmName"
+                        )],
+                        rolling_update_policy=sagemaker.CfnCluster.RollingUpdatePolicyProperty(
+                            maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                                type="type",
+                                value=123
+                            ),
+            
+                            # the properties below are optional
+                            rollback_maximum_batch_size=sagemaker.CfnCluster.CapacitySizeConfigProperty(
+                                type="type",
+                                value=123
+                            )
+                        ),
+                        wait_interval_in_seconds=123
+                    ),
                     image_id="imageId",
                     image_release_version="imageReleaseVersion",
                     instance_requirements=sagemaker.CfnCluster.InstanceRequirementsProperty(
@@ -74209,6 +74415,8 @@ def _typecheckingstub__04178ce69034804b23d2f808bd399bb8f6d79cecd045e1d63ca14d4bf
     *,
     patching_strategy: builtins.str,
     deployment_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.DeploymentConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    drain_policy: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.DrainPolicyProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    idle_wait_window_in_seconds: typing.Optional[jsii.Number] = None,
     patch_schedule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.PatchScheduleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -74282,6 +74490,7 @@ def _typecheckingstub__3a19719ba9f3f785eebfbcc6ee996f6178944dfe9cbd5d5cdf73341bd
     auto_patch_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.AutoPatchConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     capacity_requirements: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.ClusterCapacityRequirementsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     current_count: typing.Optional[jsii.Number] = None,
+    deployment_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.DeploymentConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     image_id: typing.Optional[builtins.str] = None,
     image_release_version: typing.Optional[builtins.str] = None,
     instance_requirements: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.InstanceRequirementsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -74388,6 +74597,14 @@ def _typecheckingstub__823c22be7218dd1757ac713e9fc5c4758d319489b01bb6a9d4994ed72
     auto_rollback_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.AlarmDetailsProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     rolling_update_policy: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.RollingUpdatePolicyProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     wait_interval_in_seconds: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__539655795673dbec07411ed41c259c74544d382887abd8108ee1b9234591ea8e(
+    *,
+    drain_timeout_in_seconds: typing.Optional[jsii.Number] = None,
+    on_drain_timeout: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

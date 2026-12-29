@@ -8027,6 +8027,561 @@ class CfnIntegrationProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_customerprofiles_6d5083f6.IIntentDefinitionRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnIntentDefinition(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_customerprofiles.CfnIntentDefinition",
+):
+    '''Resource Type definition for AWS::CustomerProfiles::IntentDefinition.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html
+    :cloudformationResource: AWS::CustomerProfiles::IntentDefinition
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_customerprofiles as customerprofiles
+        
+        cfn_intent_definition = customerprofiles.CfnIntentDefinition(self, "MyCfnIntentDefinition",
+            domain_name="domainName",
+            intent_domain="intentDomain",
+            intents=[customerprofiles.CfnIntentDefinition.IntentConfigProperty(
+                last_search_intent_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                    enabled=False
+                ),
+                price_sensitivity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                    enabled=False
+                ),
+                upgrade_upsell_propensity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                    enabled=False
+                ),
+                web_session_summary_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                    enabled=False
+                )
+            )],
+        
+            # the properties below are optional
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )]
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        domain_name: builtins.str,
+        intent_domain: builtins.str,
+        intents: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentConfigProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::CustomerProfiles::IntentDefinition``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param domain_name: The name of the domain for which the intent definition is created.
+        :param intent_domain: The intent domain the intent definition applies to.
+        :param intents: The list of intent type configurations for this intent domain.
+        :param tags: The tags used to organize, track, or control access for this resource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__94365e92d94119a07da70894c92fba2c29a1fb48abb17240b7f2ec5884afb587)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnIntentDefinitionProps(
+            domain_name=domain_name,
+            intent_domain=intent_domain,
+            intents=intents,
+            tags=tags,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForIntentDefinition")
+    @builtins.classmethod
+    def arn_for_intent_definition(
+        cls,
+        resource: "_aws_customerprofiles_6d5083f6.IIntentDefinitionRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7b045a5e1862ea96737a2c44c1db8c4691fa0ccba2d77c713aa3e33d12cc6acb)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForIntentDefinition", [resource]))
+
+    @jsii.member(jsii_name="isCfnIntentDefinition")
+    @builtins.classmethod
+    def is_cfn_intent_definition(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnIntentDefinition.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9488e790e4c7254edc120d5105218079bea536e4258570c6f2dd600ef38df252)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnIntentDefinition", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9d1f84a091b69be5bb9b8a7139aa0e11e623e42402bf779e12478f0e18c1f22e)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__0a3e7e46ea67c8f72354e364a93e79159726fe749076e16f27994c2bf8544ed4)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrCreatedAt")
+    def attr_created_at(self) -> builtins.str:
+        '''The timestamp of when the intent definition was created.
+
+        :cloudformationAttribute: CreatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrCreatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrIntentDefinitionArn")
+    def attr_intent_definition_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the intent definition.
+
+        :cloudformationAttribute: IntentDefinitionArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrIntentDefinitionArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrLastUpdatedAt")
+    def attr_last_updated_at(self) -> builtins.str:
+        '''The timestamp of when the intent definition was last updated.
+
+        :cloudformationAttribute: LastUpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrLastUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="intentDefinitionRef")
+    def intent_definition_ref(
+        self,
+    ) -> "_aws_customerprofiles_6d5083f6.IntentDefinitionReference":
+        '''A reference to a IntentDefinition resource.'''
+        return typing.cast("_aws_customerprofiles_6d5083f6.IntentDefinitionReference", jsii.get(self, "intentDefinitionRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="domainName")
+    def domain_name(self) -> builtins.str:
+        '''The name of the domain for which the intent definition is created.'''
+        return typing.cast(builtins.str, jsii.get(self, "domainName"))
+
+    @domain_name.setter
+    def domain_name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9d00a88cc8e1a1eeede56e6bbb0c864ef193bff2297bc6c2f95f5321535d5c13)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "domainName", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="intentDomain")
+    def intent_domain(self) -> builtins.str:
+        '''The intent domain the intent definition applies to.'''
+        return typing.cast(builtins.str, jsii.get(self, "intentDomain"))
+
+    @intent_domain.setter
+    def intent_domain(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__edded72566672be7376acbc10330bd161d99e21bfc2322f5ff817f07e8d6158f)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "intentDomain", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="intents")
+    def intents(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentConfigProperty"]]]:
+        '''The list of intent type configurations for this intent domain.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentConfigProperty"]]], jsii.get(self, "intents"))
+
+    @intents.setter
+    def intents(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentConfigProperty"]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__1477ac6c3c497f0b1cfe6970fc80e753011b8092439c5f3826c9b447538b67e0)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "intents", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The tags used to organize, track, or control access for this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b82313a72910b77c80072b6c1c75daa4e803993da437df6cd2ab7d465ddbfe66)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_customerprofiles.CfnIntentDefinition.IntentConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "last_search_intent_config": "lastSearchIntentConfig",
+            "price_sensitivity_config": "priceSensitivityConfig",
+            "upgrade_upsell_propensity_config": "upgradeUpsellPropensityConfig",
+            "web_session_summary_config": "webSessionSummaryConfig",
+        },
+    )
+    class IntentConfigProperty:
+        def __init__(
+            self,
+            *,
+            last_search_intent_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentTypeConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            price_sensitivity_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentTypeConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            upgrade_upsell_propensity_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentTypeConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            web_session_summary_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentTypeConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Configuration for a single intent type within an intent domain.
+
+            Exactly one member must be set.
+
+            :param last_search_intent_config: Configuration for a single intent type.
+            :param price_sensitivity_config: Configuration for a single intent type.
+            :param upgrade_upsell_propensity_config: Configuration for a single intent type.
+            :param web_session_summary_config: Configuration for a single intent type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intentconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_customerprofiles as customerprofiles
+                
+                intent_config_property = customerprofiles.CfnIntentDefinition.IntentConfigProperty(
+                    last_search_intent_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    price_sensitivity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    upgrade_upsell_propensity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    web_session_summary_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__031c952e05252e06d4dc5f77cef6c11afba6623145c2403c543eb2a5ab22cdac)
+                check_type(argname="argument last_search_intent_config", value=last_search_intent_config, expected_type=type_hints["last_search_intent_config"])
+                check_type(argname="argument price_sensitivity_config", value=price_sensitivity_config, expected_type=type_hints["price_sensitivity_config"])
+                check_type(argname="argument upgrade_upsell_propensity_config", value=upgrade_upsell_propensity_config, expected_type=type_hints["upgrade_upsell_propensity_config"])
+                check_type(argname="argument web_session_summary_config", value=web_session_summary_config, expected_type=type_hints["web_session_summary_config"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if last_search_intent_config is not None:
+                self._values["last_search_intent_config"] = last_search_intent_config
+            if price_sensitivity_config is not None:
+                self._values["price_sensitivity_config"] = price_sensitivity_config
+            if upgrade_upsell_propensity_config is not None:
+                self._values["upgrade_upsell_propensity_config"] = upgrade_upsell_propensity_config
+            if web_session_summary_config is not None:
+                self._values["web_session_summary_config"] = web_session_summary_config
+
+        @builtins.property
+        def last_search_intent_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]]:
+            '''Configuration for a single intent type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intentconfig.html#cfn-customerprofiles-intentdefinition-intentconfig-lastsearchintentconfig
+            '''
+            result = self._values.get("last_search_intent_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]], result)
+
+        @builtins.property
+        def price_sensitivity_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]]:
+            '''Configuration for a single intent type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intentconfig.html#cfn-customerprofiles-intentdefinition-intentconfig-pricesensitivityconfig
+            '''
+            result = self._values.get("price_sensitivity_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]], result)
+
+        @builtins.property
+        def upgrade_upsell_propensity_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]]:
+            '''Configuration for a single intent type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intentconfig.html#cfn-customerprofiles-intentdefinition-intentconfig-upgradeupsellpropensityconfig
+            '''
+            result = self._values.get("upgrade_upsell_propensity_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]], result)
+
+        @builtins.property
+        def web_session_summary_config(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]]:
+            '''Configuration for a single intent type.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intentconfig.html#cfn-customerprofiles-intentdefinition-intentconfig-websessionsummaryconfig
+            '''
+            result = self._values.get("web_session_summary_config")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentTypeConfigProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IntentConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"enabled": "enabled"},
+    )
+    class IntentTypeConfigProperty:
+        def __init__(
+            self,
+            *,
+            enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
+        ) -> None:
+            '''Configuration for a single intent type.
+
+            :param enabled: Whether this intent type is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intenttypeconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_customerprofiles as customerprofiles
+                
+                intent_type_config_property = customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                    enabled=False
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3c205e2ccf36a55bdc83feeac6c0f170346090ab2a624c036ec9b91fcdff71a0)
+                check_type(argname="argument enabled", value=enabled, expected_type=type_hints["enabled"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "enabled": enabled,
+            }
+
+        @builtins.property
+        def enabled(
+            self,
+        ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
+            '''Whether this intent type is enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-customerprofiles-intentdefinition-intenttypeconfig.html#cfn-customerprofiles-intentdefinition-intenttypeconfig-enabled
+            '''
+            result = self._values.get("enabled")
+            assert result is not None, "Required property 'enabled' is missing"
+            return typing.cast(typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "IntentTypeConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_customerprofiles.CfnIntentDefinitionProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "domain_name": "domainName",
+        "intent_domain": "intentDomain",
+        "intents": "intents",
+        "tags": "tags",
+    },
+)
+class CfnIntentDefinitionProps:
+    def __init__(
+        self,
+        *,
+        domain_name: builtins.str,
+        intent_domain: builtins.str,
+        intents: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntentDefinition.IntentConfigProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnIntentDefinition``.
+
+        :param domain_name: The name of the domain for which the intent definition is created.
+        :param intent_domain: The intent domain the intent definition applies to.
+        :param intents: The list of intent type configurations for this intent domain.
+        :param tags: The tags used to organize, track, or control access for this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_customerprofiles as customerprofiles
+            
+            cfn_intent_definition_props = customerprofiles.CfnIntentDefinitionProps(
+                domain_name="domainName",
+                intent_domain="intentDomain",
+                intents=[customerprofiles.CfnIntentDefinition.IntentConfigProperty(
+                    last_search_intent_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    price_sensitivity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    upgrade_upsell_propensity_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    ),
+                    web_session_summary_config=customerprofiles.CfnIntentDefinition.IntentTypeConfigProperty(
+                        enabled=False
+                    )
+                )],
+            
+                # the properties below are optional
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )]
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4383fe23f15d5dd6de5c97d2d1cc4bca24584a73c3e33f13c7651c8b231ecedf)
+            check_type(argname="argument domain_name", value=domain_name, expected_type=type_hints["domain_name"])
+            check_type(argname="argument intent_domain", value=intent_domain, expected_type=type_hints["intent_domain"])
+            check_type(argname="argument intents", value=intents, expected_type=type_hints["intents"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain_name": domain_name,
+            "intent_domain": intent_domain,
+            "intents": intents,
+        }
+        if tags is not None:
+            self._values["tags"] = tags
+
+    @builtins.property
+    def domain_name(self) -> builtins.str:
+        '''The name of the domain for which the intent definition is created.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html#cfn-customerprofiles-intentdefinition-domainname
+        '''
+        result = self._values.get("domain_name")
+        assert result is not None, "Required property 'domain_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def intent_domain(self) -> builtins.str:
+        '''The intent domain the intent definition applies to.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html#cfn-customerprofiles-intentdefinition-intentdomain
+        '''
+        result = self._values.get("intent_domain")
+        assert result is not None, "Required property 'intent_domain' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def intents(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentConfigProperty"]]]:
+        '''The list of intent type configurations for this intent domain.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html#cfn-customerprofiles-intentdefinition-intents
+        '''
+        result = self._values.get("intents")
+        assert result is not None, "Required property 'intents' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntentDefinition.IntentConfigProperty"]]], result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''The tags used to organize, track, or control access for this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-customerprofiles-intentdefinition.html#cfn-customerprofiles-intentdefinition-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnIntentDefinitionProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_customerprofiles_6d5083f6.IObjectTypeRef, _aws_cdk_0cae9daa.ITaggable)
 class CfnObjectType(
     _aws_cdk_0cae9daa.CfnResource,
@@ -14412,6 +14967,8 @@ __all__ = [
     "CfnEventTriggerProps",
     "CfnIntegration",
     "CfnIntegrationProps",
+    "CfnIntentDefinition",
+    "CfnIntentDefinitionProps",
     "CfnObjectType",
     "CfnObjectTypeProps",
     "CfnRecommender",
@@ -15437,6 +15994,93 @@ def _typecheckingstub__52bfebce0bd12cb9d9ed6354b0627c3f2946899ecf1ba8120aa70c1e1
     scope: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
     uri: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__94365e92d94119a07da70894c92fba2c29a1fb48abb17240b7f2ec5884afb587(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    domain_name: builtins.str,
+    intent_domain: builtins.str,
+    intents: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentConfigProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7b045a5e1862ea96737a2c44c1db8c4691fa0ccba2d77c713aa3e33d12cc6acb(
+    resource: _aws_customerprofiles_6d5083f6.IIntentDefinitionRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9488e790e4c7254edc120d5105218079bea536e4258570c6f2dd600ef38df252(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9d1f84a091b69be5bb9b8a7139aa0e11e623e42402bf779e12478f0e18c1f22e(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0a3e7e46ea67c8f72354e364a93e79159726fe749076e16f27994c2bf8544ed4(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9d00a88cc8e1a1eeede56e6bbb0c864ef193bff2297bc6c2f95f5321535d5c13(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__edded72566672be7376acbc10330bd161d99e21bfc2322f5ff817f07e8d6158f(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1477ac6c3c497f0b1cfe6970fc80e753011b8092439c5f3826c9b447538b67e0(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnIntentDefinition.IntentConfigProperty]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__b82313a72910b77c80072b6c1c75daa4e803993da437df6cd2ab7d465ddbfe66(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__031c952e05252e06d4dc5f77cef6c11afba6623145c2403c543eb2a5ab22cdac(
+    *,
+    last_search_intent_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentTypeConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    price_sensitivity_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentTypeConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    upgrade_upsell_propensity_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentTypeConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    web_session_summary_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentTypeConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3c205e2ccf36a55bdc83feeac6c0f170346090ab2a624c036ec9b91fcdff71a0(
+    *,
+    enabled: typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4383fe23f15d5dd6de5c97d2d1cc4bca24584a73c3e33f13c7651c8b231ecedf(
+    *,
+    domain_name: builtins.str,
+    intent_domain: builtins.str,
+    intents: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntentDefinition.IntentConfigProperty, typing.Dict[builtins.str, typing.Any]]]]],
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

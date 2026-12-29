@@ -1350,7 +1350,7 @@ This will grant the IAM principal the specified actions onto the activity.
 to create an alarm on a particular task failing:
 
 ```python
-# task: sfn.Task
+# task: sfn.TaskStateBase
 
 cloudwatch.Alarm(self, "TaskAlarm",
     metric=task.metric_failed(),
@@ -1468,7 +1468,7 @@ log_group_key.add_to_resource_policy(cdk.aws_iam.PolicyStatement(
             "kms:EncryptionContext:aws:logs:arn": cdk.Stack.of(self).format_arn(
                 service="logs",
                 resource="log-group",
-                sep=":",
+                arn_format=cdk.ArnFormat.COLON_RESOURCE_NAME,
                 resource_name="/aws/vendedlogs/states/MyLogGroup"
             )
         }
@@ -2021,7 +2021,7 @@ class CatchProps:
 
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
 
         :exampleMetadata: fixture=_generated
@@ -2094,7 +2094,7 @@ class CatchProps:
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -2183,7 +2183,7 @@ class CfnActivity(
         :param id: Construct identifier for this resource (unique in its scope).
         :param name: The name of the activity. A name must *not* contain: - white space - brackets ``< > { } [ ]`` - wildcard characters ``? *`` - special characters ``" # % \\ ^ | ~ `` $ & , ; : /` - control characters ( ``U+0000-001F`` , ``U+007F-009F`` , ``U+FFFE-FFFF`` ) - surrogates ( ``U+D800-DFFF`` ) - invalid characters ( ``U+10FFFF`` ) To enable logging with CloudWatch Logs, the name should only contain 0-9, A-Z, a-z, - and _.
         :param encryption_configuration: Encryption configuration for the activity. Activity configuration is immutable, and resource names must be unique. To set customer managed keys for encryption, you must create a *new Activity* . If you attempt to change the configuration in your CFN template for an existing activity, you will receive an ``ActivityAlreadyExists`` exception. To update your activity to include customer managed keys, set a new activity name within your CloudFormation template.
-        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e9cac9ccbc74858ea58acc13770fdeee7b204562b53992182f500d45a5f816a2)
@@ -2533,7 +2533,7 @@ class CfnActivityProps:
 
         :param name: The name of the activity. A name must *not* contain: - white space - brackets ``< > { } [ ]`` - wildcard characters ``? *`` - special characters ``" # % \\ ^ | ~ `` $ & , ; : /` - control characters ( ``U+0000-001F`` , ``U+007F-009F`` , ``U+FFFE-FFFF`` ) - surrogates ( ``U+D800-DFFF`` ) - invalid characters ( ``U+10FFFF`` ) To enable logging with CloudWatch Logs, the name should only contain 0-9, A-Z, a-z, - and _.
         :param encryption_configuration: Encryption configuration for the activity. Activity configuration is immutable, and resource names must be unique. To set customer managed keys for encryption, you must create a *new Activity* . If you attempt to change the configuration in your CFN template for an existing activity, you will receive an ``ActivityAlreadyExists`` exception. To update your activity to include customer managed keys, set a new activity name within your CloudFormation template.
-        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-stepfunctions-activity.html
         :exampleMetadata: fixture=_generated
@@ -2615,10 +2615,9 @@ class CfnActivityProps:
     def tags(self) -> typing.Optional[typing.List["CfnActivity.TagsEntryProperty"]]:
         '''The list of tags to add to a resource.
 
-        Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-stepfunctions-activity.html#cfn-stepfunctions-activity-tags
-        :: ` .
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["CfnActivity.TagsEntryProperty"]], result)
@@ -2731,7 +2730,7 @@ class CfnStateMachine(
         :param logging_configuration: Defines what execution history events are logged and where they are logged. .. epigraph:: By default, the ``level`` is set to ``OFF`` . For more information see `Log Levels <https://docs.aws.amazon.com/step-functions/latest/dg/cloudwatch-log-level.html>`_ in the AWS Step Functions User Guide.
         :param state_machine_name: The name of the state machine. A name must *not* contain: - white space - brackets ``< > { } [ ]`` - wildcard characters ``? *`` - special characters ``" # % \\ ^ | ~ `` $ & , ; : /` - control characters ( ``U+0000-001F`` , ``U+007F-009F`` ) .. epigraph:: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.
         :param state_machine_type: Determines whether a ``STANDARD`` or ``EXPRESS`` state machine is created. The default is ``STANDARD`` . You cannot update the ``type`` of a state machine once it has been created. For more information on ``STANDARD`` and ``EXPRESS`` workflows, see `Standard Versus Express Workflows <https://docs.aws.amazon.com/step-functions/latest/dg/concepts-standard-vs-express.html>`_ in the AWS Step Functions Developer Guide.
-        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
         :param tracing_configuration: Selects whether or not the state machine's AWS X-Ray tracing is enabled.
         '''
         if __debug__:
@@ -4254,7 +4253,7 @@ class CfnStateMachineProps:
         :param logging_configuration: Defines what execution history events are logged and where they are logged. .. epigraph:: By default, the ``level`` is set to ``OFF`` . For more information see `Log Levels <https://docs.aws.amazon.com/step-functions/latest/dg/cloudwatch-log-level.html>`_ in the AWS Step Functions User Guide.
         :param state_machine_name: The name of the state machine. A name must *not* contain: - white space - brackets ``< > { } [ ]`` - wildcard characters ``? *`` - special characters ``" # % \\ ^ | ~ `` $ & , ; : /` - control characters ( ``U+0000-001F`` , ``U+007F-009F`` ) .. epigraph:: If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.
         :param state_machine_type: Determines whether a ``STANDARD`` or ``EXPRESS`` state machine is created. The default is ``STANDARD`` . You cannot update the ``type`` of a state machine once it has been created. For more information on ``STANDARD`` and ``EXPRESS`` workflows, see `Standard Versus Express Workflows <https://docs.aws.amazon.com/step-functions/latest/dg/concepts-standard-vs-express.html>`_ in the AWS Step Functions Developer Guide.
-        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        :param tags: The list of tags to add to a resource. Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
         :param tracing_configuration: Selects whether or not the state machine's AWS X-Ray tracing is enabled.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-stepfunctions-statemachine.html
@@ -4472,10 +4471,9 @@ class CfnStateMachineProps:
     def tags(self) -> typing.Optional[typing.List["CfnStateMachine.TagsEntryProperty"]]:
         '''The list of tags to add to a resource.
 
-        Tags may only contain Unicode letters, digits, white space, or these symbols: `_ . : / = + -
+        Tags may only contain Unicode letters, digits, white space, or these symbols: ``_ . : / = + - @`` .
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-stepfunctions-statemachine.html#cfn-stepfunctions-statemachine-tags
-        :: ` .
         '''
         result = self._values.get("tags")
         return typing.cast(typing.Optional[typing.List["CfnStateMachine.TagsEntryProperty"]], result)
@@ -4804,7 +4802,7 @@ class ChoiceTransitionOptions(AssignableStateOptions):
 
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param comment: An optional description for the choice transition. Default: No comment
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: infused
 
@@ -4894,7 +4892,7 @@ class ChoiceTransitionOptions(AssignableStateOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -5850,7 +5848,7 @@ class CsvHeaders(
     def use(cls, headers: typing.Sequence[builtins.str]) -> "CsvHeaders":
         '''Configures S3CsvItemReader to use the headers provided in the ``headers`` parameter.
 
-        :param headers: - List of headers.
+        :param headers: List of headers.
 
         :return: - CsvHeaders
         '''
@@ -6026,44 +6024,47 @@ class DefinitionBody(
         cls,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> "DefinitionBody":
         '''
         :param path: -
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__2e34fabd0367a0519a35d86d419baa37e6fe26ad05457e96b236a55bb8c0cc1e)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         return typing.cast("DefinitionBody", jsii.sinvoke(cls, "fromFile", [path, options]))
@@ -6478,44 +6479,47 @@ class FileDefinitionBody(
         self,
         path: builtins.str,
         *,
+        allow_external_symlinks: typing.Optional[builtins.bool] = None,
         deploy_time: typing.Optional[builtins.bool] = None,
         display_name: typing.Optional[builtins.str] = None,
         readers: typing.Optional[typing.Sequence["_aws_iam_1f54b5e8.IGrantable"]] = None,
         source_kms_key: typing.Optional["_aws_kms_18db7412.IKeyRef"] = None,
-        asset_hash: typing.Optional[builtins.str] = None,
-        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
-        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
         exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
         follow_symlinks: typing.Optional["_aws_cdk_0cae9daa.SymlinkFollowMode"] = None,
         ignore_mode: typing.Optional["_aws_cdk_0cae9daa.IgnoreMode"] = None,
+        asset_hash: typing.Optional[builtins.str] = None,
+        asset_hash_type: typing.Optional["_aws_cdk_0cae9daa.AssetHashType"] = None,
+        bundling: typing.Optional[typing.Union["_aws_cdk_0cae9daa.BundlingOptions", typing.Dict[builtins.str, typing.Any]]] = None,
     ) -> None:
         '''
         :param path: -
+        :param allow_external_symlinks: A strategy for how to handle symlinks during asset publishing. Symlinks may be materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ └──────────┘ ^ └──────────┘ | allowExternalSymlinks The handling of symlinks during the publishg operation is controlled by the ``allowExternalSymlinks`` option. Handling of symlinks during the staging operation is controlled by the ``followSymlinks`` option. The default value of ``allowExternalSymlinks`` is ``false``, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``. If ``followSymlinks`` is left unset, it behaves like "never" but it will NOT make ``allowExternalSymlinks`` true automatically. Explicitly setting this to ``true`` changes the asset hash. Default: false, unless the ``followSymlinks`` option is explicitly set to ``SymlinkFollowMode.NEVER``.
         :param deploy_time: Whether or not the asset needs to exist beyond deployment time; i.e. are copied over to a different location and not needed afterwards. Setting this property to true has an impact on the lifecycle of the asset, because we will assume that it is safe to delete after the CloudFormation deployment succeeds. For example, Lambda Function assets are copied over to Lambda during deployment. Therefore, it is not necessary to store the asset in S3, so we consider those deployTime assets. Default: false
         :param display_name: A display name for this asset. If supplied, the display name will be used in locations where the asset identifier is printed, like in the CLI progress information. If the same asset is added multiple times, the display name of the first occurrence is used. The default is the construct path of the Asset construct, with respect to the enclosing stack. If the asset is produced by a construct helper function (such as ``lambda.Code.fromAsset()``), this will look like ``MyFunction/Code``. We use the stack-relative construct path so that in the common case where you have multiple stacks with the same asset, we won't show something like ``/MyBetaStack/MyFunction/Code`` when you are actually deploying to production. Default: - Stack-relative construct path
         :param readers: A list of principals that should be able to read this asset from S3. You can use ``asset.grantRead(principal)`` to grant read permissions later. Default: - No principals that can read file asset.
         :param source_kms_key: The ARN of the KMS key used to encrypt the handler code. Default: - the default server-side encryption with Amazon S3 managed keys(SSE-S3) key will be used.
+        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
+        :param follow_symlinks: A strategy for how to handle symlinks during asset staging. Symlinks may be copied, materialized or rejected. File assets go through 2 different operations before they end up in S3, staging and publishing, which do not necessarily happen on the same machine:: ┌──────────┐ ┌──────────┐ ┌──────────┐ │ │ staging │ Cloud │ publishing │ │ │ Source │──────────▶│ Assembly │───────────▶│ S3 │ │ │ (app) │ │ (cli) │ │ └──────────┘ ^ └──────────┘ └──────────┘ | followSymlinks The ``followSymlinks`` flag controls the behavior of how symlinks are handled during the staging operation. If symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. The handling of symlinks during the publishing operation is controlled by the ``allowExternalSymlinks`` option. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
+        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         :param asset_hash: Specify a custom hash for this asset. If ``assetHashType`` is set it must be set to ``AssetHashType.CUSTOM``. For consistency, this custom hash will be SHA256 hashed and encoded as hex. The resulting hash will be the asset hash. NOTE: the hash is used in order to identify a specific revision of the asset, and used for optimizing and caching deployment activities related to this asset such as packaging, uploading to Amazon S3, etc. If you chose to customize the hash, you will need to make sure it is updated every time the asset changes, or otherwise it is possible that some deployments will not be invalidated. Default: - based on ``assetHashType``
         :param asset_hash_type: Specifies the type of hash to calculate for this asset. If ``assetHash`` is configured, this option must be ``undefined`` or ``AssetHashType.CUSTOM``. Default: - the default is ``AssetHashType.SOURCE``, but if ``assetHash`` is explicitly specified this value defaults to ``AssetHashType.CUSTOM``.
         :param bundling: Bundle the asset by executing a command in a Docker container or a custom bundling provider. The asset path will be mounted at ``/asset-input``. The Docker container is responsible for putting content at ``/asset-output``. The content at ``/asset-output`` will be zipped and used as the final asset. Default: - uploaded as-is to S3 if the asset is a regular file or a .zip file, archived into a .zip file and uploaded to S3 otherwise
-        :param exclude: File paths matching the patterns will be excluded. See ``ignoreMode`` to set the matching behavior. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, this controls the files that will be included in the copy. Files matching the ``exclude`` patterns will not be included in the copy. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the value of ``exclude`` is only meaningful if the ``assetHashType`` is set to ``AssetHashType.SOURCE``, and ignored for other asset hash types. The ``exclude`` patterns will be used to determine which files contribute to the asset, and the bundling command is skipped if the source files have not changed since the last bundling operation. **NOTE:** The bundling operation still has access to all files in the source path, regardless of the ``exclude`` patterns. It is your responsibility to ensure the ``exclude`` pattern accurately matches the files the bundling operation will *actually* access and base its final output on. For ``OUTPUT`` or ``CUSTOM`` asset hash types, the ``exclude`` pattern is ignored. Default: - nothing is excluded
-        :param follow_symlinks: A strategy for how to handle symlinks. Symlinks may be copied, materialized or rejected. Note that if symlinks are copied they should be relative; absolute symlinks will lose their meaning if the cloud assembly is moved to another machine. Without bundling When used without the ``bundling`` property, the asset is just a regular file copy operation. In that case, symlinks are materialized or blocked with respect to the ``sourcePath`` directory as they are being copied. With bundling When used with the ``bundling`` property, the asset is produced by a bundling operation. In that case, the bundling command is fully in charge of producing a set of files in an output directory, and the ``AssetStaging`` construct will never affect symlink materialization. If the ``assetHashType`` is ``AssetHashType.SOURCE``, this flag affects what the source hash is based on, and the recommended value is one of ``SymlinkFollowMode.EXTERNAL`` or ``SymlinkFollowMode.BLOCK_EXTERNAL``. If the ``SymlinkFollowMode.BLOCK_EXTERNAL`` mode is used: - symlinks pointing outside the source tree will be blocked if using ``AssetHashType.SOURCE``. - symlinks pointing outside the bundle output will be blocked. Default: SymlinkFollowMode.EXTERNAL
-        :param ignore_mode: What syntax the ``exclude`` patterns are written in. Default: - IgnoreMode.GLOB for file assets, ``IgnoreMode.DOCKER`` for image assets (requires that the ``@aws-cdk/aws-ecr-assets:dockerIgnoreSupport`` feature flag is set, which is recommended)
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__526ef9213812e76ec99bd530d4fbea7cc137d220b92525fe763d6d315362734f)
             check_type(argname="argument path", value=path, expected_type=type_hints["path"])
         options = _aws_s3_assets_2dba96fa.AssetOptions(
+            allow_external_symlinks=allow_external_symlinks,
             deploy_time=deploy_time,
             display_name=display_name,
             readers=readers,
             source_kms_key=source_kms_key,
-            asset_hash=asset_hash,
-            asset_hash_type=asset_hash_type,
-            bundling=bundling,
             exclude=exclude,
             follow_symlinks=follow_symlinks,
             ignore_mode=ignore_mode,
+            asset_hash=asset_hash,
+            asset_hash_type=asset_hash_type,
+            bundling=bundling,
         )
 
         jsii.create(self.__class__, self, [path, options])
@@ -7827,16 +7831,18 @@ class InputType(enum.Enum):
     valid JSON text: standalone, quote-delimited strings; objects; arrays; numbers; Boolean values; and null.
 
     example: ``literal string``
-    example: {"json": "encoded"}
+    example: ``{"json": "encoded"}``
     '''
     OBJECT = "OBJECT"
     '''Use an object which may contain Data and Context fields as object values, if desired.
 
-    example:
-    {
-    literal: 'literal',
-    SomeInput: sfn.JsonPath.stringAt('$.someField')
-    }
+    Example::
+
+       example:
+       {
+        literal: 'literal',
+        SomeInput: sfn.JsonPath.stringAt('$.someField')
+       }
 
     :see: https://docs.aws.amazon.com/step-functions/latest/dg/input-output-contextobject.html
     '''
@@ -7862,7 +7868,7 @@ class IntegrationPattern(enum.Enum):
                 "version": "0.2",
                 "phases": {
                     "build": {
-                        "commands": ["echo \"Hello, CodeBuild!\""
+                        "commands": ["echo \\"Hello, CodeBuild!\\""
                         ]
                     }
                 }
@@ -8796,8 +8802,8 @@ class JsonPathCommonOptions:
     ) -> None:
         '''Option properties for JSONPath state.
 
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
 
         :exampleMetadata: fixture=_generated
 
@@ -8827,7 +8833,7 @@ class JsonPathCommonOptions:
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -8839,7 +8845,7 @@ class JsonPathCommonOptions:
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -8867,7 +8873,7 @@ class JsonataCommonOptions:
     def __init__(self, *, outputs: typing.Any = None) -> None:
         '''Option properties for JSONata state.
 
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: fixture=_generated
 
@@ -8897,7 +8903,7 @@ class JsonataCommonOptions:
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -8933,7 +8939,7 @@ class JsonataStateOptions(JsonataCommonOptions):
     ) -> None:
         '''Option properties for JSONata task state.
 
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: - No arguments
 
         :exampleMetadata: fixture=_generated
@@ -8969,7 +8975,7 @@ class JsonataStateOptions(JsonataCommonOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -9158,8 +9164,8 @@ class MapBaseJsonPathOptions(JsonPathCommonOptions):
     ) -> None:
         '''Base properties for defining a Map state that using JSONPath.
 
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -9213,7 +9219,7 @@ class MapBaseJsonPathOptions(JsonPathCommonOptions):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -9225,7 +9231,7 @@ class MapBaseJsonPathOptions(JsonPathCommonOptions):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -9308,7 +9314,7 @@ class MapBaseJsonataOptions(JsonataCommonOptions):
     ) -> None:
         '''Base properties for defining a Map state that using JSONata.
 
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
 
         :exampleMetadata: fixture=_generated
@@ -9344,7 +9350,7 @@ class MapBaseJsonataOptions(JsonataCommonOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -9900,7 +9906,7 @@ class ResultWriter(
 ):
     '''(deprecated) Configuration for writing Distributed Map state results to S3.
 
-    :deprecated: use {@link ResultWriterV2 } instead
+    :deprecated: use {@link ResultWriterV2} instead
 
     :stability: deprecated
     :exampleMetadata: fixture=_generated
@@ -10002,7 +10008,7 @@ class ResultWriterProps:
         :param bucket: (deprecated) S3 Bucket in which to save Map Run results.
         :param prefix: (deprecated) S3 prefix in which to save Map Run results. Default: - No prefix
 
-        :deprecated: use {@link ResultWriterV2Props } instead
+        :deprecated: use {@link ResultWriterV2Props} instead
 
         :stability: deprecated
         :exampleMetadata: fixture=_generated
@@ -11427,11 +11433,11 @@ class State(
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: - No arguments
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__095d7fa7ac65d852ef7641274fbdf11368859faad0abca011b7a488dead935f0)
@@ -11554,7 +11560,7 @@ class State(
         :param condition: -
         :param next: -
         :param comment: An optional description for the choice transition. Default: No comment
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         '''
         if __debug__:
@@ -13060,9 +13066,9 @@ class StateMachineFragment(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         options = SingleStateOptions(
             prefix_states=prefix_states,
@@ -13650,9 +13656,9 @@ class StateProps(
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: - No arguments
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
@@ -13765,7 +13771,7 @@ class StateProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -13777,7 +13783,7 @@ class StateProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -13791,7 +13797,7 @@ class StateProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -14254,9 +14260,9 @@ class Succeed(
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__e35ef3ad1b65975090819e8b098b2b754472124db44d9bf100117c9f3c97b861)
@@ -14294,7 +14300,7 @@ class Succeed(
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9afc6dce18affe9bf6de73b049f8cdbc1dfa76a369d5c36d598f3e7e8d8c2a78)
@@ -14331,8 +14337,8 @@ class Succeed(
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8b85a006837f0d3f6f3e93059130b91db0b3ac80dd18c321a8f75b94b109981d)
@@ -14395,8 +14401,8 @@ class SucceedJsonPathProps(StateBaseProps, JsonPathCommonOptions):
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
 
         :exampleMetadata: fixture=_generated
 
@@ -14468,7 +14474,7 @@ class SucceedJsonPathProps(StateBaseProps, JsonPathCommonOptions):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -14480,7 +14486,7 @@ class SucceedJsonPathProps(StateBaseProps, JsonPathCommonOptions):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -14523,7 +14529,7 @@ class SucceedJsonataProps(StateBaseProps, JsonataCommonOptions):
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: fixture=_generated
 
@@ -14595,7 +14601,7 @@ class SucceedJsonataProps(StateBaseProps, JsonataCommonOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -14645,9 +14651,9 @@ class SucceedProps(StateBaseProps, JsonPathCommonOptions, JsonataCommonOptions):
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: fixture=_generated
 
@@ -14725,7 +14731,7 @@ class SucceedProps(StateBaseProps, JsonPathCommonOptions, JsonataCommonOptions):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -14737,7 +14743,7 @@ class SucceedProps(StateBaseProps, JsonPathCommonOptions, JsonataCommonOptions):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -14751,7 +14757,7 @@ class SucceedProps(StateBaseProps, JsonPathCommonOptions, JsonataCommonOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -15100,9 +15106,9 @@ class TaskStateBase(
         :param task_timeout: Timeout for the task. [disable-awslint:duration-prop-type] is needed because all props interface in aws-stepfunctions-tasks extend this interface Default: - None
         :param timeout: (deprecated) Timeout for the task. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8030332c4c85b7a6f12c27dd03b5ae36fd9b38ad46888955d3d5325978e42311)
@@ -15146,7 +15152,7 @@ class TaskStateBase(
         :param handler: -
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
         '''
         if __debug__:
@@ -16024,9 +16030,9 @@ class TaskStateBaseProps(
         :param task_timeout: Timeout for the task. [disable-awslint:duration-prop-type] is needed because all props interface in aws-stepfunctions-tasks extend this interface Default: - None
         :param timeout: (deprecated) Timeout for the task. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
 
@@ -16250,7 +16256,7 @@ class TaskStateBaseProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -16262,7 +16268,7 @@ class TaskStateBaseProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -16276,7 +16282,7 @@ class TaskStateBaseProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -16387,8 +16393,8 @@ class TaskStateJsonPathBaseProps(
         :param task_timeout: Timeout for the task. [disable-awslint:duration-prop-type] is needed because all props interface in aws-stepfunctions-tasks extend this interface Default: - None
         :param timeout: (deprecated) Timeout for the task. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
 
@@ -16607,7 +16613,7 @@ class TaskStateJsonPathBaseProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -16619,7 +16625,7 @@ class TaskStateJsonPathBaseProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -16721,7 +16727,7 @@ class TaskStateJsonataBaseProps(
         :param task_timeout: Timeout for the task. [disable-awslint:duration-prop-type] is needed because all props interface in aws-stepfunctions-tasks extend this interface Default: - None
         :param timeout: (deprecated) Timeout for the task. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: fixture=_generated
 
@@ -16926,7 +16932,7 @@ class TaskStateJsonataBaseProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -17203,7 +17209,7 @@ class Wait(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__6ce7e92d27cc21ab1595aa12f104b39b8988bdfa798297052a477220981a35de)
@@ -17246,8 +17252,8 @@ class Wait(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8d1dfc65700e45915a3357feb4396c4d8d3fac1720c1ef0a8462e0fce431a3f8)
@@ -17328,8 +17334,8 @@ class WaitJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param time: Wait duration.
 
         :exampleMetadata: fixture=_generated
@@ -17430,7 +17436,7 @@ class WaitJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -17442,7 +17448,7 @@ class WaitJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -17497,7 +17503,7 @@ class WaitJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOpti
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param time: Wait duration.
 
         :exampleMetadata: infused
@@ -17587,7 +17593,7 @@ class WaitJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOpti
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -18796,9 +18802,9 @@ class Chain(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.aws_stepfunctions.Ch
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__468194d7b14012a289ab0c26efcba49fbd09832b9f87d79467e6334c81f8495e)
@@ -18950,9 +18956,9 @@ class Choice(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__29c27d2454927afdcf01784360c45c98368486d465f54265c1199aa70baaae72)
@@ -18994,7 +19000,7 @@ class Choice(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0b7bfe6f6dbd821fe792204d2ac1e45b3b8ad078881ca628ec7ffdff044e6c3d)
@@ -19035,8 +19041,8 @@ class Choice(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9b7944b03a9d9e389224726e19efedeb36d908eeb8fb69286f5b1678f2249111)
@@ -19117,7 +19123,7 @@ class Choice(
         :param condition: -
         :param next: -
         :param comment: An optional description for the choice transition. Default: No comment
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         '''
         if __debug__:
@@ -19170,8 +19176,8 @@ class ChoiceJsonPathProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
 
         :exampleMetadata: fixture=_generated
 
@@ -19264,7 +19270,7 @@ class ChoiceJsonPathProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -19276,7 +19282,7 @@ class ChoiceJsonPathProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -19322,7 +19328,7 @@ class ChoiceJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOp
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: fixture=_generated
 
@@ -19414,7 +19420,7 @@ class ChoiceJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOp
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -19477,9 +19483,9 @@ class ChoiceProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: infused
 
@@ -19568,7 +19574,7 @@ class ChoiceProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -19580,7 +19586,7 @@ class ChoiceProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -19594,7 +19600,7 @@ class ChoiceProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -19723,7 +19729,7 @@ class CustomState(
         :param handler: -
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
         '''
         if __debug__:
@@ -19938,8 +19944,8 @@ class DistributedMapJsonPathProps(
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -19949,7 +19955,7 @@ class DistributedMapJsonPathProps(
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_count_path: ToleratedFailureCountPath. Number of failed items to tolerate in a Map Run, as JsonPath Default: - No toleratedFailureCountPath
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
@@ -20182,7 +20188,7 @@ class DistributedMapJsonPathProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -20194,7 +20200,7 @@ class DistributedMapJsonPathProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -20301,7 +20307,7 @@ class DistributedMapJsonPathProps(
 
         :default: - No resultWriter
 
-        :deprecated: Use {@link resultWriterV2 }
+        :deprecated: Use {@link resultWriterV2}
 
         :stability: deprecated
         '''
@@ -20310,7 +20316,7 @@ class DistributedMapJsonPathProps(
 
     @builtins.property
     def result_writer_v2(self) -> typing.Optional["ResultWriterV2"]:
-        '''Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);
+        '''Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``.
 
         :default: - No resultWriterV2
         '''
@@ -20430,14 +20436,14 @@ class DistributedMapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataO
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param item_batcher: Specifies to process a group of items in a single child workflow execution. Default: - No itemBatcher
         :param item_reader: ItemReader. Configuration for where to read items dataset in S3 to iterate Default: - No itemReader
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
 
@@ -20645,7 +20651,7 @@ class DistributedMapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataO
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -20714,7 +20720,7 @@ class DistributedMapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataO
 
         :default: - No resultWriter
 
-        :deprecated: Use {@link resultWriterV2 }
+        :deprecated: Use {@link resultWriterV2}
 
         :stability: deprecated
         '''
@@ -20723,7 +20729,7 @@ class DistributedMapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataO
 
     @builtins.property
     def result_writer_v2(self) -> typing.Optional["ResultWriterV2"]:
-        '''Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);
+        '''Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``.
 
         :default: - No resultWriterV2
         '''
@@ -21406,8 +21412,8 @@ class JsonPathStateProps(StateBaseProps, JsonPathCommonOptions, AssignableStateO
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -21509,7 +21515,7 @@ class JsonPathStateProps(StateBaseProps, JsonPathCommonOptions, AssignableStateO
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -21521,7 +21527,7 @@ class JsonPathStateProps(StateBaseProps, JsonPathCommonOptions, AssignableStateO
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -21620,7 +21626,7 @@ class JsonataStateProps(StateBaseProps, JsonataStateOptions, AssignableStateOpti
         :param comment: A comment describing this state. Default: No comment
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: - No arguments
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
 
@@ -21706,7 +21712,7 @@ class JsonataStateProps(StateBaseProps, JsonataStateOptions, AssignableStateOpti
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -21807,9 +21813,9 @@ class MapBase(
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__0d25d492eb753f17d954200a30dfae328a6f5710335312d1b5ffe0113a9ded82)
@@ -21965,13 +21971,13 @@ class MapBaseProps(
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
 
         :exampleMetadata: fixture=_generated
@@ -22167,7 +22173,7 @@ class MapBaseProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -22179,7 +22185,7 @@ class MapBaseProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -22243,7 +22249,7 @@ class MapBaseProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -22325,8 +22331,8 @@ class MapJsonPathProps(StateBaseProps, MapBaseOptions, MapBaseJsonPathOptions):
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -22523,7 +22529,7 @@ class MapJsonPathProps(StateBaseProps, MapBaseOptions, MapBaseJsonPathOptions):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -22535,7 +22541,7 @@ class MapJsonPathProps(StateBaseProps, MapBaseOptions, MapBaseJsonPathOptions):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -22664,7 +22670,7 @@ class MapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataOptions):
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param parameters: (deprecated) The JSON that you want to override your default iteration input (mutually exclusive with ``itemSelector``). Default: $
 
@@ -22843,7 +22849,7 @@ class MapJsonataProps(StateBaseProps, MapBaseOptions, MapBaseJsonataOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -22946,13 +22952,13 @@ class MapProps(MapBaseProps, MapBaseOptions):
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param parameters: (deprecated) The JSON that you want to override your default iteration input (mutually exclusive with ``itemSelector``). Default: $
 
@@ -23131,7 +23137,7 @@ class MapProps(MapBaseProps, MapBaseOptions):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -23143,7 +23149,7 @@ class MapProps(MapBaseProps, MapBaseOptions):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -23207,7 +23213,7 @@ class MapProps(MapBaseProps, MapBaseOptions):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -23327,9 +23333,9 @@ class Parallel(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__94610eed4635a69c6d4a92818527e6ecdf15561092c488fb6caa8d8ec9778a22)
@@ -23379,7 +23385,7 @@ class Parallel(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8ab5c7926073a19b65955afd1d2f4226f739dabf27b935be372e4e09ec97fc50)
@@ -23429,8 +23435,8 @@ class Parallel(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__59516f88fca1f12471673842bc69a84f5bc6f1e5e9870f37ee194215ed330993)
@@ -23468,7 +23474,7 @@ class Parallel(
         :param handler: -
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
         '''
         if __debug__:
@@ -23612,8 +23618,8 @@ class ParallelJsonPathProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
@@ -23727,7 +23733,7 @@ class ParallelJsonPathProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -23739,7 +23745,7 @@ class ParallelJsonPathProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -23830,7 +23836,7 @@ class ParallelJsonataProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: No arguments
 
         :exampleMetadata: fixture=_generated
@@ -23930,7 +23936,7 @@ class ParallelJsonataProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -24012,9 +24018,9 @@ class ParallelProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: No arguments
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -24141,7 +24147,7 @@ class ParallelProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24153,7 +24159,7 @@ class ParallelProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24167,7 +24173,7 @@ class ParallelProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -24290,9 +24296,9 @@ class Pass(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__d42bf3e652e85f6ec94972b87e3cd78f4420b89e56b719dae3323e4b9c485f2f)
@@ -24336,7 +24342,7 @@ class Pass(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c10073006e04856963845c2c846e8bbcf25a2b6f1f56137b0daae3f7bc8d228b)
@@ -24382,8 +24388,8 @@ class Pass(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__1c6be544f0ce581a2bea0cc42522271d4fed2f2d8820384680ba9c1240a9d9f5)
@@ -24470,8 +24476,8 @@ class PassJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result: If given, treat as the result of this operation. Can be used to inject or replace the current execution state. Default: No injected result
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -24580,7 +24586,7 @@ class PassJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24592,7 +24598,7 @@ class PassJsonPathProps(StateBaseProps, AssignableStateOptions, JsonPathCommonOp
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24672,7 +24678,7 @@ class PassJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOpti
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :exampleMetadata: infused
 
@@ -24768,7 +24774,7 @@ class PassJsonataProps(StateBaseProps, AssignableStateOptions, JsonataCommonOpti
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -24837,9 +24843,9 @@ class PassProps(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result: If given, treat as the result of this operation. Can be used to inject or replace the current execution state. Default: No injected result
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -24951,7 +24957,7 @@ class PassProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24963,7 +24969,7 @@ class PassProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -24977,7 +24983,7 @@ class PassProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -25226,9 +25232,9 @@ class SingleStateOptions(ParallelProps):
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param arguments: Parameters pass a collection of key-value pairs, either static values or JSONata expressions that select from the input. Default: No arguments
         :param parameters: Parameters pass a collection of key-value pairs, either static values or JSONPath expressions that select from the input. Default: No parameters
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
@@ -25365,7 +25371,7 @@ class SingleStateOptions(ParallelProps):
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -25377,7 +25383,7 @@ class SingleStateOptions(ParallelProps):
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -25391,7 +25397,7 @@ class SingleStateOptions(ParallelProps):
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -25557,7 +25563,7 @@ class DistributedMap(
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_count_path: ToleratedFailureCountPath. Number of failed items to tolerate in a Map Run, as JsonPath Default: - No toleratedFailureCountPath
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
@@ -25575,9 +25581,9 @@ class DistributedMap(
         :param query_language: The name of the query language used by the state. If the state does not contain a ``queryLanguage`` field, then it will use the query language specified in the top-level ``queryLanguage`` field. Default: - JSONPath
         :param state_name: Optional name for this state. Default: - The construct ID will be used as state name
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__64f7d4222fc9728237ee261157ec268cfd8f396c371bc6402ec7a1a4ea42917d)
@@ -25670,7 +25676,7 @@ class DistributedMap(
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
         :param comment: A comment describing this state. Default: No comment
@@ -25682,7 +25688,7 @@ class DistributedMap(
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :see: https://docs.aws.amazon.com/step-functions/latest/dg/concepts-asl-use-map-state-distributed.html
         '''
@@ -25763,7 +25769,7 @@ class DistributedMap(
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_count_path: ToleratedFailureCountPath. Number of failed items to tolerate in a Map Run, as JsonPath Default: - No toleratedFailureCountPath
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
@@ -25780,8 +25786,8 @@ class DistributedMap(
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
 
         :see: https://docs.aws.amazon.com/step-functions/latest/dg/concepts-asl-use-map-state-distributed.html
         '''
@@ -25836,7 +25842,7 @@ class DistributedMap(
         :param handler: -
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
         '''
         if __debug__:
@@ -26018,20 +26024,20 @@ class DistributedMapProps(
         :param jsonata_item_selector: Jsonata expression that evaluates to a JSON array to override your default iteration input (mutually exclusive with ``parameters`` and ``itemSelector``). Example value: ``{% {\\"foo\\": \\"foo\\", \\"input\\": $states.input} %}`` Default: $
         :param jsonata_max_concurrency: JSONata expression for MaxConcurrency. A JSONata expression that evaluates to an integer, specifying the maximum concurrency dynamically. Mutually exclusive with ``maxConcurrency`` and ``maxConcurrencyPath``. Example value: ``{% $states.input.maxConcurrency %}`` Default: - full concurrency
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
         :param items_path: JSONPath expression to select the array to iterate over. Default: $
         :param max_concurrency_path: MaxConcurrencyPath. A JsonPath that specifies the maximum concurrency dynamically from the state input. Default: - full concurrency
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param item_batcher: Specifies to process a group of items in a single child workflow execution. Default: - No itemBatcher
         :param item_reader: ItemReader. Configuration for where to read items dataset in S3 to iterate Default: - No itemReader
         :param label: Label. Unique name for the Distributed Map state added to each Map Run Default: - No label
         :param map_execution_type: MapExecutionType. The execution type of the distributed map state This property overwrites ProcessorConfig.executionType Default: StateMachineType.STANDARD
         :param result_writer: (deprecated) Configuration for S3 location in which to save Map Run results. Default: - No resultWriter
-        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true); Default: - No resultWriterV2
+        :param result_writer_v2: Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``. Default: - No resultWriterV2
         :param tolerated_failure_count: ToleratedFailureCount. Number of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailureCount
         :param tolerated_failure_count_path: ToleratedFailureCountPath. Number of failed items to tolerate in a Map Run, as JsonPath Default: - No toleratedFailureCountPath
         :param tolerated_failure_percentage: ToleratedFailurePercentage. Percentage of failed items to tolerate in a Map Run, as static number Default: - No toleratedFailurePercentage
@@ -26240,7 +26246,7 @@ class DistributedMapProps(
         '''JSONPath expression to select part of the state to be the input to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        input to be the empty object {}.
+        input to be the empty object ``{}``.
 
         :default: $
         '''
@@ -26252,7 +26258,7 @@ class DistributedMapProps(
         '''JSONPath expression to select part of the state to be the output to this state.
 
         May also be the special value JsonPath.DISCARD, which will cause the effective
-        output to be the empty object {}.
+        output to be the empty object ``{}``.
 
         :default: $
         '''
@@ -26316,7 +26322,7 @@ class DistributedMapProps(
         When specified, the value overrides the state output default.
         The output field accepts any JSON value (object, array, string, number, boolean, null).
         Any string value, including those inside objects or arrays,
-        will be evaluated as JSONata if surrounded by {% %} characters.
+        will be evaluated as JSONata if surrounded by ``{% %}`` characters.
         Output also accepts a JSONata expression directly.
 
         :default: - $states.result or $states.errorOutput
@@ -26385,7 +26391,7 @@ class DistributedMapProps(
 
         :default: - No resultWriter
 
-        :deprecated: Use {@link resultWriterV2 }
+        :deprecated: Use {@link resultWriterV2}
 
         :stability: deprecated
         '''
@@ -26394,7 +26400,7 @@ class DistributedMapProps(
 
     @builtins.property
     def result_writer_v2(self) -> typing.Optional["ResultWriterV2"]:
-        '''Configuration for S3 location in which to save Map Run results Enable "@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2" feature in the context to use resultWriterV2 Example: stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);
+        '''Configuration for S3 location in which to save Map Run results Enable ``"@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2"`` feature in the context to use resultWriterV2 Example: ``stack.node.setContext("@aws-cdk/aws-stepfunctions:useDistributedMapResultWriterV2", true);``.
 
         :default: - No resultWriterV2
         '''
@@ -26531,9 +26537,9 @@ class Map(
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__78d28fbd908923a38f00f8f82b2387552ae3a53fe5d860d66d336f49ba4c36c1)
@@ -26600,7 +26606,7 @@ class Map(
         :param max_concurrency: MaxConcurrency. An upper bound on the number of iterations you want running at once. Default: - full concurrency
         :param items: The array that the Map state will iterate over. Default: - The state input as is.
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
 
         :see: https://docs.aws.amazon.com/step-functions/latest/dg/amazon-states-language-map-state.html
         '''
@@ -26670,8 +26676,8 @@ class Map(
         :param result_path: JSONPath expression to indicate where to inject the state's output. May also be the special value JsonPath.DISCARD, which will cause the state's input to become its output. Default: $
         :param result_selector: The JSON that will replace the state's raw result and become the effective result before ResultPath is applied. You can use ResultSelector to create a payload with values that are static or selected from the state's raw result. Default: - None
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
-        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object {}. Default: $
-        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object {}. Default: $
+        :param input_path: JSONPath expression to select part of the state to be the input to this state. May also be the special value JsonPath.DISCARD, which will cause the effective input to be the empty object ``{}``. Default: $
+        :param output_path: JSONPath expression to select part of the state to be the output to this state. May also be the special value JsonPath.DISCARD, which will cause the effective output to be the empty object ``{}``. Default: $
 
         :see: https://docs.aws.amazon.com/step-functions/latest/dg/amazon-states-language-map-state.html
         '''
@@ -26717,7 +26723,7 @@ class Map(
         :param handler: -
         :param assign: Workflow variables to store in this step. Using workflow variables, you can store data in a step and retrieve that data in future steps. Default: - Not assign variables
         :param errors: Errors to recover from by going to the given state. A list of error strings to retry, which can be either predefined errors (for example Errors.NoChoiceMatched) or a self-defined error. Default: All errors
-        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by {% %} characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
+        :param outputs: This option for JSONata only. When you use JSONPath, then the state ignores this property. Used to specify and transform output from the state. When specified, the value overrides the state output default. The output field accepts any JSON value (object, array, string, number, boolean, null). Any string value, including those inside objects or arrays, will be evaluated as JSONata if surrounded by ``{% %}`` characters. Output also accepts a JSONata expression directly. Default: - $states.result or $states.errorOutput
         :param result_path: JSONPath expression to indicate where to inject the error data. May also be the special value JsonPath.DISCARD, which will cause the error data to be discarded. Default: $
         '''
         if __debug__:
@@ -27781,16 +27787,17 @@ def _typecheckingstub__e7c2a13855ce583fafff8ce021d579ed3a8ce8c50b9af46c8d3378144
 def _typecheckingstub__2e34fabd0367a0519a35d86d419baa37e6fe26ad05457e96b236a55bb8c0cc1e(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -27852,16 +27859,17 @@ def _typecheckingstub__3d3d657b8055d48ebc198eb4602747aafd8a12d895196df4b25610da1
 def _typecheckingstub__526ef9213812e76ec99bd530d4fbea7cc137d220b92525fe763d6d315362734f(
     path: builtins.str,
     *,
+    allow_external_symlinks: typing.Optional[builtins.bool] = None,
     deploy_time: typing.Optional[builtins.bool] = None,
     display_name: typing.Optional[builtins.str] = None,
     readers: typing.Optional[typing.Sequence[_aws_iam_1f54b5e8.IGrantable]] = None,
     source_kms_key: typing.Optional[_aws_kms_18db7412.IKeyRef] = None,
-    asset_hash: typing.Optional[builtins.str] = None,
-    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
-    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
     exclude: typing.Optional[typing.Sequence[builtins.str]] = None,
     follow_symlinks: typing.Optional[_aws_cdk_0cae9daa.SymlinkFollowMode] = None,
     ignore_mode: typing.Optional[_aws_cdk_0cae9daa.IgnoreMode] = None,
+    asset_hash: typing.Optional[builtins.str] = None,
+    asset_hash_type: typing.Optional[_aws_cdk_0cae9daa.AssetHashType] = None,
+    bundling: typing.Optional[typing.Union[_aws_cdk_0cae9daa.BundlingOptions, typing.Dict[builtins.str, typing.Any]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

@@ -216,6 +216,1773 @@ else:
     _constructs_77d1e7e8 = _LazyImport("constructs")
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_observabilityadmin_3e93009d.IConnectorRef, _aws_cdk_0cae9daa.ITaggableV2)
+class CfnConnector(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector",
+):
+    '''Creates a CloudWatch Observability Admin connector, which collects telemetry from another cloud provider into CloudWatch.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html
+    :cloudformationResource: AWS::ObservabilityAdmin::Connector
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        from aws_cdk import CfnTag
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_observabilityadmin as observabilityadmin
+        
+        # all: Any
+        
+        cfn_connector = observabilityadmin.CfnConnector(self, "MyCfnConnector",
+            connector_configuration=observabilityadmin.CfnConnector.ConnectorConfigurationProperty(
+                azure=observabilityadmin.CfnConnector.AzureConnectorConfigurationProperty(
+                    client_identifier="clientIdentifier",
+                    tenant_identifier="tenantIdentifier"
+                )
+            ),
+            name="name",
+            role_arn="roleArn",
+        
+            # the properties below are optional
+            tags=[CfnTag(
+                key="key",
+                value="value"
+            )],
+            telemetry_manifest=observabilityadmin.CfnConnector.TelemetryManifestProperty(
+                source=observabilityadmin.CfnConnector.TelemetryManifestSourceProperty(
+                    azure=[observabilityadmin.CfnConnector.AzureScopeItemProperty(
+                        scope=observabilityadmin.CfnConnector.AzureScopeProperty(
+                            regions=["regions"],
+                            resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                                region="region",
+                                resource_ids=["resourceIds"]
+                            )],
+                            resource_types=["resourceTypes"],
+                            subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                                all=all,
+                                ids=["ids"]
+                            ),
+                            tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                                key="key",
+                                values=["values"]
+                            )]
+                        ),
+                        telemetry_types=["telemetryTypes"]
+                    )]
+                ),
+        
+                # the properties below are optional
+                infrastructure=observabilityadmin.CfnConnector.TelemetryManifestInfrastructureProperty(
+                    azure=observabilityadmin.CfnConnector.AzureInfrastructureProperty(
+                        event_hubs=[observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                            partition_count=123,
+                            tier="tier"
+                        )],
+                        flow_logs=observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                            aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                                retention_days=123
+                            ),
+                            customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                                storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                                    region="region",
+                                    storage_account_ids=["storageAccountIds"]
+                                )]
+                            )
+                        ),
+                        subscription_id="subscriptionId"
+                    )
+                )
+            )
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        connector_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.ConnectorConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        name: builtins.str,
+        role_arn: builtins.str,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        telemetry_manifest: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.TelemetryManifestProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Create a new ``AWS::ObservabilityAdmin::Connector``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param connector_configuration: The provider-specific configuration of the connector.
+        :param name: The name of the connector.
+        :param role_arn: The ARN of the IAM role the connector uses.
+        :param tags: An array of key-value pairs to apply to this resource.
+        :param telemetry_manifest: Which Azure telemetry the connector collects, and the Azure infrastructure that carries it.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__13e176f56dd5b9fdcb690660389691760b267b0b3c1bbb1db750c44fa6c5e8db)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnConnectorProps(
+            connector_configuration=connector_configuration,
+            name=name,
+            role_arn=role_arn,
+            tags=tags,
+            telemetry_manifest=telemetry_manifest,
+        )
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="arnForConnector")
+    @builtins.classmethod
+    def arn_for_connector(
+        cls,
+        resource: "_aws_observabilityadmin_3e93009d.IConnectorRef",
+    ) -> builtins.str:
+        '''
+        :param resource: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__bd87a7488acc3aac99fd654c21c9a84fe56550cd8c53f5b4c435102eafcb4d17)
+            check_type(argname="argument resource", value=resource, expected_type=type_hints["resource"])
+        return typing.cast(builtins.str, jsii.sinvoke(cls, "arnForConnector", [resource]))
+
+    @jsii.member(jsii_name="isCfnConnector")
+    @builtins.classmethod
+    def is_cfn_connector(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnConnector.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d6a0290e5e6a890b6096762f76532ff92106daff3bb21004f73f40e80b3c20a7)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnConnector", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ebf848e8dd5b2ae155bde59a72ae5a4d187270acfc87e0514e665620e6f5a86f)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4323272ea5bf5640d8b391f0d6bb66149b288544a3de1b4cc1a29f83bbf9843a)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrArn")
+    def attr_arn(self) -> builtins.str:
+        '''The ARN of the connector.
+
+        :cloudformationAttribute: Arn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrArn"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrProvider")
+    def attr_provider(self) -> builtins.str:
+        '''The cloud provider of the connector.
+
+        :cloudformationAttribute: Provider
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrProvider"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cdkTagManager")
+    def cdk_tag_manager(self) -> "_aws_cdk_0cae9daa.TagManager":
+        '''Tag Manager which manages the tags for this resource.'''
+        return typing.cast("_aws_cdk_0cae9daa.TagManager", jsii.get(self, "cdkTagManager"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="connectorRef")
+    def connector_ref(self) -> "_aws_observabilityadmin_3e93009d.ConnectorReference":
+        '''A reference to a Connector resource.'''
+        return typing.cast("_aws_observabilityadmin_3e93009d.ConnectorReference", jsii.get(self, "connectorRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="connectorConfiguration")
+    def connector_configuration(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ConnectorConfigurationProperty"]:
+        '''The provider-specific configuration of the connector.'''
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ConnectorConfigurationProperty"], jsii.get(self, "connectorConfiguration"))
+
+    @connector_configuration.setter
+    def connector_configuration(
+        self,
+        value: typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ConnectorConfigurationProperty"],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__de97e61bb2f40505ab32ff9db9d012b3b468eefc1db7216c7f5b7bd8970f0bc7)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "connectorConfiguration", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="name")
+    def name(self) -> builtins.str:
+        '''The name of the connector.'''
+        return typing.cast(builtins.str, jsii.get(self, "name"))
+
+    @name.setter
+    def name(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7676559c034cb2eb14f9ea126e298621a635991b91e0c26edea409904c742b0a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "name", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="roleArn")
+    def role_arn(self) -> builtins.str:
+        '''The ARN of the IAM role the connector uses.'''
+        return typing.cast(builtins.str, jsii.get(self, "roleArn"))
+
+    @role_arn.setter
+    def role_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__4fc00c18f1678e13edfd162392eb6573fc66df504fc2cc3fcf4334db8995c393)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "roleArn", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="tags")
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.'''
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
+
+    @tags.setter
+    def tags(
+        self,
+        value: typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__765b894a4ac6bad0fae55edc15b4dbf352cf1540d5714891535118231a9979dc)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "tags", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="telemetryManifest")
+    def telemetry_manifest(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestProperty"]]:
+        '''Which Azure telemetry the connector collects, and the Azure infrastructure that carries it.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestProperty"]], jsii.get(self, "telemetryManifest"))
+
+    @telemetry_manifest.setter
+    def telemetry_manifest(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__9ff9721f714254c1833d5e4892140974d964ab9705ae0786ad6d9e937e73e7e1)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "telemetryManifest", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AwsManagedProperty",
+        jsii_struct_bases=[],
+        name_mapping={"retention_days": "retentionDays"},
+    )
+    class AwsManagedProperty:
+        def __init__(self, *, retention_days: jsii.Number) -> None:
+            '''Flow logs in storage that AWS manages.
+
+            :param retention_days: How many days to keep the flow logs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-awsmanaged.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                aws_managed_property = observabilityadmin.CfnConnector.AwsManagedProperty(
+                    retention_days=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__acb6350fcd69da9bbc564ddd45e5a4d26509f2eb4ef6516a183c4b880b4f2413)
+                check_type(argname="argument retention_days", value=retention_days, expected_type=type_hints["retention_days"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "retention_days": retention_days,
+            }
+
+        @builtins.property
+        def retention_days(self) -> jsii.Number:
+            '''How many days to keep the flow logs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-awsmanaged.html#cfn-observabilityadmin-connector-awsmanaged-retentiondays
+            '''
+            result = self._values.get("retention_days")
+            assert result is not None, "Required property 'retention_days' is missing"
+            return typing.cast(jsii.Number, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AwsManagedProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureConnectorConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "client_identifier": "clientIdentifier",
+            "tenant_identifier": "tenantIdentifier",
+        },
+    )
+    class AzureConnectorConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            client_identifier: builtins.str,
+            tenant_identifier: builtins.str,
+        ) -> None:
+            '''The Azure tenant and application the connector authenticates as.
+
+            :param client_identifier: The client ID of the Azure application.
+            :param tenant_identifier: The Azure tenant ID.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureconnectorconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_connector_configuration_property = observabilityadmin.CfnConnector.AzureConnectorConfigurationProperty(
+                    client_identifier="clientIdentifier",
+                    tenant_identifier="tenantIdentifier"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8f4090b171716559f32dd97a13b0a402dc730d2e8efa33ca8148bb5fa34ae42e)
+                check_type(argname="argument client_identifier", value=client_identifier, expected_type=type_hints["client_identifier"])
+                check_type(argname="argument tenant_identifier", value=tenant_identifier, expected_type=type_hints["tenant_identifier"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "client_identifier": client_identifier,
+                "tenant_identifier": tenant_identifier,
+            }
+
+        @builtins.property
+        def client_identifier(self) -> builtins.str:
+            '''The client ID of the Azure application.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureconnectorconfiguration.html#cfn-observabilityadmin-connector-azureconnectorconfiguration-clientidentifier
+            '''
+            result = self._values.get("client_identifier")
+            assert result is not None, "Required property 'client_identifier' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def tenant_identifier(self) -> builtins.str:
+            '''The Azure tenant ID.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureconnectorconfiguration.html#cfn-observabilityadmin-connector-azureconnectorconfiguration-tenantidentifier
+            '''
+            result = self._values.get("tenant_identifier")
+            assert result is not None, "Required property 'tenant_identifier' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureConnectorConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"partition_count": "partitionCount", "tier": "tier"},
+    )
+    class AzureEventHubConfigurationProperty:
+        def __init__(self, *, partition_count: jsii.Number, tier: builtins.str) -> None:
+            '''An Azure Event Hubs namespace configuration.
+
+            :param partition_count: The number of partitions.
+            :param tier: The Event Hubs tier.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureeventhubconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_event_hub_configuration_property = observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                    partition_count=123,
+                    tier="tier"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__fdd715db507c9cf35dba6da5c567d9f934712b68fca5c18b4fa36fe42a58d861)
+                check_type(argname="argument partition_count", value=partition_count, expected_type=type_hints["partition_count"])
+                check_type(argname="argument tier", value=tier, expected_type=type_hints["tier"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "partition_count": partition_count,
+                "tier": tier,
+            }
+
+        @builtins.property
+        def partition_count(self) -> jsii.Number:
+            '''The number of partitions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureeventhubconfiguration.html#cfn-observabilityadmin-connector-azureeventhubconfiguration-partitioncount
+            '''
+            result = self._values.get("partition_count")
+            assert result is not None, "Required property 'partition_count' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def tier(self) -> builtins.str:
+            '''The Event Hubs tier.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureeventhubconfiguration.html#cfn-observabilityadmin-connector-azureeventhubconfiguration-tier
+            '''
+            result = self._values.get("tier")
+            assert result is not None, "Required property 'tier' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureEventHubConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region": "region", "storage_account_ids": "storageAccountIds"},
+    )
+    class AzureFlowLogStorageAccountScopeProperty:
+        def __init__(
+            self,
+            *,
+            region: builtins.str,
+            storage_account_ids: typing.Sequence[builtins.str],
+        ) -> None:
+            '''Flow log storage accounts in one region.
+
+            :param region: An Azure region name, for example eastus.
+            :param storage_account_ids: The storage account resource IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogstorageaccountscope.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_flow_log_storage_account_scope_property = observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                    region="region",
+                    storage_account_ids=["storageAccountIds"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__cb182727bb400a6b8ef0befaebfdec89c6f20bd63316336b56cacd24416d514f)
+                check_type(argname="argument region", value=region, expected_type=type_hints["region"])
+                check_type(argname="argument storage_account_ids", value=storage_account_ids, expected_type=type_hints["storage_account_ids"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region": region,
+                "storage_account_ids": storage_account_ids,
+            }
+
+        @builtins.property
+        def region(self) -> builtins.str:
+            '''An Azure region name, for example eastus.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogstorageaccountscope.html#cfn-observabilityadmin-connector-azureflowlogstorageaccountscope-region
+            '''
+            result = self._values.get("region")
+            assert result is not None, "Required property 'region' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def storage_account_ids(self) -> typing.List[builtins.str]:
+            '''The storage account resource IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogstorageaccountscope.html#cfn-observabilityadmin-connector-azureflowlogstorageaccountscope-storageaccountids
+            '''
+            result = self._values.get("storage_account_ids")
+            assert result is not None, "Required property 'storage_account_ids' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureFlowLogStorageAccountScopeProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "aws_managed": "awsManaged",
+            "customer_managed": "customerManaged",
+        },
+    )
+    class AzureFlowLogsInfrastructureProperty:
+        def __init__(
+            self,
+            *,
+            aws_managed: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AwsManagedProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            customer_managed: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.CustomerManagedProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Where Azure flow logs are stored.
+
+            :param aws_managed: Flow logs in storage that AWS manages.
+            :param customer_managed: Flow logs in storage accounts you manage.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogsinfrastructure.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_flow_logs_infrastructure_property = observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                    aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                        retention_days=123
+                    ),
+                    customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                        storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                            region="region",
+                            storage_account_ids=["storageAccountIds"]
+                        )]
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__bdcf54372f283a98d108c6932691589d5c783de20e5f41ce72f3b5317e15eac2)
+                check_type(argname="argument aws_managed", value=aws_managed, expected_type=type_hints["aws_managed"])
+                check_type(argname="argument customer_managed", value=customer_managed, expected_type=type_hints["customer_managed"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if aws_managed is not None:
+                self._values["aws_managed"] = aws_managed
+            if customer_managed is not None:
+                self._values["customer_managed"] = customer_managed
+
+        @builtins.property
+        def aws_managed(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AwsManagedProperty"]]:
+            '''Flow logs in storage that AWS manages.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogsinfrastructure.html#cfn-observabilityadmin-connector-azureflowlogsinfrastructure-awsmanaged
+            '''
+            result = self._values.get("aws_managed")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AwsManagedProperty"]], result)
+
+        @builtins.property
+        def customer_managed(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.CustomerManagedProperty"]]:
+            '''Flow logs in storage accounts you manage.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureflowlogsinfrastructure.html#cfn-observabilityadmin-connector-azureflowlogsinfrastructure-customermanaged
+            '''
+            result = self._values.get("customer_managed")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.CustomerManagedProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureFlowLogsInfrastructureProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureInfrastructureProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "event_hubs": "eventHubs",
+            "flow_logs": "flowLogs",
+            "subscription_id": "subscriptionId",
+        },
+    )
+    class AzureInfrastructureProperty:
+        def __init__(
+            self,
+            *,
+            event_hubs: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureEventHubConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            flow_logs: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureFlowLogsInfrastructureProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            subscription_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The Azure infrastructure that carries the telemetry.
+
+            :param event_hubs: The Event Hubs configuration.
+            :param flow_logs: Where Azure flow logs are stored.
+            :param subscription_id: An Azure subscription ID.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureinfrastructure.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_infrastructure_property = observabilityadmin.CfnConnector.AzureInfrastructureProperty(
+                    event_hubs=[observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                        partition_count=123,
+                        tier="tier"
+                    )],
+                    flow_logs=observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                        aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                            retention_days=123
+                        ),
+                        customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                            storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                                region="region",
+                                storage_account_ids=["storageAccountIds"]
+                            )]
+                        )
+                    ),
+                    subscription_id="subscriptionId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__7c63070847e43970097054433b609ba585bef2a21f533196739763dccd9bbb83)
+                check_type(argname="argument event_hubs", value=event_hubs, expected_type=type_hints["event_hubs"])
+                check_type(argname="argument flow_logs", value=flow_logs, expected_type=type_hints["flow_logs"])
+                check_type(argname="argument subscription_id", value=subscription_id, expected_type=type_hints["subscription_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if event_hubs is not None:
+                self._values["event_hubs"] = event_hubs
+            if flow_logs is not None:
+                self._values["flow_logs"] = flow_logs
+            if subscription_id is not None:
+                self._values["subscription_id"] = subscription_id
+
+        @builtins.property
+        def event_hubs(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureEventHubConfigurationProperty"]]]]:
+            '''The Event Hubs configuration.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureinfrastructure.html#cfn-observabilityadmin-connector-azureinfrastructure-eventhubs
+            '''
+            result = self._values.get("event_hubs")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureEventHubConfigurationProperty"]]]], result)
+
+        @builtins.property
+        def flow_logs(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureFlowLogsInfrastructureProperty"]]:
+            '''Where Azure flow logs are stored.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureinfrastructure.html#cfn-observabilityadmin-connector-azureinfrastructure-flowlogs
+            '''
+            result = self._values.get("flow_logs")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureFlowLogsInfrastructureProperty"]], result)
+
+        @builtins.property
+        def subscription_id(self) -> typing.Optional[builtins.str]:
+            '''An Azure subscription ID.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureinfrastructure.html#cfn-observabilityadmin-connector-azureinfrastructure-subscriptionid
+            '''
+            result = self._values.get("subscription_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureInfrastructureProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureResourceIdScopeProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region": "region", "resource_ids": "resourceIds"},
+    )
+    class AzureResourceIdScopeProperty:
+        def __init__(
+            self,
+            *,
+            region: builtins.str,
+            resource_ids: typing.Sequence[builtins.str],
+        ) -> None:
+            '''Azure resources in one region.
+
+            :param region: An Azure region name, for example eastus.
+            :param resource_ids: The Azure resource IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureresourceidscope.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                azure_resource_id_scope_property = observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                    region="region",
+                    resource_ids=["resourceIds"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__0d6c35061ed3749cabac2949f5a467afe03c3f07d6b69f231efdb386ad3a6831)
+                check_type(argname="argument region", value=region, expected_type=type_hints["region"])
+                check_type(argname="argument resource_ids", value=resource_ids, expected_type=type_hints["resource_ids"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region": region,
+                "resource_ids": resource_ids,
+            }
+
+        @builtins.property
+        def region(self) -> builtins.str:
+            '''An Azure region name, for example eastus.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureresourceidscope.html#cfn-observabilityadmin-connector-azureresourceidscope-region
+            '''
+            result = self._values.get("region")
+            assert result is not None, "Required property 'region' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def resource_ids(self) -> typing.List[builtins.str]:
+            '''The Azure resource IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azureresourceidscope.html#cfn-observabilityadmin-connector-azureresourceidscope-resourceids
+            '''
+            result = self._values.get("resource_ids")
+            assert result is not None, "Required property 'resource_ids' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureResourceIdScopeProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureScopeItemProperty",
+        jsii_struct_bases=[],
+        name_mapping={"scope": "scope", "telemetry_types": "telemetryTypes"},
+    )
+    class AzureScopeItemProperty:
+        def __init__(
+            self,
+            *,
+            scope: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureScopeProperty", typing.Dict[builtins.str, typing.Any]]],
+            telemetry_types: typing.Sequence[builtins.str],
+        ) -> None:
+            '''A set of Azure telemetry types and the scope to collect them from.
+
+            :param scope: The Azure resources to collect telemetry from.
+            :param telemetry_types: The Azure telemetry types.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescopeitem.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                # all: Any
+                
+                azure_scope_item_property = observabilityadmin.CfnConnector.AzureScopeItemProperty(
+                    scope=observabilityadmin.CfnConnector.AzureScopeProperty(
+                        regions=["regions"],
+                        resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                            region="region",
+                            resource_ids=["resourceIds"]
+                        )],
+                        resource_types=["resourceTypes"],
+                        subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                            all=all,
+                            ids=["ids"]
+                        ),
+                        tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                            key="key",
+                            values=["values"]
+                        )]
+                    ),
+                    telemetry_types=["telemetryTypes"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__e8be9325fac1e8bcc8d902617907baba9efba56edb940c4fd23912d09aa70770)
+                check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+                check_type(argname="argument telemetry_types", value=telemetry_types, expected_type=type_hints["telemetry_types"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "scope": scope,
+                "telemetry_types": telemetry_types,
+            }
+
+        @builtins.property
+        def scope(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureScopeProperty"]:
+            '''The Azure resources to collect telemetry from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescopeitem.html#cfn-observabilityadmin-connector-azurescopeitem-scope
+            '''
+            result = self._values.get("scope")
+            assert result is not None, "Required property 'scope' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureScopeProperty"], result)
+
+        @builtins.property
+        def telemetry_types(self) -> typing.List[builtins.str]:
+            '''The Azure telemetry types.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescopeitem.html#cfn-observabilityadmin-connector-azurescopeitem-telemetrytypes
+            '''
+            result = self._values.get("telemetry_types")
+            assert result is not None, "Required property 'telemetry_types' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureScopeItemProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureScopeProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "regions": "regions",
+            "resources": "resources",
+            "resource_types": "resourceTypes",
+            "subscriptions": "subscriptions",
+            "tag_filters": "tagFilters",
+        },
+    )
+    class AzureScopeProperty:
+        def __init__(
+            self,
+            *,
+            regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+            resources: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureResourceIdScopeProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            resource_types: typing.Optional[typing.Sequence[builtins.str]] = None,
+            subscriptions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureSubscriptionScopeProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            tag_filters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.TagFilterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''The Azure resources to collect telemetry from.
+
+            :param regions: The Azure regions.
+            :param resources: Specific Azure resources, grouped by region.
+            :param resource_types: The Azure resource types.
+            :param subscriptions: All subscriptions, or a list of subscription IDs.
+            :param tag_filters: Azure resource tag filters.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                # all: Any
+                
+                azure_scope_property = observabilityadmin.CfnConnector.AzureScopeProperty(
+                    regions=["regions"],
+                    resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                        region="region",
+                        resource_ids=["resourceIds"]
+                    )],
+                    resource_types=["resourceTypes"],
+                    subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                        all=all,
+                        ids=["ids"]
+                    ),
+                    tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                        key="key",
+                        values=["values"]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2a267ccc29e88aea610f63ec50b9fa6dc92c447810046e87d8e7a584e144a108)
+                check_type(argname="argument regions", value=regions, expected_type=type_hints["regions"])
+                check_type(argname="argument resources", value=resources, expected_type=type_hints["resources"])
+                check_type(argname="argument resource_types", value=resource_types, expected_type=type_hints["resource_types"])
+                check_type(argname="argument subscriptions", value=subscriptions, expected_type=type_hints["subscriptions"])
+                check_type(argname="argument tag_filters", value=tag_filters, expected_type=type_hints["tag_filters"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if regions is not None:
+                self._values["regions"] = regions
+            if resources is not None:
+                self._values["resources"] = resources
+            if resource_types is not None:
+                self._values["resource_types"] = resource_types
+            if subscriptions is not None:
+                self._values["subscriptions"] = subscriptions
+            if tag_filters is not None:
+                self._values["tag_filters"] = tag_filters
+
+        @builtins.property
+        def regions(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The Azure regions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html#cfn-observabilityadmin-connector-azurescope-regions
+            '''
+            result = self._values.get("regions")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def resources(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureResourceIdScopeProperty"]]]]:
+            '''Specific Azure resources, grouped by region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html#cfn-observabilityadmin-connector-azurescope-resources
+            '''
+            result = self._values.get("resources")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureResourceIdScopeProperty"]]]], result)
+
+        @builtins.property
+        def resource_types(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The Azure resource types.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html#cfn-observabilityadmin-connector-azurescope-resourcetypes
+            '''
+            result = self._values.get("resource_types")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        @builtins.property
+        def subscriptions(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureSubscriptionScopeProperty"]]:
+            '''All subscriptions, or a list of subscription IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html#cfn-observabilityadmin-connector-azurescope-subscriptions
+            '''
+            result = self._values.get("subscriptions")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureSubscriptionScopeProperty"]], result)
+
+        @builtins.property
+        def tag_filters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TagFilterProperty"]]]]:
+            '''Azure resource tag filters.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azurescope.html#cfn-observabilityadmin-connector-azurescope-tagfilters
+            '''
+            result = self._values.get("tag_filters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TagFilterProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureScopeProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty",
+        jsii_struct_bases=[],
+        name_mapping={"all": "all", "ids": "ids"},
+    )
+    class AzureSubscriptionScopeProperty:
+        def __init__(
+            self,
+            *,
+            all: typing.Any = None,
+            ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+        ) -> None:
+            '''All subscriptions, or a list of subscription IDs.
+
+            :param all: Every subscription the connector can access.
+            :param ids: The subscription IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azuresubscriptionscope.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                # all: Any
+                
+                azure_subscription_scope_property = observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                    all=all,
+                    ids=["ids"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__0f2d6f085ceab2b568454e324c5f46f5068fde98a4d670f4fc58c4d93e26bf10)
+                check_type(argname="argument all", value=all, expected_type=type_hints["all"])
+                check_type(argname="argument ids", value=ids, expected_type=type_hints["ids"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if all is not None:
+                self._values["all"] = all
+            if ids is not None:
+                self._values["ids"] = ids
+
+        @builtins.property
+        def all(self) -> typing.Any:
+            '''Every subscription the connector can access.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azuresubscriptionscope.html#cfn-observabilityadmin-connector-azuresubscriptionscope-all
+            '''
+            result = self._values.get("all")
+            return typing.cast(typing.Any, result)
+
+        @builtins.property
+        def ids(self) -> typing.Optional[typing.List[builtins.str]]:
+            '''The subscription IDs.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-azuresubscriptionscope.html#cfn-observabilityadmin-connector-azuresubscriptionscope-ids
+            '''
+            result = self._values.get("ids")
+            return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AzureSubscriptionScopeProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.ConnectorConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"azure": "azure"},
+    )
+    class ConnectorConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            azure: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureConnectorConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The provider-specific configuration of the connector.
+
+            :param azure: The Azure tenant and application the connector authenticates as.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-connectorconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                connector_configuration_property = observabilityadmin.CfnConnector.ConnectorConfigurationProperty(
+                    azure=observabilityadmin.CfnConnector.AzureConnectorConfigurationProperty(
+                        client_identifier="clientIdentifier",
+                        tenant_identifier="tenantIdentifier"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__bddc3025ec24d7d50f83f574a7b6b82f04bcf5c1810ca78f0a5620c23850988c)
+                check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "azure": azure,
+            }
+
+        @builtins.property
+        def azure(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureConnectorConfigurationProperty"]:
+            '''The Azure tenant and application the connector authenticates as.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-connectorconfiguration.html#cfn-observabilityadmin-connector-connectorconfiguration-azure
+            '''
+            result = self._values.get("azure")
+            assert result is not None, "Required property 'azure' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureConnectorConfigurationProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ConnectorConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.CustomerManagedProperty",
+        jsii_struct_bases=[],
+        name_mapping={"storage_accounts": "storageAccounts"},
+    )
+    class CustomerManagedProperty:
+        def __init__(
+            self,
+            *,
+            storage_accounts: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureFlowLogStorageAccountScopeProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        ) -> None:
+            '''Flow logs in storage accounts you manage.
+
+            :param storage_accounts: The storage accounts, grouped by region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-customermanaged.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                customer_managed_property = observabilityadmin.CfnConnector.CustomerManagedProperty(
+                    storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                        region="region",
+                        storage_account_ids=["storageAccountIds"]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__1582673d851ced75217e826c426cb1d43a1929cd72bedefda14376aa82d2ca9e)
+                check_type(argname="argument storage_accounts", value=storage_accounts, expected_type=type_hints["storage_accounts"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "storage_accounts": storage_accounts,
+            }
+
+        @builtins.property
+        def storage_accounts(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureFlowLogStorageAccountScopeProperty"]]]:
+            '''The storage accounts, grouped by region.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-customermanaged.html#cfn-observabilityadmin-connector-customermanaged-storageaccounts
+            '''
+            result = self._values.get("storage_accounts")
+            assert result is not None, "Required property 'storage_accounts' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureFlowLogStorageAccountScopeProperty"]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CustomerManagedProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.TagFilterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"key": "key", "values": "values"},
+    )
+    class TagFilterProperty:
+        def __init__(
+            self,
+            *,
+            key: builtins.str,
+            values: typing.Sequence[builtins.str],
+        ) -> None:
+            '''Matches Azure resources that have a tag key with one of the values.
+
+            :param key: The tag key.
+            :param values: The tag values.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-tagfilter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                tag_filter_property = observabilityadmin.CfnConnector.TagFilterProperty(
+                    key="key",
+                    values=["values"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__ed85f82adf674ea8ff40cc53073eced2991c400a6ea849cc04ead3cbf0821ed9)
+                check_type(argname="argument key", value=key, expected_type=type_hints["key"])
+                check_type(argname="argument values", value=values, expected_type=type_hints["values"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "key": key,
+                "values": values,
+            }
+
+        @builtins.property
+        def key(self) -> builtins.str:
+            '''The tag key.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-tagfilter.html#cfn-observabilityadmin-connector-tagfilter-key
+            '''
+            result = self._values.get("key")
+            assert result is not None, "Required property 'key' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def values(self) -> typing.List[builtins.str]:
+            '''The tag values.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-tagfilter.html#cfn-observabilityadmin-connector-tagfilter-values
+            '''
+            result = self._values.get("values")
+            assert result is not None, "Required property 'values' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TagFilterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.TelemetryManifestInfrastructureProperty",
+        jsii_struct_bases=[],
+        name_mapping={"azure": "azure"},
+    )
+    class TelemetryManifestInfrastructureProperty:
+        def __init__(
+            self,
+            *,
+            azure: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureInfrastructureProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''The Azure infrastructure for the telemetry.
+
+            :param azure: The Azure infrastructure that carries the telemetry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifestinfrastructure.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                telemetry_manifest_infrastructure_property = observabilityadmin.CfnConnector.TelemetryManifestInfrastructureProperty(
+                    azure=observabilityadmin.CfnConnector.AzureInfrastructureProperty(
+                        event_hubs=[observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                            partition_count=123,
+                            tier="tier"
+                        )],
+                        flow_logs=observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                            aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                                retention_days=123
+                            ),
+                            customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                                storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                                    region="region",
+                                    storage_account_ids=["storageAccountIds"]
+                                )]
+                            )
+                        ),
+                        subscription_id="subscriptionId"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__42b2e782d05ac2f0336bfb444fb4de368faccb315202a3a98e9add48504cd597)
+                check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "azure": azure,
+            }
+
+        @builtins.property
+        def azure(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureInfrastructureProperty"]:
+            '''The Azure infrastructure that carries the telemetry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifestinfrastructure.html#cfn-observabilityadmin-connector-telemetrymanifestinfrastructure-azure
+            '''
+            result = self._values.get("azure")
+            assert result is not None, "Required property 'azure' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureInfrastructureProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TelemetryManifestInfrastructureProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.TelemetryManifestProperty",
+        jsii_struct_bases=[],
+        name_mapping={"source": "source", "infrastructure": "infrastructure"},
+    )
+    class TelemetryManifestProperty:
+        def __init__(
+            self,
+            *,
+            source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.TelemetryManifestSourceProperty", typing.Dict[builtins.str, typing.Any]]],
+            infrastructure: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.TelemetryManifestInfrastructureProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Which Azure telemetry the connector collects, and the Azure infrastructure that carries it.
+
+            :param source: The telemetry sources.
+            :param infrastructure: The Azure infrastructure for the telemetry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifest.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                # all: Any
+                
+                telemetry_manifest_property = observabilityadmin.CfnConnector.TelemetryManifestProperty(
+                    source=observabilityadmin.CfnConnector.TelemetryManifestSourceProperty(
+                        azure=[observabilityadmin.CfnConnector.AzureScopeItemProperty(
+                            scope=observabilityadmin.CfnConnector.AzureScopeProperty(
+                                regions=["regions"],
+                                resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                                    region="region",
+                                    resource_ids=["resourceIds"]
+                                )],
+                                resource_types=["resourceTypes"],
+                                subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                                    all=all,
+                                    ids=["ids"]
+                                ),
+                                tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                                    key="key",
+                                    values=["values"]
+                                )]
+                            ),
+                            telemetry_types=["telemetryTypes"]
+                        )]
+                    ),
+                
+                    # the properties below are optional
+                    infrastructure=observabilityadmin.CfnConnector.TelemetryManifestInfrastructureProperty(
+                        azure=observabilityadmin.CfnConnector.AzureInfrastructureProperty(
+                            event_hubs=[observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                                partition_count=123,
+                                tier="tier"
+                            )],
+                            flow_logs=observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                                aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                                    retention_days=123
+                                ),
+                                customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                                    storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                                        region="region",
+                                        storage_account_ids=["storageAccountIds"]
+                                    )]
+                                )
+                            ),
+                            subscription_id="subscriptionId"
+                        )
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__360705703ff4770a896f67d10badaf48eba80f9e3421f49b29a9449ae2a570dd)
+                check_type(argname="argument source", value=source, expected_type=type_hints["source"])
+                check_type(argname="argument infrastructure", value=infrastructure, expected_type=type_hints["infrastructure"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "source": source,
+            }
+            if infrastructure is not None:
+                self._values["infrastructure"] = infrastructure
+
+        @builtins.property
+        def source(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestSourceProperty"]:
+            '''The telemetry sources.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifest.html#cfn-observabilityadmin-connector-telemetrymanifest-source
+            '''
+            result = self._values.get("source")
+            assert result is not None, "Required property 'source' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestSourceProperty"], result)
+
+        @builtins.property
+        def infrastructure(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestInfrastructureProperty"]]:
+            '''The Azure infrastructure for the telemetry.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifest.html#cfn-observabilityadmin-connector-telemetrymanifest-infrastructure
+            '''
+            result = self._values.get("infrastructure")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestInfrastructureProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TelemetryManifestProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnector.TelemetryManifestSourceProperty",
+        jsii_struct_bases=[],
+        name_mapping={"azure": "azure"},
+    )
+    class TelemetryManifestSourceProperty:
+        def __init__(
+            self,
+            *,
+            azure: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.AzureScopeItemProperty", typing.Dict[builtins.str, typing.Any]]]]],
+        ) -> None:
+            '''The telemetry sources.
+
+            :param azure: The Azure telemetry types to collect and the scope to collect them from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifestsource.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                # all: Any
+                
+                telemetry_manifest_source_property = observabilityadmin.CfnConnector.TelemetryManifestSourceProperty(
+                    azure=[observabilityadmin.CfnConnector.AzureScopeItemProperty(
+                        scope=observabilityadmin.CfnConnector.AzureScopeProperty(
+                            regions=["regions"],
+                            resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                                region="region",
+                                resource_ids=["resourceIds"]
+                            )],
+                            resource_types=["resourceTypes"],
+                            subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                                all=all,
+                                ids=["ids"]
+                            ),
+                            tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                                key="key",
+                                values=["values"]
+                            )]
+                        ),
+                        telemetry_types=["telemetryTypes"]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__fa45f4f4b9700d45c8c1f823831ffbcfccd5a92f833baca30a4b91f1ed171c77)
+                check_type(argname="argument azure", value=azure, expected_type=type_hints["azure"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "azure": azure,
+            }
+
+        @builtins.property
+        def azure(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureScopeItemProperty"]]]:
+            '''The Azure telemetry types to collect and the scope to collect them from.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-connector-telemetrymanifestsource.html#cfn-observabilityadmin-connector-telemetrymanifestsource-azure
+            '''
+            result = self._values.get("azure")
+            assert result is not None, "Required property 'azure' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.AzureScopeItemProperty"]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "TelemetryManifestSourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnConnectorProps",
+    jsii_struct_bases=[],
+    name_mapping={
+        "connector_configuration": "connectorConfiguration",
+        "name": "name",
+        "role_arn": "roleArn",
+        "tags": "tags",
+        "telemetry_manifest": "telemetryManifest",
+    },
+)
+class CfnConnectorProps:
+    def __init__(
+        self,
+        *,
+        connector_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.ConnectorConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
+        name: builtins.str,
+        role_arn: builtins.str,
+        tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
+        telemetry_manifest: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.TelemetryManifestProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+    ) -> None:
+        '''Properties for defining a ``CfnConnector``.
+
+        :param connector_configuration: The provider-specific configuration of the connector.
+        :param name: The name of the connector.
+        :param role_arn: The ARN of the IAM role the connector uses.
+        :param tags: An array of key-value pairs to apply to this resource.
+        :param telemetry_manifest: Which Azure telemetry the connector collects, and the Azure infrastructure that carries it.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            from aws_cdk import CfnTag
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_observabilityadmin as observabilityadmin
+            
+            # all: Any
+            
+            cfn_connector_props = observabilityadmin.CfnConnectorProps(
+                connector_configuration=observabilityadmin.CfnConnector.ConnectorConfigurationProperty(
+                    azure=observabilityadmin.CfnConnector.AzureConnectorConfigurationProperty(
+                        client_identifier="clientIdentifier",
+                        tenant_identifier="tenantIdentifier"
+                    )
+                ),
+                name="name",
+                role_arn="roleArn",
+            
+                # the properties below are optional
+                tags=[CfnTag(
+                    key="key",
+                    value="value"
+                )],
+                telemetry_manifest=observabilityadmin.CfnConnector.TelemetryManifestProperty(
+                    source=observabilityadmin.CfnConnector.TelemetryManifestSourceProperty(
+                        azure=[observabilityadmin.CfnConnector.AzureScopeItemProperty(
+                            scope=observabilityadmin.CfnConnector.AzureScopeProperty(
+                                regions=["regions"],
+                                resources=[observabilityadmin.CfnConnector.AzureResourceIdScopeProperty(
+                                    region="region",
+                                    resource_ids=["resourceIds"]
+                                )],
+                                resource_types=["resourceTypes"],
+                                subscriptions=observabilityadmin.CfnConnector.AzureSubscriptionScopeProperty(
+                                    all=all,
+                                    ids=["ids"]
+                                ),
+                                tag_filters=[observabilityadmin.CfnConnector.TagFilterProperty(
+                                    key="key",
+                                    values=["values"]
+                                )]
+                            ),
+                            telemetry_types=["telemetryTypes"]
+                        )]
+                    ),
+            
+                    # the properties below are optional
+                    infrastructure=observabilityadmin.CfnConnector.TelemetryManifestInfrastructureProperty(
+                        azure=observabilityadmin.CfnConnector.AzureInfrastructureProperty(
+                            event_hubs=[observabilityadmin.CfnConnector.AzureEventHubConfigurationProperty(
+                                partition_count=123,
+                                tier="tier"
+                            )],
+                            flow_logs=observabilityadmin.CfnConnector.AzureFlowLogsInfrastructureProperty(
+                                aws_managed=observabilityadmin.CfnConnector.AwsManagedProperty(
+                                    retention_days=123
+                                ),
+                                customer_managed=observabilityadmin.CfnConnector.CustomerManagedProperty(
+                                    storage_accounts=[observabilityadmin.CfnConnector.AzureFlowLogStorageAccountScopeProperty(
+                                        region="region",
+                                        storage_account_ids=["storageAccountIds"]
+                                    )]
+                                )
+                            ),
+                            subscription_id="subscriptionId"
+                        )
+                    )
+                )
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__6ed7333424e642e6d1825cde0b886570a4da5195d0ee31618d633ae0768b6a0a)
+            check_type(argname="argument connector_configuration", value=connector_configuration, expected_type=type_hints["connector_configuration"])
+            check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+            check_type(argname="argument role_arn", value=role_arn, expected_type=type_hints["role_arn"])
+            check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
+            check_type(argname="argument telemetry_manifest", value=telemetry_manifest, expected_type=type_hints["telemetry_manifest"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "connector_configuration": connector_configuration,
+            "name": name,
+            "role_arn": role_arn,
+        }
+        if tags is not None:
+            self._values["tags"] = tags
+        if telemetry_manifest is not None:
+            self._values["telemetry_manifest"] = telemetry_manifest
+
+    @builtins.property
+    def connector_configuration(
+        self,
+    ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ConnectorConfigurationProperty"]:
+        '''The provider-specific configuration of the connector.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html#cfn-observabilityadmin-connector-connectorconfiguration
+        '''
+        result = self._values.get("connector_configuration")
+        assert result is not None, "Required property 'connector_configuration' is missing"
+        return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.ConnectorConfigurationProperty"], result)
+
+    @builtins.property
+    def name(self) -> builtins.str:
+        '''The name of the connector.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html#cfn-observabilityadmin-connector-name
+        '''
+        result = self._values.get("name")
+        assert result is not None, "Required property 'name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def role_arn(self) -> builtins.str:
+        '''The ARN of the IAM role the connector uses.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html#cfn-observabilityadmin-connector-rolearn
+        '''
+        result = self._values.get("role_arn")
+        assert result is not None, "Required property 'role_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
+        '''An array of key-value pairs to apply to this resource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html#cfn-observabilityadmin-connector-tags
+        '''
+        result = self._values.get("tags")
+        return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], result)
+
+    @builtins.property
+    def telemetry_manifest(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestProperty"]]:
+        '''Which Azure telemetry the connector collects, and the Azure infrastructure that carries it.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-observabilityadmin-connector.html#cfn-observabilityadmin-connector-telemetrymanifest
+        '''
+        result = self._values.get("telemetry_manifest")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnConnector.TelemetryManifestProperty"]], result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnConnectorProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_observabilityadmin_3e93009d.IDatasetIntegrationRef, _aws_cdk_0cae9daa.ITaggableV2)
 class CfnDatasetIntegration(
     _aws_cdk_0cae9daa.CfnResource,
@@ -522,6 +2289,7 @@ class CfnOrganizationCentralizationRule(
                             # the properties below are optional
                             kms_key_arn="kmsKeyArn"
                         ),
+                        log_group_deletion_protection="logGroupDeletionProtection",
                         log_group_name_configuration=observabilityadmin.CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty(
                             log_group_name_pattern="logGroupNamePattern"
                         ),
@@ -544,6 +2312,11 @@ class CfnOrganizationCentralizationRule(
                         backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.MetricsBackupConfigurationProperty(
                             region="region"
                         )
+                    ),
+                    destination_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty(
+                        backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                            region="region"
+                        )
                     )
                 ),
                 source=observabilityadmin.CfnOrganizationCentralizationRule.CentralizationRuleSourceProperty(
@@ -555,11 +2328,15 @@ class CfnOrganizationCentralizationRule(
                         encrypted_log_group_strategy="encryptedLogGroupStrategy",
         
                         # the properties below are optional
+                        centralize_with_data_protection="centralizeWithDataProtection",
                         data_source_selection_criteria="dataSourceSelectionCriteria",
                         log_group_selection_criteria="logGroupSelectionCriteria"
                     ),
                     source_metrics_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty(
                         metrics_selection_criteria="metricsSelectionCriteria"
+                    ),
+                    source_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty(
+                        profiles_selection_criteria="profilesSelectionCriteria"
                     )
                 )
             ),
@@ -730,6 +2507,7 @@ class CfnOrganizationCentralizationRule(
             "account": "account",
             "destination_logs_configuration": "destinationLogsConfiguration",
             "destination_metrics_configuration": "destinationMetricsConfiguration",
+            "destination_profiles_configuration": "destinationProfilesConfiguration",
         },
     )
     class CentralizationRuleDestinationProperty:
@@ -740,6 +2518,7 @@ class CfnOrganizationCentralizationRule(
             account: typing.Optional[builtins.str] = None,
             destination_logs_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.DestinationLogsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             destination_metrics_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.DestinationMetricsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            destination_profiles_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Configuration specifying the primary destination for centralized telemetry data.
 
@@ -747,6 +2526,7 @@ class CfnOrganizationCentralizationRule(
             :param account: The destination account (within the organization) to which the telemetry data should be centralized.
             :param destination_logs_configuration: Log specific configuration for centralization destination log groups.
             :param destination_metrics_configuration: 
+            :param destination_profiles_configuration: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-centralizationruledestination.html
             :exampleMetadata: fixture=_generated
@@ -769,6 +2549,7 @@ class CfnOrganizationCentralizationRule(
                             # the properties below are optional
                             kms_key_arn="kmsKeyArn"
                         ),
+                        log_group_deletion_protection="logGroupDeletionProtection",
                         log_group_name_configuration=observabilityadmin.CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty(
                             log_group_name_pattern="logGroupNamePattern"
                         ),
@@ -791,6 +2572,11 @@ class CfnOrganizationCentralizationRule(
                         backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.MetricsBackupConfigurationProperty(
                             region="region"
                         )
+                    ),
+                    destination_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty(
+                        backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                            region="region"
+                        )
                     )
                 )
             '''
@@ -800,6 +2586,7 @@ class CfnOrganizationCentralizationRule(
                 check_type(argname="argument account", value=account, expected_type=type_hints["account"])
                 check_type(argname="argument destination_logs_configuration", value=destination_logs_configuration, expected_type=type_hints["destination_logs_configuration"])
                 check_type(argname="argument destination_metrics_configuration", value=destination_metrics_configuration, expected_type=type_hints["destination_metrics_configuration"])
+                check_type(argname="argument destination_profiles_configuration", value=destination_profiles_configuration, expected_type=type_hints["destination_profiles_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "region": region,
             }
@@ -809,6 +2596,8 @@ class CfnOrganizationCentralizationRule(
                 self._values["destination_logs_configuration"] = destination_logs_configuration
             if destination_metrics_configuration is not None:
                 self._values["destination_metrics_configuration"] = destination_metrics_configuration
+            if destination_profiles_configuration is not None:
+                self._values["destination_profiles_configuration"] = destination_profiles_configuration
 
         @builtins.property
         def region(self) -> builtins.str:
@@ -849,6 +2638,16 @@ class CfnOrganizationCentralizationRule(
             '''
             result = self._values.get("destination_metrics_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.DestinationMetricsConfigurationProperty"]], result)
+
+        @builtins.property
+        def destination_profiles_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-centralizationruledestination.html#cfn-observabilityadmin-organizationcentralizationrule-centralizationruledestination-destinationprofilesconfiguration
+            '''
+            result = self._values.get("destination_profiles_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty"]], result)
 
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -900,6 +2699,7 @@ class CfnOrganizationCentralizationRule(
                                 # the properties below are optional
                                 kms_key_arn="kmsKeyArn"
                             ),
+                            log_group_deletion_protection="logGroupDeletionProtection",
                             log_group_name_configuration=observabilityadmin.CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty(
                                 log_group_name_pattern="logGroupNamePattern"
                             ),
@@ -922,6 +2722,11 @@ class CfnOrganizationCentralizationRule(
                             backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.MetricsBackupConfigurationProperty(
                                 region="region"
                             )
+                        ),
+                        destination_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty(
+                            backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                                region="region"
+                            )
                         )
                     ),
                     source=observabilityadmin.CfnOrganizationCentralizationRule.CentralizationRuleSourceProperty(
@@ -933,11 +2738,15 @@ class CfnOrganizationCentralizationRule(
                             encrypted_log_group_strategy="encryptedLogGroupStrategy",
                 
                             # the properties below are optional
+                            centralize_with_data_protection="centralizeWithDataProtection",
                             data_source_selection_criteria="dataSourceSelectionCriteria",
                             log_group_selection_criteria="logGroupSelectionCriteria"
                         ),
                         source_metrics_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty(
                             metrics_selection_criteria="metricsSelectionCriteria"
+                        ),
+                        source_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty(
+                            profiles_selection_criteria="profilesSelectionCriteria"
                         )
                     )
                 )
@@ -994,6 +2803,7 @@ class CfnOrganizationCentralizationRule(
             "scope": "scope",
             "source_logs_configuration": "sourceLogsConfiguration",
             "source_metrics_configuration": "sourceMetricsConfiguration",
+            "source_profiles_configuration": "sourceProfilesConfiguration",
         },
     )
     class CentralizationRuleSourceProperty:
@@ -1004,6 +2814,7 @@ class CfnOrganizationCentralizationRule(
             scope: typing.Optional[builtins.str] = None,
             source_logs_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.SourceLogsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             source_metrics_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            source_profiles_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''Configuration specifying the source of telemetry data to be centralized.
 
@@ -1011,6 +2822,7 @@ class CfnOrganizationCentralizationRule(
             :param scope: The organizational scope from which telemetry data should be centralized, specified using organization id, accounts or organizational unit ids.
             :param source_logs_configuration: Log specific configuration for centralization source log groups.
             :param source_metrics_configuration: 
+            :param source_profiles_configuration: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-centralizationrulesource.html
             :exampleMetadata: fixture=_generated
@@ -1030,11 +2842,15 @@ class CfnOrganizationCentralizationRule(
                         encrypted_log_group_strategy="encryptedLogGroupStrategy",
                 
                         # the properties below are optional
+                        centralize_with_data_protection="centralizeWithDataProtection",
                         data_source_selection_criteria="dataSourceSelectionCriteria",
                         log_group_selection_criteria="logGroupSelectionCriteria"
                     ),
                     source_metrics_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty(
                         metrics_selection_criteria="metricsSelectionCriteria"
+                    ),
+                    source_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty(
+                        profiles_selection_criteria="profilesSelectionCriteria"
                     )
                 )
             '''
@@ -1044,6 +2860,7 @@ class CfnOrganizationCentralizationRule(
                 check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
                 check_type(argname="argument source_logs_configuration", value=source_logs_configuration, expected_type=type_hints["source_logs_configuration"])
                 check_type(argname="argument source_metrics_configuration", value=source_metrics_configuration, expected_type=type_hints["source_metrics_configuration"])
+                check_type(argname="argument source_profiles_configuration", value=source_profiles_configuration, expected_type=type_hints["source_profiles_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "regions": regions,
             }
@@ -1053,6 +2870,8 @@ class CfnOrganizationCentralizationRule(
                 self._values["source_logs_configuration"] = source_logs_configuration
             if source_metrics_configuration is not None:
                 self._values["source_metrics_configuration"] = source_metrics_configuration
+            if source_profiles_configuration is not None:
+                self._values["source_profiles_configuration"] = source_profiles_configuration
 
         @builtins.property
         def regions(self) -> typing.List[builtins.str]:
@@ -1094,6 +2913,16 @@ class CfnOrganizationCentralizationRule(
             result = self._values.get("source_metrics_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty"]], result)
 
+        @builtins.property
+        def source_profiles_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-centralizationrulesource.html#cfn-observabilityadmin-organizationcentralizationrule-centralizationrulesource-sourceprofilesconfiguration
+            '''
+            result = self._values.get("source_profiles_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty"]], result)
+
         def __eq__(self, rhs: typing.Any) -> builtins.bool:
             return isinstance(rhs, self.__class__) and rhs._values == self._values
 
@@ -1110,6 +2939,7 @@ class CfnOrganizationCentralizationRule(
         jsii_struct_bases=[],
         name_mapping={
             "backup_configuration": "backupConfiguration",
+            "log_group_deletion_protection": "logGroupDeletionProtection",
             "log_group_name_configuration": "logGroupNameConfiguration",
             "logs_encryption_configuration": "logsEncryptionConfiguration",
             "tag_propagation_configuration": "tagPropagationConfiguration",
@@ -1120,6 +2950,7 @@ class CfnOrganizationCentralizationRule(
             self,
             *,
             backup_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.LogsBackupConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            log_group_deletion_protection: typing.Optional[builtins.str] = None,
             log_group_name_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             logs_encryption_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.LogsEncryptionConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             tag_propagation_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.TagPropagationConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -1127,6 +2958,7 @@ class CfnOrganizationCentralizationRule(
             '''Configuration for centralization destination log groups, including encryption and backup settings.
 
             :param backup_configuration: Configuration defining the backup region and an optional KMS key for the backup destination.
+            :param log_group_deletion_protection: Specifies whether deletion protection is enabled for new destination log groups created by this centralization rule. Existing destination log groups are not modified, and removing this setting does not disable protection on destination log groups previously created with it enabled.
             :param log_group_name_configuration: 
             :param logs_encryption_configuration: The encryption configuration for centralization destination log groups.
             :param tag_propagation_configuration: 
@@ -1147,6 +2979,7 @@ class CfnOrganizationCentralizationRule(
                         # the properties below are optional
                         kms_key_arn="kmsKeyArn"
                     ),
+                    log_group_deletion_protection="logGroupDeletionProtection",
                     log_group_name_configuration=observabilityadmin.CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty(
                         log_group_name_pattern="logGroupNamePattern"
                     ),
@@ -1169,12 +3002,15 @@ class CfnOrganizationCentralizationRule(
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__5dd7a39f2c94fa5f25cdcfc83cd888a8c3b22c09afa009f3ed5de76fd5befe41)
                 check_type(argname="argument backup_configuration", value=backup_configuration, expected_type=type_hints["backup_configuration"])
+                check_type(argname="argument log_group_deletion_protection", value=log_group_deletion_protection, expected_type=type_hints["log_group_deletion_protection"])
                 check_type(argname="argument log_group_name_configuration", value=log_group_name_configuration, expected_type=type_hints["log_group_name_configuration"])
                 check_type(argname="argument logs_encryption_configuration", value=logs_encryption_configuration, expected_type=type_hints["logs_encryption_configuration"])
                 check_type(argname="argument tag_propagation_configuration", value=tag_propagation_configuration, expected_type=type_hints["tag_propagation_configuration"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
             if backup_configuration is not None:
                 self._values["backup_configuration"] = backup_configuration
+            if log_group_deletion_protection is not None:
+                self._values["log_group_deletion_protection"] = log_group_deletion_protection
             if log_group_name_configuration is not None:
                 self._values["log_group_name_configuration"] = log_group_name_configuration
             if logs_encryption_configuration is not None:
@@ -1192,6 +3028,17 @@ class CfnOrganizationCentralizationRule(
             '''
             result = self._values.get("backup_configuration")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.LogsBackupConfigurationProperty"]], result)
+
+        @builtins.property
+        def log_group_deletion_protection(self) -> typing.Optional[builtins.str]:
+            '''Specifies whether deletion protection is enabled for new destination log groups created by this centralization rule.
+
+            Existing destination log groups are not modified, and removing this setting does not disable protection on destination log groups previously created with it enabled.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-destinationlogsconfiguration.html#cfn-observabilityadmin-organizationcentralizationrule-destinationlogsconfiguration-loggroupdeletionprotection
+            '''
+            result = self._values.get("log_group_deletion_protection")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def log_group_name_configuration(
@@ -1289,6 +3136,63 @@ class CfnOrganizationCentralizationRule(
 
         def __repr__(self) -> str:
             return "DestinationMetricsConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"backup_configuration": "backupConfiguration"},
+    )
+    class DestinationProfilesConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            backup_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param backup_configuration: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-destinationprofilesconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                destination_profiles_configuration_property = observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty(
+                    backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                        region="region"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__714d150d6e1725f1fc3c8e6c1bb0b90f6dc46110b1ff72aae5f8ea1889dc1d43)
+                check_type(argname="argument backup_configuration", value=backup_configuration, expected_type=type_hints["backup_configuration"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if backup_configuration is not None:
+                self._values["backup_configuration"] = backup_configuration
+
+        @builtins.property
+        def backup_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-destinationprofilesconfiguration.html#cfn-observabilityadmin-organizationcentralizationrule-destinationprofilesconfiguration-backupconfiguration
+            '''
+            result = self._values.get("backup_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DestinationProfilesConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1581,10 +3485,61 @@ class CfnOrganizationCentralizationRule(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"region": "region"},
+    )
+    class ProfilesBackupConfigurationProperty:
+        def __init__(self, *, region: builtins.str) -> None:
+            '''
+            :param region: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-profilesbackupconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                profiles_backup_configuration_property = observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                    region="region"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8b46fe65371d3e7cf38b1df0e7f1c5e815a693da4f862beffac0017922bc173f)
+                check_type(argname="argument region", value=region, expected_type=type_hints["region"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "region": region,
+            }
+
+        @builtins.property
+        def region(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-profilesbackupconfiguration.html#cfn-observabilityadmin-organizationcentralizationrule-profilesbackupconfiguration-region
+            '''
+            result = self._values.get("region")
+            assert result is not None, "Required property 'region' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ProfilesBackupConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnOrganizationCentralizationRule.SourceLogsConfigurationProperty",
         jsii_struct_bases=[],
         name_mapping={
             "encrypted_log_group_strategy": "encryptedLogGroupStrategy",
+            "centralize_with_data_protection": "centralizeWithDataProtection",
             "data_source_selection_criteria": "dataSourceSelectionCriteria",
             "log_group_selection_criteria": "logGroupSelectionCriteria",
         },
@@ -1594,12 +3549,14 @@ class CfnOrganizationCentralizationRule(
             self,
             *,
             encrypted_log_group_strategy: builtins.str,
+            centralize_with_data_protection: typing.Optional[builtins.str] = None,
             data_source_selection_criteria: typing.Optional[builtins.str] = None,
             log_group_selection_criteria: typing.Optional[builtins.str] = None,
         ) -> None:
             '''Configuration for selecting and handling source log groups for centralization.
 
             :param encrypted_log_group_strategy: A strategy determining whether to centralize source log groups that are encrypted with customer managed KMS keys (CMK). ALLOW will consider CMK encrypted source log groups for centralization while SKIP will skip CMK encrypted source log groups from centralization.
+            :param centralize_with_data_protection: Specifies whether this centralization rule centralizes log events with data protection applied. When ENABLED, the rule centralizes the masked log events, and you can't unmask them in the destination account. When not specified or DISABLED, the rule centralizes the original log events. The setting applies only to log events centralized after you enable it.
             :param data_source_selection_criteria: 
             :param log_group_selection_criteria: The selection criteria that specifies which source log groups to centralize. The selection criteria uses the same format as OAM link filters.
 
@@ -1616,6 +3573,7 @@ class CfnOrganizationCentralizationRule(
                     encrypted_log_group_strategy="encryptedLogGroupStrategy",
                 
                     # the properties below are optional
+                    centralize_with_data_protection="centralizeWithDataProtection",
                     data_source_selection_criteria="dataSourceSelectionCriteria",
                     log_group_selection_criteria="logGroupSelectionCriteria"
                 )
@@ -1623,11 +3581,14 @@ class CfnOrganizationCentralizationRule(
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__20a12247cb1287e19ec3a764cc738d756d26c889450a5b771811f8378a2b5d6c)
                 check_type(argname="argument encrypted_log_group_strategy", value=encrypted_log_group_strategy, expected_type=type_hints["encrypted_log_group_strategy"])
+                check_type(argname="argument centralize_with_data_protection", value=centralize_with_data_protection, expected_type=type_hints["centralize_with_data_protection"])
                 check_type(argname="argument data_source_selection_criteria", value=data_source_selection_criteria, expected_type=type_hints["data_source_selection_criteria"])
                 check_type(argname="argument log_group_selection_criteria", value=log_group_selection_criteria, expected_type=type_hints["log_group_selection_criteria"])
             self._values: typing.Dict[builtins.str, typing.Any] = {
                 "encrypted_log_group_strategy": encrypted_log_group_strategy,
             }
+            if centralize_with_data_protection is not None:
+                self._values["centralize_with_data_protection"] = centralize_with_data_protection
             if data_source_selection_criteria is not None:
                 self._values["data_source_selection_criteria"] = data_source_selection_criteria
             if log_group_selection_criteria is not None:
@@ -1644,6 +3605,17 @@ class CfnOrganizationCentralizationRule(
             result = self._values.get("encrypted_log_group_strategy")
             assert result is not None, "Required property 'encrypted_log_group_strategy' is missing"
             return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def centralize_with_data_protection(self) -> typing.Optional[builtins.str]:
+            '''Specifies whether this centralization rule centralizes log events with data protection applied.
+
+            When ENABLED, the rule centralizes the masked log events, and you can't unmask them in the destination account. When not specified or DISABLED, the rule centralizes the original log events. The setting applies only to log events centralized after you enable it.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-sourcelogsconfiguration.html#cfn-observabilityadmin-organizationcentralizationrule-sourcelogsconfiguration-centralizewithdataprotection
+            '''
+            result = self._values.get("centralize_with_data_protection")
+            return typing.cast(typing.Optional[builtins.str], result)
 
         @builtins.property
         def data_source_selection_criteria(self) -> typing.Optional[builtins.str]:
@@ -1725,6 +3697,59 @@ class CfnOrganizationCentralizationRule(
 
         def __repr__(self) -> str:
             return "SourceMetricsConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"profiles_selection_criteria": "profilesSelectionCriteria"},
+    )
+    class SourceProfilesConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            profiles_selection_criteria: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param profiles_selection_criteria: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-sourceprofilesconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_observabilityadmin as observabilityadmin
+                
+                source_profiles_configuration_property = observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty(
+                    profiles_selection_criteria="profilesSelectionCriteria"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__4bf03e8e00691c1a340b596575106167ec8231500cbdb7d4eedd0b8099df2bdd)
+                check_type(argname="argument profiles_selection_criteria", value=profiles_selection_criteria, expected_type=type_hints["profiles_selection_criteria"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if profiles_selection_criteria is not None:
+                self._values["profiles_selection_criteria"] = profiles_selection_criteria
+
+        @builtins.property
+        def profiles_selection_criteria(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-observabilityadmin-organizationcentralizationrule-sourceprofilesconfiguration.html#cfn-observabilityadmin-organizationcentralizationrule-sourceprofilesconfiguration-profilesselectioncriteria
+            '''
+            result = self._values.get("profiles_selection_criteria")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "SourceProfilesConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1847,6 +3872,7 @@ class CfnOrganizationCentralizationRuleProps:
                                 # the properties below are optional
                                 kms_key_arn="kmsKeyArn"
                             ),
+                            log_group_deletion_protection="logGroupDeletionProtection",
                             log_group_name_configuration=observabilityadmin.CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty(
                                 log_group_name_pattern="logGroupNamePattern"
                             ),
@@ -1869,6 +3895,11 @@ class CfnOrganizationCentralizationRuleProps:
                             backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.MetricsBackupConfigurationProperty(
                                 region="region"
                             )
+                        ),
+                        destination_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty(
+                            backup_configuration=observabilityadmin.CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty(
+                                region="region"
+                            )
                         )
                     ),
                     source=observabilityadmin.CfnOrganizationCentralizationRule.CentralizationRuleSourceProperty(
@@ -1880,11 +3911,15 @@ class CfnOrganizationCentralizationRuleProps:
                             encrypted_log_group_strategy="encryptedLogGroupStrategy",
             
                             # the properties below are optional
+                            centralize_with_data_protection="centralizeWithDataProtection",
                             data_source_selection_criteria="dataSourceSelectionCriteria",
                             log_group_selection_criteria="logGroupSelectionCriteria"
                         ),
                         source_metrics_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty(
                             metrics_selection_criteria="metricsSelectionCriteria"
+                        ),
+                        source_profiles_configuration=observabilityadmin.CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty(
+                            profiles_selection_criteria="profilesSelectionCriteria"
                         )
                     )
                 ),
@@ -8170,7 +10205,6 @@ class DatasetIntegration(
     An account and Region have at most one dataset integration.
 
     :resource: AWS::ObservabilityAdmin::DatasetIntegration
-    :stateless: true
     :exampleMetadata: infused
 
     Example::
@@ -8353,6 +10387,8 @@ class DatasetIntegration(
 
 
 __all__ = [
+    "CfnConnector",
+    "CfnConnectorProps",
     "CfnDatasetIntegration",
     "CfnDatasetIntegrationProps",
     "CfnOrganizationCentralizationRule",
@@ -8375,6 +10411,211 @@ __all__ = [
 ]
 
 publication.publish()
+
+def _typecheckingstub__13e176f56dd5b9fdcb690660389691760b267b0b3c1bbb1db750c44fa6c5e8db(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    connector_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.ConnectorConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    name: builtins.str,
+    role_arn: builtins.str,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    telemetry_manifest: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.TelemetryManifestProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bd87a7488acc3aac99fd654c21c9a84fe56550cd8c53f5b4c435102eafcb4d17(
+    resource: _aws_observabilityadmin_3e93009d.IConnectorRef,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d6a0290e5e6a890b6096762f76532ff92106daff3bb21004f73f40e80b3c20a7(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ebf848e8dd5b2ae155bde59a72ae5a4d187270acfc87e0514e665620e6f5a86f(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4323272ea5bf5640d8b391f0d6bb66149b288544a3de1b4cc1a29f83bbf9843a(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__de97e61bb2f40505ab32ff9db9d012b3b468eefc1db7216c7f5b7bd8970f0bc7(
+    value: typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnConnector.ConnectorConfigurationProperty],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7676559c034cb2eb14f9ea126e298621a635991b91e0c26edea409904c742b0a(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4fc00c18f1678e13edfd162392eb6573fc66df504fc2cc3fcf4334db8995c393(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__765b894a4ac6bad0fae55edc15b4dbf352cf1540d5714891535118231a9979dc(
+    value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__9ff9721f714254c1833d5e4892140974d964ab9705ae0786ad6d9e937e73e7e1(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnConnector.TelemetryManifestProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__acb6350fcd69da9bbc564ddd45e5a4d26509f2eb4ef6516a183c4b880b4f2413(
+    *,
+    retention_days: jsii.Number,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8f4090b171716559f32dd97a13b0a402dc730d2e8efa33ca8148bb5fa34ae42e(
+    *,
+    client_identifier: builtins.str,
+    tenant_identifier: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fdd715db507c9cf35dba6da5c567d9f934712b68fca5c18b4fa36fe42a58d861(
+    *,
+    partition_count: jsii.Number,
+    tier: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cb182727bb400a6b8ef0befaebfdec89c6f20bd63316336b56cacd24416d514f(
+    *,
+    region: builtins.str,
+    storage_account_ids: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bdcf54372f283a98d108c6932691589d5c783de20e5f41ce72f3b5317e15eac2(
+    *,
+    aws_managed: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AwsManagedProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    customer_managed: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.CustomerManagedProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7c63070847e43970097054433b609ba585bef2a21f533196739763dccd9bbb83(
+    *,
+    event_hubs: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureEventHubConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    flow_logs: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureFlowLogsInfrastructureProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    subscription_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0d6c35061ed3749cabac2949f5a467afe03c3f07d6b69f231efdb386ad3a6831(
+    *,
+    region: builtins.str,
+    resource_ids: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__e8be9325fac1e8bcc8d902617907baba9efba56edb940c4fd23912d09aa70770(
+    *,
+    scope: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureScopeProperty, typing.Dict[builtins.str, typing.Any]]],
+    telemetry_types: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2a267ccc29e88aea610f63ec50b9fa6dc92c447810046e87d8e7a584e144a108(
+    *,
+    regions: typing.Optional[typing.Sequence[builtins.str]] = None,
+    resources: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureResourceIdScopeProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    resource_types: typing.Optional[typing.Sequence[builtins.str]] = None,
+    subscriptions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureSubscriptionScopeProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    tag_filters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.TagFilterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__0f2d6f085ceab2b568454e324c5f46f5068fde98a4d670f4fc58c4d93e26bf10(
+    *,
+    all: typing.Any = None,
+    ids: typing.Optional[typing.Sequence[builtins.str]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__bddc3025ec24d7d50f83f574a7b6b82f04bcf5c1810ca78f0a5620c23850988c(
+    *,
+    azure: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureConnectorConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__1582673d851ced75217e826c426cb1d43a1929cd72bedefda14376aa82d2ca9e(
+    *,
+    storage_accounts: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureFlowLogStorageAccountScopeProperty, typing.Dict[builtins.str, typing.Any]]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ed85f82adf674ea8ff40cc53073eced2991c400a6ea849cc04ead3cbf0821ed9(
+    *,
+    key: builtins.str,
+    values: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__42b2e782d05ac2f0336bfb444fb4de368faccb315202a3a98e9add48504cd597(
+    *,
+    azure: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureInfrastructureProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__360705703ff4770a896f67d10badaf48eba80f9e3421f49b29a9449ae2a570dd(
+    *,
+    source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.TelemetryManifestSourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    infrastructure: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.TelemetryManifestInfrastructureProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__fa45f4f4b9700d45c8c1f823831ffbcfccd5a92f833baca30a4b91f1ed171c77(
+    *,
+    azure: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.AzureScopeItemProperty, typing.Dict[builtins.str, typing.Any]]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__6ed7333424e642e6d1825cde0b886570a4da5195d0ee31618d633ae0768b6a0a(
+    *,
+    connector_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.ConnectorConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
+    name: builtins.str,
+    role_arn: builtins.str,
+    tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
+    telemetry_manifest: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnConnector.TelemetryManifestProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
 
 def _typecheckingstub__c7490eb41e0cd74fa65c3292f9ed68cd0c39303b9eba532f2b96c92df5371bfa(
     scope: _constructs_77d1e7e8.Construct,
@@ -8483,6 +10724,7 @@ def _typecheckingstub__48736d0ec2563919af9b82675cbe965d2288bd15210b9c8b34911e7a8
     account: typing.Optional[builtins.str] = None,
     destination_logs_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.DestinationLogsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     destination_metrics_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.DestinationMetricsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    destination_profiles_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.DestinationProfilesConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -8501,6 +10743,7 @@ def _typecheckingstub__8c4d1dff0252b97263e138c77bea2f698277762eeffd4fcf3911e496a
     scope: typing.Optional[builtins.str] = None,
     source_logs_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.SourceLogsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     source_metrics_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.SourceMetricsConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    source_profiles_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.SourceProfilesConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -8508,6 +10751,7 @@ def _typecheckingstub__8c4d1dff0252b97263e138c77bea2f698277762eeffd4fcf3911e496a
 def _typecheckingstub__5dd7a39f2c94fa5f25cdcfc83cd888a8c3b22c09afa009f3ed5de76fd5befe41(
     *,
     backup_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.LogsBackupConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    log_group_deletion_protection: typing.Optional[builtins.str] = None,
     log_group_name_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.LogGroupNameConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     logs_encryption_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.LogsEncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     tag_propagation_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.TagPropagationConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -8518,6 +10762,13 @@ def _typecheckingstub__5dd7a39f2c94fa5f25cdcfc83cd888a8c3b22c09afa009f3ed5de76fd
 def _typecheckingstub__12f498f9f25e327239522213ccc62495ae85e2f355fa6744ec71a746c7662a70(
     *,
     backup_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.MetricsBackupConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__714d150d6e1725f1fc3c8e6c1bb0b90f6dc46110b1ff72aae5f8ea1889dc1d43(
+    *,
+    backup_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnOrganizationCentralizationRule.ProfilesBackupConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -8554,9 +10805,17 @@ def _typecheckingstub__22d56f473919888a6a23633e9abfc37d785e51c92e9fb8942ce190af4
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__8b46fe65371d3e7cf38b1df0e7f1c5e815a693da4f862beffac0017922bc173f(
+    *,
+    region: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__20a12247cb1287e19ec3a764cc738d756d26c889450a5b771811f8378a2b5d6c(
     *,
     encrypted_log_group_strategy: builtins.str,
+    centralize_with_data_protection: typing.Optional[builtins.str] = None,
     data_source_selection_criteria: typing.Optional[builtins.str] = None,
     log_group_selection_criteria: typing.Optional[builtins.str] = None,
 ) -> None:
@@ -8566,6 +10825,13 @@ def _typecheckingstub__20a12247cb1287e19ec3a764cc738d756d26c889450a5b771811f8378
 def _typecheckingstub__1abb00d621ef0b57f2a59903b6b7f71e880aedf0f23fa9a0f8e004a87eb64e51(
     *,
     metrics_selection_criteria: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__4bf03e8e00691c1a340b596575106167ec8231500cbdb7d4eedd0b8099df2bdd(
+    *,
+    profiles_selection_criteria: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass

@@ -17,8 +17,10 @@ from curl_cffi.const import CurlECode, CurlInfo
 from curl_cffi.requests.errors import SessionClosed
 from curl_cffi.requests.exceptions import (
     CertificateVerifyError,
+    RequestException,
     ConnectionError,
     HTTPError,
+    ImpersonateError,
     TooManyRedirects,
     UnrewindableBodyError,
 )
@@ -562,6 +564,12 @@ def test_charset_default_encoding(server):
         str(server.url.copy_with(path="/windows1251")), default_encoding="windows-1251"
     )
     assert r.encoding == "windows-1251"
+
+
+def test_session_default_encoding(server):
+    with requests.Session(default_encoding="latin-1") as s:
+        r = s.get(str(server.url.copy_with(path="/json")))
+    assert r.encoding == "latin-1"
 
 
 def test_charset_default_encoding_autodetect(server):
@@ -1163,6 +1171,35 @@ def test_trust_env_false_ignores_env_no_proxy(server, monkeypatch):
     assert r.json() == {"Hello": "http_proxy!"}
 
 
+def test_env_cacert_is_used_by_default(env_cacert, https_localhost_url):
+    r = requests.Session().get(https_localhost_url)
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "env_var", ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"]
+)
+def test_trust_env_false_ignores_env_cacert(
+    env_var, env_cacert, https_localhost_url, monkeypatch
+):
+    monkeypatch.setenv(env_var, env_cacert)
+    with pytest.raises(CertificateVerifyError):
+        requests.Session(trust_env=False).get(https_localhost_url)
+
+
+def test_trust_env_false_keeps_verify_cacert(env_cacert, https_localhost_url):
+    s = requests.Session(trust_env=False, verify=env_cacert)
+    r = s.get(https_localhost_url)
+    assert r.status_code == 200
+
+
+def test_trust_env_false_keeps_curl_cacert(ca_cert_pem_file, https_localhost_url):
+    curl = Curl(cacert=ca_cert_pem_file)
+    with requests.Session(curl=curl, trust_env=False) as s:
+        r = s.get(https_localhost_url)
+    assert r.status_code == 200
+
+
 # https://github.com/lexiforest/curl_cffi/issues/222
 def test_closed_session_throws_error():
     with requests.Session() as s:
@@ -1497,3 +1534,89 @@ def test_session_auto_raise_for_status_disabled(server):
     r = s.get(str(server.url.copy_with(path="/status/404")))
     assert r.status_code == 404
     # Should not raise an exception
+
+
+def test_failed_setup_does_not_leak_into_next_request(server):
+    s = requests.Session(impersonate=None)
+    url = str(server.url.copy_with(path="/echo_headers"))
+    with pytest.raises(ImpersonateError):
+        # raises after the request's auth and headers have been applied
+        s.get(url, auth=("svc", "pw"), impersonate="chrome999")
+    r = s.get(url)
+    assert "Authorization" not in r.json()
+
+
+class _RecordingCurl(Curl):
+    def __init__(self):
+        super().__init__()
+        self.setopts: list[tuple[int, object]] = []
+
+    def setopt(self, option, value):
+        self.setopts.append((option, value))
+        return super().setopt(option, value)
+
+    def opts(self, option):
+        return [value for opt, value in self.setopts if opt == option]
+
+
+def _set_options(**kwargs):
+    from curl_cffi.requests.utils import set_curl_options
+
+    args: dict = {
+        "params_list": [None, None],
+        "headers_list": [None, None],
+        "cookies_list": [None, None],
+        "proxies_list": [None, None],
+        "verify_list": [None, None],
+        "proxy_verify_list": [None, None],
+    }
+    args.update(kwargs)
+    c = _RecordingCurl()
+    try:
+        set_curl_options(c, "GET", "https://example.com/", **args)
+    finally:
+        c.close()
+    return c
+
+
+def test_verify_does_not_leak_into_the_proxy_trust_store():
+    c = _set_options(verify_list=["dest.pem", None])
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == []
+
+
+def test_proxy_verify_sets_only_the_proxy_ca():
+    c = _set_options(
+        verify_list=["dest.pem", None], proxy_verify_list=[None, "proxy.pem"]
+    )
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]
+
+
+def test_trust_env_false_selects_destination_and_proxy_ca_independently():
+    from curl_cffi.curl import DEFAULT_CACERT_NO_ENV
+
+    c = _set_options(trust_env=False, verify_list=[None, "dest.pem"])
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == [DEFAULT_CACERT_NO_ENV]
+
+    c = _set_options(
+        trust_env=False, verify_list=[True, None], proxy_verify_list=[None, "proxy.pem"]
+    )
+    assert c.opts(CurlOpt.CAINFO) == [DEFAULT_CACERT_NO_ENV]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]
+
+
+def test_proxy_verify_false_disables_proxy_verification():
+    c = _set_options(proxy_verify_list=[None, False])
+    assert c.opts(CurlOpt.PROXY_SSL_VERIFYPEER) == [0]
+    assert c.opts(CurlOpt.PROXY_SSL_VERIFYHOST) == [0]
+
+
+def test_session_proxy_verify_is_used():
+    curl = _RecordingCurl()
+    s = requests.Session(curl=curl, verify="dest.pem", proxy_verify="proxy.pem")
+    with pytest.raises(RequestException):
+        s.get("http://127.0.0.1:1/")
+    assert curl.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert curl.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]

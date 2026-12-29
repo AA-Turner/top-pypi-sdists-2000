@@ -126,6 +126,17 @@ class CfnCluster(
                     parameter_name="parameterName",
                     parameter_value="parameterValue"
                 )],
+                job_submit_plugins=[pcs.CfnCluster.JobSubmitPluginProperty(
+                    name="name",
+                    script_source=pcs.CfnCluster.JobSubmitScriptSourceProperty(
+                        script_location="scriptLocation",
+        
+                        # the properties below are optional
+                        checksum="checksum",
+                        s3_version_id="s3VersionId"
+                    ),
+                    type="type"
+                )],
                 jwt_auth=pcs.CfnCluster.JwtAuthProperty(
                     jwt_key=pcs.CfnCluster.JwtKeyProperty(
                         secret_arn="secretArn",
@@ -849,6 +860,200 @@ class CfnCluster(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnCluster.JobSubmitPluginProperty",
+        jsii_struct_bases=[],
+        name_mapping={"name": "name", "script_source": "scriptSource", "type": "type"},
+    )
+    class JobSubmitPluginProperty:
+        def __init__(
+            self,
+            *,
+            name: builtins.str,
+            script_source: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.JobSubmitScriptSourceProperty", typing.Dict[builtins.str, typing.Any]]],
+            type: builtins.str,
+        ) -> None:
+            '''A job submit plugin attached to the cluster.
+
+            The Slurm controller runs the plugin script each time a job is submitted, and the script can accept, modify, or reject the job.
+
+            :param name: The name of the plugin. The name must be unique within the cluster, and is also the script's filename on the controller.
+            :param script_source: The source location and integrity information for the plugin script.
+            :param type: The runtime that runs the plugin script. The only supported value is ``STARLARK``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitplugin.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                job_submit_plugin_property = pcs.CfnCluster.JobSubmitPluginProperty(
+                    name="name",
+                    script_source=pcs.CfnCluster.JobSubmitScriptSourceProperty(
+                        script_location="scriptLocation",
+                
+                        # the properties below are optional
+                        checksum="checksum",
+                        s3_version_id="s3VersionId"
+                    ),
+                    type="type"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__2c6453f3a2601cba397145fcfcd2845b7cb936f42fe3360261e84046c11b0c1b)
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument script_source", value=script_source, expected_type=type_hints["script_source"])
+                check_type(argname="argument type", value=type, expected_type=type_hints["type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "name": name,
+                "script_source": script_source,
+                "type": type,
+            }
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the plugin.
+
+            The name must be unique within the cluster, and is also the script's filename on the controller.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitplugin.html#cfn-pcs-cluster-jobsubmitplugin-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def script_source(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.JobSubmitScriptSourceProperty"]:
+            '''The source location and integrity information for the plugin script.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitplugin.html#cfn-pcs-cluster-jobsubmitplugin-scriptsource
+            '''
+            result = self._values.get("script_source")
+            assert result is not None, "Required property 'script_source' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.JobSubmitScriptSourceProperty"], result)
+
+        @builtins.property
+        def type(self) -> builtins.str:
+            '''The runtime that runs the plugin script.
+
+            The only supported value is ``STARLARK``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitplugin.html#cfn-pcs-cluster-jobsubmitplugin-type
+            '''
+            result = self._values.get("type")
+            assert result is not None, "Required property 'type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "JobSubmitPluginProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnCluster.JobSubmitScriptSourceProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "script_location": "scriptLocation",
+            "checksum": "checksum",
+            "s3_version_id": "s3VersionId",
+        },
+    )
+    class JobSubmitScriptSourceProperty:
+        def __init__(
+            self,
+            *,
+            script_location: builtins.str,
+            checksum: typing.Optional[builtins.str] = None,
+            s3_version_id: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The source location and integrity information for the plugin script.
+
+            :param script_location: The Amazon S3 URI of the plugin script, in the form ``s3://bucket/key``. The identity that calls AWS PCS must be able to read this object.
+            :param checksum: The SHA-256 checksum of the plugin script, as a 64-character hexadecimal string.
+            :param s3_version_id: The version ID of the Amazon S3 object that contains the plugin script.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitscriptsource.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                job_submit_script_source_property = pcs.CfnCluster.JobSubmitScriptSourceProperty(
+                    script_location="scriptLocation",
+                
+                    # the properties below are optional
+                    checksum="checksum",
+                    s3_version_id="s3VersionId"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__17d3109429590c025b14adb1e18171eeda28d6abbdd9e5df6eeae65192e7526d)
+                check_type(argname="argument script_location", value=script_location, expected_type=type_hints["script_location"])
+                check_type(argname="argument checksum", value=checksum, expected_type=type_hints["checksum"])
+                check_type(argname="argument s3_version_id", value=s3_version_id, expected_type=type_hints["s3_version_id"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "script_location": script_location,
+            }
+            if checksum is not None:
+                self._values["checksum"] = checksum
+            if s3_version_id is not None:
+                self._values["s3_version_id"] = s3_version_id
+
+        @builtins.property
+        def script_location(self) -> builtins.str:
+            '''The Amazon S3 URI of the plugin script, in the form ``s3://bucket/key``.
+
+            The identity that calls AWS PCS must be able to read this object.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitscriptsource.html#cfn-pcs-cluster-jobsubmitscriptsource-scriptlocation
+            '''
+            result = self._values.get("script_location")
+            assert result is not None, "Required property 'script_location' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def checksum(self) -> typing.Optional[builtins.str]:
+            '''The SHA-256 checksum of the plugin script, as a 64-character hexadecimal string.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitscriptsource.html#cfn-pcs-cluster-jobsubmitscriptsource-checksum
+            '''
+            result = self._values.get("checksum")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def s3_version_id(self) -> typing.Optional[builtins.str]:
+            '''The version ID of the Amazon S3 object that contains the plugin script.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-jobsubmitscriptsource.html#cfn-pcs-cluster-jobsubmitscriptsource-s3versionid
+            '''
+            result = self._values.get("s3_version_id")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "JobSubmitScriptSourceProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_pcs.CfnCluster.JwtAuthProperty",
         jsii_struct_bases=[],
         name_mapping={"jwt_key": "jwtKey"},
@@ -1166,6 +1371,7 @@ class CfnCluster(
             "accounting": "accounting",
             "auth_key": "authKey",
             "cgroup_custom_settings": "cgroupCustomSettings",
+            "job_submit_plugins": "jobSubmitPlugins",
             "jwt_auth": "jwtAuth",
             "scale_down_idle_time_in_seconds": "scaleDownIdleTimeInSeconds",
             "slurm_custom_settings": "slurmCustomSettings",
@@ -1180,6 +1386,7 @@ class CfnCluster(
             accounting: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.AccountingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             auth_key: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.AuthKeyProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             cgroup_custom_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.CgroupCustomSettingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+            job_submit_plugins: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.JobSubmitPluginProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             jwt_auth: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.JwtAuthProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             scale_down_idle_time_in_seconds: typing.Optional[jsii.Number] = None,
             slurm_custom_settings: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnCluster.SlurmCustomSettingProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -1191,6 +1398,7 @@ class CfnCluster(
             :param accounting: The accounting configuration includes configurable settings for Slurm accounting.
             :param auth_key: The shared Slurm key for authentication, also known as the *cluster secret* .
             :param cgroup_custom_settings: Additional cgroup-specific configuration that directly maps to cgroup.conf settings.
+            :param job_submit_plugins: Job submit plugins that run at job-submission time.
             :param jwt_auth: The JWT authentication configuration for Slurm REST API access.
             :param scale_down_idle_time_in_seconds: The time (in seconds) before an idle node is scaled down. Default: ``600``
             :param slurm_custom_settings: Additional Slurm-specific configuration that directly maps to Slurm settings.
@@ -1221,6 +1429,17 @@ class CfnCluster(
                         parameter_name="parameterName",
                         parameter_value="parameterValue"
                     )],
+                    job_submit_plugins=[pcs.CfnCluster.JobSubmitPluginProperty(
+                        name="name",
+                        script_source=pcs.CfnCluster.JobSubmitScriptSourceProperty(
+                            script_location="scriptLocation",
+                
+                            # the properties below are optional
+                            checksum="checksum",
+                            s3_version_id="s3VersionId"
+                        ),
+                        type="type"
+                    )],
                     jwt_auth=pcs.CfnCluster.JwtAuthProperty(
                         jwt_key=pcs.CfnCluster.JwtKeyProperty(
                             secret_arn="secretArn",
@@ -1246,6 +1465,7 @@ class CfnCluster(
                 check_type(argname="argument accounting", value=accounting, expected_type=type_hints["accounting"])
                 check_type(argname="argument auth_key", value=auth_key, expected_type=type_hints["auth_key"])
                 check_type(argname="argument cgroup_custom_settings", value=cgroup_custom_settings, expected_type=type_hints["cgroup_custom_settings"])
+                check_type(argname="argument job_submit_plugins", value=job_submit_plugins, expected_type=type_hints["job_submit_plugins"])
                 check_type(argname="argument jwt_auth", value=jwt_auth, expected_type=type_hints["jwt_auth"])
                 check_type(argname="argument scale_down_idle_time_in_seconds", value=scale_down_idle_time_in_seconds, expected_type=type_hints["scale_down_idle_time_in_seconds"])
                 check_type(argname="argument slurm_custom_settings", value=slurm_custom_settings, expected_type=type_hints["slurm_custom_settings"])
@@ -1258,6 +1478,8 @@ class CfnCluster(
                 self._values["auth_key"] = auth_key
             if cgroup_custom_settings is not None:
                 self._values["cgroup_custom_settings"] = cgroup_custom_settings
+            if job_submit_plugins is not None:
+                self._values["job_submit_plugins"] = job_submit_plugins
             if jwt_auth is not None:
                 self._values["jwt_auth"] = jwt_auth
             if scale_down_idle_time_in_seconds is not None:
@@ -1301,6 +1523,17 @@ class CfnCluster(
             '''
             result = self._values.get("cgroup_custom_settings")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.CgroupCustomSettingProperty"]]]], result)
+
+        @builtins.property
+        def job_submit_plugins(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.JobSubmitPluginProperty"]]]]:
+            '''Job submit plugins that run at job-submission time.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-cluster-slurmconfiguration.html#cfn-pcs-cluster-slurmconfiguration-jobsubmitplugins
+            '''
+            result = self._values.get("job_submit_plugins")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnCluster.JobSubmitPluginProperty"]]]], result)
 
         @builtins.property
         def jwt_auth(
@@ -1651,6 +1884,17 @@ class CfnClusterProps:
                         parameter_name="parameterName",
                         parameter_value="parameterValue"
                     )],
+                    job_submit_plugins=[pcs.CfnCluster.JobSubmitPluginProperty(
+                        name="name",
+                        script_source=pcs.CfnCluster.JobSubmitScriptSourceProperty(
+                            script_location="scriptLocation",
+            
+                            # the properties below are optional
+                            checksum="checksum",
+                            s3_version_id="s3VersionId"
+                        ),
+                        type="type"
+                    )],
                     jwt_auth=pcs.CfnCluster.JwtAuthProperty(
                         jwt_key=pcs.CfnCluster.JwtKeyProperty(
                             secret_arn="secretArn",
@@ -1814,6 +2058,22 @@ class CfnComputeNodeGroup(
                 template_id="templateId",
                 version="version"
             ),
+            instance_health_checks=pcs.CfnComputeNodeGroup.InstanceHealthChecksProperty(
+                deep_health_checks=pcs.CfnComputeNodeGroup.DeepHealthChecksProperty(
+                    on_start=pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty(
+                        profile="profile",
+        
+                        # the properties below are optional
+                        repair_action="repairAction"
+                    )
+                ),
+                health_monitoring=pcs.CfnComputeNodeGroup.HealthMonitoringProperty(
+                    mode="mode",
+        
+                    # the properties below are optional
+                    repair_action="repairAction"
+                )
+            ),
             launch_template_mode="launchTemplateMode",
             name="name",
             node_lifecycle_actions=pcs.CfnComputeNodeGroup.NodeLifecycleActionsProperty(
@@ -1887,6 +2147,7 @@ class CfnComputeNodeGroup(
         subnet_ids: typing.Sequence[builtins.str],
         ami_id: typing.Optional[builtins.str] = None,
         custom_launch_template: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.CustomLaunchTemplateProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        instance_health_checks: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.InstanceHealthChecksProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         launch_template_mode: typing.Optional[builtins.str] = None,
         name: typing.Optional[builtins.str] = None,
         node_lifecycle_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.NodeLifecycleActionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -1908,6 +2169,7 @@ class CfnComputeNodeGroup(
         :param subnet_ids: The list of subnet IDs where instances are provisioned by the compute node group. The subnets must be in the same VPC as the cluster.
         :param ami_id: The ID of the Amazon Machine Image (AMI) that AWS PCS uses to launch instances. If not provided, AWS PCS uses the AMI ID specified in the custom launch template.
         :param custom_launch_template: An Amazon EC2 launch template AWS PCS uses to launch compute nodes.
+        :param instance_health_checks: Health checks that AWS PCS runs on the compute node group's instances.
         :param launch_template_mode: How AWS PCS gets the launch template for the compute node group. CUSTOM uses CustomLaunchTemplate. MANAGED has AWS PCS generate and manage the launch template from the instance settings; omit CustomLaunchTemplate. Defaults to CUSTOM on create.
         :param name: The name that identifies the compute node group.
         :param node_lifecycle_actions: Custom scripts that run at defined points in a compute node's lifecycle.
@@ -1930,6 +2192,7 @@ class CfnComputeNodeGroup(
             subnet_ids=subnet_ids,
             ami_id=ami_id,
             custom_launch_template=custom_launch_template,
+            instance_health_checks=instance_health_checks,
             launch_template_mode=launch_template_mode,
             name=name,
             node_lifecycle_actions=node_lifecycle_actions,
@@ -2169,6 +2432,24 @@ class CfnComputeNodeGroup(
         jsii.set(self, "customLaunchTemplate", value)
 
     @builtins.property
+    @jsii.member(jsii_name="instanceHealthChecks")
+    def instance_health_checks(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.InstanceHealthChecksProperty"]]:
+        '''Health checks that AWS PCS runs on the compute node group's instances.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.InstanceHealthChecksProperty"]], jsii.get(self, "instanceHealthChecks"))
+
+    @instance_health_checks.setter
+    def instance_health_checks(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.InstanceHealthChecksProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d4916d7e0a231c1eb711525a07cc646fedfceb8a96e9d838c57ba440b410858a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "instanceHealthChecks", value)
+
+    @builtins.property
     @jsii.member(jsii_name="launchTemplateMode")
     def launch_template_mode(self) -> typing.Optional[builtins.str]:
         '''How AWS PCS gets the launch template for the compute node group.'''
@@ -2377,6 +2658,142 @@ class CfnComputeNodeGroup(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty",
+        jsii_struct_bases=[],
+        name_mapping={"profile": "profile", "repair_action": "repairAction"},
+    )
+    class DeepHealthCheckOnStartProperty:
+        def __init__(
+            self,
+            *,
+            profile: builtins.str,
+            repair_action: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''The deep health check that runs when an instance starts.
+
+            :param profile: The depth of the deep health check (NONE, QUICK, MEDIUM or LONG).
+            :param repair_action: The action AWS PCS takes on an instance that fails the deep health check.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-deephealthcheckonstart.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                deep_health_check_on_start_property = pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty(
+                    profile="profile",
+                
+                    # the properties below are optional
+                    repair_action="repairAction"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__a36d881b34d17caee5252dae346e404f8326af4b799f40cf414ab216569b30eb)
+                check_type(argname="argument profile", value=profile, expected_type=type_hints["profile"])
+                check_type(argname="argument repair_action", value=repair_action, expected_type=type_hints["repair_action"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "profile": profile,
+            }
+            if repair_action is not None:
+                self._values["repair_action"] = repair_action
+
+        @builtins.property
+        def profile(self) -> builtins.str:
+            '''The depth of the deep health check (NONE, QUICK, MEDIUM or LONG).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-deephealthcheckonstart.html#cfn-pcs-computenodegroup-deephealthcheckonstart-profile
+            '''
+            result = self._values.get("profile")
+            assert result is not None, "Required property 'profile' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def repair_action(self) -> typing.Optional[builtins.str]:
+            '''The action AWS PCS takes on an instance that fails the deep health check.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-deephealthcheckonstart.html#cfn-pcs-computenodegroup-deephealthcheckonstart-repairaction
+            '''
+            result = self._values.get("repair_action")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DeepHealthCheckOnStartProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.DeepHealthChecksProperty",
+        jsii_struct_bases=[],
+        name_mapping={"on_start": "onStart"},
+    )
+    class DeepHealthChecksProperty:
+        def __init__(
+            self,
+            *,
+            on_start: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.DeepHealthCheckOnStartProperty", typing.Dict[builtins.str, typing.Any]]],
+        ) -> None:
+            '''Deep health checks that run at defined points in an instance's lifecycle.
+
+            :param on_start: The deep health check that runs when an instance starts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-deephealthchecks.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                deep_health_checks_property = pcs.CfnComputeNodeGroup.DeepHealthChecksProperty(
+                    on_start=pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty(
+                        profile="profile",
+                
+                        # the properties below are optional
+                        repair_action="repairAction"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__da127a9963cb8edfe7db641183d8fd5b05479c9dc7f9254773a75316f835916f)
+                check_type(argname="argument on_start", value=on_start, expected_type=type_hints["on_start"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "on_start": on_start,
+            }
+
+        @builtins.property
+        def on_start(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.DeepHealthCheckOnStartProperty"]:
+            '''The deep health check that runs when an instance starts.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-deephealthchecks.html#cfn-pcs-computenodegroup-deephealthchecks-onstart
+            '''
+            result = self._values.get("on_start")
+            assert result is not None, "Required property 'on_start' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.DeepHealthCheckOnStartProperty"], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "DeepHealthChecksProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.ErrorInfoProperty",
         jsii_struct_bases=[],
         name_mapping={"code": "code", "message": "message"},
@@ -2447,6 +2864,79 @@ class CfnComputeNodeGroup(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.HealthMonitoringProperty",
+        jsii_struct_bases=[],
+        name_mapping={"mode": "mode", "repair_action": "repairAction"},
+    )
+    class HealthMonitoringProperty:
+        def __init__(
+            self,
+            *,
+            mode: builtins.str,
+            repair_action: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''Continuous health monitoring of running instances.
+
+            :param mode: Whether health monitoring is turned on (STANDARD) or off (NONE).
+            :param repair_action: The action AWS PCS takes on an instance that fails health monitoring.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-healthmonitoring.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                health_monitoring_property = pcs.CfnComputeNodeGroup.HealthMonitoringProperty(
+                    mode="mode",
+                
+                    # the properties below are optional
+                    repair_action="repairAction"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__db955884ba94f2bed6d7991d73014a2fe41365649f7e2be084b284043c0f7101)
+                check_type(argname="argument mode", value=mode, expected_type=type_hints["mode"])
+                check_type(argname="argument repair_action", value=repair_action, expected_type=type_hints["repair_action"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "mode": mode,
+            }
+            if repair_action is not None:
+                self._values["repair_action"] = repair_action
+
+        @builtins.property
+        def mode(self) -> builtins.str:
+            '''Whether health monitoring is turned on (STANDARD) or off (NONE).
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-healthmonitoring.html#cfn-pcs-computenodegroup-healthmonitoring-mode
+            '''
+            result = self._values.get("mode")
+            assert result is not None, "Required property 'mode' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def repair_action(self) -> typing.Optional[builtins.str]:
+            '''The action AWS PCS takes on an instance that fails health monitoring.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-healthmonitoring.html#cfn-pcs-computenodegroup-healthmonitoring-repairaction
+            '''
+            result = self._values.get("repair_action")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "HealthMonitoringProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.InstanceConfigProperty",
         jsii_struct_bases=[],
         name_mapping={"instance_type": "instanceType"},
@@ -2500,6 +2990,95 @@ class CfnComputeNodeGroup(
 
         def __repr__(self) -> str:
             return "InstanceConfigProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_pcs.CfnComputeNodeGroup.InstanceHealthChecksProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "deep_health_checks": "deepHealthChecks",
+            "health_monitoring": "healthMonitoring",
+        },
+    )
+    class InstanceHealthChecksProperty:
+        def __init__(
+            self,
+            *,
+            deep_health_checks: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.DeepHealthChecksProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            health_monitoring: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.HealthMonitoringProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''Health checks that AWS PCS runs on the compute node group's instances.
+
+            :param deep_health_checks: Deep health checks that run at defined points in an instance's lifecycle.
+            :param health_monitoring: Continuous health monitoring of running instances.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-instancehealthchecks.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_pcs as pcs
+                
+                instance_health_checks_property = pcs.CfnComputeNodeGroup.InstanceHealthChecksProperty(
+                    deep_health_checks=pcs.CfnComputeNodeGroup.DeepHealthChecksProperty(
+                        on_start=pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty(
+                            profile="profile",
+                
+                            # the properties below are optional
+                            repair_action="repairAction"
+                        )
+                    ),
+                    health_monitoring=pcs.CfnComputeNodeGroup.HealthMonitoringProperty(
+                        mode="mode",
+                
+                        # the properties below are optional
+                        repair_action="repairAction"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__48e71625b8451e4e8601599e7142a0ea096a4f102dd1cef3989033815d8489cd)
+                check_type(argname="argument deep_health_checks", value=deep_health_checks, expected_type=type_hints["deep_health_checks"])
+                check_type(argname="argument health_monitoring", value=health_monitoring, expected_type=type_hints["health_monitoring"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if deep_health_checks is not None:
+                self._values["deep_health_checks"] = deep_health_checks
+            if health_monitoring is not None:
+                self._values["health_monitoring"] = health_monitoring
+
+        @builtins.property
+        def deep_health_checks(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.DeepHealthChecksProperty"]]:
+            '''Deep health checks that run at defined points in an instance's lifecycle.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-instancehealthchecks.html#cfn-pcs-computenodegroup-instancehealthchecks-deephealthchecks
+            '''
+            result = self._values.get("deep_health_checks")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.DeepHealthChecksProperty"]], result)
+
+        @builtins.property
+        def health_monitoring(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.HealthMonitoringProperty"]]:
+            '''Continuous health monitoring of running instances.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-pcs-computenodegroup-instancehealthchecks.html#cfn-pcs-computenodegroup-instancehealthchecks-healthmonitoring
+            '''
+            result = self._values.get("health_monitoring")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.HealthMonitoringProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "InstanceHealthChecksProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -3268,6 +3847,7 @@ class CfnComputeNodeGroup(
         "subnet_ids": "subnetIds",
         "ami_id": "amiId",
         "custom_launch_template": "customLaunchTemplate",
+        "instance_health_checks": "instanceHealthChecks",
         "launch_template_mode": "launchTemplateMode",
         "name": "name",
         "node_lifecycle_actions": "nodeLifecycleActions",
@@ -3290,6 +3870,7 @@ class CfnComputeNodeGroupProps:
         subnet_ids: typing.Sequence[builtins.str],
         ami_id: typing.Optional[builtins.str] = None,
         custom_launch_template: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.CustomLaunchTemplateProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        instance_health_checks: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.InstanceHealthChecksProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         launch_template_mode: typing.Optional[builtins.str] = None,
         name: typing.Optional[builtins.str] = None,
         node_lifecycle_actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnComputeNodeGroup.NodeLifecycleActionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -3309,6 +3890,7 @@ class CfnComputeNodeGroupProps:
         :param subnet_ids: The list of subnet IDs where instances are provisioned by the compute node group. The subnets must be in the same VPC as the cluster.
         :param ami_id: The ID of the Amazon Machine Image (AMI) that AWS PCS uses to launch instances. If not provided, AWS PCS uses the AMI ID specified in the custom launch template.
         :param custom_launch_template: An Amazon EC2 launch template AWS PCS uses to launch compute nodes.
+        :param instance_health_checks: Health checks that AWS PCS runs on the compute node group's instances.
         :param launch_template_mode: How AWS PCS gets the launch template for the compute node group. CUSTOM uses CustomLaunchTemplate. MANAGED has AWS PCS generate and manage the launch template from the instance settings; omit CustomLaunchTemplate. Defaults to CUSTOM on create.
         :param name: The name that identifies the compute node group.
         :param node_lifecycle_actions: Custom scripts that run at defined points in a compute node's lifecycle.
@@ -3345,6 +3927,22 @@ class CfnComputeNodeGroupProps:
                 custom_launch_template=pcs.CfnComputeNodeGroup.CustomLaunchTemplateProperty(
                     template_id="templateId",
                     version="version"
+                ),
+                instance_health_checks=pcs.CfnComputeNodeGroup.InstanceHealthChecksProperty(
+                    deep_health_checks=pcs.CfnComputeNodeGroup.DeepHealthChecksProperty(
+                        on_start=pcs.CfnComputeNodeGroup.DeepHealthCheckOnStartProperty(
+                            profile="profile",
+            
+                            # the properties below are optional
+                            repair_action="repairAction"
+                        )
+                    ),
+                    health_monitoring=pcs.CfnComputeNodeGroup.HealthMonitoringProperty(
+                        mode="mode",
+            
+                        # the properties below are optional
+                        repair_action="repairAction"
+                    )
                 ),
                 launch_template_mode="launchTemplateMode",
                 name="name",
@@ -3415,6 +4013,7 @@ class CfnComputeNodeGroupProps:
             check_type(argname="argument subnet_ids", value=subnet_ids, expected_type=type_hints["subnet_ids"])
             check_type(argname="argument ami_id", value=ami_id, expected_type=type_hints["ami_id"])
             check_type(argname="argument custom_launch_template", value=custom_launch_template, expected_type=type_hints["custom_launch_template"])
+            check_type(argname="argument instance_health_checks", value=instance_health_checks, expected_type=type_hints["instance_health_checks"])
             check_type(argname="argument launch_template_mode", value=launch_template_mode, expected_type=type_hints["launch_template_mode"])
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument node_lifecycle_actions", value=node_lifecycle_actions, expected_type=type_hints["node_lifecycle_actions"])
@@ -3435,6 +4034,8 @@ class CfnComputeNodeGroupProps:
             self._values["ami_id"] = ami_id
         if custom_launch_template is not None:
             self._values["custom_launch_template"] = custom_launch_template
+        if instance_health_checks is not None:
+            self._values["instance_health_checks"] = instance_health_checks
         if launch_template_mode is not None:
             self._values["launch_template_mode"] = launch_template_mode
         if name is not None:
@@ -3533,6 +4134,17 @@ class CfnComputeNodeGroupProps:
         '''
         result = self._values.get("custom_launch_template")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.CustomLaunchTemplateProperty"]], result)
+
+    @builtins.property
+    def instance_health_checks(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.InstanceHealthChecksProperty"]]:
+        '''Health checks that AWS PCS runs on the compute node group's instances.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-pcs-computenodegroup.html#cfn-pcs-computenodegroup-instancehealthchecks
+        '''
+        result = self._values.get("instance_health_checks")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnComputeNodeGroup.InstanceHealthChecksProperty"]], result)
 
     @builtins.property
     def launch_template_mode(self) -> typing.Optional[builtins.str]:
@@ -4442,6 +5054,24 @@ def _typecheckingstub__b9e127e61b0ea75f45a99bba1dcc51875a9ecf36ea91f697889ebe4cb
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__2c6453f3a2601cba397145fcfcd2845b7cb936f42fe3360261e84046c11b0c1b(
+    *,
+    name: builtins.str,
+    script_source: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.JobSubmitScriptSourceProperty, typing.Dict[builtins.str, typing.Any]]],
+    type: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__17d3109429590c025b14adb1e18171eeda28d6abbdd9e5df6eeae65192e7526d(
+    *,
+    script_location: builtins.str,
+    checksum: typing.Optional[builtins.str] = None,
+    s3_version_id: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__236bf4962a17b5f62f726414888f2d90b16def3b9cbd12c66bcd10550eea826c(
     *,
     jwt_key: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.JwtKeyProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -4479,6 +5109,7 @@ def _typecheckingstub__e6bb8855a5cf237041c92e56f09fd1b1d2d40c49f363bfde280100fbf
     accounting: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.AccountingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     auth_key: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.AuthKeyProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cgroup_custom_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.CgroupCustomSettingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    job_submit_plugins: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.JobSubmitPluginProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     jwt_auth: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.JwtAuthProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     scale_down_idle_time_in_seconds: typing.Optional[jsii.Number] = None,
     slurm_custom_settings: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnCluster.SlurmCustomSettingProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
@@ -4534,6 +5165,7 @@ def _typecheckingstub__5d74625cecbce8d2048b29b24f3148123fb31c64b330ed51fd45d2b2c
     subnet_ids: typing.Sequence[builtins.str],
     ami_id: typing.Optional[builtins.str] = None,
     custom_launch_template: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.CustomLaunchTemplateProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    instance_health_checks: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.InstanceHealthChecksProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     launch_template_mode: typing.Optional[builtins.str] = None,
     name: typing.Optional[builtins.str] = None,
     node_lifecycle_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.NodeLifecycleActionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -4613,6 +5245,12 @@ def _typecheckingstub__bf4a47490919e9b97683082d58e0ccf8649fd09ec2c5f621c3f8467d8
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__d4916d7e0a231c1eb711525a07cc646fedfceb8a96e9d838c57ba440b410858a(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnComputeNodeGroup.InstanceHealthChecksProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e86b238f675f8c78e76dd48666862cdd31ac36b994be28f8ad99b3d6efc7d9ac(
     value: typing.Optional[builtins.str],
 ) -> None:
@@ -4675,6 +5313,21 @@ def _typecheckingstub__f5e18d4eaf127cbbf203643daa28b5c0a8105f4a3d48ce6e2c896d6f8
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__a36d881b34d17caee5252dae346e404f8326af4b799f40cf414ab216569b30eb(
+    *,
+    profile: builtins.str,
+    repair_action: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__da127a9963cb8edfe7db641183d8fd5b05479c9dc7f9254773a75316f835916f(
+    *,
+    on_start: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.DeepHealthCheckOnStartProperty, typing.Dict[builtins.str, typing.Any]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__88387b075e6eeff950872537e019e72d8c0543b07c44cb6fd37f6a6580892efe(
     *,
     code: typing.Optional[builtins.str] = None,
@@ -4683,9 +5336,25 @@ def _typecheckingstub__88387b075e6eeff950872537e019e72d8c0543b07c44cb6fd37f6a658
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__db955884ba94f2bed6d7991d73014a2fe41365649f7e2be084b284043c0f7101(
+    *,
+    mode: builtins.str,
+    repair_action: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__e94b232b9d47b7a1d244e32e3a5dc754392f55d51698be51f1a5de8260de9a0b(
     *,
     instance_type: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__48e71625b8451e4e8601599e7142a0ea096a4f102dd1cef3989033815d8489cd(
+    *,
+    deep_health_checks: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.DeepHealthChecksProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    health_monitoring: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.HealthMonitoringProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4767,6 +5436,7 @@ def _typecheckingstub__b89ff3536491b7ea531bd9d6ca00d7d32a25ce4c02b926c6d677abde1
     subnet_ids: typing.Sequence[builtins.str],
     ami_id: typing.Optional[builtins.str] = None,
     custom_launch_template: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.CustomLaunchTemplateProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    instance_health_checks: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.InstanceHealthChecksProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     launch_template_mode: typing.Optional[builtins.str] = None,
     name: typing.Optional[builtins.str] = None,
     node_lifecycle_actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnComputeNodeGroup.NodeLifecycleActionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,

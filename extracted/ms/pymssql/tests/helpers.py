@@ -6,6 +6,7 @@ Various test helper functions.
 import logging
 import os
 import socket
+import struct
 import sysconfig
 import threading
 import uuid
@@ -144,6 +145,125 @@ def _read_tds_packet(sock):
     return header + _read_exactly(sock, max(length - 8, 0))
 
 
+def _tds_packet(body):
+    return struct.pack(">BBHHBB", 0x04, 0x01, len(body) + 8, 0, 1, 0) + body
+
+
+def _prelogin_response():
+    options = [(0x00, b"\x0f\x00\x0b\xb8\x00\x00"), (0x01, b"\x02")]
+    header, data = b"", b""
+    offset = 5 * len(options) + 1
+    for token, payload in options:
+        header += struct.pack(">BHH", token, offset, len(payload))
+        offset += len(payload)
+        data += payload
+    return _tds_packet(header + b"\xff" + data)
+
+
+def _login_response(tds_version):
+    name = "tds-stub".encode("utf-16-le")
+    login_ack = (
+        b"\x01" + tds_version[::-1] + bytes([len(name) // 2]) + name
+        + b"\x10\x00\x00\x00"
+    )
+    env = "4096".encode("utf-16-le")
+    env_change = (
+        b"\x04" + bytes([len(env) // 2]) + env
+        + bytes([len(env) // 2]) + env
+    )
+    done = b"\xfd" + struct.pack("<HHQ", 0, 0, 0)
+    return _tds_packet(
+        b"\xad" + struct.pack("<H", len(login_ack)) + login_ack
+        + b"\xe3" + struct.pack("<H", len(env_change)) + env_change + done
+    )
+
+
+def _read_exact(sock, size):
+    """Like _read_exactly(), but raise ConnectionError at EOF."""
+    data = bytearray()
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("client disconnected")
+        data.extend(chunk)
+    return bytes(data)
+
+
+class _TdsStub:
+    """Local server that accepts every login and answers only the first batch.
+
+    That is enough to connect. Later batches get no answer, so they time out. The
+    body of the last LOGIN7 packet is in the attribute login.
+    """
+
+    def __init__(self):
+        self._socket = socket.socket()
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._socket.bind(("127.0.0.1", 0))
+        self._socket.listen()
+        self._socket.settimeout(0.2)
+        self.port = self._socket.getsockname()[1]
+        self._stopping = threading.Event()
+        self._clients = []
+        self._clients_lock = threading.Lock()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *args):
+        self._stopping.set()
+        self._socket.close()
+        self._thread.join(timeout=1)
+        with self._clients_lock:
+            for client in self._clients:
+                # close() alone does not end a connection that another thread
+                # is reading from; shutdown() makes the peer see EOF.
+                try:
+                    client.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                client.close()
+
+    def _serve(self):
+        while not self._stopping.is_set():
+            try:
+                client, _ = self._socket.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            with self._clients_lock:
+                self._clients.append(client)
+            threading.Thread(
+                target=self._serve_client, args=(client,), daemon=True
+            ).start()
+
+    def _serve_client(self, client):
+        client.settimeout(15)
+        batches = 0
+        try:
+            while True:
+                header = _read_exact(client, 8)
+                packet_type = header[0]
+                length = struct.unpack(">H", header[2:4])[0]
+                body = _read_exact(client, length - 8)
+                if packet_type == 0x12:
+                    client.sendall(_prelogin_response())
+                elif packet_type == 0x10:
+                    self.login = body
+                    client.sendall(_login_response(body[4:8]))
+                elif packet_type == 0x01:
+                    batches += 1
+                    if batches == 1:
+                        done = b"\xfd" + struct.pack("<HHQ", 0x0010, 0, 0)
+                        client.sendall(_tds_packet(done))
+                    # Leave the query batch unanswered to trigger its timeout.
+        except (ConnectionError, OSError, TimeoutError):
+            return
+
+
 
 class Config(object):
     def __str__(self):
@@ -154,18 +274,42 @@ config = Config()
 
 global_mssqlconn = None
 
-def mssqlconn(conn_properties=None):
+def server_side_params_by_default():
+    """Whether the helpers turn server_side_params on, to run the suite in that mode.
+
+    Set PYMSSQL_TEST_SERVER_SIDE_PARAMS=1 for that. Tests that call connect() directly do
+    not use the mode. They test something before the first query with a parameter:
+
+    * connecting and its options: test_config, test_connection_as_dict, test_connections,
+      test_database, test_issue_325, test_login_record, test_pymssql
+      (TestBasicConnection), test_strict_encryption;
+    * failed logins and their messages: test_charset, test_connection_timeout,
+      test_err_handle, test_issue_45, test_issue_512, test_issue_852, test_login_errors,
+      test_memory;
+    * the default of the option itself: test_server_side_params.
+
+    test_sqlalchemy has an engine for each mode. Tests that pass
+    server_side_params=False say why.
+    """
+    return os.environ.get('PYMSSQL_TEST_SERVER_SIDE_PARAMS') == '1'
+
+
+def mssqlconn(conn_properties=None, server_side_params=None):
+    if server_side_params is None:
+        server_side_params = server_side_params_by_default()
     return _mssql.connect(
         server=config.server,
         user=config.user,
         password=config.password,
         database=config.database,
         port=config.port,
-        conn_properties=conn_properties
+        conn_properties=conn_properties,
+        server_side_params=server_side_params
     )
 
 
 def pymssqlconn(**kwargs):
+    kwargs.setdefault('server_side_params', server_side_params_by_default())
     return pymssql.connect(
         server=config.server,
         user=config.user,
@@ -201,7 +345,8 @@ def connect_test_server():
         log.warning("Could not connect to the test server (%s): %s",
                     _server_description(), exc)
         return False
-    log.info("Connected to the test server: %s", _server_description())
+    log.info("Connected to the test server: %s, server_side_params=%s",
+             _server_description(), server_side_params_by_default())
     return True
 
 

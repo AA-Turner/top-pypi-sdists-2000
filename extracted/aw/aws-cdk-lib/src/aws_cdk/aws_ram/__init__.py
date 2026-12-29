@@ -96,6 +96,12 @@ class CfnPermission(
             resource_type="resourceType",
         
             # the properties below are optional
+            permission_template_parameters=[ram.CfnPermission.PermissionTemplateParameterDeclarationProperty(
+                description="description",
+                name="name",
+                type="type"
+            )],
+            status="status",
             tags=[CfnTag(
                 key="key",
                 value="value"
@@ -111,6 +117,8 @@ class CfnPermission(
         name: builtins.str,
         policy_template: typing.Any,
         resource_type: builtins.str,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPermission.PermissionTemplateParameterDeclarationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        status: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Create a new ``AWS::RAM::Permission``.
@@ -120,6 +128,8 @@ class CfnPermission(
         :param name: Specifies the name of the customer managed permission. The name must be unique within the AWS Region .
         :param policy_template: A string in JSON format string that contains the following elements of a resource-based policy:. - *Effect* : must be set to ``ALLOW`` . - *Action* : specifies the actions that are allowed by this customer managed permission. The list must contain only actions that are supported by the specified resource type. For a list of all actions supported by each resource type, see `Actions, resources, and condition keys for AWS services <https://docs.aws.amazon.com/service-authorization/latest/reference/reference_policies_actions-resources-contextkeys.html>`_ in the *AWS Identity and Access Management User Guide* . - *Condition* : (optional) specifies conditional parameters that must evaluate to true when a user attempts an action for that action to be allowed. For more information about the Condition element, see `IAM policies: Condition element <https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition.html>`_ in the *AWS Identity and Access Management User Guide* . This template can't include either the ``Resource`` or ``Principal`` elements. Those are both filled in by AWS RAM when it instantiates the resource-based policy on each resource shared using this managed permission. The ``Resource`` comes from the ARN of the specific resource that you are sharing. The ``Principal`` comes from the list of identities added to the resource share.
         :param resource_type: Specifies the name of the resource type that this customer managed permission applies to. The format is ``*<service-code>* : *<resource-type>*`` and is not case sensitive. For example, to specify an Amazon EC2 Subnet, you can use the string ``ec2:subnet`` . To see the list of valid values for this parameter, query the `ListResourceTypes <https://docs.aws.amazon.com/ram/latest/APIReference/API_ListResourceTypes.html>`_ operation.
+        :param permission_template_parameters: The template parameters declared by the permission's policy template, each with a name, type, and description.
+        :param status: The status of the permission. Set DEPRECATED to stop the permission from being attached to new resource shares or receiving new versions; set ATTACHABLE to restore it. A permission is created ATTACHABLE, so Status can only be changed by a subsequent update.
         :param tags: Specifies a list of one or more tag key and value pairs to attach to the permission.
         '''
         if __debug__:
@@ -130,6 +140,8 @@ class CfnPermission(
             name=name,
             policy_template=policy_template,
             resource_type=resource_type,
+            permission_template_parameters=permission_template_parameters,
+            status=status,
             tags=tags,
         )
 
@@ -293,6 +305,37 @@ class CfnPermission(
         jsii.set(self, "resourceType", value)
 
     @builtins.property
+    @jsii.member(jsii_name="permissionTemplateParameters")
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermission.PermissionTemplateParameterDeclarationProperty"]]]]:
+        '''The template parameters declared by the permission's policy template, each with a name, type, and description.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermission.PermissionTemplateParameterDeclarationProperty"]]]], jsii.get(self, "permissionTemplateParameters"))
+
+    @permission_template_parameters.setter
+    def permission_template_parameters(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermission.PermissionTemplateParameterDeclarationProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__158563863060f111d3fc98b2f9dd7c7a6ab7f16cc2edacccd9e6255e9e8549de)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "permissionTemplateParameters", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="status")
+    def status(self) -> typing.Optional[builtins.str]:
+        '''The status of the permission.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "status"))
+
+    @status.setter
+    def status(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__500547f5cdfcc7f4d11b4ede5cb3705af73bf4a26fc4df5cfeafec99184b9b4a)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "status", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tagsRaw")
     def tags_raw(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
         '''Specifies a list of one or more tag key and value pairs to attach to the permission.'''
@@ -307,6 +350,96 @@ class CfnPermission(
             type_hints = cached_type_hints(_typecheckingstub__4e38f5af40d9dfeea4630580bc03fc46db30f305dafe61dc85a0a22e71eb103d)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tagsRaw", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ram.CfnPermission.PermissionTemplateParameterDeclarationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"description": "description", "name": "name", "type": "type"},
+    )
+    class PermissionTemplateParameterDeclarationProperty:
+        def __init__(
+            self,
+            *,
+            description: builtins.str,
+            name: builtins.str,
+            type: builtins.str,
+        ) -> None:
+            '''A template parameter declared by a customer managed permission's policy template.
+
+            The name is used as the placeholder in the policy template using the syntax @{parameterName}.
+
+            :param description: A description of the template parameter that helps consumers understand what value to provide.
+            :param name: The name of the template parameter.
+            :param type: The type of the template parameter. STRING substitutes a single string value directly into the template; STRING_LIST expands one or more string values to an array in the rendered policy.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permission-permissiontemplateparameterdeclaration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ram as ram
+                
+                permission_template_parameter_declaration_property = ram.CfnPermission.PermissionTemplateParameterDeclarationProperty(
+                    description="description",
+                    name="name",
+                    type="type"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__afd6e036e886622040b2033274732df5d20c1293ec863e33e24f77732c00b88d)
+                check_type(argname="argument description", value=description, expected_type=type_hints["description"])
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument type", value=type, expected_type=type_hints["type"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "description": description,
+                "name": name,
+                "type": type,
+            }
+
+        @builtins.property
+        def description(self) -> builtins.str:
+            '''A description of the template parameter that helps consumers understand what value to provide.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permission-permissiontemplateparameterdeclaration.html#cfn-ram-permission-permissiontemplateparameterdeclaration-description
+            '''
+            result = self._values.get("description")
+            assert result is not None, "Required property 'description' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permission-permissiontemplateparameterdeclaration.html#cfn-ram-permission-permissiontemplateparameterdeclaration-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def type(self) -> builtins.str:
+            '''The type of the template parameter.
+
+            STRING substitutes a single string value directly into the template; STRING_LIST expands one or more string values to an array in the rendered policy.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permission-permissiontemplateparameterdeclaration.html#cfn-ram-permission-permissiontemplateparameterdeclaration-type
+            '''
+            result = self._values.get("type")
+            assert result is not None, "Required property 'type' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PermissionTemplateParameterDeclarationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
 
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_ram_73155c9b.IPermissionAssociationRef)
@@ -334,6 +467,10 @@ class CfnPermissionAssociation(
             resource_share_arn="resourceShareArn",
         
             # the properties below are optional
+            permission_template_parameters=[ram.CfnPermissionAssociation.PermissionTemplateParameterProperty(
+                name="name",
+                values=["values"]
+            )],
             replace=False
         )
     '''
@@ -345,6 +482,7 @@ class CfnPermissionAssociation(
         *,
         permission_arn: builtins.str,
         resource_share_arn: builtins.str,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPermissionAssociation.PermissionTemplateParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         replace: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
     ) -> None:
         '''Create a new ``AWS::RAM::PermissionAssociation``.
@@ -353,6 +491,7 @@ class CfnPermissionAssociation(
         :param id: Construct identifier for this resource (unique in its scope).
         :param permission_arn: Specifies the `Amazon Resource Name (ARN) <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ of the AWS RAM permission to associate with the resource share.
         :param resource_share_arn: Specifies the `Amazon Resource Name (ARN) <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ of the resource share.
+        :param permission_template_parameters: Specifies the template parameter name and value inputs for a managed permission associated with the resource share.
         :param replace: Specifies whether to replace the existing permission on the resource share. Use ``true`` to replace the current permission. Use ``false`` to add the permission when no permission is currently associated. The default value is ``false``. Updating an existing association also requires ``true``, because AWS RAM applies the change by re-associating the permission. Default: - false
         '''
         if __debug__:
@@ -362,6 +501,7 @@ class CfnPermissionAssociation(
         props = CfnPermissionAssociationProps(
             permission_arn=permission_arn,
             resource_share_arn=resource_share_arn,
+            permission_template_parameters=permission_template_parameters,
             replace=replace,
         )
 
@@ -509,6 +649,24 @@ class CfnPermissionAssociation(
         jsii.set(self, "resourceShareArn", value)
 
     @builtins.property
+    @jsii.member(jsii_name="permissionTemplateParameters")
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermissionAssociation.PermissionTemplateParameterProperty"]]]]:
+        '''Specifies the template parameter name and value inputs for a managed permission associated with the resource share.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermissionAssociation.PermissionTemplateParameterProperty"]]]], jsii.get(self, "permissionTemplateParameters"))
+
+    @permission_template_parameters.setter
+    def permission_template_parameters(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermissionAssociation.PermissionTemplateParameterProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__8d2a9161d6ad90d8515c43a5e4793e6deb70d692eb84f441b2cea0cbd1ce6ede)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "permissionTemplateParameters", value)
+
+    @builtins.property
     @jsii.member(jsii_name="replace")
     def replace(
         self,
@@ -526,6 +684,77 @@ class CfnPermissionAssociation(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "replace", value)
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ram.CfnPermissionAssociation.PermissionTemplateParameterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"name": "name", "values": "values"},
+    )
+    class PermissionTemplateParameterProperty:
+        def __init__(
+            self,
+            *,
+            name: builtins.str,
+            values: typing.Sequence[builtins.str],
+        ) -> None:
+            '''Specifies a template parameter name and its associated values for a managed permission.
+
+            :param name: The name of the template parameter.
+            :param values: The values for the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permissionassociation-permissiontemplateparameter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ram as ram
+                
+                permission_template_parameter_property = ram.CfnPermissionAssociation.PermissionTemplateParameterProperty(
+                    name="name",
+                    values=["values"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5f2cb25b9b42ef4413122ae1898952af67042186b70cce03f3be2a19ab06494a)
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument values", value=values, expected_type=type_hints["values"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "name": name,
+                "values": values,
+            }
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permissionassociation-permissiontemplateparameter.html#cfn-ram-permissionassociation-permissiontemplateparameter-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def values(self) -> typing.List[builtins.str]:
+            '''The values for the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-permissionassociation-permissiontemplateparameter.html#cfn-ram-permissionassociation-permissiontemplateparameter-values
+            '''
+            result = self._values.get("values")
+            assert result is not None, "Required property 'values' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PermissionTemplateParameterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_ram.CfnPermissionAssociationProps",
@@ -533,6 +762,7 @@ class CfnPermissionAssociation(
     name_mapping={
         "permission_arn": "permissionArn",
         "resource_share_arn": "resourceShareArn",
+        "permission_template_parameters": "permissionTemplateParameters",
         "replace": "replace",
     },
 )
@@ -542,12 +772,14 @@ class CfnPermissionAssociationProps:
         *,
         permission_arn: builtins.str,
         resource_share_arn: builtins.str,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPermissionAssociation.PermissionTemplateParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         replace: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
     ) -> None:
         '''Properties for defining a ``CfnPermissionAssociation``.
 
         :param permission_arn: Specifies the `Amazon Resource Name (ARN) <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ of the AWS RAM permission to associate with the resource share.
         :param resource_share_arn: Specifies the `Amazon Resource Name (ARN) <https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html>`_ of the resource share.
+        :param permission_template_parameters: Specifies the template parameter name and value inputs for a managed permission associated with the resource share.
         :param replace: Specifies whether to replace the existing permission on the resource share. Use ``true`` to replace the current permission. Use ``false`` to add the permission when no permission is currently associated. The default value is ``false``. Updating an existing association also requires ``true``, because AWS RAM applies the change by re-associating the permission. Default: - false
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-permissionassociation.html
@@ -564,6 +796,10 @@ class CfnPermissionAssociationProps:
                 resource_share_arn="resourceShareArn",
             
                 # the properties below are optional
+                permission_template_parameters=[ram.CfnPermissionAssociation.PermissionTemplateParameterProperty(
+                    name="name",
+                    values=["values"]
+                )],
                 replace=False
             )
         '''
@@ -571,11 +807,14 @@ class CfnPermissionAssociationProps:
             type_hints = cached_type_hints(_typecheckingstub__ad3c33a67f9263182c64da640c265ea40d51e9cd79298ae24ef9180fd8a70ac7)
             check_type(argname="argument permission_arn", value=permission_arn, expected_type=type_hints["permission_arn"])
             check_type(argname="argument resource_share_arn", value=resource_share_arn, expected_type=type_hints["resource_share_arn"])
+            check_type(argname="argument permission_template_parameters", value=permission_template_parameters, expected_type=type_hints["permission_template_parameters"])
             check_type(argname="argument replace", value=replace, expected_type=type_hints["replace"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "permission_arn": permission_arn,
             "resource_share_arn": resource_share_arn,
         }
+        if permission_template_parameters is not None:
+            self._values["permission_template_parameters"] = permission_template_parameters
         if replace is not None:
             self._values["replace"] = replace
 
@@ -598,6 +837,17 @@ class CfnPermissionAssociationProps:
         result = self._values.get("resource_share_arn")
         assert result is not None, "Required property 'resource_share_arn' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermissionAssociation.PermissionTemplateParameterProperty"]]]]:
+        '''Specifies the template parameter name and value inputs for a managed permission associated with the resource share.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-permissionassociation.html#cfn-ram-permissionassociation-permissiontemplateparameters
+        '''
+        result = self._values.get("permission_template_parameters")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermissionAssociation.PermissionTemplateParameterProperty"]]]], result)
 
     @builtins.property
     def replace(
@@ -633,6 +883,8 @@ class CfnPermissionAssociationProps:
         "name": "name",
         "policy_template": "policyTemplate",
         "resource_type": "resourceType",
+        "permission_template_parameters": "permissionTemplateParameters",
+        "status": "status",
         "tags": "tags",
     },
 )
@@ -643,6 +895,8 @@ class CfnPermissionProps:
         name: builtins.str,
         policy_template: typing.Any,
         resource_type: builtins.str,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnPermission.PermissionTemplateParameterDeclarationProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        status: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Sequence[typing.Union["_aws_cdk_0cae9daa.CfnTag", typing.Dict[builtins.str, typing.Any]]]] = None,
     ) -> None:
         '''Properties for defining a ``CfnPermission``.
@@ -650,6 +904,8 @@ class CfnPermissionProps:
         :param name: Specifies the name of the customer managed permission. The name must be unique within the AWS Region .
         :param policy_template: A string in JSON format string that contains the following elements of a resource-based policy:. - *Effect* : must be set to ``ALLOW`` . - *Action* : specifies the actions that are allowed by this customer managed permission. The list must contain only actions that are supported by the specified resource type. For a list of all actions supported by each resource type, see `Actions, resources, and condition keys for AWS services <https://docs.aws.amazon.com/service-authorization/latest/reference/reference_policies_actions-resources-contextkeys.html>`_ in the *AWS Identity and Access Management User Guide* . - *Condition* : (optional) specifies conditional parameters that must evaluate to true when a user attempts an action for that action to be allowed. For more information about the Condition element, see `IAM policies: Condition element <https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition.html>`_ in the *AWS Identity and Access Management User Guide* . This template can't include either the ``Resource`` or ``Principal`` elements. Those are both filled in by AWS RAM when it instantiates the resource-based policy on each resource shared using this managed permission. The ``Resource`` comes from the ARN of the specific resource that you are sharing. The ``Principal`` comes from the list of identities added to the resource share.
         :param resource_type: Specifies the name of the resource type that this customer managed permission applies to. The format is ``*<service-code>* : *<resource-type>*`` and is not case sensitive. For example, to specify an Amazon EC2 Subnet, you can use the string ``ec2:subnet`` . To see the list of valid values for this parameter, query the `ListResourceTypes <https://docs.aws.amazon.com/ram/latest/APIReference/API_ListResourceTypes.html>`_ operation.
+        :param permission_template_parameters: The template parameters declared by the permission's policy template, each with a name, type, and description.
+        :param status: The status of the permission. Set DEPRECATED to stop the permission from being attached to new resource shares or receiving new versions; set ATTACHABLE to restore it. A permission is created ATTACHABLE, so Status can only be changed by a subsequent update.
         :param tags: Specifies a list of one or more tag key and value pairs to attach to the permission.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-permission.html
@@ -670,6 +926,12 @@ class CfnPermissionProps:
                 resource_type="resourceType",
             
                 # the properties below are optional
+                permission_template_parameters=[ram.CfnPermission.PermissionTemplateParameterDeclarationProperty(
+                    description="description",
+                    name="name",
+                    type="type"
+                )],
+                status="status",
                 tags=[CfnTag(
                     key="key",
                     value="value"
@@ -681,12 +943,18 @@ class CfnPermissionProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument policy_template", value=policy_template, expected_type=type_hints["policy_template"])
             check_type(argname="argument resource_type", value=resource_type, expected_type=type_hints["resource_type"])
+            check_type(argname="argument permission_template_parameters", value=permission_template_parameters, expected_type=type_hints["permission_template_parameters"])
+            check_type(argname="argument status", value=status, expected_type=type_hints["status"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "name": name,
             "policy_template": policy_template,
             "resource_type": resource_type,
         }
+        if permission_template_parameters is not None:
+            self._values["permission_template_parameters"] = permission_template_parameters
+        if status is not None:
+            self._values["status"] = status
         if tags is not None:
             self._values["tags"] = tags
 
@@ -729,6 +997,28 @@ class CfnPermissionProps:
         result = self._values.get("resource_type")
         assert result is not None, "Required property 'resource_type' is missing"
         return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermission.PermissionTemplateParameterDeclarationProperty"]]]]:
+        '''The template parameters declared by the permission's policy template, each with a name, type, and description.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-permission.html#cfn-ram-permission-permissiontemplateparameters
+        '''
+        result = self._values.get("permission_template_parameters")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPermission.PermissionTemplateParameterDeclarationProperty"]]]], result)
+
+    @builtins.property
+    def status(self) -> typing.Optional[builtins.str]:
+        '''The status of the permission.
+
+        Set DEPRECATED to stop the permission from being attached to new resource shares or receiving new versions; set ATTACHABLE to restore it. A permission is created ATTACHABLE, so Status can only be changed by a subsequent update.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-permission.html#cfn-ram-permission-status
+        '''
+        result = self._values.get("status")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
@@ -1301,6 +1591,15 @@ class CfnResourceShare(
             # the properties below are optional
             allow_external_principals=False,
             permission_arns=["permissionArns"],
+            permission_template_parameters=[ram.CfnResourceShare.PermissionArnTemplateParametersProperty(
+                permission_arn="permissionArn",
+        
+                # the properties below are optional
+                permission_template_parameters=[ram.CfnResourceShare.PermissionTemplateParameterProperty(
+                    name="name",
+                    values=["values"]
+                )]
+            )],
             principals=["principals"],
             resource_arns=["resourceArns"],
             resource_share_configuration=ram.CfnResourceShare.ResourceShareConfigurationProperty(
@@ -1323,6 +1622,7 @@ class CfnResourceShare(
         name: builtins.str,
         allow_external_principals: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         permission_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnResourceShare.PermissionArnTemplateParametersProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         principals: typing.Optional[typing.Sequence[builtins.str]] = None,
         resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
         resource_share_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnResourceShare.ResourceShareConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -1336,6 +1636,7 @@ class CfnResourceShare(
         :param name: Specifies the name of the resource share.
         :param allow_external_principals: Specifies whether principals outside your organization in AWS Organizations can be associated with a resource share. A value of ``true`` lets you share with individual AWS accounts that are *not* in your organization. A value of ``false`` only has meaning if your account is a member of an AWS Organization. The default value is ``true`` .
         :param permission_arns: Specifies the `Amazon Resource Names (ARNs) <https://docs.aws.amazon.com//general/latest/gr/aws-arns-and-namespaces.html>`_ of the AWS RAM permission to associate with the resource share. If you do not specify an ARN for the permission, AWS RAM automatically attaches the default version of the permission for each resource type. You can associate only one permission with each resource type included in the resource share.
+        :param permission_template_parameters: Specifies the permission template parameters for managed permissions associated with the resource share. Each entry maps a permission ARN to its template parameter inputs.
         :param principals: Specifies the principals to associate with the resource share. The possible values are:. - An AWS account ID - An Amazon Resource Name (ARN) of an organization in AWS Organizations - An ARN of an organizational unit (OU) in AWS Organizations - An ARN of an IAM role - An ARN of an IAM user .. epigraph:: Not all resource types can be shared with IAM roles and users. For more information, see the column *Can share with IAM roles and users* in the tables on `Shareable AWS resources <https://docs.aws.amazon.com/ram/latest/userguide/shareable.html>`_ in the *AWS Resource Access Manager User Guide* .
         :param resource_arns: Specifies a list of one or more ARNs of the resources to associate with the resource share.
         :param resource_share_configuration: The configuration for a resource share.
@@ -1350,6 +1651,7 @@ class CfnResourceShare(
             name=name,
             allow_external_principals=allow_external_principals,
             permission_arns=permission_arns,
+            permission_template_parameters=permission_template_parameters,
             principals=principals,
             resource_arns=resource_arns,
             resource_share_configuration=resource_share_configuration,
@@ -1544,6 +1846,24 @@ class CfnResourceShare(
         jsii.set(self, "permissionArns", value)
 
     @builtins.property
+    @jsii.member(jsii_name="permissionTemplateParameters")
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionArnTemplateParametersProperty"]]]]:
+        '''Specifies the permission template parameters for managed permissions associated with the resource share.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionArnTemplateParametersProperty"]]]], jsii.get(self, "permissionTemplateParameters"))
+
+    @permission_template_parameters.setter
+    def permission_template_parameters(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionArnTemplateParametersProperty"]]]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b4f737c7568637760522eab220e4bb8cadc3020e2f2bf23a0489dd5d657bfb52)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "permissionTemplateParameters", value)
+
+    @builtins.property
     @jsii.member(jsii_name="principals")
     def principals(self) -> typing.Optional[typing.List[builtins.str]]:
         '''Specifies the principals to associate with the resource share.
@@ -1618,6 +1938,158 @@ class CfnResourceShare(
             type_hints = cached_type_hints(_typecheckingstub__2e8df76745e5c0758e8b5233e879c50ee5a6f6f817a0850af55da2744c10ef55)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "tagsRaw", value)
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ram.CfnResourceShare.PermissionArnTemplateParametersProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "permission_arn": "permissionArn",
+            "permission_template_parameters": "permissionTemplateParameters",
+        },
+    )
+    class PermissionArnTemplateParametersProperty:
+        def __init__(
+            self,
+            *,
+            permission_arn: builtins.str,
+            permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnResourceShare.PermissionTemplateParameterProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''Specifies a permission ARN and its template parameters for a resource share.
+
+            :param permission_arn: The Amazon Resource Name (ARN) of the permission.
+            :param permission_template_parameters: The template parameters for the permission.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissionarntemplateparameters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ram as ram
+                
+                permission_arn_template_parameters_property = ram.CfnResourceShare.PermissionArnTemplateParametersProperty(
+                    permission_arn="permissionArn",
+                
+                    # the properties below are optional
+                    permission_template_parameters=[ram.CfnResourceShare.PermissionTemplateParameterProperty(
+                        name="name",
+                        values=["values"]
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c122165e7f21b69c15314243b5427e411f927c9ef8520d74c128a47dc0367657)
+                check_type(argname="argument permission_arn", value=permission_arn, expected_type=type_hints["permission_arn"])
+                check_type(argname="argument permission_template_parameters", value=permission_template_parameters, expected_type=type_hints["permission_template_parameters"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "permission_arn": permission_arn,
+            }
+            if permission_template_parameters is not None:
+                self._values["permission_template_parameters"] = permission_template_parameters
+
+        @builtins.property
+        def permission_arn(self) -> builtins.str:
+            '''The Amazon Resource Name (ARN) of the permission.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissionarntemplateparameters.html#cfn-ram-resourceshare-permissionarntemplateparameters-permissionarn
+            '''
+            result = self._values.get("permission_arn")
+            assert result is not None, "Required property 'permission_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def permission_template_parameters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionTemplateParameterProperty"]]]]:
+            '''The template parameters for the permission.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissionarntemplateparameters.html#cfn-ram-resourceshare-permissionarntemplateparameters-permissiontemplateparameters
+            '''
+            result = self._values.get("permission_template_parameters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionTemplateParameterProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PermissionArnTemplateParametersProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ram.CfnResourceShare.PermissionTemplateParameterProperty",
+        jsii_struct_bases=[],
+        name_mapping={"name": "name", "values": "values"},
+    )
+    class PermissionTemplateParameterProperty:
+        def __init__(
+            self,
+            *,
+            name: builtins.str,
+            values: typing.Sequence[builtins.str],
+        ) -> None:
+            '''A single template parameter name and its values for a managed permission.
+
+            :param name: The name of the template parameter.
+            :param values: The values for the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissiontemplateparameter.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ram as ram
+                
+                permission_template_parameter_property = ram.CfnResourceShare.PermissionTemplateParameterProperty(
+                    name="name",
+                    values=["values"]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__3e5df4dba71662109f1266eb49f364488b26005834c76d69c6f49acf85d6a0e8)
+                check_type(argname="argument name", value=name, expected_type=type_hints["name"])
+                check_type(argname="argument values", value=values, expected_type=type_hints["values"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "name": name,
+                "values": values,
+            }
+
+        @builtins.property
+        def name(self) -> builtins.str:
+            '''The name of the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissiontemplateparameter.html#cfn-ram-resourceshare-permissiontemplateparameter-name
+            '''
+            result = self._values.get("name")
+            assert result is not None, "Required property 'name' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def values(self) -> typing.List[builtins.str]:
+            '''The values for the template parameter.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ram-resourceshare-permissiontemplateparameter.html#cfn-ram-resourceshare-permissiontemplateparameter-values
+            '''
+            result = self._values.get("values")
+            assert result is not None, "Required property 'values' is missing"
+            return typing.cast(typing.List[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PermissionTemplateParameterProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
 
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_ram.CfnResourceShare.ResourceShareConfigurationProperty",
@@ -1704,6 +2176,7 @@ class CfnResourceShare(
         "name": "name",
         "allow_external_principals": "allowExternalPrincipals",
         "permission_arns": "permissionArns",
+        "permission_template_parameters": "permissionTemplateParameters",
         "principals": "principals",
         "resource_arns": "resourceArns",
         "resource_share_configuration": "resourceShareConfiguration",
@@ -1718,6 +2191,7 @@ class CfnResourceShareProps:
         name: builtins.str,
         allow_external_principals: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         permission_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+        permission_template_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnResourceShare.PermissionArnTemplateParametersProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         principals: typing.Optional[typing.Sequence[builtins.str]] = None,
         resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
         resource_share_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnResourceShare.ResourceShareConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -1729,6 +2203,7 @@ class CfnResourceShareProps:
         :param name: Specifies the name of the resource share.
         :param allow_external_principals: Specifies whether principals outside your organization in AWS Organizations can be associated with a resource share. A value of ``true`` lets you share with individual AWS accounts that are *not* in your organization. A value of ``false`` only has meaning if your account is a member of an AWS Organization. The default value is ``true`` .
         :param permission_arns: Specifies the `Amazon Resource Names (ARNs) <https://docs.aws.amazon.com//general/latest/gr/aws-arns-and-namespaces.html>`_ of the AWS RAM permission to associate with the resource share. If you do not specify an ARN for the permission, AWS RAM automatically attaches the default version of the permission for each resource type. You can associate only one permission with each resource type included in the resource share.
+        :param permission_template_parameters: Specifies the permission template parameters for managed permissions associated with the resource share. Each entry maps a permission ARN to its template parameter inputs.
         :param principals: Specifies the principals to associate with the resource share. The possible values are:. - An AWS account ID - An Amazon Resource Name (ARN) of an organization in AWS Organizations - An ARN of an organizational unit (OU) in AWS Organizations - An ARN of an IAM role - An ARN of an IAM user .. epigraph:: Not all resource types can be shared with IAM roles and users. For more information, see the column *Can share with IAM roles and users* in the tables on `Shareable AWS resources <https://docs.aws.amazon.com/ram/latest/userguide/shareable.html>`_ in the *AWS Resource Access Manager User Guide* .
         :param resource_arns: Specifies a list of one or more ARNs of the resources to associate with the resource share.
         :param resource_share_configuration: The configuration for a resource share.
@@ -1751,6 +2226,15 @@ class CfnResourceShareProps:
                 # the properties below are optional
                 allow_external_principals=False,
                 permission_arns=["permissionArns"],
+                permission_template_parameters=[ram.CfnResourceShare.PermissionArnTemplateParametersProperty(
+                    permission_arn="permissionArn",
+            
+                    # the properties below are optional
+                    permission_template_parameters=[ram.CfnResourceShare.PermissionTemplateParameterProperty(
+                        name="name",
+                        values=["values"]
+                    )]
+                )],
                 principals=["principals"],
                 resource_arns=["resourceArns"],
                 resource_share_configuration=ram.CfnResourceShare.ResourceShareConfigurationProperty(
@@ -1769,6 +2253,7 @@ class CfnResourceShareProps:
             check_type(argname="argument name", value=name, expected_type=type_hints["name"])
             check_type(argname="argument allow_external_principals", value=allow_external_principals, expected_type=type_hints["allow_external_principals"])
             check_type(argname="argument permission_arns", value=permission_arns, expected_type=type_hints["permission_arns"])
+            check_type(argname="argument permission_template_parameters", value=permission_template_parameters, expected_type=type_hints["permission_template_parameters"])
             check_type(argname="argument principals", value=principals, expected_type=type_hints["principals"])
             check_type(argname="argument resource_arns", value=resource_arns, expected_type=type_hints["resource_arns"])
             check_type(argname="argument resource_share_configuration", value=resource_share_configuration, expected_type=type_hints["resource_share_configuration"])
@@ -1781,6 +2266,8 @@ class CfnResourceShareProps:
             self._values["allow_external_principals"] = allow_external_principals
         if permission_arns is not None:
             self._values["permission_arns"] = permission_arns
+        if permission_template_parameters is not None:
+            self._values["permission_template_parameters"] = permission_template_parameters
         if principals is not None:
             self._values["principals"] = principals
         if resource_arns is not None:
@@ -1823,6 +2310,19 @@ class CfnResourceShareProps:
         '''
         result = self._values.get("permission_arns")
         return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def permission_template_parameters(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionArnTemplateParametersProperty"]]]]:
+        '''Specifies the permission template parameters for managed permissions associated with the resource share.
+
+        Each entry maps a permission ARN to its template parameter inputs.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ram-resourceshare.html#cfn-ram-resourceshare-permissiontemplateparameters
+        '''
+        result = self._values.get("permission_template_parameters")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnResourceShare.PermissionArnTemplateParametersProperty"]]]], result)
 
     @builtins.property
     def principals(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -2162,6 +2662,8 @@ def _typecheckingstub__4e6fe3eae2e441449bee4fa9cdbdbd3fa3faa77d6312d1d0b6173f4ab
     name: builtins.str,
     policy_template: typing.Any,
     resource_type: builtins.str,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPermission.PermissionTemplateParameterDeclarationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    status: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -2209,8 +2711,29 @@ def _typecheckingstub__d012bd3d642b7557eafa85e0a130a59f59fd9bf570abb055165847be2
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__158563863060f111d3fc98b2f9dd7c7a6ab7f16cc2edacccd9e6255e9e8549de(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnPermission.PermissionTemplateParameterDeclarationProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__500547f5cdfcc7f4d11b4ede5cb3705af73bf4a26fc4df5cfeafec99184b9b4a(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__4e38f5af40d9dfeea4630580bc03fc46db30f305dafe61dc85a0a22e71eb103d(
     value: typing.Optional[typing.List[_aws_cdk_0cae9daa.CfnTag]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__afd6e036e886622040b2033274732df5d20c1293ec863e33e24f77732c00b88d(
+    *,
+    description: builtins.str,
+    name: builtins.str,
+    type: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -2221,6 +2744,7 @@ def _typecheckingstub__55170c3893afd4a69bb857322a5c0a8bbb7a258a41a29ea799f0d684d
     *,
     permission_arn: builtins.str,
     resource_share_arn: builtins.str,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPermissionAssociation.PermissionTemplateParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     replace: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -2256,8 +2780,22 @@ def _typecheckingstub__06f6e1d2b4173ba82558c200223bd367dc45f5bf20751b62d744a5574
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__8d2a9161d6ad90d8515c43a5e4793e6deb70d692eb84f441b2cea0cbd1ce6ede(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnPermissionAssociation.PermissionTemplateParameterProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__9688c50ad4e97c5784ee43cc13d98585ca207713bc22e93dd2cef28fa134cb91(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5f2cb25b9b42ef4413122ae1898952af67042186b70cce03f3be2a19ab06494a(
+    *,
+    name: builtins.str,
+    values: typing.Sequence[builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -2266,6 +2804,7 @@ def _typecheckingstub__ad3c33a67f9263182c64da640c265ea40d51e9cd79298ae24ef9180fd
     *,
     permission_arn: builtins.str,
     resource_share_arn: builtins.str,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPermissionAssociation.PermissionTemplateParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     replace: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -2276,6 +2815,8 @@ def _typecheckingstub__c9e72a90559f1f4c0f547098b5369dbfeed98afe29faf887a6f20cad2
     name: builtins.str,
     policy_template: typing.Any,
     resource_type: builtins.str,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnPermission.PermissionTemplateParameterDeclarationProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+    status: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Sequence[typing.Union[_aws_cdk_0cae9daa.CfnTag, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -2384,6 +2925,7 @@ def _typecheckingstub__1fea9cca1996f068f8dde2c34bf4c41d370ee8638f9da1d855f8b0022
     name: builtins.str,
     allow_external_principals: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     permission_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnResourceShare.PermissionArnTemplateParametersProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     principals: typing.Optional[typing.Sequence[builtins.str]] = None,
     resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
     resource_share_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnResourceShare.ResourceShareConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -2435,6 +2977,12 @@ def _typecheckingstub__411d88d3990f34296ef5770eb3cb3792a55b6b7805c6e7381207750e8
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__b4f737c7568637760522eab220e4bb8cadc3020e2f2bf23a0489dd5d657bfb52(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnResourceShare.PermissionArnTemplateParametersProperty]]]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__27e4971e92d1679357249799c9998f6cde7d19d4a39eec3a7d952e11f95d0b64(
     value: typing.Optional[typing.List[builtins.str]],
 ) -> None:
@@ -2465,6 +3013,22 @@ def _typecheckingstub__2e8df76745e5c0758e8b5233e879c50ee5a6f6f817a0850af55da2744
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__c122165e7f21b69c15314243b5427e411f927c9ef8520d74c128a47dc0367657(
+    *,
+    permission_arn: builtins.str,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnResourceShare.PermissionTemplateParameterProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__3e5df4dba71662109f1266eb49f364488b26005834c76d69c6f49acf85d6a0e8(
+    *,
+    name: builtins.str,
+    values: typing.Sequence[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__2bbbef5e59aed180189cb70a7793cc23294faff4b1b27ba21be73f05a9da1512(
     *,
     exclusive_account_access: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
@@ -2478,6 +3042,7 @@ def _typecheckingstub__a74e87907f43c8b632de2f93b4560b166f51134fc5a47c6f4892e716a
     name: builtins.str,
     allow_external_principals: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     permission_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
+    permission_template_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnResourceShare.PermissionArnTemplateParametersProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     principals: typing.Optional[typing.Sequence[builtins.str]] = None,
     resource_arns: typing.Optional[typing.Sequence[builtins.str]] = None,
     resource_share_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnResourceShare.ResourceShareConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,

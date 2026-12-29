@@ -6,7 +6,7 @@ use pyo3::class::basic::CompareOp;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 
-use crate::CellValue;
+use crate::{CellValue, Error};
 
 #[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +68,41 @@ impl From<SheetVisible> for SheetVisibleEnum {
     }
 }
 
-type MergedCellRange = ((u32, u32), (u32, u32));
+type CellRange = ((u32, u32), (u32, u32));
+
+#[pyclass(eq, frozen, get_all, module = "python_calamine")]
+#[derive(PartialEq)]
+pub struct Hyperlink {
+    range: CellRange,
+    target: Option<String>,
+    location: Option<String>,
+    displayed_text: Option<String>,
+    tooltip: Option<String>,
+}
+
+#[pymethods]
+impl Hyperlink {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let target = self.target.as_deref().into_pyobject(py)?.repr()?;
+        let location = self.location.as_deref().into_pyobject(py)?.repr()?;
+        Ok(format!(
+            "Hyperlink(range={:?}, target={target}, location={location})",
+            self.range
+        ))
+    }
+}
+
+impl From<&calamine::Hyperlink> for Hyperlink {
+    fn from(link: &calamine::Hyperlink) -> Self {
+        Self {
+            range: (link.range.start, link.range.end),
+            target: link.target.clone(),
+            location: link.location.clone(),
+            displayed_text: link.displayed_text.clone(),
+            tooltip: link.tooltip.clone(),
+        }
+    }
+}
 
 #[pyclass(from_py_object)]
 #[derive(Clone, PartialEq)]
@@ -129,24 +163,33 @@ impl SheetMetadata {
     }
 }
 
+pub(super) enum LoadState<T> {
+    NotSupported,
+    NotLoaded,
+    Loaded(T),
+}
+
 #[pyclass]
 pub struct CalamineSheet {
     #[pyo3(get)]
     name: String,
     range: Arc<Range<Data>>,
-    merged_cell_ranges: Option<Vec<Dimensions>>,
+    merged_cells: LoadState<Vec<Dimensions>>,
+    hyperlinks: LoadState<Vec<calamine::Hyperlink>>,
 }
 
 impl CalamineSheet {
-    pub fn new(
+    pub(super) fn new(
         name: String,
         range: Range<Data>,
-        merged_cell_ranges: Option<Vec<Dimensions>>,
+        merged_cells: LoadState<Vec<Dimensions>>,
+        hyperlinks: LoadState<Vec<calamine::Hyperlink>>,
     ) -> Self {
         CalamineSheet {
             name,
             range: Arc::new(range),
-            merged_cell_ranges,
+            merged_cells,
+            hyperlinks,
         }
     }
 }
@@ -187,11 +230,13 @@ impl CalamineSheet {
         self.range.end()
     }
 
-    #[pyo3(signature = (skip_empty_area=true, nrows=None))]
+    #[pyo3(signature = (skip_empty_area=true, nrows=None, *, preserve_errors=false, empty_as_none=false))]
     fn to_python(
         slf: PyRef<'_, Self>,
         skip_empty_area: bool,
         nrows: Option<u32>,
+        preserve_errors: bool,
+        empty_as_none: bool,
     ) -> PyResult<Bound<'_, PyList>> {
         let nrows = match nrows {
             Some(nrows) => nrows,
@@ -219,44 +264,62 @@ impl CalamineSheet {
         let py_list = PyList::empty(slf.py());
 
         for row in range.rows().take(nrows as usize) {
-            let py_row = PyList::new(slf.py(), row.iter().map(<&Data as Into<CellValue>>::into))?;
-
-            py_list.append(py_row)?;
+            py_list.append(CellValue::row(
+                slf.py(),
+                row.iter(),
+                preserve_errors,
+                empty_as_none,
+            )?)?;
         }
 
         Ok(py_list)
     }
 
-    fn iter_rows(&self) -> CalamineCellIterator {
-        CalamineCellIterator::from_range(Arc::clone(&self.range))
+    #[pyo3(signature = (*, preserve_errors=false, empty_as_none=false))]
+    fn iter_rows(&self, preserve_errors: bool, empty_as_none: bool) -> CalamineCellIterator {
+        CalamineCellIterator::from_range(Arc::clone(&self.range), preserve_errors, empty_as_none)
     }
 
     #[getter]
-    fn merged_cell_ranges(slf: PyRef<'_, Self>) -> Option<Vec<MergedCellRange>> {
-        slf.merged_cell_ranges
-            .as_ref()
-            .map(|r| r.iter().map(|d| (d.start, d.end)).collect())
+    fn merged_cell_ranges(&self) -> PyResult<Vec<CellRange>> {
+        match &self.merged_cells {
+            LoadState::NotSupported => Err(Error::MergedCellsNotSupported.into()),
+            LoadState::NotLoaded => Err(Error::MergedCellsNotLoaded.into()),
+            LoadState::Loaded(ranges) => Ok(ranges.iter().map(|d| (d.start, d.end)).collect()),
+        }
+    }
+
+    #[getter]
+    fn hyperlinks(&self) -> PyResult<Vec<Hyperlink>> {
+        match &self.hyperlinks {
+            LoadState::NotSupported => Err(Error::HyperlinksNotSupported.into()),
+            LoadState::NotLoaded => Err(Error::HyperlinksNotLoaded.into()),
+            LoadState::Loaded(links) => Ok(links.iter().map(Hyperlink::from).collect()),
+        }
     }
 }
 
 #[pyclass]
 pub struct CalamineCellIterator {
     position: u32,
+    preserve_errors: bool,
+    empty_as_none: bool,
     start: (u32, u32),
-    empty_row: Vec<CellValue>,
     iter: Rows<'static, Data>,
     #[allow(dead_code)]
     range: Arc<Range<Data>>,
 }
 
 impl CalamineCellIterator {
-    fn from_range(range: Arc<Range<Data>>) -> CalamineCellIterator {
-        let empty_row = (0..range.width())
-            .map(|_| CellValue::String("".to_string()))
-            .collect();
+    fn from_range(
+        range: Arc<Range<Data>>,
+        preserve_errors: bool,
+        empty_as_none: bool,
+    ) -> CalamineCellIterator {
         CalamineCellIterator {
-            empty_row,
             position: 0,
+            preserve_errors,
+            empty_as_none,
             start: range.start().unwrap_or_default(),
             iter: unsafe {
                 std::mem::transmute::<
@@ -284,10 +347,13 @@ impl CalamineCellIterator {
         if slf.position > slf.start.0 {
             slf.iter
                 .next()
-                .map(|row| PyList::new(slf.py(), row.iter().map(<&Data as Into<CellValue>>::into)))
+                .map(|row| {
+                    CellValue::row(slf.py(), row.iter(), slf.preserve_errors, slf.empty_as_none)
+                })
                 .transpose()
         } else {
-            Some(PyList::new(slf.py(), slf.empty_row.clone())).transpose()
+            let padding = std::iter::repeat_n(&Data::Empty, slf.range.width());
+            CellValue::row(slf.py(), padding, slf.preserve_errors, slf.empty_as_none).map(Some)
         }
     }
 }

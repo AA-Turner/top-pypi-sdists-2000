@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import builtins
 import ipaddress
+import re
 import uuid
 import warnings
 from collections.abc import Callable, Mapping, Sequence, Set
@@ -76,6 +77,7 @@ from ._compat import (
     sqlmodel_init,
     sqlmodel_validate,
 )
+from .exceptions import SQLModelDeprecationWarning, SQLModelError
 from .sql.sqltypes import AutoString, UTCDateTime
 
 if TYPE_CHECKING:
@@ -94,11 +96,19 @@ IncEx: TypeAlias = (
 SaTypeOrInstance: TypeAlias = TypeEngine[Any] | type[TypeEngine[Any]]
 OnDeleteType = Literal["CASCADE", "SET NULL", "RESTRICT"]
 
+CONST_ERROR_MSG = "`const` is no longer supported. Use `Literal` instead."
+UNIQUE_ITEMS_ERROR_MSG = (
+    "`unique_items` is no longer supported. "
+    "Use `set` to remove duplicates or a validator to reject them."
+)
 MIN_ITEMS_DEPRECATION_MSG = (
     "`min_items` is deprecated and will be removed, use `min_length` instead"
 )
 MAX_ITEMS_DEPRECATION_MSG = (
     "`max_items` is deprecated and will be removed, use `max_length` instead"
+)
+REGEX_DEPRECATION_MSG = (
+    "`regex` is deprecated and will be removed. Use `pattern` instead."
 )
 
 
@@ -252,7 +262,7 @@ def Field(
     description: str | None = None,
     exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
     include: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    const: bool | None = None,
+    const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
     gt: float | None = None,
     ge: float | None = None,
     lt: float | None = None,
@@ -268,11 +278,12 @@ def Field(
         int | None,
         deprecated(MAX_ITEMS_DEPRECATION_MSG),
     ] = None,
-    unique_items: bool | None = None,
+    unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
     allow_mutation: bool = True,
-    regex: str | None = None,
+    pattern: str | re.Pattern[str] | None = None,
+    regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
     repr: bool = True,
     primary_key: bool | UndefinedType = Undefined,
@@ -301,7 +312,7 @@ def Field(
     description: str | None = None,
     exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
     include: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    const: bool | None = None,
+    const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
     gt: float | None = None,
     ge: float | None = None,
     lt: float | None = None,
@@ -317,11 +328,12 @@ def Field(
         int | None,
         deprecated(MAX_ITEMS_DEPRECATION_MSG),
     ] = None,
-    unique_items: bool | None = None,
+    unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
     allow_mutation: bool = True,
-    regex: str | None = None,
+    pattern: str | re.Pattern[str] | None = None,
+    regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
     repr: bool = True,
     primary_key: bool | UndefinedType = Undefined,
@@ -359,7 +371,7 @@ def Field(
     description: str | None = None,
     exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
     include: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    const: bool | None = None,
+    const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
     gt: float | None = None,
     ge: float | None = None,
     lt: float | None = None,
@@ -375,11 +387,12 @@ def Field(
         int | None,
         deprecated(MAX_ITEMS_DEPRECATION_MSG),
     ] = None,
-    unique_items: bool | None = None,
+    unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
     allow_mutation: bool = True,
-    regex: str | None = None,
+    pattern: str | re.Pattern[str] | None = None,
+    regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
     repr: bool = True,
     sa_column: Column[Any] | UndefinedType = Undefined,
@@ -398,7 +411,7 @@ def Field(
     description: str | None = None,
     exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
     include: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    const: bool | None = None,
+    const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
     gt: float | None = None,
     ge: float | None = None,
     lt: float | None = None,
@@ -414,11 +427,12 @@ def Field(
         int | None,
         deprecated(MAX_ITEMS_DEPRECATION_MSG),
     ] = None,
-    unique_items: bool | None = None,
+    unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
     allow_mutation: bool = True,
-    regex: str | None = None,
+    pattern: str | re.Pattern[str] | None = None,
+    regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
     repr: bool = True,
     primary_key: bool | UndefinedType = Undefined,
@@ -433,27 +447,29 @@ def Field(
     sa_column_kwargs: Mapping[str, Any] | UndefinedType = Undefined,
     schema_extra: dict[str, Any] | None = None,
 ) -> Any:
-    current_schema_extra = schema_extra or {}
-
+    if const is not None:
+        raise SQLModelError(CONST_ERROR_MSG)
+    if unique_items is not None:
+        raise SQLModelError(UNIQUE_ITEMS_ERROR_MSG)
     if min_items is not None:
-        warnings.warn(MIN_ITEMS_DEPRECATION_MSG, DeprecationWarning, stacklevel=2)
+        warnings.warn(
+            MIN_ITEMS_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2
+        )
         if min_length is None:
             min_length = min_items
     if max_items is not None:
-        warnings.warn(MAX_ITEMS_DEPRECATION_MSG, DeprecationWarning, stacklevel=2)
+        warnings.warn(
+            MAX_ITEMS_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2
+        )
         if max_length is None:
             max_length = max_items
 
-    # Extract possible alias settings from schema_extra so we can control precedence
-    schema_validation_alias = current_schema_extra.pop("validation_alias", None)
-    schema_serialization_alias = current_schema_extra.pop("serialization_alias", None)
     field_info_kwargs = {
         "alias": alias,
         "title": title,
         "description": description,
         "exclude": exclude,
         "include": include,
-        "const": const,
         "gt": gt,
         "ge": ge,
         "lt": lt,
@@ -461,11 +477,9 @@ def Field(
         "multiple_of": multiple_of,
         "max_digits": max_digits,
         "decimal_places": decimal_places,
-        "unique_items": unique_items,
         "min_length": min_length,
         "max_length": max_length,
         "allow_mutation": allow_mutation,
-        "regex": regex,
         "discriminator": discriminator,
         "repr": repr,
         "primary_key": primary_key,
@@ -478,16 +492,22 @@ def Field(
         "sa_column": sa_column,
         "sa_column_args": sa_column_args,
         "sa_column_kwargs": sa_column_kwargs,
-        **current_schema_extra,
+        **(schema_extra or {}),
     }
 
     # explicit params > schema_extra > alias propagation
     field_info_kwargs["validation_alias"] = (
-        validation_alias or schema_validation_alias or alias
+        validation_alias or field_info_kwargs.get("validation_alias") or alias
     )
     field_info_kwargs["serialization_alias"] = (
-        serialization_alias or schema_serialization_alias or alias
+        serialization_alias or field_info_kwargs.get("serialization_alias") or alias
     )
+    if pattern is not None:
+        field_info_kwargs["pattern"] = pattern
+    if regex is not None:
+        warnings.warn(REGEX_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2)
+        if field_info_kwargs.get("pattern") is None:
+            field_info_kwargs["pattern"] = regex
 
     field_info = FieldInfo(
         default,

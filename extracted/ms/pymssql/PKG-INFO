@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pymssql
-Version: 2.5.0
+Version: 2.6.0
 Summary: DB-API interface to Microsoft SQL Server for Python. (new Cython-based version)
 Author-email: Damien Churchill <damoxc@gmail.com>
 Maintainer-email: Mikhail Terekhov <termim@gmail.com>
@@ -9,7 +9,7 @@ Project-URL: homepage, https://github.com/pymssql/pymssql
 Project-URL: repository, https://github.com/pymssql/pymssql
 Project-URL: documentation, http://pymssql.readthedocs.io
 Project-URL: Bug Tracker, https://github.com/pymssql/pymssql/issues
-Project-URL: Changelog, https://github.com/pymssql/pymssql/blob/master/ChangeLog.rst
+Project-URL: Changelog, https://github.com/pymssql/pymssql/blob/master/ChangeLog.md
 Keywords: mssql,SQL Server,database,DB-API
 Platform: any
 Classifier: Development Status :: 5 - Production/Stable
@@ -30,443 +30,61 @@ Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: POSIX
 Classifier: Operating System :: Unix
 Requires-Python: >=3.9
-Description-Content-Type: text/x-rst
+Description-Content-Type: text/markdown
 License-File: LICENSE
-Dynamic: description
-Dynamic: description-content-type
 Dynamic: license-file
 Dynamic: platform
 
+# pymssql - DB-API interface to Microsoft SQL Server
 
-pymssql - DB-API interface to Microsoft SQL Server
-==================================================
+[![Build status](https://github.com/pymssql/pymssql/actions/workflows/build_wheels.yml/badge.svg)](https://github.com/pymssql/pymssql/actions/workflows/build_wheels.yml)
+[![PyPI downloads](https://img.shields.io/pypi/dm/pymssql.svg)](https://pypi.org/project/pymssql/)
+[![PyPI version](https://img.shields.io/pypi/v/pymssql.svg)](https://pypi.org/project/pymssql/)
 
-.. image:: https://github.com/pymssql/pymssql/actions/workflows/build_wheels.yml/badge.svg
-        :target: https://github.com/pymssql/pymssql/actions/workflows/build_wheels.yml
-
-.. image:: https://img.shields.io/pypi/dm/pymssql.svg
-        :target: https://pypi.org/project/pymssql/
-
-.. image:: https://img.shields.io/pypi/v/pymssql.svg
-        :target: https://pypi.org/project/pymssql/
-
-A simple database interface for `Python`_ that builds on top of `FreeTDS`_ to
-provide a Python DB-API (`PEP-249`_) interface to `Microsoft SQL Server`_.
-
-.. _Microsoft SQL Server: http://www.microsoft.com/sqlserver/
-.. _Python: http://www.python.org/
-.. _PEP-249: http://www.python.org/dev/peps/pep-0249/
-.. _FreeTDS: http://www.freetds.org/
+A simple database interface for [Python](http://www.python.org/) that builds on top of
+[FreeTDS](http://www.freetds.org/) to provide a Python DB-API
+([PEP-249](http://www.python.org/dev/peps/pep-0249/)) interface to
+[Microsoft SQL Server](http://www.microsoft.com/sqlserver/).
 
 Detailed information on pymssql is available on the website:
 
-`pymssql.readthedocs.io <https://pymssql.readthedocs.io/en/stable/>`_
+[pymssql.readthedocs.io](https://pymssql.readthedocs.io/en/stable/)
 
 New development is happening on GitHub at:
 
-`github.com/pymssql/pymssql <https://github.com/pymssql/pymssql>`_
+[github.com/pymssql/pymssql](https://github.com/pymssql/pymssql)
 
 There is a Google Group for discussion at:
 
-`groups.google.com <https://groups.google.com/forum/?fromgroups#!forum/pymssql>`_
+[groups.google.com](https://groups.google.com/forum/?fromgroups#!forum/pymssql)
 
-
-Getting started
-===============
+## Getting started
 
 pymssql wheels are available from PyPi. To install it run:
 
-.. code-block:: bash
-
-    pip install -U pip
-    pip install pymssql
+```bash
+pip install -U pip
+pip install pymssql
+```
 
 Most of the times this should be all what's needed.
 The official pymssql wheels bundle a static copy of FreeTDS
 and have SSL support so they can be used to connect to Azure.
 
-.. note::
-   On some Linux distributions `pip` version is too old to support all
-   the flavors of manylinux wheels, so upgrading `pip` is necessary.
-   An example of such distributions would be Ubuntu 18.04 or
-   Python3.6 module in RHEL8 and CentOS8.
-
-
-Basic example
-=============
-
-.. code-block:: python
-
-    conn = pymssql.connect(server, user, password, "tempdb")
-    cursor = conn.cursor(as_dict=True)
-
-    cursor.execute('SELECT * FROM persons WHERE salesrep=%s', 'John Doe')
-    for row in cursor:
-        print("ID=%d, Name=%s" % (row['id'], row['name']))
-
-    conn.close()
-
-
-Recent Changes
-==============
-
-
-Version 2.5.0 - 2026-12-26 - Mikhail Terekhov
-=============================================
-
-General
--------
-
-- Security: a negative number substituted right after a minus sign, as in
-  ``stock-%s`` with ``-1``, no longer starts an SQL comment. The query used to get
-  ``stock--1``, which dropped the rest of the line, for example a ``WHERE`` clause.
-  With a string parameter later on the same line this allowed SQL injection. The
-  query now gets ``stock- -1``. Queries with a space after the minus sign were not
-  affected. Reported by Zackary Loevseth.
-
-- Security: ``executemany()`` with a query that ends in a ``--`` comment, as in
-  ``INSERT INTO t VALUES (%s) -- audit``, no longer puts the next query of a batch
-  into that comment. Rows were lost without an error, and a string parameter with a
-  newline allowed SQL injection. The queries of a batch are now joined with a newline
-  and ``;``. Only calls with *batch_size* or ``arraysize`` above 1 were affected.
-
-- Security: ``executemany()`` no longer batches a query with an unterminated string
-  literal, quoted name or ``/*`` comment, so the server always rejects it. In a batch
-  the next query could end the open text, and its string parameters could then be
-  executed. Only calls with *batch_size* or ``arraysize`` above 1 were affected.
-
-- Security: a query parameter whose type is a subclass of ``str``, ``bytes``,
-  ``int``, ``float`` or ``decimal.Decimal`` is quoted by its value. Methods
-  overridden by the subclass, such as ``replace()`` or ``__str__()``, used to
-  change the SQL and could put the text outside the quotes. This also makes
-  ``markupsafe.Markup`` and members of ``class E(int, Enum)`` work as parameters.
-
-- The documentation of *encryption* was wrong: ``'request'``, which is also the
-  default, encrypts only the login and not the queries and results, unless the
-  server requires encryption. It now also says that the certificate of the server
-  is not checked unless ``ca file`` is set in ``freetds.conf``.
-
-- Server error messages are ``str``, decoded with the connection charset
-  (#289). This applies to ``args`` of ``pymssql`` exceptions and to ``args``,
-  ``text``, ``srvname`` and ``procname`` of ``_mssql.MSSQLDatabaseException``.
-  ``MSSQLDatabaseException.message`` no longer shows the text as ``b'...'``.
-  ``srvname`` and ``procname`` keep their values: they used to point into
-  buffers of the connection, which later messages overwrite and ``close()``
-  frees.
-
-  Compatibility note: these values used to be ``bytes``. Remove any
-  ``.decode()`` calls on them.
-
-- The user name and password are encoded in the client character set given to
-  FreeTDS. A password with a character such as ``§`` failed to log in when that
-  was not UTF-8 (#626).
-
-- An empty ``charset`` means ``UTF-8``. Every query used to fail on such a
-  connection.
-
-- A ``charset`` name of 100 bytes or more raises ``ValueError``. It used to be
-  copied without its terminating NUL, and FreeTDS read past the end of the
-  buffer.
-
-- A connect that raises before reaching the server frees its login record. An
-  unknown ``charset`` or ``tds_version``, or a user name or password the
-  charset cannot encode, used to leak it.
-
-- ``_mssql.test_err_handler()`` is removed. It was an undocumented helper for
-  the tests.
-
-- Document how date and time query parameters are sent and converted (#889).
-
-  Compatibility note: since 2.4.8 the UTC offset of ``zoneinfo`` zones is sent,
-  so using such a datetime with a DATETIME or SMALLDATETIME column fails with
-  error 241 or 295. The offset used to be lost for some zones, and the query
-  worked. Convert the value to the time zone of the column and remove its
-  ``tzinfo``.
-
-- ``Connection.commit()`` starts a new transaction when it fails because the
-  server has already rolled the transaction back. The call still raises
-  ``OperationalError``, but later commits work. They used to fail until
-  ``rollback()`` was called (#747).
-
-- Add ``_mssql.MSSQLConnection.execute_many()``, an alias of ``executemany()``
-  named like the other ``execute_*`` methods (#904).
-
-- ``Connection.autocommit(True)`` no longer fails with error 3903 when the server
-  has already rolled the transaction back, e.g. after a conversion error (#296).
-  ``rollback()`` no longer fails in this case if the server language is not
-  English. Both also work after an uncommittable transaction (error 3998).
-
-- Accept IPv6 addresses without a port as the server name: ``'::1'`` and
-  ``'[::1]'``. The *port* argument is added to them, as to other names (#642).
-
-  Compatibility note: ``'::1:1433'`` used to mean port 1433 of ``::1``. It is now
-  read as an address; write ``'[::1]:1433'``.
-
-- A port after a comma in the server name, ``'SQLHOST,5000'``, works as
-  documented. Such a name used to fail to connect.
-
-- Add the ``packet_size`` parameter to ``pymssql.connect()`` and
-  ``_mssql.connect()``. SQL Server limits a query to 65,535 packets, so larger
-  packets allow larger queries (#627, #805).
-
-- Stored procedure calls no longer fail with "Unknown error" for non-ASCII strings
-  longer than 4000 bytes in UTF-8, and no longer truncate input arguments longer
-  than 8000 bytes with older FreeTDS versions (#275). Non-ASCII strings longer than
-  4000 characters need TDS 7.2 or later. Output parameters keep their limits.
-
-  Compatibility note: such non-ASCII strings are now sent as Unicode, so SQL Server
-  rejects XML in them that declares an encoding like ``windows-1252``, as it does
-  for shorter strings. A non-ASCII string longer than 4000 characters is an error
-  for a ``sql_variant`` parameter.
-
-- A ``callproc()`` that fails because of an argument, for example one of an
-  unsupported type, no longer breaks the next ``callproc()`` on the connection.
-
-- ``callproc()`` raises ``pymssql.InterfaceError`` for a parameter of an unsupported
-  type and other driver errors, as documented.
-
-  Compatibility note: it used to raise ``_mssql.MSSQLDriverException``, which is not
-  a ``pymssql.Error``.
-
-- Output parameters and the return status of a stored procedure that returns rows
-  are available after ``Cursor.nextset()`` has returned ``None``: read them from
-  the new attribute ``Cursor.proc_params`` and from ``Cursor.returnvalue``. The
-  server sends them after the rows, so the result of ``callproc()`` still
-  has the values that were passed (#714, #746). ``execute()`` and
-  ``executemany()`` reset both attributes to ``None``.
-
-  Compatibility note: until then ``Cursor.returnvalue`` and the result of
-  ``_mssql.MSSQLStoredProcedure.execute()`` are ``None``. They used to be 0,
-  whatever the procedure returned.
-
-- ``DatabaseError`` and its subclasses have the attributes ``number``,
-  ``severity``, ``state``, ``server``, ``procedure``, ``line`` and ``messages``.
-  ``messages`` has the errors the server reported for the operation, not only the
-  one that was raised, as far as they arrived before the rest of the operation was
-  cancelled. ``args`` is unchanged, and ``__cause__`` is the ``_mssql`` exception
-  (#45, #1041).
-
-- A message handler (``_mssql.MSSQLConnection.set_msghandler()``) with a ``msgno``
-  parameter gets the message number (#1041). A handler that raises an exception no
-  longer hides the error of the server.
-
-- A pickled ``_mssql.MSSQLDatabaseException`` keeps its attributes. They used to
-  be reset to zero or ``None`` when it was unpickled.
-
-- Placeholders inside string literals, quoted names and comments are not replaced
-  by query parameters, so ``"... LIKE '%summary%' AND id < %s"`` works (#424).
-
-  Compatibility note: a query that relied on the replacement, such as
-  ``execute("SELECT '%d'", (5,))`` or ``execute("EXEC('SELECT %d')", (5,))``, now
-  raises ``ValueError``. Remove the quotes around the placeholder; pymssql quotes
-  values itself. There is no error if a named parameter is also used outside
-  quotes: ``'id-%(x)s'`` is then sent unchanged. Nor is there one for
-  ``params=None`` without a placeholder outside quotes: the query is sent unchanged.
-
-- ``pymssql.output(decimal.Decimal)`` works without a starting value. It used to
-  fail with DB-Library error 20113. The result is exact for ``decimal`` and
-  ``numeric`` parameters, but a ``money`` result is rounded to 2 decimals and a
-  ``float`` result to 6 digits. To avoid that use
-  ``pymssql.output(Decimal, Decimal('0.0000'))`` for ``money``, which sends 0 instead
-  of NULL, and ``pymssql.output(float)`` for ``float``.
-
-- ``_mssql.MSSQLStoredProcedure.bind()`` with ``output=True`` and ``null=True`` no
-  longer rounds the result of a ``SQLDECIMAL`` or ``SQLNUMERIC`` parameter to an
-  integer.
-
-  Compatibility note: if the procedure declares the parameter as ``float``, the
-  result now has 6 digits, so 1234567.891 is returned as 1234570 instead of 1234568.
-  Use ``SQLFLT8`` for such parameters. ``execute()`` now raises
-  ``MSSQLDriverException`` if the result is not a finite number, for example because
-  the procedure declares the parameter as ``varchar`` and returns ``'abc'``. The
-  procedure has run by then, and the other output values are stored.
-
-- ``Cursor.callproc()`` resets ``Cursor.description``. If the call failed, it used to
-  describe the result of the previous query.
-
-- ``Cursor.callproc()`` sets ``Cursor.rowcount`` and ``Cursor.rownumber`` like
-  ``Cursor.execute()`` does. They used to keep the values of the previous query.
-
-- bulk_copy(): store empty strings and empty binary values as empty instead of
-  NULL. Thanks to josham.
-
-- ``bulk_copy()`` lets the server resolve the table name when it looks up
-  Unicode and identity columns. The lookup used to find nothing, without an
-  error, for names such as ``dbo.#t``, ``"#t"`` and ``dbo . orders``, and for
-  tables in another database (``otherdb.dbo.orders``). Text in Unicode columns
-  was then garbled and identity values were not kept (follow-up to #1021).
-  Thanks to Alex Glass.
-
-- ``bulk_copy()`` no longer garbles text in tables with dropped columns or
-  hidden period columns. In the latter, dates sent as text could also be stored
-  as different dates. Thanks to Alex Glass.
-
-- ``bulk_copy()`` raises ``ProgrammingError`` if it cannot determine the
-  columns of the table. On SQL Server versions before 2012, names with
-  spaces around the dots (e.g. ``dbo . orders``) now raise this error.
-  Previously, the copy could succeed but store incorrect data. Use
-  ``dbo.orders`` instead. Thanks to Alex Glass.
-
-- ``bulk_copy()`` accepts ``datetime.date`` for DATE columns across the
-  full year range (1 to 9999). ``callproc()`` also accepts ``datetime.date``.
-  Thanks to Alex Glass.
-
-- Behaviour change: ``bulk_copy()`` raises ``TypeError`` for mismatched
-  dates and datetimes rather than implicitly converting them. Pass an aware
-  datetime for DATETIMEOFFSET and a naive datetime for DATETIME, DATETIME2
-  or SMALLDATETIME. For character columns, supply a string. Thanks to Alex Glass.
-
-- DATETIME2 and DATETIMEOFFSET preserve microseconds up to the column scale.
-  DATETIME rounds to the nearest 1/300 second. Out-of-range values and
-  SMALLDATETIME values with seconds or microseconds raise ``ValueError``.
-  Before TDS 7.3, DATE, DATETIME2 and DATETIMEOFFSET use ISO text, rounded to
-  the column scale. Thanks to Alex Glass.
-
-- ``bulk_copy()`` checks dates and datetimes in sequences before sending
-  rows. Iterators are checked as they are consumed; with autocommit enabled,
-  an error can leave earlier batches committed. Thanks to Alex Glass.
-
-- With ``use_datetime2=True``, ``callproc()`` sends datetimes with microseconds.
-
-  Compatibility note: DATETIME and SMALLDATETIME parameters accept only whole
-  milliseconds, so other values now fail with error 8114. They used to be
-  truncated. ``execute()`` already fails for every datetime sent to these types
-  with this option.
-
-- ``_mssql.MSSQLStoredProcedure.bind()`` raises ``TypeError`` for a
-  ``datetime.datetime`` with ``SQLDATE``. It used to drop the time.
-
-- Behaviour change: with no initial value, ``pymssql.output(datetime.date)``
-  now declares the parameter as DATE and returns a ``datetime.date`` instead
-  of a ``datetime.datetime``. If the procedure's output parameter is DATETIME,
-  the time part is lost; use ``pymssql.output(datetime.datetime)`` to keep it.
-  Below TDS 7.3, which has no DATE type, the parameter is still declared as
-  DATETIME and returns a ``datetime.datetime``.
-
-  With an initial date, ``pymssql.output(datetime.date, value)`` sends the
-  date as text and returns a ``str`` for both DATE and DATETIME parameters.
-  Thanks to Alex Glass.
-
-- Fetching rows and ``bulk_copy()`` are faster, most of all for strings.
-
-- Importing pymssql no longer turns the global interpreter lock (GIL) on in
-  free-threaded Python: the extension modules are built with the Cython directive
-  ``freethreading_compatible``. As before, two threads must not use the same
-  connection at the same time; see "Can I use pymssql with threads?" in the FAQ.
-
-- A query no longer fails with ``TypeError`` if another thread removes the callback
-  with ``set_wait_callback(None)`` while the query runs.
-
-
-Version 2.4.8 - 2026-12-13 - Mikhail Terekhov
-=============================================
-
-General
--------
-
-- Update FreeTDS to 1.6.3.
-
-- The query timeout (``timeout`` in ``pymssql.connect()``,
-  ``MSSQLConnection.query_timeout``) now applies to its own connection only.
-  It used to be set for the whole process, so changing it on one connection
-  changed it on all of them. ``login_timeout`` is still process-wide.
-
-- Each failed connect reports its own error. Concurrent failing connects
-  could report another thread's error text, or "Unknown error", and a failed
-  connect could report the error number and severity of an earlier, more
-  severe failure.
-
-- The DB-Library error and message handlers find their connection directly
-  instead of scanning all open connections under a lock for every message.
-
-  Compatibility note: a connection that is dropped without ``close()`` is now
-  freed by the garbage collector, which closes it. It used to stay open until
-  the process ended.
-
-- Fix the UTC offset sent for time zone aware datetimes in query parameters
-  and DATETIMEOFFSET values. The offset was cut out of the zone name, so
-  ``zoneinfo`` zones such as Europe/Paris produced an invalid literal and
-  zones such as America/Sao_Paulo silently lost their offset. Offsets that
-  are not a whole number of minutes now raise ``ValueError``.
-
-- ``MSSQLStoredProcedure.bind()`` and ``Cursor.callproc()`` send the value
-  bound to an ``int``, ``bigint``, ``smallint``, ``tinyint``, ``bit``, ``real``
-  or ``float`` output parameter instead of NULL, as they already did for
-  ``varchar`` and ``decimal`` (fixes #597). Bind ``None`` to send NULL. The
-  value of a ``uniqueidentifier`` output parameter is sent only if FreeTDS
-  supports ``DBSETLCHARCONV``, older versions can't send it and NULL is still
-  sent. Thanks to dirtyvanity and Frediano Ziglio.
-
-  Compatibility note: code that bound a placeholder such as ``0`` to an
-  output parameter used to send NULL and now sends that value, so a procedure
-  that tests ``IF @param IS NULL`` can take a different branch. Bind ``None``
-  to keep the old behaviour.
-
-- An ``int`` or ``bit`` output parameter bound to ``None`` (``SQLINTN``,
-  ``SQLBITN``, or ``pymssql.output(bool)`` in ``callproc()``) is sent as NULL
-  instead of being left out, which made the server report a missing
-  parameter or shifted later positional parameters. Thanks to dirtyvanity.
-
-- ``tinyint``, ``smallint`` and ``bit`` parameters are passed to FreeTDS in
-  their exact size, so their values are right on big-endian platforms, and
-  out-of-range ``tinyint`` and ``smallint`` values raise
-  ``MSSQLDriverException`` instead of being silently truncated. Any non-zero
-  integer bound to a ``bit`` is sent as 1 (``256`` used to be sent as 0).
-  Thanks to dirtyvanity.
-
-- Let FreeTDS convert character data if it supports ``DBSETLCHARCONV``.
-  bulk_copy() now converts strings to the encoding of ``char``, ``varchar``
-  and ``text`` columns instead of storing them encoded in the connection
-  charset. It fails if the column cannot represent them. Thanks to Frediano
-  Ziglio.
-
-- If FreeTDS does the conversion the connection always uses UTF-8 to exchange
-  data with it, so strings are not limited by the ``charset`` parameter. It is
-  still used to decode queries, table names and stored procedure parameters
-  passed as bytes. ``_mssql.MSSQLConnection.charset`` returns ``UTF-8`` and
-  the text of the server messages is encoded in UTF-8. Thanks to Frediano
-  Ziglio.
-
-- ``_mssql.MSSQLConnection.max_query_size``, used by ``executemany()`` to
-  split batches, now defaults to the server's batch limit for the negotiated
-  packet size instead of a fixed 127 MiB. Batches near the limit are no
-  longer dropped by the server with small packets, and larger packets allow
-  larger batches.
-
-- Terminate the message, server name and procedure name buffers in the
-  DB-Library message handler; a message that filled its buffer could be read
-  past its end.
-
-- The ``TypeError`` raised for a ``SQLDATE`` value that is not a
-  ``datetime.date`` shows the type of the value instead of the literal text
-  ``{type(value)}``. Thanks to Alex Glass.
-
-Documentation
--------------
-
-- The API reference (``docs/ref/pymssql.rst``, ``docs/ref/_mssql.rst``) is now
-  generated from Google-style docstrings in the ``.pyx`` sources by
-  cython-sphinx-plugin and ``sphinx.ext.napoleon``. ``help()``, the ``.pyi`` stubs
-  and the web pages now show the same text; a test keeps the stubs in sync.
-
-- Building the docs requires Sphinx >= 9.0.4, cython-sphinx-plugin >= 1.6.2 and
-  sphinx_rtd_theme >= 3.1.0 (Python >= 3.11).
-
-- Corrected reference facts: the default maximum number of connections is 4096,
-  not 25; the keyword argument of ``MSSQLStoredProcedure.bind()`` is
-  ``param_name``, not ``name``; TDS version 7.4 is supported; ``Connection`` is
-  created by ``pymssql.connect()``, and its documented constructor signature was
-  wrong; there is no ``StandardError`` exception, ``Warning`` and ``Error`` derive
-  from ``Exception``.
-
-Internals
----------
-
-- Each test session runs in its own temporary database, so test runs no
-  longer clear the configured database or block each other. If the login
-  cannot CREATE DATABASE, the tests fall back to the configured database with
-  a warning.
-- The tests run in parallel with ``pytest -n auto`` and no longer need
-  internet access; the full suite is much faster.
-- Wheel tests run with pytest-xdist; gevent and psutil are installed only from
-  binary wheels, and the macOS jobs cache the OpenSSL and FreeTDS builds.
+> **Note:** On some Linux distributions `pip` version is too old to support all
+> the flavors of manylinux wheels, so upgrading `pip` is necessary.
+> An example of such distributions would be Ubuntu 18.04 or
+> Python3.6 module in RHEL8 and CentOS8.
+
+## Basic example
+
+```python
+conn = pymssql.connect(server, user, password, "tempdb")
+cursor = conn.cursor(as_dict=True)
+
+cursor.execute('SELECT * FROM persons WHERE salesrep=%s', 'John Doe')
+for row in cursor:
+    print("ID=%d, Name=%s" % (row['id'], row['name']))
+
+conn.close()
+```

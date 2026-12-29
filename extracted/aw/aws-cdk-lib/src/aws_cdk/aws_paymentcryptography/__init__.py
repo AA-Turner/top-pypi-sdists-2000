@@ -1016,8 +1016,8 @@ class CfnKey(
             This structure contains details about the current state of key replication, including any status messages and operational information about the replication process.
 
             :param status: The current status of key replication in this AWS Region . This field indicates whether the key replication is in progress, completed successfully, or has encountered an error. Possible values include states such as ``SYNCRHONIZED`` , ``IN_PROGRESS`` , ``DELETE_IN_PROGRESS`` , or ``FAILED`` . This provides visibility into the replication process for monitoring and troubleshooting purposes.
-            :param kms_encryption_key_arn: The ARN of the AWS KMS key that protects the replica in this region.
-            :param kms_encryption_key_id: The AWS KMS key requested for this region, when replication failed before its ARN was known.
+            :param kms_encryption_key_arn: 
+            :param kms_encryption_key_id: 
             :param status_message: A message that provides additional information about the current replication status of the key. This field contains details about any issues or progress updates related to key replication operations. It may include information about replication failures, synchronization status, or other operational details.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-paymentcryptography-key-replicationstatustype.html
@@ -1068,8 +1068,7 @@ class CfnKey(
 
         @builtins.property
         def kms_encryption_key_arn(self) -> typing.Optional[builtins.str]:
-            '''The ARN of the AWS KMS key that protects the replica in this region.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-paymentcryptography-key-replicationstatustype.html#cfn-paymentcryptography-key-replicationstatustype-kmsencryptionkeyarn
             '''
             result = self._values.get("kms_encryption_key_arn")
@@ -1077,8 +1076,7 @@ class CfnKey(
 
         @builtins.property
         def kms_encryption_key_id(self) -> typing.Optional[builtins.str]:
-            '''The AWS KMS key requested for this region, when replication failed before its ARN was known.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-paymentcryptography-key-replicationstatustype.html#cfn-paymentcryptography-key-replicationstatustype-kmsencryptionkeyid
             '''
             result = self._values.get("kms_encryption_key_id")

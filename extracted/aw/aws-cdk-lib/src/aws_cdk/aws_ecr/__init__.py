@@ -395,9 +395,9 @@ class CfnPublicPremiumRepository(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_ecr.CfnPublicPremiumRepository",
 ):
-    '''Resource Type definition for AWS::ECR::PublicPremiumRepository, which specifies an Amazon ECR Public premium repository.
+    '''The AWS::ECR::PublicPremiumRepository resource specifies a premium repository in a public registry for paid content that's sold through AWS Marketplace.
 
-    Premium repositories sell access to container images through AWS Marketplace products, and only buyers entitled to one of the repository's products can pull from it. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/what-is-ecr.html in the Amazon ECR Public User Guide.
+    Your registry must be verified and have an approved custom registry alias. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/what-is-ecr.html in the Amazon ECR Public User Guide.
 
     :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html
     :cloudformationResource: AWS::ECR::PublicPremiumRepository
@@ -450,12 +450,12 @@ class CfnPublicPremiumRepository(
 
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
-        :param marketplace_products: The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
-        :param repository_name: The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
-        :param repository_catalog_data: The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+        :param marketplace_products: The list of AWS Marketplace product IDs for the premium repository. You can specify from one to five product IDs. Your account must own each product, and each product must have an Amazon ECR Public Premium delivery option. You can't specify the same product ID more than once. You can remove a product only while the repository is in the DRAFT state. After the repository leaves the DRAFT state, you can only add products.
+        :param repository_name: The name to use for the premium repository. You can specify the name on its own (for example nginx-web-app) or prepend a namespace to group the repository into a category (for example project-a/nginx-web-app). You can give a premium repository the same name as a free repository in the same registry.
+        :param repository_catalog_data: The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery. A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.
         :param repository_policy_text: 
-        :param state: The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
-        :param tags: An array of key-value pairs to apply to this resource.
+        :param state: The state of the premium repository. A premium repository in the DRAFT state is only accessible to you. In the AVAILABLE state, entitled buyers can pull from the repository, and it's listed in the Amazon ECR Public Gallery when at least one of its AWS Marketplace products is public. In the HIDDEN state, the repository isn't listed in the Amazon ECR Public Gallery, but buyers with an active entitlement can still pull from it. A repository can move from DRAFT to AVAILABLE, and between AVAILABLE and HIDDEN. It can't return to DRAFT. If you don't specify a state, the repository is created in DRAFT. You can't create a repository in the HIDDEN state. If you remove State from your template, the state doesn't change.
+        :param tags: The metadata that you apply to the premium repository to help categorize and organize your repositories. Each tag consists of a key and a value. You define both of them.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__9a7352e015eeec3b98cecc23ae7dda185c94dee9ee3b12204d7b99b20c6e3cf0)
@@ -574,7 +574,9 @@ class CfnPublicPremiumRepository(
     @builtins.property
     @jsii.member(jsii_name="attrArn")
     def attr_arn(self) -> builtins.str:
-        '''The Amazon Resource Name (ARN) of the premium repository.
+        '''The Amazon Resource Name (ARN) for the premium repository.
+
+        The ARN has the format arn:aws:ecr-public::012345678910:premium-repository/repository-name.
 
         :cloudformationAttribute: Arn
         '''
@@ -583,7 +585,9 @@ class CfnPublicPremiumRepository(
     @builtins.property
     @jsii.member(jsii_name="attrRepositoryUri")
     def attr_repository_uri(self) -> builtins.str:
-        '''The URI of the premium repository, which buyers use to pull images.
+        '''The URI of the premium repository.
+
+        You can use this URI for image push and pull operations.
 
         :cloudformationAttribute: RepositoryUri
         '''
@@ -616,7 +620,7 @@ class CfnPublicPremiumRepository(
     @builtins.property
     @jsii.member(jsii_name="marketplaceProducts")
     def marketplace_products(self) -> typing.List[builtins.str]:
-        '''The IDs of the AWS Marketplace products that grant access to the premium repository.'''
+        '''The list of AWS Marketplace product IDs for the premium repository.'''
         return typing.cast(typing.List[builtins.str], jsii.get(self, "marketplaceProducts"))
 
     @marketplace_products.setter
@@ -656,7 +660,7 @@ class CfnPublicPremiumRepository(
     def repository_catalog_data(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]]:
-        '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.'''
+        '''The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery.'''
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]], jsii.get(self, "repositoryCatalogData"))
 
     @repository_catalog_data.setter
@@ -685,7 +689,7 @@ class CfnPublicPremiumRepository(
     @builtins.property
     @jsii.member(jsii_name="tags")
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
-        '''An array of key-value pairs to apply to this resource.'''
+        '''The metadata that you apply to the premium repository to help categorize and organize your repositories.'''
         return typing.cast(typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]], jsii.get(self, "tags"))
 
     @tags.setter
@@ -721,14 +725,16 @@ class CfnPublicPremiumRepository(
             repository_description: typing.Optional[builtins.str] = None,
             usage_text: typing.Optional[builtins.str] = None,
         ) -> None:
-            '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+            '''The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery.
 
-            :param about_text: Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.
-            :param architectures: Select the system architectures that the images in your repository are compatible with.
-            :param categories: Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.
-            :param operating_systems: Select the operating systems that the images in your repository are compatible with.
-            :param repository_description: The description of the premium repository.
-            :param usage_text: Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.
+            A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.
+
+            :param about_text: A detailed description of the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The text must be in markdown format.
+            :param architectures: The system architectures that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported architectures appear as badges on the repository and are used as search filters: ARM, ARM 64, x86, and x86-64. If you add an unsupported architecture, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.
+            :param categories: The categories that the repository belongs to in the Amazon ECR Public Gallery. You can specify up to three categories, and each category can only be specified once.
+            :param operating_systems: The operating systems that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported operating systems appear as badges on the repository and are used as search filters: Linux and Windows. If you add an unsupported operating system, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.
+            :param repository_description: A short description of the contents of the repository. This text appears in both the image details and also when searching for repositories on the Amazon ECR Public Gallery.
+            :param usage_text: Detailed information about how to use the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The usage text provides context, support information, and additional usage details for users of the repository. The text must be in markdown format.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html
             :exampleMetadata: fixture=_generated
@@ -772,9 +778,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def about_text(self) -> typing.Optional[builtins.str]:
-            '''Provide a detailed description of the repository.
+            '''A detailed description of the contents of the repository.
 
-            Identify what is included in the repository, any licensing details, or other relevant information.
+            It's publicly visible in the Amazon ECR Public Gallery. The text must be in markdown format.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-abouttext
             '''
@@ -783,7 +789,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def architectures(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''Select the system architectures that the images in your repository are compatible with.
+            '''The system architectures that the images in the repository are compatible with.
+
+            On the Amazon ECR Public Gallery, the following supported architectures appear as badges on the repository and are used as search filters: ARM, ARM 64, x86, and x86-64. If you add an unsupported architecture, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-architectures
             '''
@@ -792,9 +800,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def categories(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''Select up to three categories that describe the images in your repository.
+            '''The categories that the repository belongs to in the Amazon ECR Public Gallery.
 
-            Categories help buyers find the repository in the Amazon ECR Public Gallery.
+            You can specify up to three categories, and each category can only be specified once.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-categories
             '''
@@ -803,7 +811,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def operating_systems(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''Select the operating systems that the images in your repository are compatible with.
+            '''The operating systems that the images in the repository are compatible with.
+
+            On the Amazon ECR Public Gallery, the following supported operating systems appear as badges on the repository and are used as search filters: Linux and Windows. If you add an unsupported operating system, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-operatingsystems
             '''
@@ -812,7 +822,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def repository_description(self) -> typing.Optional[builtins.str]:
-            '''The description of the premium repository.
+            '''A short description of the contents of the repository.
+
+            This text appears in both the image details and also when searching for repositories on the Amazon ECR Public Gallery.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-repositorydescription
             '''
@@ -821,9 +833,9 @@ class CfnPublicPremiumRepository(
 
         @builtins.property
         def usage_text(self) -> typing.Optional[builtins.str]:
-            '''Provide detailed information about how to use the images in the repository.
+            '''Detailed information about how to use the contents of the repository.
 
-            This provides context, support information, and additional usage details for users of the repository.
+            It's publicly visible in the Amazon ECR Public Gallery. The usage text provides context, support information, and additional usage details for users of the repository. The text must be in markdown format.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-publicpremiumrepository-repositorycatalogdata.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata-usagetext
             '''
@@ -867,12 +879,12 @@ class CfnPublicPremiumRepositoryProps:
     ) -> None:
         '''Properties for defining a ``CfnPublicPremiumRepository``.
 
-        :param marketplace_products: The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
-        :param repository_name: The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
-        :param repository_catalog_data: The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+        :param marketplace_products: The list of AWS Marketplace product IDs for the premium repository. You can specify from one to five product IDs. Your account must own each product, and each product must have an Amazon ECR Public Premium delivery option. You can't specify the same product ID more than once. You can remove a product only while the repository is in the DRAFT state. After the repository leaves the DRAFT state, you can only add products.
+        :param repository_name: The name to use for the premium repository. You can specify the name on its own (for example nginx-web-app) or prepend a namespace to group the repository into a category (for example project-a/nginx-web-app). You can give a premium repository the same name as a free repository in the same registry.
+        :param repository_catalog_data: The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery. A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.
         :param repository_policy_text: 
-        :param state: The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
-        :param tags: An array of key-value pairs to apply to this resource.
+        :param state: The state of the premium repository. A premium repository in the DRAFT state is only accessible to you. In the AVAILABLE state, entitled buyers can pull from the repository, and it's listed in the Amazon ECR Public Gallery when at least one of its AWS Marketplace products is public. In the HIDDEN state, the repository isn't listed in the Amazon ECR Public Gallery, but buyers with an active entitlement can still pull from it. A repository can move from DRAFT to AVAILABLE, and between AVAILABLE and HIDDEN. It can't return to DRAFT. If you don't specify a state, the repository is created in DRAFT. You can't create a repository in the HIDDEN state. If you remove State from your template, the state doesn't change.
+        :param tags: The metadata that you apply to the premium repository to help categorize and organize your repositories. Each tag consists of a key and a value. You define both of them.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html
         :exampleMetadata: fixture=_generated
@@ -930,9 +942,9 @@ class CfnPublicPremiumRepositoryProps:
 
     @builtins.property
     def marketplace_products(self) -> typing.List[builtins.str]:
-        '''The IDs of the AWS Marketplace products that grant access to the premium repository.
+        '''The list of AWS Marketplace product IDs for the premium repository.
 
-        Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.
+        You can specify from one to five product IDs. Your account must own each product, and each product must have an Amazon ECR Public Premium delivery option. You can't specify the same product ID more than once. You can remove a product only while the repository is in the DRAFT state. After the repository leaves the DRAFT state, you can only add products.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-marketplaceproducts
         '''
@@ -944,7 +956,7 @@ class CfnPublicPremiumRepositoryProps:
     def repository_name(self) -> builtins.str:
         '''The name to use for the premium repository.
 
-        The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.
+        You can specify the name on its own (for example nginx-web-app) or prepend a namespace to group the repository into a category (for example project-a/nginx-web-app). You can give a premium repository the same name as a free repository in the same registry.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-repositoryname
         '''
@@ -956,7 +968,9 @@ class CfnPublicPremiumRepositoryProps:
     def repository_catalog_data(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnPublicPremiumRepository.RepositoryCatalogDataProperty"]]:
-        '''The details about the premium repository that are displayed in the Amazon ECR Public Gallery.
+        '''The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery.
+
+        A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-repositorycatalogdata
         '''
@@ -975,7 +989,7 @@ class CfnPublicPremiumRepositoryProps:
     def state(self) -> typing.Optional[builtins.str]:
         '''The state of the premium repository.
 
-        In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.
+        A premium repository in the DRAFT state is only accessible to you. In the AVAILABLE state, entitled buyers can pull from the repository, and it's listed in the Amazon ECR Public Gallery when at least one of its AWS Marketplace products is public. In the HIDDEN state, the repository isn't listed in the Amazon ECR Public Gallery, but buyers with an active entitlement can still pull from it. A repository can move from DRAFT to AVAILABLE, and between AVAILABLE and HIDDEN. It can't return to DRAFT. If you don't specify a state, the repository is created in DRAFT. You can't create a repository in the HIDDEN state. If you remove State from your template, the state doesn't change.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-state
         '''
@@ -984,7 +998,9 @@ class CfnPublicPremiumRepositoryProps:
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.List["_aws_cdk_0cae9daa.CfnTag"]]:
-        '''An array of key-value pairs to apply to this resource.
+        '''The metadata that you apply to the premium repository to help categorize and organize your repositories.
+
+        Each tag consists of a key and a value. You define both of them.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ecr-publicpremiumrepository.html#cfn-ecr-publicpremiumrepository-tags
         '''
@@ -2797,8 +2813,11 @@ class CfnReplicationConfiguration(
             *,
             enabled: typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"],
         ) -> None:
-            '''
-            :param enabled: Whether image deletions and image tag removals in the source registry are replicated to the replication destinations.
+            '''The delete replication configuration for a replication rule.
+
+            When delete replication is enabled, the service replicates image deletions and image tag removals in the source registry to the replication destinations.
+
+            :param enabled: Specifies whether delete replication is enabled. If set to ``true``, the service replicates image deletions and image tag removals from the source registry to each replication destination. If set to ``false``, the service does not replicate image deletions or image tag removals.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-replicationconfiguration-deletereplication.html
             :exampleMetadata: fixture=_generated
@@ -2824,7 +2843,9 @@ class CfnReplicationConfiguration(
         def enabled(
             self,
         ) -> typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]:
-            '''Whether image deletions and image tag removals in the source registry are replicated to the replication destinations.
+            '''Specifies whether delete replication is enabled.
+
+            If set to ``true``, the service replicates image deletions and image tag removals from the source registry to each replication destination. If set to ``false``, the service does not replicate image deletions or image tag removals.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-replicationconfiguration-deletereplication.html#cfn-ecr-replicationconfiguration-deletereplication-enabled
             '''
@@ -3003,7 +3024,7 @@ class CfnReplicationConfiguration(
             '''An array of objects representing the replication destinations and repository filters for a replication configuration.
 
             :param destinations: An array of objects representing the destination for a replication rule.
-            :param delete_replication: 
+            :param delete_replication: The delete replication configuration for a replication rule. When delete replication is enabled, the service replicates image deletions and image tag removals in the source registry to the replication destinations.
             :param repository_filters: An array of objects representing the filters for a replication rule. Specifying a repository filter for a replication rule provides a method for controlling which repositories in a private registry are replicated.
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-replicationconfiguration-replicationrule.html
@@ -3060,7 +3081,10 @@ class CfnReplicationConfiguration(
         def delete_replication(
             self,
         ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnReplicationConfiguration.DeleteReplicationProperty"]]:
-            '''
+            '''The delete replication configuration for a replication rule.
+
+            When delete replication is enabled, the service replicates image deletions and image tag removals in the source registry to the replication destinations.
+
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ecr-replicationconfiguration-replicationrule.html#cfn-ecr-replicationconfiguration-replicationrule-deletereplication
             '''
             result = self._values.get("delete_replication")
@@ -5442,7 +5466,7 @@ class IRepository(
     ) -> builtins.str:
         '''Returns the URI of the repository for a certain digest. Can be used in ``docker push/pull``.
 
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param digest: Image digest to use (tools usually default to the image with the "latest" tag if omitted).
         '''
@@ -5471,7 +5495,7 @@ class IRepository(
         Can be used in ``docker push/pull``.
 
         ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[:TAG]
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param tag_or_digest: Image tag or digest to use (tools usually default to the image with the "latest" tag if omitted).
         '''
@@ -5767,7 +5791,7 @@ class _IRepositoryProxy(
     ) -> builtins.str:
         '''Returns the URI of the repository for a certain digest. Can be used in ``docker push/pull``.
 
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param digest: Image digest to use (tools usually default to the image with the "latest" tag if omitted).
         '''
@@ -5802,7 +5826,7 @@ class _IRepositoryProxy(
         Can be used in ``docker push/pull``.
 
         ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[:TAG]
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param tag_or_digest: Image tag or digest to use (tools usually default to the image with the "latest" tag if omitted).
         '''
@@ -6725,7 +6749,7 @@ class RepositoryBase(
     ) -> builtins.str:
         '''Returns the URL of the repository. Can be used in ``docker push/pull``.
 
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param digest: Optional image digest.
         '''
@@ -6758,7 +6782,7 @@ class RepositoryBase(
         '''Returns the URL of the repository. Can be used in ``docker push/pull``.
 
         ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[:TAG]
-        ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]
+        ``ACCOUNT.dkr.ecr.REGION.amazonaws.com/REPOSITORY[@DIGEST]``
 
         :param tag_or_digest: Optional image tag or digest (digests must start with ``sha256:``).
         '''

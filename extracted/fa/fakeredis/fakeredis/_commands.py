@@ -12,7 +12,8 @@ from . import _msgs as msgs
 from ._command_args_parsing import RedisType
 from ._core import CommandItem, Database
 from ._helpers import SimpleError
-from ._typing import ServerType, VersionType
+from ._typing import ServerType
+from .model import HyperLogLog
 
 SUPPORTED_COMMANDS: dict[str, Signature] = {}  # Dictionary of supported commands name => Signature
 COMMANDS_WITH_SUB: set[str] = set()  # Commands with sub-commands
@@ -26,6 +27,18 @@ class Key:
     def __init__(self, type_: type[Any] | None = None, missing_return: Any = UNSPECIFIED) -> None:
         self.type_ = type_
         self.missing_return = missing_return
+
+
+_INVALID_HYPERLOGLOG_MSG = "WRONGTYPE Key is not a valid HyperLogLog string value."
+
+# Where the commands whose signature has no Key take their keys (see Signature.keys)
+_KEYS_BEFORE_LAST_ARG = frozenset(("blpop", "brpop", "bzpopmax", "bzpopmin", "json.mget"))
+_TWO_KEYS = frozenset(("blmovem", "brpoplpush"))
+_NUMKEYS_POSITION: dict[str, int] = {
+    **dict.fromkeys(("eval", "eval_ro", "evalsha", "evalsha_ro", "fcall", "fcall_ro", "blmpop", "bzmpop"), 1),
+    **dict.fromkeys(("lmpop", "zmpop", "sintercard", "sunioncard", "sdiffcard", "msetex"), 0),
+    **dict.fromkeys(("zdiff", "zinter", "zintercard", "zunion", "ts.nrange", "ts.nrevrange"), 0),
+}
 
 
 class Signature:
@@ -47,25 +60,45 @@ class Signature:
         self.command_args = args
         self.server_types: set[ServerType] = set(server_types)
 
-    def check_arity(self, args: Sequence[Any], version: VersionType) -> None:
+    def check_arity(self, args: Sequence[Any]) -> None:
         if len(args) == len(self.fixed):
             return
         delta = len(args) - len(self.fixed)
-        if delta < 0 or not self.repeat:
-            msg = msgs.WRONG_ARGS_MSG6.format(self.name)
-            raise SimpleError(msg)
-        if delta % len(self.repeat) != 0:
-            msg = msgs.WRONG_ARGS_MSG7 if version >= (7,) else msgs.WRONG_ARGS_MSG6.format(self.name)
-            raise SimpleError(msg)
+        if delta < 0 or not self.repeat or delta % len(self.repeat) != 0:
+            raise SimpleError(msgs.WRONG_ARGS_MSG6.format(self.name))
 
-    def apply(
-        self, args: Sequence[Any], db: Database, version: VersionType
-    ) -> tuple[Any] | tuple[list[Any], list[CommandItem]]:
+    def keys(self, args: Sequence[bytes]) -> list[bytes]:
+        """The keys among the arguments of a call, for ACL rules to be checked against."""
+        if any(isinstance(type_, Key) for type_ in (*self.fixed, *self.repeat)):
+            types = list(self.fixed)
+            types.extend(self.repeat[i % len(self.repeat)] for i in range(len(args) - len(types)) if self.repeat)
+            return [arg for arg, type_ in zip(args, types) if isinstance(type_, Key)]
+        # The rest take their arguments as plain bytes, and find the keys among them on their own.
+        if self.name in _KEYS_BEFORE_LAST_ARG:
+            return list(args[:-1])
+        if self.name in _TWO_KEYS:
+            return list(args[:2])
+        if self.name == "ts.read":
+            return list(args[:1])
+        if self.name in _NUMKEYS_POSITION:
+            position = _NUMKEYS_POSITION[self.name]
+            if len(args) <= position or not args[position].isdigit():
+                return []  # the command itself refuses these
+            step = 2 if self.name == "msetex" else 1
+            first = position + 1
+            return list(args[first : first + int(args[position]) * step : step])
+        if self.name in ("xread", "xreadgroup"):
+            streams = next((i for i, arg in enumerate(args) if arg.lower() == b"streams"), len(args))
+            keys_and_ids = args[streams + 1 :]
+            return list(keys_and_ids[: len(keys_and_ids) // 2])
+        return []
+
+    def apply(self, args: Sequence[Any], db: Database) -> tuple[Any] | tuple[list[Any], list[CommandItem]]:
         """Returns a tuple, which is either:
         - transformed args and a dict of CommandItems; or
         - a single containing a short-circuit return value
         """
-        self.check_arity(args, version)
+        self.check_arity(args)
 
         types = list(self.fixed)
         types.extend([self.repeat[i % len(self.repeat)] for i in range(len(args) - len(types))])
@@ -86,9 +119,13 @@ class Signature:
         for i, (arg, type_) in enumerate(zip(args_list, types)):
             if isinstance(type_, Key):
                 item = db.get(arg)
-                default = None
+                default = view = None
                 if type_.type_ is not None and item is not None and type(item.value) is not type_.type_:
-                    raise SimpleError(msgs.WRONGTYPE_MSG)
+                    if type_.type_ is HyperLogLog and type(item.value) is bytes:
+                        raise SimpleError(_INVALID_HYPERLOGLOG_MSG)
+                    if type_.type_ is not bytes or type(item.value) is not HyperLogLog:
+                        raise SimpleError(msgs.WRONGTYPE_MSG)
+                    view = item.value.as_string()
                 if (
                     msgs.FLAG_DO_NOT_CREATE not in self.flags
                     and type_.type_ is not None
@@ -96,7 +133,7 @@ class Signature:
                     and type_.type_ is not bytes
                 ):
                     default = type_.type_()
-                args_list[i] = CommandItem(arg, db, item, default=default)
+                args_list[i] = CommandItem(arg, db, item, default=default, view=view)
                 command_items.append(args_list[i])
 
         return args_list, command_items

@@ -8996,6 +8996,9 @@ class CfnIntermediateTable(
             membership_identifier="membershipIdentifier",
             name="name",
             population_analysis_configuration=cleanrooms.CfnIntermediateTable.PopulationAnalysisConfigurationProperty(
+                job_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisJobParametersProperty(
+                    analysis_template_arn="analysisTemplateArn"
+                ),
                 sql_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisSqlParametersProperty(
                     analysis_template_arn="analysisTemplateArn",
                     query_string="queryString"
@@ -10160,15 +10163,20 @@ class CfnIntermediateTable(
     @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_cleanrooms.CfnIntermediateTable.PopulationAnalysisConfigurationProperty",
         jsii_struct_bases=[],
-        name_mapping={"sql_parameters": "sqlParameters"},
+        name_mapping={
+            "job_parameters": "jobParameters",
+            "sql_parameters": "sqlParameters",
+        },
     )
     class PopulationAnalysisConfigurationProperty:
         def __init__(
             self,
             *,
+            job_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntermediateTable.PopulationAnalysisJobParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             sql_parameters: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnIntermediateTable.PopulationAnalysisSqlParametersProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
             '''
+            :param job_parameters: 
             :param sql_parameters: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cleanrooms-intermediatetable-populationanalysisconfiguration.html
@@ -10181,6 +10189,9 @@ class CfnIntermediateTable(
                 from aws_cdk import aws_cleanrooms as cleanrooms
                 
                 population_analysis_configuration_property = cleanrooms.CfnIntermediateTable.PopulationAnalysisConfigurationProperty(
+                    job_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisJobParametersProperty(
+                        analysis_template_arn="analysisTemplateArn"
+                    ),
                     sql_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisSqlParametersProperty(
                         analysis_template_arn="analysisTemplateArn",
                         query_string="queryString"
@@ -10189,10 +10200,23 @@ class CfnIntermediateTable(
             '''
             if __debug__:
                 type_hints = cached_type_hints(_typecheckingstub__97d211f4a720bb2dfc7a8bae442d844dddb1f6c2e289b2e9a7d35671fde2543a)
+                check_type(argname="argument job_parameters", value=job_parameters, expected_type=type_hints["job_parameters"])
                 check_type(argname="argument sql_parameters", value=sql_parameters, expected_type=type_hints["sql_parameters"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if job_parameters is not None:
+                self._values["job_parameters"] = job_parameters
             if sql_parameters is not None:
                 self._values["sql_parameters"] = sql_parameters
+
+        @builtins.property
+        def job_parameters(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntermediateTable.PopulationAnalysisJobParametersProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cleanrooms-intermediatetable-populationanalysisconfiguration.html#cfn-cleanrooms-intermediatetable-populationanalysisconfiguration-jobparameters
+            '''
+            result = self._values.get("job_parameters")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnIntermediateTable.PopulationAnalysisJobParametersProperty"]], result)
 
         @builtins.property
         def sql_parameters(
@@ -10212,6 +10236,56 @@ class CfnIntermediateTable(
 
         def __repr__(self) -> str:
             return "PopulationAnalysisConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cleanrooms.CfnIntermediateTable.PopulationAnalysisJobParametersProperty",
+        jsii_struct_bases=[],
+        name_mapping={"analysis_template_arn": "analysisTemplateArn"},
+    )
+    class PopulationAnalysisJobParametersProperty:
+        def __init__(self, *, analysis_template_arn: builtins.str) -> None:
+            '''
+            :param analysis_template_arn: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cleanrooms-intermediatetable-populationanalysisjobparameters.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cleanrooms as cleanrooms
+                
+                population_analysis_job_parameters_property = cleanrooms.CfnIntermediateTable.PopulationAnalysisJobParametersProperty(
+                    analysis_template_arn="analysisTemplateArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__d1e6d9ef84c0d768cefe6f132a579f45b30f1e301b8732cbc5723e2b7e55f25c)
+                check_type(argname="argument analysis_template_arn", value=analysis_template_arn, expected_type=type_hints["analysis_template_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "analysis_template_arn": analysis_template_arn,
+            }
+
+        @builtins.property
+        def analysis_template_arn(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cleanrooms-intermediatetable-populationanalysisjobparameters.html#cfn-cleanrooms-intermediatetable-populationanalysisjobparameters-analysistemplatearn
+            '''
+            result = self._values.get("analysis_template_arn")
+            assert result is not None, "Required property 'analysis_template_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "PopulationAnalysisJobParametersProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -10335,6 +10409,9 @@ class CfnIntermediateTableProps:
                 membership_identifier="membershipIdentifier",
                 name="name",
                 population_analysis_configuration=cleanrooms.CfnIntermediateTable.PopulationAnalysisConfigurationProperty(
+                    job_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisJobParametersProperty(
+                        analysis_template_arn="analysisTemplateArn"
+                    ),
                     sql_parameters=cleanrooms.CfnIntermediateTable.PopulationAnalysisSqlParametersProperty(
                         analysis_template_arn="analysisTemplateArn",
                         query_string="queryString"
@@ -14084,7 +14161,15 @@ def _typecheckingstub__e50d8942456bbfb045b9a1eeea2fa5cd136bd4da3403c18268d7ea243
 
 def _typecheckingstub__97d211f4a720bb2dfc7a8bae442d844dddb1f6c2e289b2e9a7d35671fde2543a(
     *,
+    job_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntermediateTable.PopulationAnalysisJobParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     sql_parameters: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnIntermediateTable.PopulationAnalysisSqlParametersProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d1e6d9ef84c0d768cefe6f132a579f45b30f1e301b8732cbc5723e2b7e55f25c(
+    *,
+    analysis_template_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

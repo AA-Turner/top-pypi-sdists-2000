@@ -1,5 +1,9 @@
 from allure_commons._allure import title
 from allure_commons._allure import description, description_html
+from allure_commons._allure import preconditions
+from allure_commons._allure import preconditions_html
+from allure_commons._allure import expected_results
+from allure_commons._allure import expected_results_html
 from allure_commons._allure import label
 from allure_commons._allure import severity
 from allure_commons._allure import tag
@@ -16,12 +20,17 @@ from allure_commons._allure import manual
 from allure_commons.types import Severity as severity_level
 from allure_commons.types import AttachmentType as attachment_type
 from allure_commons.types import ParameterMode as parameter_mode
+from allure_commons.types import ErrorStatus as error_status
 
 
 __all__ = [
     "title",
     "description",
     "description_html",
+    "preconditions",
+    "preconditions_html",
+    "expected_results",
+    "expected_results_html",
     "label",
     "severity",
     "suite",
@@ -43,5 +52,6 @@ __all__ = [
     "global_attach",
     "global_error",
     "attachment_type",
-    "parameter_mode"
+    "parameter_mode",
+    "error_status"
 ]

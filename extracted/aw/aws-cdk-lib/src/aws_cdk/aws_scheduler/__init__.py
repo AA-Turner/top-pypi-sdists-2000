@@ -3112,7 +3112,7 @@ class ContextAttribute(
     def from_name(cls, name: builtins.str) -> builtins.str:
         '''Escape hatch for other Context Attributes that may be added in the future.
 
-        :param name: - name will replace xxx in <aws.scheduler.xxx>.
+        :param name: name will replace xxx in ``<aws.scheduler.xxx>``.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c3ffc32f8d37e5b3c60f6299c8f15649e00e5778ef81be54ecc2ffbb99ac1bbc)

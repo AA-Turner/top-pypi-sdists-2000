@@ -225,6 +225,10 @@ def prepare_uuid(data, schema):
     """
     if isinstance(data, uuid.UUID):
         return str(data)
+    elif isinstance(data, str):
+        # Raises a ValueError for strings that the reader could not parse
+        uuid.UUID(data)
+        return data
     else:
         return data
 
@@ -257,6 +261,8 @@ def prepare_time_micros(data, schema):
 
 def prepare_duration(data, schema):
     if isinstance(data, datetime.timedelta):
+        if data < datetime.timedelta(0):
+            raise ValueError("Negative timedelta cannot be written as an Avro duration")
         total_days = data.days
         months = total_days // DAYS_PER_MONTH
         days = total_days % DAYS_PER_MONTH

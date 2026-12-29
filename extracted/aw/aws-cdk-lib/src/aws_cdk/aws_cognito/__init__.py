@@ -5889,6 +5889,20 @@ class CfnUserPool(
                     priority=123
                 )]
             ),
+            acr_configuration=cognito.CfnUserPool.AcrConfigurationProperty(
+                level1=cognito.CfnUserPool.AcrLevelConfigProperty(
+                    acr_value="acrValue"
+                ),
+                level2=cognito.CfnUserPool.AcrLevelConfigProperty(
+                    acr_value="acrValue"
+                ),
+                level3=cognito.CfnUserPool.AcrLevelConfigProperty(
+                    acr_value="acrValue"
+                ),
+                level4=cognito.CfnUserPool.AcrLevelConfigProperty(
+                    acr_value="acrValue"
+                )
+            ),
             admin_create_user_config=cognito.CfnUserPool.AdminCreateUserConfigProperty(
                 allow_admin_create_user_only=False,
                 invite_message_template=cognito.CfnUserPool.InviteMessageTemplateProperty(
@@ -6044,6 +6058,7 @@ class CfnUserPool(
         id: builtins.str,
         *,
         account_recovery_setting: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AccountRecoverySettingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        acr_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         admin_create_user_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AdminCreateUserConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -6082,6 +6097,7 @@ class CfnUserPool(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param account_recovery_setting: The available verified method a user can use to recover their password when they call ``ForgotPassword`` . You can use this setting to define a preferred method when a user has more than one method available. With this setting, SMS doesn't qualify for a valid password recovery mechanism if the user also has SMS multi-factor authentication (MFA) activated. In the absence of this setting, Amazon Cognito uses the legacy behavior to determine the recovery method where SMS is preferred through email.
+        :param acr_configuration: 
         :param admin_create_user_config: The settings for administrator creation of users in a user pool. Contains settings for allowing user sign-up, customizing invitation messages to new users, and the amount of time before temporary passwords expire.
         :param alias_attributes: Attributes supported as an alias for this user pool. For more information about alias attributes, see `Customizing sign-in attributes <https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html#user-pool-settings-aliases>`_ .
         :param auto_verified_attributes: The attributes that you want your user pool to automatically verify. For more information, see `Verifying contact information at sign-up <https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html#allowing-users-to-sign-up-and-confirm-themselves>`_ .
@@ -6121,6 +6137,7 @@ class CfnUserPool(
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
         props = CfnUserPoolProps(
             account_recovery_setting=account_recovery_setting,
+            acr_configuration=acr_configuration,
             admin_create_user_config=admin_create_user_config,
             alias_attributes=alias_attributes,
             auto_verified_attributes=auto_verified_attributes,
@@ -6344,6 +6361,23 @@ class CfnUserPool(
             type_hints = cached_type_hints(_typecheckingstub__da99efaebeb66459045576f8f7065b4ef07804424df0623f038bbd64d754aacc)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "accountRecoverySetting", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="acrConfiguration")
+    def acr_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrConfigurationProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrConfigurationProperty"]], jsii.get(self, "acrConfiguration"))
+
+    @acr_configuration.setter
+    def acr_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__553d946e938b4d81859b463e040b0cc35d52739aeba33a2122e9918105115e93)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "acrConfiguration", value)
 
     @builtins.property
     @jsii.member(jsii_name="adminCreateUserConfig")
@@ -6891,6 +6925,172 @@ class CfnUserPool(
 
         def __repr__(self) -> str:
             return "AccountRecoverySettingProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cognito.CfnUserPool.AcrConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "level1": "level1",
+            "level2": "level2",
+            "level3": "level3",
+            "level4": "level4",
+        },
+    )
+    class AcrConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            level1: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrLevelConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            level2: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrLevelConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            level3: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrLevelConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            level4: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrLevelConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param level1: 
+            :param level2: 
+            :param level3: 
+            :param level4: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cognito as cognito
+                
+                acr_configuration_property = cognito.CfnUserPool.AcrConfigurationProperty(
+                    level1=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level2=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level3=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level4=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__8d882352374a5f3ba471c4f7ccdf9317151304322451df0c76d96138915217f3)
+                check_type(argname="argument level1", value=level1, expected_type=type_hints["level1"])
+                check_type(argname="argument level2", value=level2, expected_type=type_hints["level2"])
+                check_type(argname="argument level3", value=level3, expected_type=type_hints["level3"])
+                check_type(argname="argument level4", value=level4, expected_type=type_hints["level4"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if level1 is not None:
+                self._values["level1"] = level1
+            if level2 is not None:
+                self._values["level2"] = level2
+            if level3 is not None:
+                self._values["level3"] = level3
+            if level4 is not None:
+                self._values["level4"] = level4
+
+        @builtins.property
+        def level1(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrconfiguration.html#cfn-cognito-userpool-acrconfiguration-level1
+            '''
+            result = self._values.get("level1")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]], result)
+
+        @builtins.property
+        def level2(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrconfiguration.html#cfn-cognito-userpool-acrconfiguration-level2
+            '''
+            result = self._values.get("level2")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]], result)
+
+        @builtins.property
+        def level3(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrconfiguration.html#cfn-cognito-userpool-acrconfiguration-level3
+            '''
+            result = self._values.get("level3")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]], result)
+
+        @builtins.property
+        def level4(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrconfiguration.html#cfn-cognito-userpool-acrconfiguration-level4
+            '''
+            result = self._values.get("level4")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrLevelConfigProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AcrConfigurationProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cognito.CfnUserPool.AcrLevelConfigProperty",
+        jsii_struct_bases=[],
+        name_mapping={"acr_value": "acrValue"},
+    )
+    class AcrLevelConfigProperty:
+        def __init__(self, *, acr_value: builtins.str) -> None:
+            '''
+            :param acr_value: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrlevelconfig.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cognito as cognito
+                
+                acr_level_config_property = cognito.CfnUserPool.AcrLevelConfigProperty(
+                    acr_value="acrValue"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__be44f7f9b5a900229c6d945ff532125873bf4bd8b3b2e9f692aaf673be4fd95e)
+                check_type(argname="argument acr_value", value=acr_value, expected_type=type_hints["acr_value"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "acr_value": acr_value,
+            }
+
+        @builtins.property
+        def acr_value(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpool-acrlevelconfig.html#cfn-cognito-userpool-acrlevelconfig-acrvalue
+            '''
+            result = self._values.get("acr_value")
+            assert result is not None, "Required property 'acr_value' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AcrLevelConfigProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -9696,6 +9896,7 @@ class CfnUserPoolClient(
         id_token_validity: typing.Optional[jsii.Number] = None,
         logout_ur_ls: typing.Optional[typing.Sequence[builtins.str]] = None,
         prevent_user_existence_errors: typing.Optional[builtins.str] = None,
+        publish_secrets_in_aws_secrets_manager: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         read_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         refresh_token_rotation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPoolClient.RefreshTokenRotationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         refresh_token_validity: typing.Optional[jsii.Number] = None,
@@ -9724,6 +9925,7 @@ class CfnUserPoolClient(
         :param id_token_validity: The ID token time limit. After this limit expires, your user can't use their ID token. To specify the time unit for ``IdTokenValidity`` as ``seconds`` , ``minutes`` , ``hours`` , or ``days`` , set a ``TokenValidityUnits`` value in your API request. For example, when you set ``IdTokenValidity`` as ``10`` and ``TokenValidityUnits`` as ``hours`` , your user can authenticate their session with their ID token for 10 hours. The default time unit for ``IdTokenValidity`` in an API request is hours. *Valid range* is displayed below in seconds. If you don't specify otherwise in the configuration of your app client, your ID tokens are valid for one hour.
         :param logout_ur_ls: A list of allowed logout URLs for managed login authentication. When you pass ``logout_uri`` and ``client_id`` parameters to ``/logout`` , Amazon Cognito signs out your user and redirects them to the logout URL. This parameter describes the URLs that you want to be the permitted targets of ``logout_uri`` . A typical use of these URLs is when a user selects "Sign out" and you redirect them to your public homepage. For more information, see `Logout endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/logout-endpoint.html>`_ .
         :param prevent_user_existence_errors: Errors and responses that you want Amazon Cognito APIs to return during authentication, account confirmation, and password recovery when the user doesn't exist in the user pool. When set to ``ENABLED`` and the user doesn't exist, authentication returns an error indicating either the username or password was incorrect. Account confirmation and password recovery return a response indicating a code was sent to a simulated destination. When set to ``LEGACY`` , those APIs return a ``UserNotFoundException`` exception if the user doesn't exist in the user pool. Valid values include: - ``ENABLED`` - This prevents user existence-related errors. - ``LEGACY`` - This represents the early behavior of Amazon Cognito where user existence related errors aren't prevented. Defaults to ``LEGACY`` when you don't provide a value.
+        :param publish_secrets_in_aws_secrets_manager: When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret. Requires a client secret (GenerateSecret). Setting it to false, or removing it from a template where it was true, deletes the Secrets Manager secret immediately, with no recovery window.
         :param read_attributes: The list of user attributes that you want your app client to have read access to. After your user authenticates in your app, their access token authorizes them to read their own attribute value for any attribute in this list. An example of this kind of activity is when your user selects a link to view their profile information. When you don't specify the ``ReadAttributes`` for your app client, your app can read the values of ``email_verified`` , ``phone_number_verified`` , and the Standard attributes of your user pool. When your user pool app client has read access to these default attributes, ``ReadAttributes`` doesn't return any information. Amazon Cognito only populates ``ReadAttributes`` in the API response if you have specified your own custom set of read attributes.
         :param refresh_token_rotation: The configuration of your app client for refresh token rotation. When enabled, your app client issues new ID, access, and refresh tokens when users renew their sessions with refresh tokens. When disabled, token refresh issues only ID and access tokens.
         :param refresh_token_validity: The refresh token time limit. After this limit expires, your user can't use their refresh token. To specify the time unit for ``RefreshTokenValidity`` as ``seconds`` , ``minutes`` , ``hours`` , or ``days`` , set a ``TokenValidityUnits`` value in your API request. For example, when you set ``RefreshTokenValidity`` as ``10`` and ``TokenValidityUnits`` as ``days`` , your user can refresh their session and retrieve new access and ID tokens for 10 days. The default time unit for ``RefreshTokenValidity`` in an API request is days. You can't set ``RefreshTokenValidity`` to 0. If you do, Amazon Cognito overrides the value with the default value of 30 days. *Valid range* is displayed below in seconds. If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for 30 days.
@@ -9753,6 +9955,7 @@ class CfnUserPoolClient(
             id_token_validity=id_token_validity,
             logout_ur_ls=logout_ur_ls,
             prevent_user_existence_errors=prevent_user_existence_errors,
+            publish_secrets_in_aws_secrets_manager=publish_secrets_in_aws_secrets_manager,
             read_attributes=read_attributes,
             refresh_token_rotation=refresh_token_rotation,
             refresh_token_validity=refresh_token_validity,
@@ -9818,10 +10021,24 @@ class CfnUserPoolClient(
     @builtins.property
     @jsii.member(jsii_name="attrClientSecret")
     def attr_client_secret(self) -> builtins.str:
-        '''
+        '''The app client secret.
+
+        Not returned when Amazon Cognito manages the app client's secret in AWS Secrets Manager. Use ClientSecretArn instead.
+
         :cloudformationAttribute: ClientSecret
         '''
         return typing.cast(builtins.str, jsii.get(self, "attrClientSecret"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrClientSecretArn")
+    def attr_client_secret_arn(self) -> builtins.str:
+        '''The ARN of the AWS Secrets Manager secret that holds the app client's secret.
+
+        Present only when Amazon Cognito manages the app client's secret in AWS Secrets Manager.
+
+        :cloudformationAttribute: ClientSecretArn
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrClientSecretArn"))
 
     @builtins.property
     @jsii.member(jsii_name="attrName")
@@ -10104,6 +10321,24 @@ class CfnUserPoolClient(
             type_hints = cached_type_hints(_typecheckingstub__69feb00103083800cef9fe6cb134d68a642b9492532f75a271736355bf5da06d)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "preventUserExistenceErrors", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="publishSecretsInAwsSecretsManager")
+    def publish_secrets_in_aws_secrets_manager(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret.'''
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], jsii.get(self, "publishSecretsInAwsSecretsManager"))
+
+    @publish_secrets_in_aws_secrets_manager.setter
+    def publish_secrets_in_aws_secrets_manager(
+        self,
+        value: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__32261dffe05ce0f42afcc190a240d6d1960c677a3dcf62f6a64acf50514ca28b)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "publishSecretsInAwsSecretsManager", value)
 
     @builtins.property
     @jsii.member(jsii_name="readAttributes")
@@ -10529,6 +10764,7 @@ class CfnUserPoolClient(
         "id_token_validity": "idTokenValidity",
         "logout_ur_ls": "logoutUrLs",
         "prevent_user_existence_errors": "preventUserExistenceErrors",
+        "publish_secrets_in_aws_secrets_manager": "publishSecretsInAwsSecretsManager",
         "read_attributes": "readAttributes",
         "refresh_token_rotation": "refreshTokenRotation",
         "refresh_token_validity": "refreshTokenValidity",
@@ -10558,6 +10794,7 @@ class CfnUserPoolClientProps:
         id_token_validity: typing.Optional[jsii.Number] = None,
         logout_ur_ls: typing.Optional[typing.Sequence[builtins.str]] = None,
         prevent_user_existence_errors: typing.Optional[builtins.str] = None,
+        publish_secrets_in_aws_secrets_manager: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         read_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         refresh_token_rotation: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPoolClient.RefreshTokenRotationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         refresh_token_validity: typing.Optional[jsii.Number] = None,
@@ -10584,6 +10821,7 @@ class CfnUserPoolClientProps:
         :param id_token_validity: The ID token time limit. After this limit expires, your user can't use their ID token. To specify the time unit for ``IdTokenValidity`` as ``seconds`` , ``minutes`` , ``hours`` , or ``days`` , set a ``TokenValidityUnits`` value in your API request. For example, when you set ``IdTokenValidity`` as ``10`` and ``TokenValidityUnits`` as ``hours`` , your user can authenticate their session with their ID token for 10 hours. The default time unit for ``IdTokenValidity`` in an API request is hours. *Valid range* is displayed below in seconds. If you don't specify otherwise in the configuration of your app client, your ID tokens are valid for one hour.
         :param logout_ur_ls: A list of allowed logout URLs for managed login authentication. When you pass ``logout_uri`` and ``client_id`` parameters to ``/logout`` , Amazon Cognito signs out your user and redirects them to the logout URL. This parameter describes the URLs that you want to be the permitted targets of ``logout_uri`` . A typical use of these URLs is when a user selects "Sign out" and you redirect them to your public homepage. For more information, see `Logout endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/logout-endpoint.html>`_ .
         :param prevent_user_existence_errors: Errors and responses that you want Amazon Cognito APIs to return during authentication, account confirmation, and password recovery when the user doesn't exist in the user pool. When set to ``ENABLED`` and the user doesn't exist, authentication returns an error indicating either the username or password was incorrect. Account confirmation and password recovery return a response indicating a code was sent to a simulated destination. When set to ``LEGACY`` , those APIs return a ``UserNotFoundException`` exception if the user doesn't exist in the user pool. Valid values include: - ``ENABLED`` - This prevents user existence-related errors. - ``LEGACY`` - This represents the early behavior of Amazon Cognito where user existence related errors aren't prevented. Defaults to ``LEGACY`` when you don't provide a value.
+        :param publish_secrets_in_aws_secrets_manager: When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret. Requires a client secret (GenerateSecret). Setting it to false, or removing it from a template where it was true, deletes the Secrets Manager secret immediately, with no recovery window.
         :param read_attributes: The list of user attributes that you want your app client to have read access to. After your user authenticates in your app, their access token authorizes them to read their own attribute value for any attribute in this list. An example of this kind of activity is when your user selects a link to view their profile information. When you don't specify the ``ReadAttributes`` for your app client, your app can read the values of ``email_verified`` , ``phone_number_verified`` , and the Standard attributes of your user pool. When your user pool app client has read access to these default attributes, ``ReadAttributes`` doesn't return any information. Amazon Cognito only populates ``ReadAttributes`` in the API response if you have specified your own custom set of read attributes.
         :param refresh_token_rotation: The configuration of your app client for refresh token rotation. When enabled, your app client issues new ID, access, and refresh tokens when users renew their sessions with refresh tokens. When disabled, token refresh issues only ID and access tokens.
         :param refresh_token_validity: The refresh token time limit. After this limit expires, your user can't use their refresh token. To specify the time unit for ``RefreshTokenValidity`` as ``seconds`` , ``minutes`` , ``hours`` , or ``days`` , set a ``TokenValidityUnits`` value in your API request. For example, when you set ``RefreshTokenValidity`` as ``10`` and ``TokenValidityUnits`` as ``days`` , your user can refresh their session and retrieve new access and ID tokens for 10 days. The default time unit for ``RefreshTokenValidity`` in an API request is days. You can't set ``RefreshTokenValidity`` to 0. If you do, Amazon Cognito overrides the value with the default value of 30 days. *Valid range* is displayed below in seconds. If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for 30 days.
@@ -10626,6 +10864,7 @@ class CfnUserPoolClientProps:
                 id_token_validity=123,
                 logout_ur_ls=["logoutUrLs"],
                 prevent_user_existence_errors="preventUserExistenceErrors",
+                publish_secrets_in_aws_secrets_manager=False,
                 read_attributes=["readAttributes"],
                 refresh_token_rotation=cognito.CfnUserPoolClient.RefreshTokenRotationProperty(
                     feature="feature",
@@ -10660,6 +10899,7 @@ class CfnUserPoolClientProps:
             check_type(argname="argument id_token_validity", value=id_token_validity, expected_type=type_hints["id_token_validity"])
             check_type(argname="argument logout_ur_ls", value=logout_ur_ls, expected_type=type_hints["logout_ur_ls"])
             check_type(argname="argument prevent_user_existence_errors", value=prevent_user_existence_errors, expected_type=type_hints["prevent_user_existence_errors"])
+            check_type(argname="argument publish_secrets_in_aws_secrets_manager", value=publish_secrets_in_aws_secrets_manager, expected_type=type_hints["publish_secrets_in_aws_secrets_manager"])
             check_type(argname="argument read_attributes", value=read_attributes, expected_type=type_hints["read_attributes"])
             check_type(argname="argument refresh_token_rotation", value=refresh_token_rotation, expected_type=type_hints["refresh_token_rotation"])
             check_type(argname="argument refresh_token_validity", value=refresh_token_validity, expected_type=type_hints["refresh_token_validity"])
@@ -10701,6 +10941,8 @@ class CfnUserPoolClientProps:
             self._values["logout_ur_ls"] = logout_ur_ls
         if prevent_user_existence_errors is not None:
             self._values["prevent_user_existence_errors"] = prevent_user_existence_errors
+        if publish_secrets_in_aws_secrets_manager is not None:
+            self._values["publish_secrets_in_aws_secrets_manager"] = publish_secrets_in_aws_secrets_manager
         if read_attributes is not None:
             self._values["read_attributes"] = read_attributes
         if refresh_token_rotation is not None:
@@ -10971,6 +11213,19 @@ class CfnUserPoolClientProps:
         '''
         result = self._values.get("prevent_user_existence_errors")
         return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
+    def publish_secrets_in_aws_secrets_manager(
+        self,
+    ) -> typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]]:
+        '''When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret.
+
+        Requires a client secret (GenerateSecret). Setting it to false, or removing it from a template where it was true, deletes the Secrets Manager secret immediately, with no recovery window.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-userpoolclient.html#cfn-cognito-userpoolclient-publishsecretsinawssecretsmanager
+        '''
+        result = self._values.get("publish_secrets_in_aws_secrets_manager")
+        return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
     @builtins.property
     def read_attributes(self) -> typing.Optional[typing.List[builtins.str]]:
@@ -12306,6 +12561,12 @@ class CfnUserPoolIdentityProvider(
             user_pool_id="userPoolId",
         
             # the properties below are optional
+            acr_mapping=cognito.CfnUserPoolIdentityProvider.AcrMappingProperty(
+                level1="level1",
+                level2="level2",
+                level3="level3",
+                level4="level4"
+            ),
             attribute_mapping=attribute_mapping,
             idp_identifiers=["idpIdentifiers"]
         )
@@ -12320,6 +12581,7 @@ class CfnUserPoolIdentityProvider(
         provider_name: builtins.str,
         provider_type: builtins.str,
         user_pool_id: builtins.str,
+        acr_mapping: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPoolIdentityProvider.AcrMappingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         attribute_mapping: typing.Any = None,
         idp_identifiers: typing.Optional[typing.Sequence[builtins.str]] = None,
     ) -> None:
@@ -12331,6 +12593,7 @@ class CfnUserPoolIdentityProvider(
         :param provider_name: The name that you want to assign to the IdP. You can pass the identity provider name in the ``identity_provider`` query parameter of requests to the `Authorize endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html>`_ to silently redirect to sign-in with the associated IdP.
         :param provider_type: The type of IdP that you want to add. Amazon Cognito supports OIDC, SAML 2.0, Login With Amazon, Sign In With Apple, Google, and Facebook IdPs.
         :param user_pool_id: The Id of the user pool where you want to create an IdP.
+        :param acr_mapping: 
         :param attribute_mapping: A mapping of IdP attributes to standard and custom user pool attributes. Specify a user pool attribute as the key of the key-value pair, and the IdP attribute claim name as the value.
         :param idp_identifiers: An array of IdP identifiers, for example ``"IdPIdentifiers": [ "MyIdP", "MyIdP2" ]`` . Identifiers are friendly names that you can pass in the ``idp_identifier`` query parameter of requests to the `Authorize endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html>`_ to silently redirect to sign-in with the associated IdP. Identifiers in a domain format also enable the use of `email-address matching with SAML providers <https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managing-saml-idp-naming.html>`_ .
         '''
@@ -12343,6 +12606,7 @@ class CfnUserPoolIdentityProvider(
             provider_name=provider_name,
             provider_type=provider_type,
             user_pool_id=user_pool_id,
+            acr_mapping=acr_mapping,
             attribute_mapping=attribute_mapping,
             idp_identifiers=idp_identifiers,
         )
@@ -12476,6 +12740,23 @@ class CfnUserPoolIdentityProvider(
         jsii.set(self, "userPoolId", value)
 
     @builtins.property
+    @jsii.member(jsii_name="acrMapping")
+    def acr_mapping(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPoolIdentityProvider.AcrMappingProperty"]]:
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPoolIdentityProvider.AcrMappingProperty"]], jsii.get(self, "acrMapping"))
+
+    @acr_mapping.setter
+    def acr_mapping(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPoolIdentityProvider.AcrMappingProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__b23b9b913824d700a25c46e2adcdc42523e7a6d77756a1680a9b61deddf9a3d4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "acrMapping", value)
+
+    @builtins.property
     @jsii.member(jsii_name="idpIdentifiers")
     def idp_identifiers(self) -> typing.Optional[typing.List[builtins.str]]:
         '''An array of IdP identifiers, for example ``"IdPIdentifiers": [ "MyIdP", "MyIdP2" ]`` .'''
@@ -12491,6 +12772,106 @@ class CfnUserPoolIdentityProvider(
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "idpIdentifiers", value)
 
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_cognito.CfnUserPoolIdentityProvider.AcrMappingProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "level1": "level1",
+            "level2": "level2",
+            "level3": "level3",
+            "level4": "level4",
+        },
+    )
+    class AcrMappingProperty:
+        def __init__(
+            self,
+            *,
+            level1: typing.Optional[builtins.str] = None,
+            level2: typing.Optional[builtins.str] = None,
+            level3: typing.Optional[builtins.str] = None,
+            level4: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param level1: 
+            :param level2: 
+            :param level3: 
+            :param level4: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpoolidentityprovider-acrmapping.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_cognito as cognito
+                
+                acr_mapping_property = cognito.CfnUserPoolIdentityProvider.AcrMappingProperty(
+                    level1="level1",
+                    level2="level2",
+                    level3="level3",
+                    level4="level4"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__07715cc30b7754d3f20855916a32dd7dc8373884072786e12b4a9c9ec31bab79)
+                check_type(argname="argument level1", value=level1, expected_type=type_hints["level1"])
+                check_type(argname="argument level2", value=level2, expected_type=type_hints["level2"])
+                check_type(argname="argument level3", value=level3, expected_type=type_hints["level3"])
+                check_type(argname="argument level4", value=level4, expected_type=type_hints["level4"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if level1 is not None:
+                self._values["level1"] = level1
+            if level2 is not None:
+                self._values["level2"] = level2
+            if level3 is not None:
+                self._values["level3"] = level3
+            if level4 is not None:
+                self._values["level4"] = level4
+
+        @builtins.property
+        def level1(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpoolidentityprovider-acrmapping.html#cfn-cognito-userpoolidentityprovider-acrmapping-level1
+            '''
+            result = self._values.get("level1")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def level2(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpoolidentityprovider-acrmapping.html#cfn-cognito-userpoolidentityprovider-acrmapping-level2
+            '''
+            result = self._values.get("level2")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def level3(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpoolidentityprovider-acrmapping.html#cfn-cognito-userpoolidentityprovider-acrmapping-level3
+            '''
+            result = self._values.get("level3")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def level4(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-cognito-userpoolidentityprovider-acrmapping.html#cfn-cognito-userpoolidentityprovider-acrmapping-level4
+            '''
+            result = self._values.get("level4")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AcrMappingProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
 
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_cognito.CfnUserPoolIdentityProviderProps",
@@ -12500,6 +12881,7 @@ class CfnUserPoolIdentityProvider(
         "provider_name": "providerName",
         "provider_type": "providerType",
         "user_pool_id": "userPoolId",
+        "acr_mapping": "acrMapping",
         "attribute_mapping": "attributeMapping",
         "idp_identifiers": "idpIdentifiers",
     },
@@ -12512,6 +12894,7 @@ class CfnUserPoolIdentityProviderProps:
         provider_name: builtins.str,
         provider_type: builtins.str,
         user_pool_id: builtins.str,
+        acr_mapping: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPoolIdentityProvider.AcrMappingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         attribute_mapping: typing.Any = None,
         idp_identifiers: typing.Optional[typing.Sequence[builtins.str]] = None,
     ) -> None:
@@ -12521,6 +12904,7 @@ class CfnUserPoolIdentityProviderProps:
         :param provider_name: The name that you want to assign to the IdP. You can pass the identity provider name in the ``identity_provider`` query parameter of requests to the `Authorize endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html>`_ to silently redirect to sign-in with the associated IdP.
         :param provider_type: The type of IdP that you want to add. Amazon Cognito supports OIDC, SAML 2.0, Login With Amazon, Sign In With Apple, Google, and Facebook IdPs.
         :param user_pool_id: The Id of the user pool where you want to create an IdP.
+        :param acr_mapping: 
         :param attribute_mapping: A mapping of IdP attributes to standard and custom user pool attributes. Specify a user pool attribute as the key of the key-value pair, and the IdP attribute claim name as the value.
         :param idp_identifiers: An array of IdP identifiers, for example ``"IdPIdentifiers": [ "MyIdP", "MyIdP2" ]`` . Identifiers are friendly names that you can pass in the ``idp_identifier`` query parameter of requests to the `Authorize endpoint <https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html>`_ to silently redirect to sign-in with the associated IdP. Identifiers in a domain format also enable the use of `email-address matching with SAML providers <https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-managing-saml-idp-naming.html>`_ .
 
@@ -12543,6 +12927,12 @@ class CfnUserPoolIdentityProviderProps:
                 user_pool_id="userPoolId",
             
                 # the properties below are optional
+                acr_mapping=cognito.CfnUserPoolIdentityProvider.AcrMappingProperty(
+                    level1="level1",
+                    level2="level2",
+                    level3="level3",
+                    level4="level4"
+                ),
                 attribute_mapping=attribute_mapping,
                 idp_identifiers=["idpIdentifiers"]
             )
@@ -12553,6 +12943,7 @@ class CfnUserPoolIdentityProviderProps:
             check_type(argname="argument provider_name", value=provider_name, expected_type=type_hints["provider_name"])
             check_type(argname="argument provider_type", value=provider_type, expected_type=type_hints["provider_type"])
             check_type(argname="argument user_pool_id", value=user_pool_id, expected_type=type_hints["user_pool_id"])
+            check_type(argname="argument acr_mapping", value=acr_mapping, expected_type=type_hints["acr_mapping"])
             check_type(argname="argument attribute_mapping", value=attribute_mapping, expected_type=type_hints["attribute_mapping"])
             check_type(argname="argument idp_identifiers", value=idp_identifiers, expected_type=type_hints["idp_identifiers"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
@@ -12561,6 +12952,8 @@ class CfnUserPoolIdentityProviderProps:
             "provider_type": provider_type,
             "user_pool_id": user_pool_id,
         }
+        if acr_mapping is not None:
+            self._values["acr_mapping"] = acr_mapping
         if attribute_mapping is not None:
             self._values["attribute_mapping"] = attribute_mapping
         if idp_identifiers is not None:
@@ -12646,6 +13039,16 @@ class CfnUserPoolIdentityProviderProps:
         return typing.cast(builtins.str, result)
 
     @builtins.property
+    def acr_mapping(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPoolIdentityProvider.AcrMappingProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-userpoolidentityprovider.html#cfn-cognito-userpoolidentityprovider-acrmapping
+        '''
+        result = self._values.get("acr_mapping")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPoolIdentityProvider.AcrMappingProperty"]], result)
+
+    @builtins.property
     def attribute_mapping(self) -> typing.Any:
         '''A mapping of IdP attributes to standard and custom user pool attributes.
 
@@ -12684,6 +13087,7 @@ class CfnUserPoolIdentityProviderProps:
     jsii_struct_bases=[],
     name_mapping={
         "account_recovery_setting": "accountRecoverySetting",
+        "acr_configuration": "acrConfiguration",
         "admin_create_user_config": "adminCreateUserConfig",
         "alias_attributes": "aliasAttributes",
         "auto_verified_attributes": "autoVerifiedAttributes",
@@ -12723,6 +13127,7 @@ class CfnUserPoolProps:
         self,
         *,
         account_recovery_setting: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AccountRecoverySettingProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        acr_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AcrConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         admin_create_user_config: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnUserPool.AdminCreateUserConfigProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
         auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -12759,6 +13164,7 @@ class CfnUserPoolProps:
         '''Properties for defining a ``CfnUserPool``.
 
         :param account_recovery_setting: The available verified method a user can use to recover their password when they call ``ForgotPassword`` . You can use this setting to define a preferred method when a user has more than one method available. With this setting, SMS doesn't qualify for a valid password recovery mechanism if the user also has SMS multi-factor authentication (MFA) activated. In the absence of this setting, Amazon Cognito uses the legacy behavior to determine the recovery method where SMS is preferred through email.
+        :param acr_configuration: 
         :param admin_create_user_config: The settings for administrator creation of users in a user pool. Contains settings for allowing user sign-up, customizing invitation messages to new users, and the amount of time before temporary passwords expire.
         :param alias_attributes: Attributes supported as an alias for this user pool. For more information about alias attributes, see `Customizing sign-in attributes <https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html#user-pool-settings-aliases>`_ .
         :param auto_verified_attributes: The attributes that you want your user pool to automatically verify. For more information, see `Verifying contact information at sign-up <https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html#allowing-users-to-sign-up-and-confirm-themselves>`_ .
@@ -12809,6 +13215,20 @@ class CfnUserPoolProps:
                         name="name",
                         priority=123
                     )]
+                ),
+                acr_configuration=cognito.CfnUserPool.AcrConfigurationProperty(
+                    level1=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level2=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level3=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    ),
+                    level4=cognito.CfnUserPool.AcrLevelConfigProperty(
+                        acr_value="acrValue"
+                    )
                 ),
                 admin_create_user_config=cognito.CfnUserPool.AdminCreateUserConfigProperty(
                     allow_admin_create_user_only=False,
@@ -12961,6 +13381,7 @@ class CfnUserPoolProps:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__00bbdbd31eb8d7342ce9883d0851b853acf61f6b243c0aa4323c025da52de96d)
             check_type(argname="argument account_recovery_setting", value=account_recovery_setting, expected_type=type_hints["account_recovery_setting"])
+            check_type(argname="argument acr_configuration", value=acr_configuration, expected_type=type_hints["acr_configuration"])
             check_type(argname="argument admin_create_user_config", value=admin_create_user_config, expected_type=type_hints["admin_create_user_config"])
             check_type(argname="argument alias_attributes", value=alias_attributes, expected_type=type_hints["alias_attributes"])
             check_type(argname="argument auto_verified_attributes", value=auto_verified_attributes, expected_type=type_hints["auto_verified_attributes"])
@@ -12996,6 +13417,8 @@ class CfnUserPoolProps:
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if account_recovery_setting is not None:
             self._values["account_recovery_setting"] = account_recovery_setting
+        if acr_configuration is not None:
+            self._values["acr_configuration"] = acr_configuration
         if admin_create_user_config is not None:
             self._values["admin_create_user_config"] = admin_create_user_config
         if alias_attributes is not None:
@@ -13073,6 +13496,16 @@ class CfnUserPoolProps:
         '''
         result = self._values.get("account_recovery_setting")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AccountRecoverySettingProperty"]], result)
+
+    @builtins.property
+    def acr_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrConfigurationProperty"]]:
+        '''
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cognito-userpool.html#cfn-cognito-userpool-acrconfiguration
+        '''
+        result = self._values.get("acr_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnUserPool.AcrConfigurationProperty"]], result)
 
     @builtins.property
     def admin_create_user_config(
@@ -22442,7 +22875,7 @@ class UserPool(
         :param keep_original: Attributes which Cognito will look to handle changes to the value of your users' email address and phone number attributes. EMAIL and PHONE are the only available options. Default: - Nothing is kept.
         :param lambda_triggers: Lambda functions to use for supported Cognito triggers. Default: - No Lambda triggers.
         :param mfa: Configure whether users of this user pool can or are required use MFA to sign in. Default: Mfa.OFF
-        :param mfa_message: The SMS message template sent during MFA verification. Use '{####}' in the template where Cognito should insert the verification code. Default: 'Your authentication code is {####}.'
+        :param mfa_message: The SMS message template sent during MFA verification. Use ``'{####}'`` in the template where Cognito should insert the verification code. Default: 'Your authentication code is {####}.'
         :param mfa_second_factor: Configure the MFA types that users can use in this user pool. Ignored if ``mfa`` is set to ``OFF``. Default: - { sms: true, otp: false, email: false }, if ``mfa`` is set to ``OPTIONAL`` or ``REQUIRED``. { sms: false, otp: false, email:false }, otherwise
         :param passkey_relying_party_id: The authentication domain that passkey providers must use as a relying party (RP) in their configuration. Under the following conditions, the passkey relying party ID must be the fully-qualified domain name of your custom domain: - The user pool is configured for passkey authentication. - The user pool has a custom domain, whether or not it also has a prefix domain. - Your application performs authentication with managed login or the classic hosted UI. Default: - No authentication domain
         :param passkey_user_verification: Your user-pool treatment for MFA with a passkey. You can override other MFA options and require passkey MFA, or you can set it as preferred. When passkey MFA is preferred, the hosted UI encourages users to register a passkey at sign-in. Default: - Cognito default setting is PasskeyUserVerification.PREFERRED
@@ -26114,7 +26547,7 @@ class UserPoolProps:
         :param keep_original: Attributes which Cognito will look to handle changes to the value of your users' email address and phone number attributes. EMAIL and PHONE are the only available options. Default: - Nothing is kept.
         :param lambda_triggers: Lambda functions to use for supported Cognito triggers. Default: - No Lambda triggers.
         :param mfa: Configure whether users of this user pool can or are required use MFA to sign in. Default: Mfa.OFF
-        :param mfa_message: The SMS message template sent during MFA verification. Use '{####}' in the template where Cognito should insert the verification code. Default: 'Your authentication code is {####}.'
+        :param mfa_message: The SMS message template sent during MFA verification. Use ``'{####}'`` in the template where Cognito should insert the verification code. Default: 'Your authentication code is {####}.'
         :param mfa_second_factor: Configure the MFA types that users can use in this user pool. Ignored if ``mfa`` is set to ``OFF``. Default: - { sms: true, otp: false, email: false }, if ``mfa`` is set to ``OPTIONAL`` or ``REQUIRED``. { sms: false, otp: false, email:false }, otherwise
         :param passkey_relying_party_id: The authentication domain that passkey providers must use as a relying party (RP) in their configuration. Under the following conditions, the passkey relying party ID must be the fully-qualified domain name of your custom domain: - The user pool is configured for passkey authentication. - The user pool has a custom domain, whether or not it also has a prefix domain. - Your application performs authentication with managed login or the classic hosted UI. Default: - No authentication domain
         :param passkey_user_verification: Your user-pool treatment for MFA with a passkey. You can override other MFA options and require passkey MFA, or you can set it as preferred. When passkey MFA is preferred, the hosted UI encourages users to register a passkey at sign-in. Default: - Cognito default setting is PasskeyUserVerification.PREFERRED
@@ -26426,7 +26859,7 @@ class UserPoolProps:
     def mfa_message(self) -> typing.Optional[builtins.str]:
         '''The SMS message template sent during MFA verification.
 
-        Use '{####}' in the template where Cognito should insert the verification code.
+        Use ``'{####}'`` in the template where Cognito should insert the verification code.
 
         :default: 'Your authentication code is {####}.'
         '''
@@ -29326,6 +29759,7 @@ def _typecheckingstub__32d20f28e2758f9a461380e2ed5d06233baf0f45541047ba837f26ebc
     id: builtins.str,
     *,
     account_recovery_setting: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AccountRecoverySettingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    acr_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     admin_create_user_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AdminCreateUserConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
@@ -29410,6 +29844,12 @@ def _typecheckingstub__c0ac7e31445bc4b1c75709a8cde084565899b188ecd5ed75a434afb3f
 
 def _typecheckingstub__da99efaebeb66459045576f8f7065b4ef07804424df0623f038bbd64d754aacc(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnUserPool.AccountRecoverySettingProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__553d946e938b4d81859b463e040b0cc35d52739aeba33a2122e9918105115e93(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnUserPool.AcrConfigurationProperty]],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -29603,6 +30043,23 @@ def _typecheckingstub__39e1b7a43a4375c7269c036061949915e9a6e4528f8341df4df0a6b04
 def _typecheckingstub__79c7f36a6b9a834beef59493981fd8b3c56dae29d4d3d36bb9b0a65305ebd4ce(
     *,
     recovery_mechanisms: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.RecoveryOptionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__8d882352374a5f3ba471c4f7ccdf9317151304322451df0c76d96138915217f3(
+    *,
+    level1: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrLevelConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    level2: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrLevelConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    level3: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrLevelConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    level4: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrLevelConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__be44f7f9b5a900229c6d945ff532125873bf4bd8b3b2e9f692aaf673be4fd95e(
+    *,
+    acr_value: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -29873,6 +30330,7 @@ def _typecheckingstub__87712ca9ae8faf9f73a6c5d11987fcf280543ea093bcc4253c800c015
     id_token_validity: typing.Optional[jsii.Number] = None,
     logout_ur_ls: typing.Optional[typing.Sequence[builtins.str]] = None,
     prevent_user_existence_errors: typing.Optional[builtins.str] = None,
+    publish_secrets_in_aws_secrets_manager: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     read_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     refresh_token_rotation: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPoolClient.RefreshTokenRotationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     refresh_token_validity: typing.Optional[jsii.Number] = None,
@@ -30003,6 +30461,12 @@ def _typecheckingstub__69feb00103083800cef9fe6cb134d68a642b9492532f75a271736355b
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__32261dffe05ce0f42afcc190a240d6d1960c677a3dcf62f6a64acf50514ca28b(
+    value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__d0450b9a1c4091ecc8dc0197c1b8b862535cb1a705df2e839371c83db2f684ba(
     value: typing.Optional[typing.List[builtins.str]],
 ) -> None:
@@ -30086,6 +30550,7 @@ def _typecheckingstub__073ea5893b9cfc70c0362e57cd0c1b5397e1c6374434fc1d5c261da79
     id_token_validity: typing.Optional[jsii.Number] = None,
     logout_ur_ls: typing.Optional[typing.Sequence[builtins.str]] = None,
     prevent_user_existence_errors: typing.Optional[builtins.str] = None,
+    publish_secrets_in_aws_secrets_manager: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     read_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     refresh_token_rotation: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPoolClient.RefreshTokenRotationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     refresh_token_validity: typing.Optional[jsii.Number] = None,
@@ -30334,6 +30799,7 @@ def _typecheckingstub__759e90505ceb64aa7002be11d4da4a87090102263927799f662a83f60
     provider_name: builtins.str,
     provider_type: builtins.str,
     user_pool_id: builtins.str,
+    acr_mapping: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPoolIdentityProvider.AcrMappingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     attribute_mapping: typing.Any = None,
     idp_identifiers: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
@@ -30388,8 +30854,24 @@ def _typecheckingstub__8f109ed40a77a3077cbab955821323c4293e2697420abd221b2032bb4
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__b23b9b913824d700a25c46e2adcdc42523e7a6d77756a1680a9b61deddf9a3d4(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnUserPoolIdentityProvider.AcrMappingProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__7662247fd2cd01f6776c3a84fedff308a45861e95cabe426cb256482aaeaead5(
     value: typing.Optional[typing.List[builtins.str]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__07715cc30b7754d3f20855916a32dd7dc8373884072786e12b4a9c9ec31bab79(
+    *,
+    level1: typing.Optional[builtins.str] = None,
+    level2: typing.Optional[builtins.str] = None,
+    level3: typing.Optional[builtins.str] = None,
+    level4: typing.Optional[builtins.str] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -30400,6 +30882,7 @@ def _typecheckingstub__41106943fcdd509be0174e1e1c8a8c320bd77587c77e22cfc1c1b7378
     provider_name: builtins.str,
     provider_type: builtins.str,
     user_pool_id: builtins.str,
+    acr_mapping: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPoolIdentityProvider.AcrMappingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     attribute_mapping: typing.Any = None,
     idp_identifiers: typing.Optional[typing.Sequence[builtins.str]] = None,
 ) -> None:
@@ -30409,6 +30892,7 @@ def _typecheckingstub__41106943fcdd509be0174e1e1c8a8c320bd77587c77e22cfc1c1b7378
 def _typecheckingstub__00bbdbd31eb8d7342ce9883d0851b853acf61f6b243c0aa4323c025da52de96d(
     *,
     account_recovery_setting: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AccountRecoverySettingProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    acr_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AcrConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     admin_create_user_config: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnUserPool.AdminCreateUserConfigProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     alias_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,
     auto_verified_attributes: typing.Optional[typing.Sequence[builtins.str]] = None,

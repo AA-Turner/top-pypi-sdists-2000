@@ -85,13 +85,13 @@ class TestSmartSymbols(util.MdCase):
 
         self.check_markdown(
             """
-            Good: 1st 2nd 3rd 11th 12th 13th 15th 32nd 103rd
+            Good: 1st 2nd 3rd 11th 12th 13th 15th 21st 32nd 101st 103rd 111th
 
-            Bad: 1th 2th 3th 2rd 1nd 22th 33th 41nd 53nd
+            Bad: 1th 2th 3th 2rd 1nd 11st 12nd 13rd 22th 33th 41nd 53nd 111st 112nd 113rd
             """,
             """
-            <p>Good: 1<sup>st</sup> 2<sup>nd</sup> 3<sup>rd</sup> 11<sup>th</sup> 12<sup>th</sup> 13<sup>th</sup> 15<sup>th</sup> 32<sup>nd</sup> 103<sup>rd</sup></p>
-            <p>Bad: 1th 2th 3th 2rd 1nd 22th 33th 41nd 53nd</p>
+            <p>Good: 1<sup>st</sup> 2<sup>nd</sup> 3<sup>rd</sup> 11<sup>th</sup> 12<sup>th</sup> 13<sup>th</sup> 15<sup>th</sup> 21<sup>st</sup> 32<sup>nd</sup> 101<sup>st</sup> 103<sup>rd</sup> 111<sup>th</sup></p>
+            <p>Bad: 1th 2th 3th 2rd 1nd 11st 12nd 13rd 22th 33th 41nd 53nd 111st 112nd 113rd</p>
             """,  # noqa: E501
             True
         )
@@ -154,6 +154,95 @@ class TestSmartSymbols(util.MdCase):
             Fraction &frac12;, &frac34;.</p>
             """,
             True
+        )
+
+    def test_fractions_standalone(self):
+        """Test that fractions are matched when next to white space, punctuation, or symbols that do not join."""
+
+        for source, expected in (
+            ('1/2.', '&frac12;.'),
+            ('1/2...', '&frac12;...'),
+            ('1/2, 3/4: 1/4', '&frac12;, &frac34;: &frac14;'),
+            ('(3/4).', '(&frac34;).'),
+            ('[1/2]', '[&frac12;]'),
+            ('"1/2"', '"&frac12;"'),
+            ('1 1/2', '1 &frac12;'),
+            ('1-1/2', '1-&frac12;'),
+            ('1/2-inch', '&frac12;-inch'),
+            ('1/2-3/4', '&frac12;-&frac34;'),
+            ('+/-1/2', '&plusmn;&frac12;'),
+            ('$1/2', '$&frac12;'),
+            ('1/2%', '&frac12;%'),
+            ('x=1/2', 'x=&frac12;'),
+            ('**1/2**', '<strong>&frac12;</strong>'),
+            ('\u7d041/2\u306e', '\u7d04&frac12;\u306e')
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(
+                    markdown.markdown(source, extensions=['pymdownx.smartsymbols']),
+                    f'<p>{expected}</p>'
+                )
+
+    def test_fractions_not_standalone(self):
+        """Test that fractions are not matched as part of larger numbers, paths, or identifiers."""
+
+        for source in (
+            # Directly touching
+            'v1/2', '1/2cup', '_1/2', '1/2_', '11/2', '1/25', '/1/2', '1/2/', '1/2/2025',
+            # Joined by `.`
+            '10.0.0.1/8', '1.5/8', '.5/8', '1/2.5', '1/2.html', '1/2._a',
+            # Joined by `,`
+            '1,5/8', '1/2,5', '(1/2,1/2)',
+            # Joined by `:`
+            '2001:db8::1/8', '::1/8', '12:1/2', '1/2:30'
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(
+                    markdown.markdown(source, extensions=['pymdownx.smartsymbols']),
+                    f'<p>{source}</p>'
+                )
+
+    def test_adjacent_symbols(self):
+        """Test symbols with nothing, or very little, between them."""
+
+        for source, expected in (
+            ('(c)(tm)(r)(c)', '&copy;&trade;&reg;&copy;'),
+            ('+/-+/-1/2', '&plusmn;&plusmn;&frac12;'),
+            ('=/==/=', '&ne;&ne;'),
+            ('a -->--> b', 'a &rarr;&rarr; b'),
+            ('a -->(c)1/2 b', 'a &rarr;&copy;&frac12; b'),
+            ('1/2-1/2-1/2', '&frac12;-&frac12;-&frac12;'),
+            ('1st-2nd 1st', '1<sup>st</sup>-2<sup>nd</sup> 1<sup>st</sup>')
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(
+                    markdown.markdown(source, extensions=['pymdownx.smartsymbols']),
+                    f'<p>{expected}</p>'
+                )
+
+    def test_symbols_with_other_syntax(self):
+        """Test symbols are replaced in and after inline elements, but not in code, link targets, or automatic links."""
+
+        self.check_markdown(
+            """
+            (c) **(tm) *1/2* (r)** --> `(c) 1/2` [1/2](/x-1/2) <http://example.com/?p=1/2> =/=
+            """,
+            """
+            <p>&copy; <strong>&trade; <em>&frac12;</em> &reg;</strong> &rarr; <code>(c) 1/2</code> <a href="/x-1/2">&frac12;</a> <a href="http://example.com/?p=1/2">http://example.com/?p=1/2</a> &ne;</p>
+            """,  # noqa: E501
+            True
+        )
+
+    def test_disabled_symbols(self):
+        """Test that disabled symbols are left alone."""
+
+        self.assertEqual(
+            markdown.markdown(
+                '1/2 (c) 1st',
+                extensions=['pymdownx.smartsymbols'],
+                extension_configs={'pymdownx.smartsymbols': {'fractions': False, 'ordinal_numbers': False}}
+            ),
+            '<p>1/2 &copy; 1st</p>'
         )
 
     def test_toc_tokens(self):

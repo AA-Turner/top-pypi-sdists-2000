@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: primp
-Version: 2.0.3
+Version: 2.1.0
 Classifier: Programming Language :: Rust
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: 3 :: Only
@@ -9,6 +9,7 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Topic :: Internet :: WWW/HTTP
@@ -99,6 +100,8 @@ asyncio.run(main())
 - [Browser Impersonation](docs/impersonate.md) — profiles, OS, TLS/HTTP2 fingerprinting
 - [Client](docs/client.md) — constructor, methods, authentication
 - [AsyncClient](docs/async_client.md) — async API, concurrency
+- [DNS](docs/dns.md) — system, DoH, DoT, and fallback resolvers
+- [CDP](docs/cdp.md) — requests through Chrome or Chromium over CDP
 - [Response](docs/response.md) — properties, streaming
 - [Exceptions](docs/exceptions.md) — error handling
 

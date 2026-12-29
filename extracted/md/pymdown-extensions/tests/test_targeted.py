@@ -1,7 +1,37 @@
 """Test `uniprops`."""
 from pymdownx import util
+from pymdownx.blocks import RE_START
+from pymdownx.details import DetailsProcessor
+from pymdownx.tabbed import TabbedProcessor
+import random
 import unittest
 import pytest
+
+
+class TestBlockSearch(unittest.TestCase):
+    """Test `BlockSearch`."""
+
+    def test_same_as_search(self):
+        """Test that results are always the same as actually searching the text."""
+
+        rand = random.Random(0)
+        for pattern, tokens in (
+            (RE_START, ('///', '/', ' ', 'a', '|')),
+            (DetailsProcessor.START, ('???', '?', '+', ' ', 'a', '"')),
+            (TabbedProcessor.START, ('===', '=', '+', ' "a"', ' ', '"'))
+        ):
+            search = util.BlockSearch(pattern)
+            for _ in range(3000):
+                text = ''.join(rand.choices((*tokens, '\n', '\n', '#'), k=12))
+                # Remove from the start, at the start of lines and elsewhere
+                for index in sorted({0, *rand.choices(range(len(text) + 1), k=3), text.find('\n') + 1}):
+                    expected = pattern.search(text[index:])
+                    m, offset = search.search(text[index:])
+                    if expected is None:
+                        self.assertIsNone(m)
+                    else:
+                        self.assertEqual(expected.groups(), m.groups())
+                        self.assertEqual(expected.span(), (m.start() - offset, m.end() - offset))
 
 
 class TestUrlParse(unittest.TestCase):
@@ -43,6 +73,25 @@ class TestUrlParse(unittest.TestCase):
                 parts = util.parse_url(url)
                 self.assertEqual(parts[2], path)
                 self.assertEqual(parts[4], query)
+
+    def test_semicolon(self):
+        """Test that semicolons are part of the path."""
+
+        for url in ('a;b.png', 'a.png;', 'a.png;v=1', 'a;b/c.png'):
+            with self.subTest(url=url):
+                self.assertEqual(util.parse_url(url + '?x#y'), ('', '', url, '', 'x', 'y', False, False))
+
+    def test_surrounding_whitespace(self):
+        """Test that surrounding white space is ignored."""
+
+        self.assertEqual(util.parse_url(' \n a b.png \t'), ('', '', 'a b.png', '', '', '', False, False))
+
+    def test_network_path(self):
+        """Test that a network path is recognized however it is written."""
+
+        for url in ('//host/path', '&#47;/host/path', ' //host/path'):
+            with self.subTest(url=url):
+                self.assertEqual(util.parse_url(url), ('file', '', '//host/path', '', '', '', False, True))
 
     def test_file_windows(self):
         """Test file windows."""

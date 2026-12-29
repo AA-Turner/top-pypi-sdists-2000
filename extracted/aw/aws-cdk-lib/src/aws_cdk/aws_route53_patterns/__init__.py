@@ -126,7 +126,7 @@ class HttpsRedirect(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_route53_patterns.HttpsRedirect",
 ):
-    '''Allows creating a domainA -> domainB redirect using CloudFront and S3.
+    '''Allows creating a domainA ``->`` domainB redirect using CloudFront and S3.
 
     You can specify multiple domains to be redirected.
 

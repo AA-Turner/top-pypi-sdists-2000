@@ -111,7 +111,7 @@ class AddHeader(
     def __init__(self, *, name: builtins.str, value: builtins.str) -> None:
         '''
         :param name: The name of the header to add. Must be between 1 and 50 characters, inclusive, and consist of alphanumeric (a-z, A-Z, 0-9) characters and dashes only.
-        :param value: The value of the header to add. Must be less than 2048 characters, and must not contain newline characters ("\\r" or "\\n").
+        :param value: The value of the header to add. Must be less than 2048 characters, and must not contain newline characters (``\\r`` or ``\\n``).
         '''
         props = AddHeaderProps(name=name, value=value)
 
@@ -142,7 +142,7 @@ class AddHeaderProps:
         '''Construction properties for a add header action.
 
         :param name: The name of the header to add. Must be between 1 and 50 characters, inclusive, and consist of alphanumeric (a-z, A-Z, 0-9) characters and dashes only.
-        :param value: The value of the header to add. Must be less than 2048 characters, and must not contain newline characters ("\\r" or "\\n").
+        :param value: The value of the header to add. Must be less than 2048 characters, and must not contain newline characters (``\\r`` or ``\\n``).
 
         :exampleMetadata: infused
 
@@ -206,7 +206,7 @@ class AddHeaderProps:
         '''The value of the header to add.
 
         Must be less than 2048 characters,
-        and must not contain newline characters ("\\r" or "\\n").
+        and must not contain newline characters (``\\r`` or ``\\n``).
         '''
         result = self._values.get("value")
         assert result is not None, "Required property 'value' is missing"

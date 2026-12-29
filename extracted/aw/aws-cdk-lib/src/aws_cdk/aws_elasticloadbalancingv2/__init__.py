@@ -561,7 +561,7 @@ You can specify the subnets for a Network Load Balancer easily by setting the `v
 lb = elbv2.NetworkLoadBalancer(self, "LB",
     vpc=vpc,
     vpc_subnets=ec2.SubnetSelection(
-        subnet_type=ec2.SubnetType.PRIVATE
+        subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS
     )
 )
 ```
@@ -1846,7 +1846,7 @@ class ApplicationListenerCertificate(
         :param scope: -
         :param id: -
         :param listener: The listener to attach the rule to.
-        :param certificates: Certificates to attach. Duplicates are not allowed. Default: - One of 'certificates' and 'certificateArns' is required.
+        :param certificates: Certificates to attach. Duplicates are not allowed. Default: - this property is required
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__52fe4faa0c2cb22f24850f57dea9971eb4dd93e8a67644c86be7afd0bcb922b3)
@@ -1874,7 +1874,7 @@ class ApplicationListenerCertificateProps:
         '''Properties for adding a set of certificates to a listener.
 
         :param listener: The listener to attach the rule to.
-        :param certificates: Certificates to attach. Duplicates are not allowed. Default: - One of 'certificates' and 'certificateArns' is required.
+        :param certificates: Certificates to attach. Duplicates are not allowed. Default: - this property is required
 
         :exampleMetadata: fixture=_generated
 
@@ -1918,7 +1918,7 @@ class ApplicationListenerCertificateProps:
 
         Duplicates are not allowed.
 
-        :default: - One of 'certificates' and 'certificateArns' is required.
+        :default: - this property is required
         '''
         result = self._values.get("certificates")
         return typing.cast(typing.Optional[typing.List["IListenerCertificate"]], result)
@@ -1991,9 +1991,9 @@ class ApplicationListenerRule(
         :param id: -
         :param listener: The listener to attach the rule to.
         :param priority: Priority of the rule. The rule with the lowest priority will be used for every request. Priorities must be unique.
-        :param action: Action to perform when requests are received. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Default: - No action
+        :param action: Action to perform when requests are received. Only one of ``action`` or ``targetGroups`` can be specified. Default: - No action
         :param conditions: Rule applies if matches the conditions. Default: - No conditions.
-        :param target_groups: Target groups to forward requests to. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
+        :param target_groups: Target groups to forward requests to. Only one of ``action`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__7164e1377be137ed99cf01c149f8eb88d60f7b8e9319e68406b6779eb5789dfe)
@@ -2956,9 +2956,9 @@ class BaseApplicationListenerRuleProps:
         '''Basic properties for defining a rule on a listener.
 
         :param priority: Priority of the rule. The rule with the lowest priority will be used for every request. Priorities must be unique.
-        :param action: Action to perform when requests are received. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Default: - No action
+        :param action: Action to perform when requests are received. Only one of ``action`` or ``targetGroups`` can be specified. Default: - No action
         :param conditions: Rule applies if matches the conditions. Default: - No conditions.
-        :param target_groups: Target groups to forward requests to. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
+        :param target_groups: Target groups to forward requests to. Only one of ``action`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
 
         :exampleMetadata: fixture=_generated
 
@@ -3013,7 +3013,7 @@ class BaseApplicationListenerRuleProps:
     def action(self) -> typing.Optional["ListenerAction"]:
         '''Action to perform when requests are received.
 
-        Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified.
+        Only one of ``action`` or ``targetGroups`` can be specified.
 
         :default: - No action
         '''
@@ -3035,7 +3035,7 @@ class BaseApplicationListenerRuleProps:
     def target_groups(self) -> typing.Optional[typing.List["IApplicationTargetGroup"]]:
         '''Target groups to forward requests to.
 
-        Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified.
+        Only one of ``action`` or ``targetGroups`` can be specified.
 
         Implies a ``forward`` action.
 
@@ -18549,14 +18549,14 @@ class ListenerAction(
         - ``#{path}`` (the leading "/" is removed)
         - ``#{query}``
 
-        For example, you can change the path to "/new/#{path}", the hostname to
-        "example.#{host}", or the query to "#{query}&value=xyz".
+        For example, you can change the path to ``"/new/#{path}"``, the hostname to
+        ``"example.#{host}"``, or the query to ``"#{query}&value=xyz"``.
 
-        :param host: The hostname. This component is not percent-encoded. The hostname can contain #{host}. Default: - No change
-        :param path: The absolute path, starting with the leading "/". This component is not percent-encoded. The path can contain #{host}, #{path}, and #{port}. Default: - No change
+        :param host: The hostname. This component is not percent-encoded. The hostname can contain ``#{host}``. Default: - No change
+        :param path: The absolute path, starting with the leading "/". This component is not percent-encoded. The path can contain ``#{host}``, ``#{path}``, and ``#{port}``. Default: - No change
         :param permanent: The HTTP redirect code. The redirect is either permanent (HTTP 301) or temporary (HTTP 302). Default: false
-        :param port: The port. You can specify a value from 1 to 65535 or #{port}. Default: - No change
-        :param protocol: The protocol. You can specify HTTP, HTTPS, or #{protocol}. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP. Default: - No change
+        :param port: The port. You can specify a value from 1 to 65535 or ``#{port}``. Default: - No change
+        :param protocol: The protocol. You can specify HTTP, HTTPS, or ``#{protocol}``. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP. Default: - No change
         :param query: The query parameters, URL-encoded when necessary, but not percent-encoded. Do not include the leading "?", as it is automatically added. You can specify any of the reserved keywords. Default: - No change
 
         :see: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html#redirect-actions
@@ -21453,14 +21453,14 @@ class RedirectOptions:
         - ``#{path}`` (the leading "/" is removed)
         - ``#{query}``
 
-        For example, you can change the path to "/new/#{path}", the hostname to
-        "example.#{host}", or the query to "#{query}&value=xyz".
+        For example, you can change the path to ``"/new/#{path}"``, the hostname to
+        ``"example.#{host}"``, or the query to ``"#{query}&value=xyz"``.
 
-        :param host: The hostname. This component is not percent-encoded. The hostname can contain #{host}. Default: - No change
-        :param path: The absolute path, starting with the leading "/". This component is not percent-encoded. The path can contain #{host}, #{path}, and #{port}. Default: - No change
+        :param host: The hostname. This component is not percent-encoded. The hostname can contain ``#{host}``. Default: - No change
+        :param path: The absolute path, starting with the leading "/". This component is not percent-encoded. The path can contain ``#{host}``, ``#{path}``, and ``#{port}``. Default: - No change
         :param permanent: The HTTP redirect code. The redirect is either permanent (HTTP 301) or temporary (HTTP 302). Default: false
-        :param port: The port. You can specify a value from 1 to 65535 or #{port}. Default: - No change
-        :param protocol: The protocol. You can specify HTTP, HTTPS, or #{protocol}. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP. Default: - No change
+        :param port: The port. You can specify a value from 1 to 65535 or ``#{port}``. Default: - No change
+        :param protocol: The protocol. You can specify HTTP, HTTPS, or ``#{protocol}``. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP. Default: - No change
         :param query: The query parameters, URL-encoded when necessary, but not percent-encoded. Do not include the leading "?", as it is automatically added. You can specify any of the reserved keywords. Default: - No change
 
         :exampleMetadata: fixture=_generated
@@ -21506,7 +21506,7 @@ class RedirectOptions:
     def host(self) -> typing.Optional[builtins.str]:
         '''The hostname.
 
-        This component is not percent-encoded. The hostname can contain #{host}.
+        This component is not percent-encoded. The hostname can contain ``#{host}``.
 
         :default: - No change
         '''
@@ -21517,7 +21517,7 @@ class RedirectOptions:
     def path(self) -> typing.Optional[builtins.str]:
         '''The absolute path, starting with the leading "/".
 
-        This component is not percent-encoded. The path can contain #{host}, #{path}, and #{port}.
+        This component is not percent-encoded. The path can contain ``#{host}``, ``#{path}``, and ``#{port}``.
 
         :default: - No change
         '''
@@ -21539,7 +21539,7 @@ class RedirectOptions:
     def port(self) -> typing.Optional[builtins.str]:
         '''The port.
 
-        You can specify a value from 1 to 65535 or #{port}.
+        You can specify a value from 1 to 65535 or ``#{port}``.
 
         :default: - No change
         '''
@@ -21550,7 +21550,7 @@ class RedirectOptions:
     def protocol(self) -> typing.Optional[builtins.str]:
         '''The protocol.
 
-        You can specify HTTP, HTTPS, or #{protocol}. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP.
+        You can specify HTTP, HTTPS, or ``#{protocol}``. You can redirect HTTP to HTTP, HTTP to HTTPS, and HTTPS to HTTPS. You cannot redirect HTTPS to HTTP.
 
         :default: - No change
         '''
@@ -21891,11 +21891,7 @@ class SslPolicy(enum.Enum):
 
     This policy includes TLS 1.3, and is backwards compatible with TLS 1.2
 
-    When feature flag
-
-    :aws-cdk:
-
-    /aws-elasticloadbalancingv2:usePostQuantumTlsPolicy is enabled,
+    When feature flag ``@aws-cdk/aws-elasticloadbalancingv2:usePostQuantumTlsPolicy`` is enabled,
     listeners automatically use the post-quantum policy instead.
     '''
     TLS13_12_PQ = "TLS13_12_PQ"
@@ -24212,9 +24208,9 @@ class ApplicationListenerRuleProps(BaseApplicationListenerRuleProps):
         '''Properties for defining a listener rule.
 
         :param priority: Priority of the rule. The rule with the lowest priority will be used for every request. Priorities must be unique.
-        :param action: Action to perform when requests are received. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Default: - No action
+        :param action: Action to perform when requests are received. Only one of ``action`` or ``targetGroups`` can be specified. Default: - No action
         :param conditions: Rule applies if matches the conditions. Default: - No conditions.
-        :param target_groups: Target groups to forward requests to. Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
+        :param target_groups: Target groups to forward requests to. Only one of ``action`` or ``targetGroups`` can be specified. Implies a ``forward`` action. Default: - No target groups.
         :param listener: The listener to attach the rule to.
 
         :exampleMetadata: fixture=_generated
@@ -24274,7 +24270,7 @@ class ApplicationListenerRuleProps(BaseApplicationListenerRuleProps):
     def action(self) -> typing.Optional["ListenerAction"]:
         '''Action to perform when requests are received.
 
-        Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified.
+        Only one of ``action`` or ``targetGroups`` can be specified.
 
         :default: - No action
         '''
@@ -24296,7 +24292,7 @@ class ApplicationListenerRuleProps(BaseApplicationListenerRuleProps):
     def target_groups(self) -> typing.Optional[typing.List["IApplicationTargetGroup"]]:
         '''Target groups to forward requests to.
 
-        Only one of ``action``, ``fixedResponse``, ``redirectResponse`` or ``targetGroups`` can be specified.
+        Only one of ``action`` or ``targetGroups`` can be specified.
 
         Implies a ``forward`` action.
 

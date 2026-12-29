@@ -7191,8 +7191,8 @@ class CfnConnector(
             scope_configuration: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnConnector.GcpScopeConfigurationProperty", typing.Dict[builtins.str, typing.Any]]],
         ) -> None:
             '''
-            :param aws_config_connector_arn: The ARN of the AWS Config connector used for the GCP integration.
-            :param gcp_regions: The list of GCP regions to include in the connector scope.
+            :param aws_config_connector_arn: 
+            :param gcp_regions: 
             :param scope_configuration: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html
@@ -7228,8 +7228,7 @@ class CfnConnector(
 
         @builtins.property
         def aws_config_connector_arn(self) -> builtins.str:
-            '''The ARN of the AWS Config connector used for the GCP integration.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html#cfn-securityhub-connector-gcpproviderconfiguration-awsconfigconnectorarn
             '''
             result = self._values.get("aws_config_connector_arn")
@@ -7238,8 +7237,7 @@ class CfnConnector(
 
         @builtins.property
         def gcp_regions(self) -> typing.List[builtins.str]:
-            '''The list of GCP regions to include in the connector scope.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpproviderconfiguration.html#cfn-securityhub-connector-gcpproviderconfiguration-gcpregions
             '''
             result = self._values.get("gcp_regions")
@@ -7281,8 +7279,8 @@ class CfnConnector(
             scope_values: typing.Optional[typing.Sequence[builtins.str]] = None,
         ) -> None:
             '''
-            :param scope_type: The scope type for the GCP connector.
-            :param scope_values: The list of scope values for the GCP connector.
+            :param scope_type: 
+            :param scope_values: 
 
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html
             :exampleMetadata: fixture=_generated
@@ -7312,8 +7310,7 @@ class CfnConnector(
 
         @builtins.property
         def scope_type(self) -> builtins.str:
-            '''The scope type for the GCP connector.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html#cfn-securityhub-connector-gcpscopeconfiguration-scopetype
             '''
             result = self._values.get("scope_type")
@@ -7322,8 +7319,7 @@ class CfnConnector(
 
         @builtins.property
         def scope_values(self) -> typing.Optional[typing.List[builtins.str]]:
-            '''The list of scope values for the GCP connector.
-
+            '''
             :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-securityhub-connector-gcpscopeconfiguration.html#cfn-securityhub-connector-gcpscopeconfiguration-scopevalues
             '''
             result = self._values.get("scope_values")
@@ -9616,6 +9612,7 @@ class CfnHubV2(
             network_scanning=securityhub.CfnHubV2.NetworkScanningProperty(
                 status="status"
             ),
+            security_hub_plan="securityHubPlan",
             tags={
                 "tags_key": "tags"
             }
@@ -9628,6 +9625,7 @@ class CfnHubV2(
         id: builtins.str,
         *,
         network_scanning: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnHubV2.NetworkScanningProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        security_hub_plan: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     ) -> None:
         '''Create a new ``AWS::SecurityHub::HubV2``.
@@ -9635,13 +9633,18 @@ class CfnHubV2(
         :param scope: Scope in which this resource is defined.
         :param id: Construct identifier for this resource (unique in its scope).
         :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+        :param security_hub_plan: The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS. Available only in the AWS commercial partition. If you omit this property, CloudFormation doesn't change the plan, except that a rollback can restore SECURITYHUB_ESSENTIALS when the restored template sets NetworkScanning to ENABLED. A new hub uses SECURITYHUB_ESSENTIALS unless an organization policy sets a different plan, in which case you must specify that plan. SECURITYHUB doesn't support Network Scanning: changing to SECURITYHUB disables it, and you can't set NetworkScanning to ENABLED with SECURITYHUB.
         :param tags: The tags to add to the hub V2 resource when you enable Security Hub CSPM.
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__8a938d6f02e5cc9357e7ae741d101719d29a8539be57e63f7148a944106dccc1)
             check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
             check_type(argname="argument id", value=id, expected_type=type_hints["id"])
-        props = CfnHubV2Props(network_scanning=network_scanning, tags=tags)
+        props = CfnHubV2Props(
+            network_scanning=network_scanning,
+            security_hub_plan=security_hub_plan,
+            tags=tags,
+        )
 
         jsii.create(self.__class__, self, [scope, id, props])
 
@@ -9761,6 +9764,19 @@ class CfnHubV2(
         jsii.set(self, "networkScanning", value)
 
     @builtins.property
+    @jsii.member(jsii_name="securityHubPlan")
+    def security_hub_plan(self) -> typing.Optional[builtins.str]:
+        '''The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS.'''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "securityHubPlan"))
+
+    @security_hub_plan.setter
+    def security_hub_plan(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__13d37c1423270d0f53a95a93355221c2e66cca79051eb8d84c3766b7065511c1)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "securityHubPlan", value)
+
+    @builtins.property
     @jsii.member(jsii_name="tags")
     def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
         '''The tags to add to the hub V2 resource when you enable Security Hub CSPM.'''
@@ -9834,18 +9850,24 @@ class CfnHubV2(
 @jsii.data_type(
     jsii_type="aws-cdk-lib.aws_securityhub.CfnHubV2Props",
     jsii_struct_bases=[],
-    name_mapping={"network_scanning": "networkScanning", "tags": "tags"},
+    name_mapping={
+        "network_scanning": "networkScanning",
+        "security_hub_plan": "securityHubPlan",
+        "tags": "tags",
+    },
 )
 class CfnHubV2Props:
     def __init__(
         self,
         *,
         network_scanning: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnHubV2.NetworkScanningProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        security_hub_plan: typing.Optional[builtins.str] = None,
         tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     ) -> None:
         '''Properties for defining a ``CfnHubV2``.
 
         :param network_scanning: Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.
+        :param security_hub_plan: The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS. Available only in the AWS commercial partition. If you omit this property, CloudFormation doesn't change the plan, except that a rollback can restore SECURITYHUB_ESSENTIALS when the restored template sets NetworkScanning to ENABLED. A new hub uses SECURITYHUB_ESSENTIALS unless an organization policy sets a different plan, in which case you must specify that plan. SECURITYHUB doesn't support Network Scanning: changing to SECURITYHUB disables it, and you can't set NetworkScanning to ENABLED with SECURITYHUB.
         :param tags: The tags to add to the hub V2 resource when you enable Security Hub CSPM.
 
         :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-securityhub-hubv2.html
@@ -9861,6 +9883,7 @@ class CfnHubV2Props:
                 network_scanning=securityhub.CfnHubV2.NetworkScanningProperty(
                     status="status"
                 ),
+                security_hub_plan="securityHubPlan",
                 tags={
                     "tags_key": "tags"
                 }
@@ -9869,10 +9892,13 @@ class CfnHubV2Props:
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__5701f591c6bb91f50e9187f704248e0e20e49f80fdbb611b3664c43166095344)
             check_type(argname="argument network_scanning", value=network_scanning, expected_type=type_hints["network_scanning"])
+            check_type(argname="argument security_hub_plan", value=security_hub_plan, expected_type=type_hints["security_hub_plan"])
             check_type(argname="argument tags", value=tags, expected_type=type_hints["tags"])
         self._values: typing.Dict[builtins.str, typing.Any] = {}
         if network_scanning is not None:
             self._values["network_scanning"] = network_scanning
+        if security_hub_plan is not None:
+            self._values["security_hub_plan"] = security_hub_plan
         if tags is not None:
             self._values["tags"] = tags
 
@@ -9888,6 +9914,17 @@ class CfnHubV2Props:
         '''
         result = self._values.get("network_scanning")
         return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnHubV2.NetworkScanningProperty"]], result)
+
+    @builtins.property
+    def security_hub_plan(self) -> typing.Optional[builtins.str]:
+        '''The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS.
+
+        Available only in the AWS commercial partition. If you omit this property, CloudFormation doesn't change the plan, except that a rollback can restore SECURITYHUB_ESSENTIALS when the restored template sets NetworkScanning to ENABLED. A new hub uses SECURITYHUB_ESSENTIALS unless an organization policy sets a different plan, in which case you must specify that plan. SECURITYHUB doesn't support Network Scanning: changing to SECURITYHUB disables it, and you can't set NetworkScanning to ENABLED with SECURITYHUB.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-securityhub-hubv2.html#cfn-securityhub-hubv2-securityhubplan
+        '''
+        result = self._values.get("security_hub_plan")
+        return typing.cast(typing.Optional[builtins.str], result)
 
     @builtins.property
     def tags(self) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
@@ -17022,6 +17059,7 @@ def _typecheckingstub__8a938d6f02e5cc9357e7ae741d101719d29a8539be57e63f7148a9441
     id: builtins.str,
     *,
     network_scanning: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnHubV2.NetworkScanningProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    security_hub_plan: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
@@ -17057,6 +17095,12 @@ def _typecheckingstub__cc1200c5fcb75087d33410fcd4b08c5a98ed47a621b12bdf6f2936d09
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__13d37c1423270d0f53a95a93355221c2e66cca79051eb8d84c3766b7065511c1(
+    value: typing.Optional[builtins.str],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__6e41e91c55f6f2a331ab968ca257da397cb59475bac947e28be333f8f3cdc7cb(
     value: typing.Optional[typing.Mapping[builtins.str, builtins.str]],
 ) -> None:
@@ -17073,6 +17117,7 @@ def _typecheckingstub__fdec6d0216bb5b72f270acd5d450b1b0a7ee7686708735f812c20de90
 def _typecheckingstub__5701f591c6bb91f50e9187f704248e0e20e49f80fdbb611b3664c43166095344(
     *,
     network_scanning: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnHubV2.NetworkScanningProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    security_hub_plan: typing.Optional[builtins.str] = None,
     tags: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""

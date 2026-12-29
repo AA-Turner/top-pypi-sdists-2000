@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import pickle
 from copy import deepcopy
 from typing import Any
 
@@ -11,7 +9,21 @@ from fakeredis._commands import Key, command
 from fakeredis._core import CommandItem, delete_keys
 from fakeredis._helpers import OK, SimpleError, SimpleString, casematch, compile_pattern
 from fakeredis.commands_mixins._mixin_base import CommandsMixinBase
-from fakeredis.model import BeforeAny, ExpiringMembersSet, Hash, ZSet
+from fakeredis.model import (
+    BeforeAny,
+    ExpiringMembersSet,
+    Hash,
+    InvalidDumpError,
+    ZSet,
+    dump_value,
+    has_valid_checksum,
+    load_value,
+)
+
+_RESTORE_BAD_FORMAT_MSG = "ERR Bad data format"
+_RESTORE_INVALID_IDLETIME_MSG = "ERR Invalid IDLETIME value, must be >= 0"
+_RESTORE_INVALID_FREQ_MSG = "ERR Invalid FREQ value, must be >= 0 and <= 255"
+_WAIT_TIMEOUT_MSG = "ERR timeout is not an integer or out of range"
 
 
 class SortFloat(Float):
@@ -120,9 +132,7 @@ class GenericCommandsMixin(CommandsMixinBase):
 
     @command(name="DUMP", fixed=(Key(missing_return=None),))
     def dump(self, key: CommandItem) -> bytes | None:
-        value = pickle.dumps(key.value)
-        checksum = hashlib.sha1(value).digest()
-        return checksum + value
+        return dump_value(key.value)
 
     @command(name="EXISTS", fixed=(Key(),), repeat=(Key(),))
     def exists(self, *keys: CommandItem) -> int:
@@ -252,19 +262,29 @@ class GenericCommandsMixin(CommandsMixinBase):
 
     @command(name="RESTORE", fixed=(Key(), Int, bytes), repeat=(bytes,))
     def restore(self, key: CommandItem, ttl: int, value: bytes, *args: bytes) -> SimpleString:
-        (replace,), _ = extract_args(args, ("replace",))
+        (replace, absttl, idletime, freq), _ = extract_args(args, ("replace", "absttl", "+idletime", "+freq"))
+        # Neither is tracked, so they are only validated
+        if idletime is not None and freq is not None:
+            raise SimpleError(msgs.SYNTAX_ERROR_MSG)
+        if idletime is not None and idletime < 0:
+            raise SimpleError(_RESTORE_INVALID_IDLETIME_MSG)
+        if freq is not None and not 0 <= freq <= 255:
+            raise SimpleError(_RESTORE_INVALID_FREQ_MSG)
         if key and not replace:
             raise SimpleError(msgs.RESTORE_KEY_EXISTS)
-        checksum, value = value[:20], value[20:]
-        if hashlib.sha1(value).digest() != checksum:
-            raise SimpleError(msgs.RESTORE_INVALID_CHECKSUM_MSG)
         if ttl < 0:
             raise SimpleError(msgs.RESTORE_INVALID_TTL_MSG)
-        if ttl == 0:
-            expireat = None
-        else:
-            expireat = self._db.time + ttl / 1000.0
-        key.value = pickle.loads(value)
+        if not has_valid_checksum(value):
+            raise SimpleError(msgs.RESTORE_INVALID_CHECKSUM_MSG)
+        try:
+            restored = load_value(value)
+        except InvalidDumpError:
+            raise SimpleError(_RESTORE_BAD_FORMAT_MSG) from None
+        expireat = None if ttl == 0 else ttl / 1000 + (0 if absttl else self._db.time)
+        if expireat is not None and expireat <= self._db.time:
+            key.value = None  # it expired already, which leaves no key
+            return OK
+        key.value = restored
         key.expireat = expireat
         return OK
 
@@ -366,6 +386,11 @@ class GenericCommandsMixin(CommandsMixinBase):
         else:
             return out
 
+    @command(name="TOUCH", fixed=(Key(),), repeat=(Key(),))
+    def touch(self, *keys: CommandItem) -> int:
+        # Like EXISTS, it counts a key as often as it is given. There is no access time to update.
+        return sum(1 for key in keys if key)
+
     @command(name="TTL", fixed=(Key(),))
     def ttl(self, key: CommandItem) -> int:
         return self._ttl(key, 1.0)
@@ -373,6 +398,20 @@ class GenericCommandsMixin(CommandsMixinBase):
     @command(name="TYPE", fixed=(Key(),))
     def type_cmd(self, key: CommandItem) -> SimpleString:
         return self._key_value_type(key)
+
+    @command(name="WAIT", fixed=(bytes, bytes))
+    def wait(self, numreplicas: bytes, timeout: bytes) -> int:
+        """There are never any replicas, so rather than wait for the timeout to pass this answers 0 at once."""
+        if self.server_type == "kividb":
+            return 0  # KiviDB does not look at the arguments
+        replicas = Int.decode(numreplicas)
+        if self.server_type == "dragonfly":
+            if replicas < 0 or Int.decode(timeout) < 0:
+                raise SimpleError(msgs.INVALID_INT_MSG)
+            return 0
+        if Int.decode(timeout, _WAIT_TIMEOUT_MSG) < 0:
+            raise SimpleError(msgs.TIMEOUT_NEGATIVE_MSG)
+        return 0
 
     # KiviDB has no UNLINK at all; DEL is the only way to remove a key there.
     @command(name="UNLINK", fixed=(Key(),), repeat=(Key(),), server_types=("redis", "valkey", "dragonfly"))
@@ -396,6 +435,5 @@ class GenericCommandsMixin(CommandsMixinBase):
         # A time series refers to its database; share that rather than copy it.
         newkey.value = deepcopy(key.value, {id(db): db for db in self._server.dbs.values()})
         newkey.expireat = key.expireat
-        self._server.dbs[db_num][newkey.key] = key
-        newkey.db = self._server.dbs[db_num]
+        newkey.db = self._server.dbs[db_num]  # where the item is stored once the command is done
         return 1

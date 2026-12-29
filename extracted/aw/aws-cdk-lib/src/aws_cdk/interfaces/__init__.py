@@ -110,18 +110,53 @@ class ResourceEnvironment:
         :param account: The AWS Account ID that this resource belongs to. Since this can be a Token (for example, when the account is CloudFormation's ``AWS::AccountId`` intrinsic), make sure to use ``Token.compareStrings()`` instead of comparing the values with direct string equality.
         :param region: The AWS Region that this resource belongs to. Since this can be a Token (for example, when the region is CloudFormation's ``AWS::Region`` intrinsic), make sure to use ``Token.compareStrings()`` instead of comparing the values with direct string equality.
 
-        :exampleMetadata: fixture=_generated
+        :exampleMetadata: infused
 
         Example::
 
-            # The code below shows an example of how to instantiate this type.
-            # The values are placeholders you should change.
-            from aws_cdk import interfaces
+            import aws_cdk.mixins_preview.aws_cloudfront.mixins as cloudfront_mixins
             
-            resource_environment = interfaces.ResourceEnvironment(
-                account="account",
-                region="region"
+            # Create CloudFront distribution
+            # origin: s3.IBucket
+            
+            distribution = cloudfront.Distribution(scope, "Distribution",
+                default_behavior=cloudfront.BehaviorOptions(
+                    origin=origins.S3BucketOrigin.with_origin_access_control(origin)
+                )
             )
+            
+            # Create destination bucket
+            dest_bucket = s3.Bucket(scope, "DeliveryBucket")
+            env = dest_bucket.env
+            # Add permissions to bucket to facilitate log delivery
+            bucket_policy = s3.BucketPolicy(scope, "DeliveryBucketPolicy",
+                bucket=dest_bucket,
+                document=iam.PolicyDocument(statements=[
+                    iam.PolicyStatement(
+                        effect=iam.Effect.ALLOW,
+                        principals=[iam.ServicePrincipal("delivery.logs.amazonaws.com")],
+                        actions=["s3:PutObject"],
+                        resources=[f"{destBucket.bucketArn}/AWSLogs/{env.account}/*"],
+                        conditions={
+                            "StringEquals": {
+                                "s3:x-amz-acl": "bucket-owner-full-control",
+                                "aws:SourceAccount": env.account
+                            },
+                            "ArnLike": {
+                                "aws:SourceArn": f"arn:aws:logs:{env.region}:{env.account}:delivery-source:*"
+                            }
+                        }
+                    )
+                ])
+            )
+            # Create S3 delivery destination for logs
+            destination = logs.CfnDeliveryDestination(scope, "Destination",
+                destination_resource_arn=dest_bucket.bucket_arn,
+                name="unique-destination-name",
+                delivery_destination_type="S3"
+            )
+            
+            distribution.with_(cloudfront_mixins.CfnDistributionLogsMixin.CONNECTION_LOGS.to_destination(destination))
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__c5aaa43a6d0a198f8a3f9e8ab7ee8ce8d940df80e550839a285b920b7d6e816f)
@@ -208,6 +243,7 @@ __all__ = [
     "aws_awsexternalanthropic",
     "aws_b2bi",
     "aws_backup",
+    "aws_backupexternal",
     "aws_backupgateway",
     "aws_batch",
     "aws_bcm",
@@ -537,6 +573,7 @@ if typing.TYPE_CHECKING:
     from . import aws_awsexternalanthropic as aws_awsexternalanthropic
     from . import aws_b2bi as aws_b2bi
     from . import aws_backup as aws_backup
+    from . import aws_backupexternal as aws_backupexternal
     from . import aws_backupgateway as aws_backupgateway
     from . import aws_batch as aws_batch
     from . import aws_bcm as aws_bcm
@@ -864,6 +901,7 @@ _SUBMODULES = {
     "aws_awsexternalanthropic",
     "aws_b2bi",
     "aws_backup",
+    "aws_backupexternal",
     "aws_backupgateway",
     "aws_batch",
     "aws_bcm",

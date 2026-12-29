@@ -894,14 +894,6 @@ class CfnDataLakeSettings(
         return typing.cast(builtins.str, jsii.get(self, "attrCatalogId"))
 
     @builtins.property
-    @jsii.member(jsii_name="attrId")
-    def attr_id(self) -> builtins.str:
-        '''
-        :cloudformationAttribute: Id
-        '''
-        return typing.cast(builtins.str, jsii.get(self, "attrId"))
-
-    @builtins.property
     @jsii.member(jsii_name="attrUniqueId")
     def attr_unique_id(self) -> builtins.str:
         '''A unique ID to identify the settings managed by this stack.

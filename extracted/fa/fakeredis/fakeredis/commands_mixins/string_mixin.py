@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import sys
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Callable
 
 from fakeredis import _msgs as msgs
 from fakeredis._command_args_parsing import Float, Int, extract_args
@@ -20,6 +20,7 @@ from fakeredis._helpers import (
 )
 from fakeredis._typing import VersionType
 from fakeredis.commands_mixins._mixin_base import CommandsMixinBase
+from fakeredis.model import HyperLogLog
 
 try:
     import xxhash
@@ -28,6 +29,13 @@ except ImportError:  # the `digest` extra is not installed
 
 # INCREX options that take no value; every other option is followed by one.
 _INCREX_FLAGS = {b"SATURATE", b"PERSIST", b"ENX", b"NX", b"XX"}
+
+
+def _string_value(key: CommandItem) -> bytes | None:
+    """The value of a key of any type if it is a string, which a HyperLogLog is as well."""
+    if isinstance(key.value, HyperLogLog):
+        return key.value.as_string()
+    return key.value if isinstance(key.value, bytes) else None
 
 
 def _lcs(s1: bytes, s2: bytes) -> tuple[int, bytes, list[Any]]:
@@ -85,6 +93,8 @@ def _lcs(s1: bytes, s2: bytes) -> tuple[int, bytes, list[Any]]:
 
 
 class StringCommandsMixin(CommandsMixinBase, ABC):
+    add_key_event: Callable[[bytes, bytes], None]
+
     @property
     @abstractmethod
     def version(self) -> VersionType:
@@ -128,9 +138,10 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
             raise SimpleError(msgs.SYNTAX_ERROR_MSG)
         if not key:
             return 0
-        if not isinstance(key.value, bytes):
+        value = _string_value(key)
+        if value is None:
             raise SimpleError(msgs.WRONGTYPE_MSG)
-        matched = (key.value == operand) == casematch(condition, b"ifeq")
+        matched = (value == operand) == casematch(condition, b"ifeq")
         return delete_keys(key) if matched else 0
 
     @command(name="DELEX", fixed=(Key(),), repeat=(bytes,), server_types=("redis", "valkey"))
@@ -145,18 +156,19 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
             return 0
         if len(args) == 0:
             return delete_keys(key)
-        if not isinstance(key.value, bytes):
+        value = _string_value(key)
+        if value is None:
             raise SimpleError(msgs.DELEX_NOT_STRING_MSG)
         condition, operand = args
         if casematch(condition, b"ifeq"):
-            matched = key.value == operand
+            matched = value == operand
         elif casematch(condition, b"ifne"):
-            matched = key.value != operand
+            matched = value != operand
         elif casematch(condition, b"ifdeq") or casematch(condition, b"ifdne"):
             # Only the length is validated; the comparison ignores case.
             if len(operand) != 16:
                 raise SimpleError(msgs.DIGEST_INVALID_LENGTH_MSG)
-            matched = (self._digest(key.value) == operand.lower()) == casematch(condition, b"ifdeq")
+            matched = (self._digest(value) == operand.lower()) == casematch(condition, b"ifdeq")
         else:
             raise SimpleError(msgs.DELEX_INVALID_CONDITION_MSG)
         return delete_keys(key) if matched else 0
@@ -311,7 +323,7 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
 
     @command(fixed=(Key(),), repeat=(Key(),))
     def mget(self, *keys: CommandItem) -> list[bytes | None]:
-        return [key.value if isinstance(key.value, bytes) else None for key in keys]
+        return [_string_value(key) for key in keys]
 
     @command((Key(), bytes), (Key(), bytes))
     def mset(self, *args: Any) -> SimpleString:
@@ -333,7 +345,8 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
         if ms <= 0 or self._db.time * 1000 + ms >= 2**63:
             raise SimpleError(msgs.INVALID_EXPIRE_MSG.format("psetex"))
         key.value = value
-        key.expireat = int(self._db.time + ms / 1000.0)
+        key.expireat = self._db.time + ms / 1000.0
+        self.add_key_event(b"expire", key.key)
         return OK
 
     @command(name="SET", fixed=(Key(), bytes), repeat=(bytes,))
@@ -358,9 +371,9 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
 
         old_value = None
         if get:
-            if key.value is not None and type(key.value) is not bytes:
+            old_value = _string_value(key)
+            if key and old_value is None:
                 raise SimpleError(msgs.WRONGTYPE_MSG)
-            old_value = key.value
 
         if nx and key:
             return old_value
@@ -378,6 +391,8 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
             key.expireat = self._db.time + ex
         if px is not None:
             key.expireat = self._db.time + px / 1000.0
+        if any(expiry is not None for expiry in (ex, px, exat, pxat)):
+            self.add_key_event(b"expire", key.key)
         return OK if not get else old_value
 
     @command((Key(), Int, bytes))
@@ -386,6 +401,7 @@ class StringCommandsMixin(CommandsMixinBase, ABC):
             raise SimpleError(msgs.INVALID_EXPIRE_MSG.format("setex"))
         key.value = value
         key.expireat = int(self._db.time + seconds)
+        self.add_key_event(b"expire", key.key)
         return OK
 
     @command((Key(), bytes))

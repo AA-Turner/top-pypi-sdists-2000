@@ -121,7 +121,7 @@ class FunctionHook(
 
         :param _scope: -
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__87a0acf1a42ca54c117fbcf45b0c52a26bb2743ce4db48155ab9037da392189b)
@@ -177,7 +177,7 @@ class QueueHook(
 
         :param _scope: -
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
 
         :return: the ``IRole`` with access to send messages and the ARN of the queue it has access to send messages to.
         '''
@@ -235,7 +235,7 @@ class TopicHook(
 
         :param _scope: -
         :param lifecycle_hook: The lifecycle hook to attach to. [disable-awslint:ref-via-interface]
-        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: : a role is not created unless the target arn is specified
+        :param role: The role to use when attaching to the lifecycle hook. [disable-awslint:ref-via-interface] Default: a role is not created unless the target arn is specified
 
         :return: the ``IRole`` with topic publishing permissions and the ARN of the topic it has publishing permission to.
         '''

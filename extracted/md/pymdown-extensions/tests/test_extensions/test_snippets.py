@@ -934,6 +934,19 @@ class TestSnippetsMissing(util.MdCase):
                 True
             )
 
+    def test_directory(self):
+        """Test a path that is a directory."""
+
+        with self.assertRaises(SnippetMissingError):
+            self.check_markdown(
+                R'''
+                --8<-- "nested"
+                ''',
+                '''
+                ''',
+                True
+            )
+
     def test_missing_file_lines(self):
         """Test missing file with line numbers."""
 
@@ -992,6 +1005,18 @@ class TestSnippetsGracefulMissing(util.MdCase):
         self.check_markdown(
             R'''
             --8<-- "missing.txt"
+            ''',
+            '''
+            ''',
+            True
+        )
+
+    def test_directory(self):
+        """Test a path that is a directory."""
+
+        self.check_markdown(
+            R'''
+            --8<-- "nested"
             ''',
             '''
             ''',
@@ -1909,6 +1934,121 @@ class TestSnippetBasePaths(util.MdCase):
             html = md.convert('-8<- "file.md"\n\n-8<- "other.md"')
             self.assertIn('file content', html)
             self.assertNotIn('other content', html)
+
+    def test_directory_does_not_hide_file(self):
+        """Test a directory in an earlier base path does not hide a file in a later one."""
+
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'one', 'license'))
+            os.makedirs(os.path.join(d, 'two'))
+            with open(os.path.join(d, 'two', 'license'), 'w', encoding='utf-8') as f:
+                f.write('found\n')
+
+            md = markdown.Markdown(
+                extensions=['pymdownx.snippets'],
+                extension_configs={
+                    'pymdownx.snippets': {'base_path': [os.path.join(d, 'one'), os.path.join(d, 'two')]}
+                }
+            )
+            self.assertIn('found', md.convert('-8<- "license"'))
+
+    def test_restrict_base_path_normcase(self):
+        """Test restricted base path comparison uses `os.path.normcase`."""
+
+        base = os.path.join(os.sep, 'Root', 'Docs')
+        inside = os.path.join(os.sep, 'root', 'docs', 'sub', 'inc.txt')
+        sibling = os.path.join(os.sep, 'root', 'docs_evil', 'secret.txt')
+        md = markdown.Markdown(
+            extensions=['pymdownx.snippets'],
+            extension_configs={'pymdownx.snippets': {'base_path': [base], 'restrict_base_path': True}}
+        )
+        preprocessor = md.preprocessors['snippet']
+        with (
+            patch.object(preprocessor, 'get_bases', return_value=[(base, True)]),
+            patch('pymdownx.snippets.os.path.normcase', side_effect=str.lower),
+            patch('pymdownx.snippets.os.path.abspath', side_effect=lambda p: p),
+            patch('pymdownx.snippets.os.path.isfile', return_value=True)
+        ):
+            self.assertEqual(preprocessor.get_snippet_path(inside), inside)
+            self.assertIsNone(preprocessor.get_snippet_path(sibling))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows case-insensitive paths')
+    def test_restrict_base_path_windows_case(self):
+        """Test Windows drive-letter casing does not reject snippets under `base_path`."""
+
+        with tempfile.TemporaryDirectory() as d:
+            base = os.path.join(d, 'docs')
+            sibling = os.path.join(d, 'docs_evil')
+            os.makedirs(os.path.join(base, 'sub'))
+            os.makedirs(sibling)
+            inside = os.path.join(base, 'sub', 'inc.txt')
+            outside = os.path.join(sibling, 'secret.txt')
+            with open(inside, 'w', encoding='utf-8') as f:
+                f.write('allowed\n')
+            with open(outside, 'w', encoding='utf-8') as f:
+                f.write('blocked\n')
+
+            base_upper = base[0].upper() + base[1:]
+            inside_lower = inside[0].lower() + inside[1:]
+            outside_lower = outside[0].lower() + outside[1:]
+            md = markdown.Markdown(
+                extensions=['pymdownx.snippets'],
+                extension_configs={'pymdownx.snippets': {'base_path': [base_upper], 'restrict_base_path': True}}
+            )
+            html = md.convert(f'-8<- "{inside_lower}"\n\n-8<- "{outside_lower}"')
+            self.assertIn('allowed', html)
+            self.assertNotIn('blocked', html)
+
+    def check_self_include(self, d, path, **config):
+        """Check that a file that includes itself as `path` is only inserted once."""
+
+        with open(os.path.join(d, 'loop.txt'), 'w', encoding='utf-8') as f:
+            f.write(f'content\n\n-8<- "{path}"\n')
+        md = markdown.Markdown(
+            extensions=['pymdownx.snippets'],
+            extension_configs={'pymdownx.snippets': {'base_path': [d], 'check_paths': True, **config}}
+        )
+        # The file is still inserted each time that it is not included by itself
+        self.assertEqual(
+            md.convert('-8<- "loop.txt"\n\n-8<- "loop.txt"'),
+            '<p>content</p>\n<p>content</p>'
+        )
+
+    def test_self_include_different_path(self):
+        """Test a file that includes itself with a path that is not normalized."""
+
+        with tempfile.TemporaryDirectory() as d:
+            self.check_self_include(d, './loop.txt', restrict_base_path=False)
+
+    def test_self_include_different_case(self):
+        """Test a file that includes itself with a different case, if the file system ignores case."""
+
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'loop.txt'), 'w', encoding='utf-8'):
+                pass
+            if not os.path.exists(os.path.join(d, 'LOOP.txt')):
+                self.skipTest('File system is case-sensitive')
+            self.check_self_include(d, 'LOOP.txt')
+
+    def test_self_include_link(self):
+        """Test a file that includes itself through a link."""
+
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                os.symlink('loop.txt', os.path.join(d, 'link.txt'))
+            except OSError:  # pragma: no cover
+                self.skipTest('Links cannot be created')
+            self.check_self_include(d, 'link.txt')
+
+    def test_self_include_no_inode(self):
+        """Test that paths are compared if the file system does not provide an inode."""
+
+        with tempfile.TemporaryDirectory() as d:
+            with patch('pymdownx.snippets.os.stat', return_value=SimpleNamespace(st_dev=1, st_ino=0)):
+                preprocessor = markdown.Markdown(extensions=['pymdownx.snippets']).preprocessors['snippet']
+                a = preprocessor.get_file_id(os.path.join(d, 'a.txt'))
+                self.assertEqual(a, preprocessor.get_file_id(os.path.join(d, '.', 'a.txt')))
+                self.assertNotEqual(a, preprocessor.get_file_id(os.path.join(d, 'b.txt')))
 
 
 class TestURLFailures(util.MdCase):

@@ -2502,6 +2502,12 @@ class PhysicalResourceIdReference(
     def __init__(self) -> None:
         jsii.create(self.__class__, self, [])
 
+    @builtins.property
+    @jsii.member(jsii_name="typeHint")
+    def type_hint(self) -> typing.Optional["_aws_cdk_0cae9daa.ResolutionTypeHint"]:
+        '''The type that this token will likely resolve to.'''
+        return None
+
     @jsii.member(jsii_name="resolve")
     def resolve(self, _context: "_aws_cdk_0cae9daa.IResolveContext") -> typing.Any:
         '''Produce the Token's value at resolution time.

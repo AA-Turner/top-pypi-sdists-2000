@@ -581,6 +581,41 @@ class _IIntegrationRefProxy(
 typing.cast(typing.Any, IIntegrationRef).__jsii_proxy_class__ = lambda : _IIntegrationRefProxy
 
 
+@jsii.interface(
+    jsii_type="aws-cdk-lib.interfaces.aws_customerprofiles.IIntentDefinitionRef"
+)
+class IIntentDefinitionRef(
+    _constructs_77d1e7e8.IConstruct,
+    _interfaces_8ca7e747.IEnvironmentAware,
+    typing_extensions.Protocol,
+):
+    '''Indicates that this resource can be referenced as a IntentDefinition.'''
+
+    @builtins.property
+    @jsii.member(jsii_name="intentDefinitionRef")
+    def intent_definition_ref(self) -> "IntentDefinitionReference":
+        '''A reference to a IntentDefinition resource.'''
+        ...
+
+
+class _IIntentDefinitionRefProxy(
+    jsii.proxy_for(_constructs_77d1e7e8.IConstruct), # type: ignore[misc]
+    jsii.proxy_for(_interfaces_8ca7e747.IEnvironmentAware), # type: ignore[misc]
+):
+    '''Indicates that this resource can be referenced as a IntentDefinition.'''
+
+    __jsii_type__: typing.ClassVar[str] = "aws-cdk-lib.interfaces.aws_customerprofiles.IIntentDefinitionRef"
+
+    @builtins.property
+    @jsii.member(jsii_name="intentDefinitionRef")
+    def intent_definition_ref(self) -> "IntentDefinitionReference":
+        '''A reference to a IntentDefinition resource.'''
+        return typing.cast("IntentDefinitionReference", jsii.get(self, "intentDefinitionRef"))
+
+# Adding a "__jsii_proxy_class__(): typing.Type" function to the interface
+typing.cast(typing.Any, IIntentDefinitionRef).__jsii_proxy_class__ = lambda : _IIntentDefinitionRefProxy
+
+
 @jsii.interface(jsii_type="aws-cdk-lib.interfaces.aws_customerprofiles.IObjectTypeRef")
 class IObjectTypeRef(
     _constructs_77d1e7e8.IConstruct,
@@ -810,6 +845,87 @@ class IntegrationReference:
 
     def __repr__(self) -> str:
         return "IntegrationReference(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.interfaces.aws_customerprofiles.IntentDefinitionReference",
+    jsii_struct_bases=[],
+    name_mapping={
+        "domain_name": "domainName",
+        "intent_definition_arn": "intentDefinitionArn",
+        "intent_domain": "intentDomain",
+    },
+)
+class IntentDefinitionReference:
+    def __init__(
+        self,
+        *,
+        domain_name: builtins.str,
+        intent_definition_arn: builtins.str,
+        intent_domain: builtins.str,
+    ) -> None:
+        '''A reference to a IntentDefinition resource.
+
+        :param domain_name: The DomainName of the IntentDefinition resource.
+        :param intent_definition_arn: The ARN of the IntentDefinition resource.
+        :param intent_domain: The IntentDomain of the IntentDefinition resource.
+
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk.interfaces import aws_customerprofiles as interfaces_customerprofiles
+            
+            intent_definition_reference = interfaces_customerprofiles.IntentDefinitionReference(
+                domain_name="domainName",
+                intent_definition_arn="intentDefinitionArn",
+                intent_domain="intentDomain"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2ceab0a116b28050d15af51959a723c31a0dc176c4ba6ef6a95da2373557eee6)
+            check_type(argname="argument domain_name", value=domain_name, expected_type=type_hints["domain_name"])
+            check_type(argname="argument intent_definition_arn", value=intent_definition_arn, expected_type=type_hints["intent_definition_arn"])
+            check_type(argname="argument intent_domain", value=intent_domain, expected_type=type_hints["intent_domain"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "domain_name": domain_name,
+            "intent_definition_arn": intent_definition_arn,
+            "intent_domain": intent_domain,
+        }
+
+    @builtins.property
+    def domain_name(self) -> builtins.str:
+        '''The DomainName of the IntentDefinition resource.'''
+        result = self._values.get("domain_name")
+        assert result is not None, "Required property 'domain_name' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def intent_definition_arn(self) -> builtins.str:
+        '''The ARN of the IntentDefinition resource.'''
+        result = self._values.get("intent_definition_arn")
+        assert result is not None, "Required property 'intent_definition_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    @builtins.property
+    def intent_domain(self) -> builtins.str:
+        '''The IntentDomain of the IntentDefinition resource.'''
+        result = self._values.get("intent_domain")
+        assert result is not None, "Required property 'intent_domain' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "IntentDefinitionReference(%s)" % ", ".join(
             k + "=" + repr(v) for k, v in self._values.items()
         )
 
@@ -1151,12 +1267,14 @@ __all__ = [
     "IEventStreamRef",
     "IEventTriggerRef",
     "IIntegrationRef",
+    "IIntentDefinitionRef",
     "IObjectTypeRef",
     "IRecommenderFilterRef",
     "IRecommenderRef",
     "IRecommenderSchemaRef",
     "ISegmentDefinitionRef",
     "IntegrationReference",
+    "IntentDefinitionReference",
     "ObjectTypeReference",
     "RecommenderFilterReference",
     "RecommenderReference",
@@ -1214,6 +1332,15 @@ def _typecheckingstub__94eec83ed0b43d1237d9672aa6820fc456e2f4bf8d1743901aaa16e7d
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__2ceab0a116b28050d15af51959a723c31a0dc176c4ba6ef6a95da2373557eee6(
+    *,
+    domain_name: builtins.str,
+    intent_definition_arn: builtins.str,
+    intent_domain: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__dcdfa1e22cd22dc7400da7632968be09334b8baeadcbbfcdcedf890b2e396cf1(
     *,
     domain_name: builtins.str,
@@ -1254,5 +1381,5 @@ def _typecheckingstub__5e30c09a37c8a79e5b1574fa33f089f6b93ba58323998bc89f415eb9d
     """Type checking stubs"""
     pass
 
-for cls in [ICalculatedAttributeDefinitionRef, IDomainObjectTypeRef, IDomainRef, IEventStreamRef, IEventTriggerRef, IIntegrationRef, IObjectTypeRef, IRecommenderFilterRef, IRecommenderRef, IRecommenderSchemaRef, ISegmentDefinitionRef]:
+for cls in [ICalculatedAttributeDefinitionRef, IDomainObjectTypeRef, IDomainRef, IEventStreamRef, IEventTriggerRef, IIntegrationRef, IIntentDefinitionRef, IObjectTypeRef, IRecommenderFilterRef, IRecommenderRef, IRecommenderSchemaRef, ISegmentDefinitionRef]:
     typing.cast(typing.Any, cls).__protocol_attrs__ = typing.cast(typing.Any, cls).__protocol_attrs__ - set(['__jsii_proxy_class__', '__jsii_type__'])

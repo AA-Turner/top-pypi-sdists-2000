@@ -2,10 +2,10 @@ import json
 import setuptools
 
 kwargs = json.loads(
-    """
+    r"""
 {
     "name": "aws-cdk-lib",
-    "version": "2.279.0",
+    "version": "2.280.0",
     "description": "Version 2 of the AWS Cloud Development Kit library",
     "license": "Apache-2.0",
     "url": "https://github.com/aws/aws-cdk",
@@ -64,6 +64,7 @@ kwargs = json.loads(
         "aws_cdk.aws_awsexternalanthropic",
         "aws_cdk.aws_b2bi",
         "aws_cdk.aws_backup",
+        "aws_cdk.aws_backupexternal",
         "aws_cdk.aws_backupgateway",
         "aws_cdk.aws_batch",
         "aws_cdk.aws_bcmdataexports",
@@ -418,6 +419,7 @@ kwargs = json.loads(
         "aws_cdk.interfaces.aws_awsexternalanthropic",
         "aws_cdk.interfaces.aws_b2bi",
         "aws_cdk.interfaces.aws_backup",
+        "aws_cdk.interfaces.aws_backupexternal",
         "aws_cdk.interfaces.aws_backupgateway",
         "aws_cdk.interfaces.aws_batch",
         "aws_cdk.interfaces.aws_bcm",
@@ -713,7 +715,7 @@ kwargs = json.loads(
     ],
     "package_data": {
         "aws_cdk._jsii": [
-            "aws-cdk-lib@2.279.0.jsii.tgz"
+            "aws-cdk-lib@2.280.0.jsii.tgz"
         ],
         "aws_cdk": [
             "py.typed"
@@ -723,9 +725,9 @@ kwargs = json.loads(
     "install_requires": [
         "aws-cdk.asset-awscli-v1==2.2.298",
         "aws-cdk.asset-node-proxy-agent-v6>=2.1.3, <3.0.0",
-        "aws-cdk.cloud-assembly-schema>=55.7.0, <56.0.0",
+        "aws-cdk.cloud-assembly-schema>=56.3.0, <57.0.0",
         "constructs>=10.5.0, <11.0.0",
-        "jsii>=1.143.0, <2.0.0",
+        "jsii>=1.145.0, <2.0.0",
         "publication>=0.0.3"
     ],
     "classifiers": [

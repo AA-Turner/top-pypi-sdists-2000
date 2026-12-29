@@ -25,8 +25,9 @@ version_for_pypi_wheels = "1.6.7"
 
 [project]
 name =  "pymssql"
-dynamic =  ["version", "readme"]
+dynamic =  ["version"]
 description = 'DB-API interface to Microsoft SQL Server for Python. (new Cython-based version)'
+readme = "README.md"
 license = "LGPL-2.1-or-later"
 license-files = ["LICENSE"]
 authors = [{name = "Damien Churchill", email = "damoxc@gmail.com"}]
@@ -58,7 +59,7 @@ homepage = "https://github.com/pymssql/pymssql"
 repository = "https://github.com/pymssql/pymssql"
 documentation = "http://pymssql.readthedocs.io"
 "Bug Tracker" = "https://github.com/pymssql/pymssql/issues"
-"Changelog" =  "https://github.com/pymssql/pymssql/blob/master/ChangeLog.rst"
+"Changelog" =  "https://github.com/pymssql/pymssql/blob/master/ChangeLog.md"
 
 [tool.cibuildwheel]
 build-verbosity = 1
@@ -71,7 +72,8 @@ test-command = "pytest -n auto --durations=15 {project}/tests"
 container-engine = { name = "docker", create-args = ["--network", "host"] }
 
 [tool.cibuildwheel.linux]
-environment = { PYMSSQL_FREETDS = "./deps", LD_LIBRARY_PATH = "./deps/lib", CFLAGS = "-Wno-incompatible-pointer-types" }
+# CFLAGS replaces the default compiler flags of Python, so it has to include -O2.
+environment = { PYMSSQL_FREETDS = "./deps", LD_LIBRARY_PATH = "./deps/lib", CFLAGS = "-O2 -Wno-incompatible-pointer-types" }
 before-all = [
             "yum install -y openssl-devel krb5-devel glibc-gconv-extra",
             "python3 ./dev/build.py --prefix=./deps --enable-krb5 --static-freetds"
@@ -87,6 +89,13 @@ before-all = [
             "apk add openssl-dev krb5-dev gnu-libiconv-dev",
             "python3 ./dev/build.py --prefix=./deps --enable-krb5 --static-freetds"
             ]
+
+# Only the Linux x86_64 jobs have a SQL Server. Run the tests again with
+# server_side_params=True there.
+[[tool.cibuildwheel.overrides]]
+select = "*linux_x86_64"
+inherit.test-command = "append"
+test-command = "PYMSSQL_TEST_SERVER_SIDE_PARAMS=1 pytest -n auto --durations=15 {project}/tests"
 
 [tool.cibuildwheel.macos]
 environment = { PYMSSQL_FREETDS = "./deps", LD_LIBRARY_PATH = "./deps/lib" }

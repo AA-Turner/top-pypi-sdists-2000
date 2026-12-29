@@ -9979,6 +9979,241 @@ class CfnTypeActivationProps:
         )
 
 
+@jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_cloudformation_68a282c8.ITypePolicyRef)
+class CfnTypePolicy(
+    _aws_cdk_0cae9daa.CfnResource,
+    metaclass=jsii.JSIIMeta,
+    jsii_type="aws-cdk-lib.aws_cloudformation.CfnTypePolicy",
+):
+    '''Resource Type definition for AWS::CloudFormation::TypePolicy.
+
+    Attaches a type policy to a private resource type that you own, sharing the type with accounts in your organization. A private resource type has at most one type policy. Only the management account of an AWS Organizations organization that owns the type can manage its type policy.
+
+    :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-typepolicy.html
+    :cloudformationResource: AWS::CloudFormation::TypePolicy
+    :exampleMetadata: fixture=_generated
+
+    Example::
+
+        # The code below shows an example of how to instantiate this type.
+        # The values are placeholders you should change.
+        from aws_cdk import aws_cloudformation as cloudformation
+        
+        # policy_document: Any
+        
+        cfn_type_policy = cloudformation.CfnTypePolicy(self, "MyCfnTypePolicy",
+            policy_document=policy_document,
+            type_arn="typeArn"
+        )
+    '''
+
+    def __init__(
+        self,
+        scope: "_constructs_77d1e7e8.Construct",
+        id: builtins.str,
+        *,
+        policy_document: typing.Any,
+        type_arn: builtins.str,
+    ) -> None:
+        '''Create a new ``AWS::CloudFormation::TypePolicy``.
+
+        :param scope: Scope in which this resource is defined.
+        :param id: Construct identifier for this resource (unique in its scope).
+        :param policy_document: The type policy document, as a JSON object. Each statement must allow or deny the cloudformation:DescribeType action on the type's unversioned ARN, to principals in your organization (account IDs, account root ARNs, or "*" with an aws:PrincipalOrgID or aws:PrincipalOrgPaths condition). The policy can have at most 25 statements and 8,192 characters. The service stores the document in a canonical form, so keep the form the service returns, to avoid drift.
+        :param type_arn: The Amazon Resource Name (ARN) of the private resource type the policy is attached to, without a version, for example arn:aws:cloudformation:us-east-1:111122223333:type/resource/MyOrg-MyService-MyResource.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__d1d2dce6359a7777ef5a1716a30f0302081d2e3a6f658647abce4062f2fd78eb)
+            check_type(argname="argument scope", value=scope, expected_type=type_hints["scope"])
+            check_type(argname="argument id", value=id, expected_type=type_hints["id"])
+        props = CfnTypePolicyProps(policy_document=policy_document, type_arn=type_arn)
+
+        jsii.create(self.__class__, self, [scope, id, props])
+
+    @jsii.member(jsii_name="isCfnTypePolicy")
+    @builtins.classmethod
+    def is_cfn_type_policy(cls, x: typing.Any) -> builtins.bool:
+        '''Checks whether the given object is a CfnTypePolicy.
+
+        :param x: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__82b271c311eda8cc8fe451a6dc262061777d4f068c02317f5374b4cf27714172)
+            check_type(argname="argument x", value=x, expected_type=type_hints["x"])
+        return typing.cast(builtins.bool, jsii.sinvoke(cls, "isCfnTypePolicy", [x]))
+
+    @jsii.member(jsii_name="inspect")
+    def inspect(self, inspector: "_aws_cdk_0cae9daa.TreeInspector") -> None:
+        '''Examines the CloudFormation resource and discloses attributes.
+
+        :param inspector: tree inspector to collect and process attributes.
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__07465c841704fa014345593a22cfc574d278e281bc2b5e943d0a2c1a3471b5f7)
+            check_type(argname="argument inspector", value=inspector, expected_type=type_hints["inspector"])
+        return typing.cast(None, jsii.invoke(self, "inspect", [inspector]))
+
+    @jsii.member(jsii_name="renderProperties")
+    def _render_properties(
+        self,
+        props: typing.Mapping[builtins.str, typing.Any],
+    ) -> typing.Mapping[builtins.str, typing.Any]:
+        '''
+        :param props: -
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__56859d003da138109ff23594054e8f94a8aa8d8d27d0c5f50e8cc739eed83659)
+            check_type(argname="argument props", value=props, expected_type=type_hints["props"])
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.invoke(self, "renderProperties", [props]))
+
+    @jsii.python.classproperty
+    @jsii.member(jsii_name="CFN_RESOURCE_TYPE_NAME")
+    @builtins.classmethod
+    def CFN_RESOURCE_TYPE_NAME(cls) -> builtins.str:
+        '''The CloudFormation resource type name for this resource class.'''
+        return typing.cast(builtins.str, jsii.sget(cls, "CFN_RESOURCE_TYPE_NAME"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOrganizationId")
+    def attr_organization_id(self) -> builtins.str:
+        '''The ID of the organization that owns the type.
+
+        :cloudformationAttribute: OrganizationId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOrganizationId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrOwnerAccountId")
+    def attr_owner_account_id(self) -> builtins.str:
+        '''The ID of the account that owns the type.
+
+        :cloudformationAttribute: OwnerAccountId
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrOwnerAccountId"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrUpdatedAt")
+    def attr_updated_at(self) -> builtins.str:
+        '''When the type policy was last updated.
+
+        :cloudformationAttribute: UpdatedAt
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrUpdatedAt"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnProperties")
+    def _cfn_properties(self) -> typing.Mapping[builtins.str, typing.Any]:
+        return typing.cast(typing.Mapping[builtins.str, typing.Any], jsii.get(self, "cfnProperties"))
+
+    @builtins.property
+    @jsii.member(jsii_name="cfnPropertyNames")
+    def _cfn_property_names(self) -> typing.Mapping[builtins.str, builtins.str]:
+        return typing.cast(typing.Mapping[builtins.str, builtins.str], jsii.get(self, "cfnPropertyNames"))
+
+    @builtins.property
+    @jsii.member(jsii_name="typePolicyRef")
+    def type_policy_ref(self) -> "_aws_cloudformation_68a282c8.TypePolicyReference":
+        '''A reference to a TypePolicy resource.'''
+        return typing.cast("_aws_cloudformation_68a282c8.TypePolicyReference", jsii.get(self, "typePolicyRef"))
+
+    @builtins.property
+    @jsii.member(jsii_name="policyDocument")
+    def policy_document(self) -> typing.Any:
+        '''The type policy document, as a JSON object.'''
+        return typing.cast(typing.Any, jsii.get(self, "policyDocument"))
+
+    @policy_document.setter
+    def policy_document(self, value: typing.Any) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__ebe13410e9c005213372259a6c614da48e755754f1e0fcaf7133b3e781649ffd)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "policyDocument", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="typeArn")
+    def type_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the private resource type the policy is attached to, without a version, for example arn:aws:cloudformation:us-east-1:111122223333:type/resource/MyOrg-MyService-MyResource.'''
+        return typing.cast(builtins.str, jsii.get(self, "typeArn"))
+
+    @type_arn.setter
+    def type_arn(self, value: builtins.str) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__503e1de537b024017a939fb9d2d726ce94b4044c0a54c62c7c7629502d948211)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "typeArn", value)
+
+
+@jsii.data_type(
+    jsii_type="aws-cdk-lib.aws_cloudformation.CfnTypePolicyProps",
+    jsii_struct_bases=[],
+    name_mapping={"policy_document": "policyDocument", "type_arn": "typeArn"},
+)
+class CfnTypePolicyProps:
+    def __init__(self, *, policy_document: typing.Any, type_arn: builtins.str) -> None:
+        '''Properties for defining a ``CfnTypePolicy``.
+
+        :param policy_document: The type policy document, as a JSON object. Each statement must allow or deny the cloudformation:DescribeType action on the type's unversioned ARN, to principals in your organization (account IDs, account root ARNs, or "*" with an aws:PrincipalOrgID or aws:PrincipalOrgPaths condition). The policy can have at most 25 statements and 8,192 characters. The service stores the document in a canonical form, so keep the form the service returns, to avoid drift.
+        :param type_arn: The Amazon Resource Name (ARN) of the private resource type the policy is attached to, without a version, for example arn:aws:cloudformation:us-east-1:111122223333:type/resource/MyOrg-MyService-MyResource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-typepolicy.html
+        :exampleMetadata: fixture=_generated
+
+        Example::
+
+            # The code below shows an example of how to instantiate this type.
+            # The values are placeholders you should change.
+            from aws_cdk import aws_cloudformation as cloudformation
+            
+            # policy_document: Any
+            
+            cfn_type_policy_props = cloudformation.CfnTypePolicyProps(
+                policy_document=policy_document,
+                type_arn="typeArn"
+            )
+        '''
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__7b236892e2a9639ec4a73588f36996c079ac2100056970051b32c941d1a451dd)
+            check_type(argname="argument policy_document", value=policy_document, expected_type=type_hints["policy_document"])
+            check_type(argname="argument type_arn", value=type_arn, expected_type=type_hints["type_arn"])
+        self._values: typing.Dict[builtins.str, typing.Any] = {
+            "policy_document": policy_document,
+            "type_arn": type_arn,
+        }
+
+    @builtins.property
+    def policy_document(self) -> typing.Any:
+        '''The type policy document, as a JSON object.
+
+        Each statement must allow or deny the cloudformation:DescribeType action on the type's unversioned ARN, to principals in your organization (account IDs, account root ARNs, or "*" with an aws:PrincipalOrgID or aws:PrincipalOrgPaths condition). The policy can have at most 25 statements and 8,192 characters. The service stores the document in a canonical form, so keep the form the service returns, to avoid drift.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-typepolicy.html#cfn-cloudformation-typepolicy-policydocument
+        '''
+        result = self._values.get("policy_document")
+        assert result is not None, "Required property 'policy_document' is missing"
+        return typing.cast(typing.Any, result)
+
+    @builtins.property
+    def type_arn(self) -> builtins.str:
+        '''The Amazon Resource Name (ARN) of the private resource type the policy is attached to, without a version, for example arn:aws:cloudformation:us-east-1:111122223333:type/resource/MyOrg-MyService-MyResource.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-typepolicy.html#cfn-cloudformation-typepolicy-typearn
+        '''
+        result = self._values.get("type_arn")
+        assert result is not None, "Required property 'type_arn' is missing"
+        return typing.cast(builtins.str, result)
+
+    def __eq__(self, rhs: typing.Any) -> builtins.bool:
+        return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+    def __ne__(self, rhs: typing.Any) -> builtins.bool:
+        return not (rhs == self)
+
+    def __repr__(self) -> str:
+        return "CfnTypePolicyProps(%s)" % ", ".join(
+            k + "=" + repr(v) for k, v in self._values.items()
+        )
+
+
 @jsii.implements(_aws_cdk_0cae9daa.IInspectable, _aws_cloudformation_68a282c8.IWaitConditionRef)
 class CfnWaitCondition(
     _aws_cdk_0cae9daa.CfnResource,
@@ -10441,6 +10676,8 @@ __all__ = [
     "CfnStackSetProps",
     "CfnTypeActivation",
     "CfnTypeActivationProps",
+    "CfnTypePolicy",
+    "CfnTypePolicyProps",
     "CfnWaitCondition",
     "CfnWaitConditionHandle",
     "CfnWaitConditionHandleProps",
@@ -12130,6 +12367,54 @@ def _typecheckingstub__02e5c1de4d531856b94f268082510ca5202a92506b87b8752473c8ee2
     type_name: typing.Optional[builtins.str] = None,
     type_name_alias: typing.Optional[builtins.str] = None,
     version_bump: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__d1d2dce6359a7777ef5a1716a30f0302081d2e3a6f658647abce4062f2fd78eb(
+    scope: _constructs_77d1e7e8.Construct,
+    id: builtins.str,
+    *,
+    policy_document: typing.Any,
+    type_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__82b271c311eda8cc8fe451a6dc262061777d4f068c02317f5374b4cf27714172(
+    x: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__07465c841704fa014345593a22cfc574d278e281bc2b5e943d0a2c1a3471b5f7(
+    inspector: _aws_cdk_0cae9daa.TreeInspector,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__56859d003da138109ff23594054e8f94a8aa8d8d27d0c5f50e8cc739eed83659(
+    props: typing.Mapping[builtins.str, typing.Any],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__ebe13410e9c005213372259a6c614da48e755754f1e0fcaf7133b3e781649ffd(
+    value: typing.Any,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__503e1de537b024017a939fb9d2d726ce94b4044c0a54c62c7c7629502d948211(
+    value: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__7b236892e2a9639ec4a73588f36996c079ac2100056970051b32c941d1a451dd(
+    *,
+    policy_document: typing.Any,
+    type_arn: builtins.str,
 ) -> None:
     """Type checking stubs"""
     pass

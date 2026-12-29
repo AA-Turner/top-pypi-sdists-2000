@@ -3345,7 +3345,7 @@ class CfnDatabase(
         :param availability_zone: The Availability Zone for the database.
         :param backup_retention: A Boolean value indicating whether automated backup retention is enabled for the database. Data Import Mode is enabled when ``BackupRetention`` is set to ``false`` , and is disabled when ``BackupRetention`` is set to ``true`` .
         :param ca_certificate_identifier: The certificate associated with the database.
-        :param master_user_password: The password for the primary user of the database. The password can include any printable ASCII character except the following: /, ", or
+        :param master_user_password: The password for the primary user of the database. The password can include any printable ASCII character except the following: /, ", or @. It cannot contain spaces. .. epigraph:: The ``MasterUserPassword`` and ``RotateMasterUserPassword`` parameters cannot be used together in the same template. *MySQL* Constraints: Must contain 8-41 characters. *PostgreSQL* Constraints: Must contain 8-128 characters.
         :param preferred_backup_window: The daily time range during which automated backups are created for the database (for example, ``16:00-16:30`` ).
         :param preferred_maintenance_window: The weekly time range during which system maintenance can occur for the database, formatted as follows: ``ddd:hh24:mi-ddd:hh24:mi`` . For example, ``Tue:17:00-Tue:17:30`` .
         :param publicly_accessible: A Boolean value indicating whether the database is accessible to anyone on the internet.
@@ -3911,7 +3911,7 @@ class CfnDatabaseProps:
         :param availability_zone: The Availability Zone for the database.
         :param backup_retention: A Boolean value indicating whether automated backup retention is enabled for the database. Data Import Mode is enabled when ``BackupRetention`` is set to ``false`` , and is disabled when ``BackupRetention`` is set to ``true`` .
         :param ca_certificate_identifier: The certificate associated with the database.
-        :param master_user_password: The password for the primary user of the database. The password can include any printable ASCII character except the following: /, ", or
+        :param master_user_password: The password for the primary user of the database. The password can include any printable ASCII character except the following: /, ", or @. It cannot contain spaces. .. epigraph:: The ``MasterUserPassword`` and ``RotateMasterUserPassword`` parameters cannot be used together in the same template. *MySQL* Constraints: Must contain 8-41 characters. *PostgreSQL* Constraints: Must contain 8-128 characters.
         :param preferred_backup_window: The daily time range during which automated backups are created for the database (for example, ``16:00-16:30`` ).
         :param preferred_maintenance_window: The weekly time range during which system maintenance can occur for the database, formatted as follows: ``ddd:hh24:mi-ddd:hh24:mi`` . For example, ``Tue:17:00-Tue:17:30`` .
         :param publicly_accessible: A Boolean value indicating whether the database is accessible to anyone on the internet.
@@ -4137,15 +4137,10 @@ class CfnDatabaseProps:
     def master_user_password(self) -> typing.Optional[builtins.str]:
         '''The password for the primary user of the database.
 
-        The password can include any printable ASCII character except the following: /, ", or
-
-        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-lightsail-database.html#cfn-lightsail-database-masteruserpassword
-        ::
-
-        . It cannot contain spaces.
+        The password can include any printable ASCII character except the following: /, ", or @. It cannot contain spaces.
         .. epigraph::
 
-        The ``MasterUserPassword`` and ``RotateMasterUserPassword`` parameters cannot be used together in the same template.
+           The ``MasterUserPassword`` and ``RotateMasterUserPassword`` parameters cannot be used together in the same template.
 
         *MySQL*
 
@@ -4154,6 +4149,8 @@ class CfnDatabaseProps:
         *PostgreSQL*
 
         Constraints: Must contain 8-128 characters.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-lightsail-database.html#cfn-lightsail-database-masteruserpassword
         '''
         result = self._values.get("master_user_password")
         return typing.cast(typing.Optional[builtins.str], result)

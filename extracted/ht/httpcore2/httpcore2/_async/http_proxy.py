@@ -12,12 +12,13 @@ from .._models import (
     Origin,
     Request,
     Response,
+    bracket_ipv6,
     enforce_bytes,
     enforce_headers,
     enforce_url,
 )
 from .._ssl import default_ssl_context
-from .._synchronization import AsyncLock
+from .._synchronization import AsyncLock, AsyncShieldCancellation
 from .._trace import Trace
 from .._types import SOCKET_OPTION, HeadersAsMapping, HeadersAsSequence
 from .connection import AsyncHTTPConnection
@@ -279,7 +280,7 @@ class AsyncTunnelHTTPConnection(AsyncConnectionInterface):
 
         async with self._connect_lock:
             if not self._connected:
-                target = b"%b:%d" % (self._remote_origin.host, self._remote_origin.port)
+                target = b"%b:%d" % (bracket_ipv6(self._remote_origin.host), self._remote_origin.port)
 
                 connect_url = URL(
                     scheme=self._proxy_origin.scheme,
@@ -315,11 +316,16 @@ class AsyncTunnelHTTPConnection(AsyncConnectionInterface):
                 server_hostname = request.extensions.get("sni_hostname") or self._remote_origin.host.decode("ascii")
                 kwargs = {
                     "ssl_context": ssl_context,
-                    "server_hostname": server_hostname,
+                    "server_hostname": server_hostname.removesuffix("."),
                     "timeout": timeout,
                 }
                 async with Trace("start_tls", logger, request, kwargs) as trace:
-                    stream = await stream.start_tls(**kwargs)
+                    try:
+                        stream = await stream.start_tls(**kwargs)
+                    except BaseException:
+                        with AsyncShieldCancellation():
+                            await self._connection.aclose()
+                        raise
                     trace.return_value = stream
 
                 # Determine if we should be using HTTP/1.1 or HTTP/2

@@ -22,6 +22,7 @@
 #include "templ_common.h"
 #include "array_assign.h"
 #include "dtype_traversal.h"
+#include "npy_pycompat.h"
 
 
 /* Internal helper functions private to this file */
@@ -196,6 +197,7 @@ NpyIter_AdvancedNew(int nop, PyArrayObject **op_in, npy_uint32 flags,
     iter = (NpyIter*)
                 PyMem_Malloc(NIT_SIZEOF_ITERATOR(itflags, ndim, nop));
     if (iter == NULL) {
+        PyErr_NoMemory();
         return NULL;
     }
 
@@ -573,7 +575,7 @@ NpyIter_Copy(NpyIter *iter)
                 }
                 else {
                     itemsize = dtypes[iop]->elsize;
-                    buffers[iop] = PyArray_malloc(itemsize*buffersize);
+                    buffers[iop] = PyMem_RawMalloc(itemsize*buffersize);
                     if (buffers[iop] == NULL) {
                         out_of_memory = 1;
                     }
@@ -691,7 +693,7 @@ NpyIter_Deallocate(NpyIter *iter)
         /* buffers */
         buffers = NBF_BUFFERS(bufferdata);
         for (iop = 0; iop < nop; ++iop, ++buffers) {
-            PyArray_free(*buffers);
+            PyMem_RawFree(*buffers);
         }
 
         NpyIter_TransferInfo *transferinfo = NBF_TRANSFERINFO(bufferdata);

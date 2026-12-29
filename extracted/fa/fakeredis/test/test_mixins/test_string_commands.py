@@ -1,3 +1,4 @@
+import hashlib
 import time
 from datetime import timedelta
 
@@ -9,7 +10,7 @@ from fakeredis._helpers import current_time
 from fakeredis._typing import ClientType
 
 from .. import testtools
-from ..testtools import raw_command, resp_conversion
+from ..testtools import RESPONSE_ERRORS, raw_command, resp_conversion
 
 
 def test_append(r: ClientType):
@@ -208,6 +209,13 @@ def test_mset_with_no_keys(r: ClientType):
     with pytest.raises(Exception) as ctx:
         r.mset({})
     assert isinstance(ctx.value, (redis.ResponseError, valkey.ResponseError))
+
+
+@pytest.mark.parametrize("command", ["MSET", "MSETNX"])
+def test_mset_with_a_key_without_a_value(r: ClientType, command: str):
+    with pytest.raises(RESPONSE_ERRORS, match="(?i)^wrong number of arguments for '?mset"):
+        raw_command(r, command, "foo", "one", "bar")
+    assert r.exists("foo") == 0
 
 
 def test_mset(r: ClientType):
@@ -600,3 +608,60 @@ def test_lcs_idx_match_ranges(r: ClientType):
     assert r.lcs("key1", "key2", idx=True, withmatchlen=True) == resp_conversion(
         r, {b"len": 2, b"matches": matches}, [b"matches", matches, b"len", 2]
     )
+
+
+@pytest.mark.unsupported_server_types("dragonfly", "kividb")
+@pytest.mark.parametrize("count", [0, 1, 100, 2000])
+def test_hyperloglog_is_a_string(r: ClientType, count: int):
+    r.execute_command("PFADD", "h", *(f"element-{i}" for i in range(count)))
+    value = r.get("h")
+    # The highest bit of the cached count says that it is out of date
+    registers = value[16:]
+    assert value[:4] == b"HYLL"
+    assert (
+        hashlib.sha1(registers).hexdigest()
+        == {
+            0: "eb99f41f6592620287cfc309b2ddb3aa605643dc",
+            1: "c44769f26666c7660a98ac08843d69b45d2e8b89",
+            100: "0ae6669a1e3dfd0639723a2b0debee7aa4ae8dfb",
+            2000: "2432794f286f69099803118c153c46d7e43fade2",
+        }[count]
+    )
+    assert r.strlen("h") == len(value)
+    assert r.getrange("h", 0, 3) == b"HYLL"
+    assert r.mget("h", "missing") == [value, None]
+    assert r.set("h", "new", get=True) == value
+
+
+@pytest.mark.unsupported_server_types("dragonfly", "kividb")
+def test_hyperloglog_string_commands_keep_the_hyperloglog(r: ClientType):
+    r.pfadd("h", "a", "b")
+    r.expire("h", 100)
+    r.get("h")
+    assert r.pfcount("h") == 2
+    assert r.pfadd("h", "c") == 1
+    assert r.pfcount("h") == 3
+    assert r.ttl("h") > 0
+    r.getex("h", persist=True)
+    assert r.ttl("h") == -1
+    assert r.pfcount("h") == 3
+    assert r.getdel("h")[:4] == b"HYLL"
+    assert r.exists("h") == 0
+
+
+@pytest.mark.unsupported_server_types("dragonfly", "kividb")
+def test_string_is_not_a_hyperloglog(r: ClientType):
+    r.set("s", "value")
+    r.pfadd("h", "a")
+    r.setrange("h", 0, "X")
+    for key in ("s", "h"):
+        with pytest.raises(RESPONSE_ERRORS, match="Key is not a valid HyperLogLog string value"):
+            r.pfadd(key, "a")
+        with pytest.raises(RESPONSE_ERRORS, match="Key is not a valid HyperLogLog string value"):
+            r.pfcount(key)
+
+
+def test_psetex_keeps_milliseconds(r: ClientType):
+    r.psetex("foo", 900, "bar")
+    assert r.get("foo") == b"bar"
+    assert 500 < r.pttl("foo") <= 900

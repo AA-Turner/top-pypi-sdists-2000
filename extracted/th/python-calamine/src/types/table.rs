@@ -55,15 +55,23 @@ impl CalamineTable {
         self.range.end()
     }
 
-    fn to_python(slf: PyRef<'_, Self>) -> PyResult<Bound<'_, PyList>> {
+    #[pyo3(signature = (*, preserve_errors=false, empty_as_none=false))]
+    fn to_python(
+        slf: PyRef<'_, Self>,
+        preserve_errors: bool,
+        empty_as_none: bool,
+    ) -> PyResult<Bound<'_, PyList>> {
         let range = Arc::clone(&slf.range);
 
         let py_list = PyList::empty(slf.py());
 
         for row in range.rows() {
-            let py_row = PyList::new(slf.py(), row.iter().map(<&Data as Into<CellValue>>::into))?;
-
-            py_list.append(py_row)?;
+            py_list.append(CellValue::row(
+                slf.py(),
+                row.iter(),
+                preserve_errors,
+                empty_as_none,
+            )?)?;
         }
 
         Ok(py_list)

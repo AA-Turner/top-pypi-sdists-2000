@@ -287,7 +287,7 @@ cdef class Connection:
         :meta private:
         """
         def __get__(self):
-            if self.conn == None:
+            if self.conn is None:
                 raise InterfaceError('Connection is closed.')
             return self.conn
 
@@ -308,6 +308,28 @@ cdef class Connection:
             if val < 0:
                 raise ValueError("The 'arraysize' attribute must be >= 0.")
             self._arraysize = val
+
+    property server_side_params:
+        """bool: Whether query parameters are sent separately from the SQL text.
+
+        It is the *server_side_params* argument of :func:`connect` and applies to
+        all cursors of the connection, for the queries sent after it is set.
+        Read/write.
+
+        Raises:
+            InterfaceError: The connection is closed, or it is set to true and the
+                connection uses a TDS version below 7.2.
+
+        .. versionadded:: 2.5.1
+        """
+        def __get__(self):
+            return self._conn.server_side_params
+
+        def __set__(self, value):
+            try:
+                self._conn.server_side_params = value
+            except _mssql.MSSQLDriverException, e:
+                raise InterfaceError(e.args[0])
 
     def __init__(self, conn, as_dict, autocommit, arraysize=1):
         self.conn = conn
@@ -513,6 +535,8 @@ cdef class Connection:
             ValueError: A temporal value is out of range or not a whole minute
                 for ``SMALLDATETIME``, or a row has more values than *column_ids*.
             ProgrammingError: The columns of the table cannot be determined.
+            _mssql.MSSQLDriverException: A value cannot be converted, for example a
+                ``Decimal`` that is not finite or has more than 38 digits.
             _mssql.MSSQLDatabaseException: The server rejected the data.
 
         .. versionadded:: 2.2.0
@@ -643,10 +667,25 @@ cdef class Cursor:
         ``None`` if the previous operation did not insert a row into a table with
         an identity column.
 
+        If :attr:`Connection.server_side_params` is true, it is also ``None`` if
+        the query runs ``RETURN``, or if another query is run before the rows
+        returned by the ``INSERT`` are read.
+
         A pymssql extension to the DB-API 2.0.
+
+        Raises:
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed.
+            OperationalError: The server reported an error. Reading the value can
+                read the remaining results of the query.
         """
         def __get__(self):
-            return self.conn.conn.identity
+            try:
+                return self._source._conn.identity
+            except _mssql.MSSQLDatabaseException, e:
+                raise _database_error(OperationalError, e)
+            except _mssql.MSSQLDriverException, e:
+                raise InterfaceError, e.args[0]
 
     property rowcount:
         """int: The number of rows affected by the last operation.
@@ -714,7 +753,7 @@ cdef class Cursor:
         :meta private:
         """
         def __get__(self):
-            if self.conn == None:
+            if self.conn is None:
                 raise InterfaceError('Cursor is closed.')
             return self.conn
 
@@ -861,6 +900,9 @@ cdef class Cursor:
         With *params*, placeholders inside string literals, quoted names and
         comments are left alone, so ``LIKE '%summary%'`` works there too.
 
+        The values are quoted and put into the SQL text or, if
+        :attr:`Connection.server_side_params` is true, sent separately from it.
+
         You must call :meth:`Connection.commit` after ``execute()`` or your data
         will not be persisted in the database, unless autocommit is on (see
         :meth:`Connection.autocommit`). This behaviour is required by DB-API; if
@@ -918,6 +960,10 @@ cdef class Cursor:
         string reach :attr:`_mssql.MSSQLConnection.max_query_size` (by default the
         server's batch limit for the connection's packet size).
 
+        If :attr:`Connection.server_side_params` is true, the values are not put into
+        the string. The size then includes the values and the declarations of the
+        parameters, and a batch has at most 2097 parameters.
+
         If *operation* is a ``SELECT`` query, all results except the result of the
         last batch are discarded.
 
@@ -933,7 +979,8 @@ cdef class Cursor:
                 affected rows; otherwise :attr:`rowcount` is -1.
 
         Raises:
-            InterfaceError: The cursor or its connection is closed.
+            InterfaceError: The cursor or its connection is closed, or the driver
+                failed.
             _mssql.MSSQLDatabaseException: The server reported an error and
                 *batch_size* is not 1. With *batch_size* 1 the exceptions of
                 :meth:`execute` are raised.
@@ -952,8 +999,11 @@ cdef class Cursor:
                 rownumber += self._rownumber
             self._rownumber = rownumber
         else:
-            self._source._conn.executemany(operation, seq_of_parameters, batch_size)
-            self.description = self._source._conn.get_header()
+            try:
+                self._source._conn.executemany(operation, seq_of_parameters, batch_size)
+                self.description = self._source._conn.get_header()
+            except _mssql.MSSQLDriverException, e:
+                raise InterfaceError, e.args[0]
 
     def nextset(self):
         """Skip to the next result set.
@@ -990,14 +1040,23 @@ cdef class Cursor:
 
     cdef getrow(self):
         """
-        Helper method used by fetchone and fetchmany to fetch and handle
+        Helper method used by fetchone and __next__ to fetch and handle
         converting the row if as_dict = True.
         """
-        row_format = _mssql.ROW_FORMAT_DICT if self.as_dict else _mssql.ROW_FORMAT_TUPLE
-        row = next(self._source._conn.get_iterator(row_format))
+        cdef _mssql.MSSQLConnection conn = self._source._conn
         if not self.as_dict:
-            return row
-        return row2dict(row)
+            return conn.next_row(_mssql.ROW_FORMAT_TUPLE)
+        return row2dict(conn.next_row(_mssql.ROW_FORMAT_DICT))
+
+    cdef list getrows(self, Py_ssize_t limit):
+        """
+        Helper method used by fetchmany and fetchall. Returns at most limit rows,
+        or all if it is negative. Fewer rows mean that there are no more.
+        """
+        cdef _mssql.MSSQLConnection conn = self._source._conn
+        if not self.as_dict:
+            return conn.fetch_rows(limit, _mssql.ROW_FORMAT_TUPLE)
+        return [row2dict(row) for row in conn.fetch_rows(limit, _mssql.ROW_FORMAT_DICT)]
 
     def fetchone(self):
         """Fetch the next row of the current result set.
@@ -1046,6 +1105,8 @@ cdef class Cursor:
             InterfaceError: The cursor or its connection is closed, or the driver
                 failed.
         """
+        cdef Py_ssize_t limit
+
         if self.description is None:
             raise OperationalError('Statement not executed or executed statement has no resultset')
 
@@ -1053,15 +1114,14 @@ cdef class Cursor:
             size = self.arraysize
         else:
             self.arraysize = size
+        limit = size
+        if limit <= 0:
+            return []
 
         try:
-            rows = []
-            for i in xrange(size):
-                try:
-                    rows.append(self.getrow())
-                except StopIteration:
-                    self._rownumber = self._source._conn.rows_affected
-                    break
+            rows = self.getrows(limit)
+            if len(rows) < limit:
+                self._rownumber = self._source._conn.rows_affected
             return rows
         except _mssql.MSSQLDatabaseException, e:
             raise _database_error(OperationalError, e)
@@ -1086,12 +1146,7 @@ cdef class Cursor:
             raise OperationalError('Statement not executed or executed statement has no resultset')
 
         try:
-            rows = []
-            while True:
-                try:
-                    rows.append(self.getrow())
-                except StopIteration:
-                    break
+            rows = self.getrows(-1)
             self._rownumber = self._source._conn.rows_affected
             return rows
         except _mssql.MSSQLDatabaseException, e:
@@ -1137,7 +1192,7 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         host='', appname=None, port='1433', encryption=None, read_only=False,
         conn_properties=None, autocommit=False, tds_version=None,
         use_datetime2=False,
-        arraysize=1, packet_size=None):
+        arraysize=1, packet_size=None, server_side_params=False):
     r"""Open a connection to the database.
 
     In most cases you will want to pass keyword arguments rather than positional
@@ -1182,17 +1237,26 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         port (str): The TCP port to use to connect to the server.
         encryption (str): Whether to encrypt the connection; supported for
             Microsoft servers. Possible values are ``'off'`` (disable encryption),
-            ``'request'`` (encrypt the login if the server supports it) and
-            ``'require'`` (encrypt everything, or fail to connect). With
-            ``'request'`` queries and results are **not** encrypted, unless the
-            server requires encryption. ``'default'`` selects the FreeTDS default,
-            which is ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
-            When ``None``, the FreeTDS configuration (e.g. ``freetds.conf``)
-            applies. The setting applies to this connection only and does not
+            ``'request'`` (encrypt the login if the server supports it),
+            ``'require'`` (encrypt everything, or fail to connect) and
+            ``'strict'`` (as ``'require'``, but with TDS 8.0 and a checked
+            certificate). With ``'request'`` queries and results are **not**
+            encrypted, unless the server requires encryption.
+            When ``None`` or ``'default'``, the FreeTDS configuration (e.g.
+            ``freetds.conf``) applies. If it does not set ``encryption``, FreeTDS
+            uses ``'request'`` for TDS 7.1 and later and ``'off'`` otherwise.
+            The setting applies to this connection only and does not
             require ``encryption`` in ``freetds.conf``.
             The certificate of the server is **not** checked, even with
-            ``'require'``, unless ``ca file`` is set in ``freetds.conf``; see the
-            :doc:`FAQ </faq>`.
+            ``'require'``, unless ``ca file`` is set in ``freetds.conf``. With
+            ``'strict'`` it is always checked, by default against the CA
+            certificates of the system. It must also match the host name, unless
+            ``check certificate hostname`` is off in ``freetds.conf``. The whole
+            connection is encrypted from its first byte. This needs SQL Server 2022
+            or newer; see the :doc:`FAQ </faq>`.
+            ``tds version = 8.0`` in ``freetds.conf`` turns on strict encryption
+            as well, whatever is given here, even ``'off'``, unless *tds_version*
+            is given, which overrides it.
         read_only (bool): Tell the server that only read-only queries will be
             sent. Supported from SQL Server 2012.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
@@ -1202,6 +1266,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
             default) a transaction is started right away.
         tds_version (str): TDS protocol version to use, e.g. ``'7.4'``. When
             ``None`` (the default), the version configured in FreeTDS is used.
+            ``encryption='strict'`` always uses TDS 8.0. Without it ``'8.0'``
+            means ``'7.1'``.
         use_datetime2 (bool): Whether :class:`datetime.datetime` query
             parameters are sent with microseconds, as ``DATETIME2`` accepts,
             instead of milliseconds, as ``DATETIME`` accepts. See
@@ -1218,6 +1284,13 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         arraysize (int): The number of rows that
             :meth:`Cursor.fetchmany` fetches at a time by default. See
             :attr:`Connection.arraysize`.
+        server_side_params (bool): Whether the parameters of a query are sent
+            separately from the SQL text, through ``sp_executesql``, so that the
+            server never reads them as SQL. When ``False`` (the default), pymssql
+            quotes the values and puts them into the SQL text. It needs TDS 7.2 or
+            later. Some queries behave differently with it; see the
+            :doc:`examples </pymssql_examples>`. It can be changed later with
+            :attr:`Connection.server_side_params`.
 
     Returns:
         Connection: The new connection.
@@ -1226,7 +1299,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
         OperationalError: The server reported an error while connecting, or the
             first transaction could not be started.
         InterfaceError: The driver failed, e.g. DB-Library could not set up the
-            login, or the connection failed and the server gave no error message.
+            login, the connection failed and the server gave no error message, or
+            *server_side_params* is true and the TDS version is below 7.2.
         ValueError: *encryption* is not one of the supported values, or
             *packet_size* is out of range.
 
@@ -1260,6 +1334,12 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
 
     .. versionadded:: 2.4.9
         The *packet_size* parameter.
+
+    .. versionchanged:: 2.5.1
+        *encryption* accepts ``'strict'``.
+
+    .. versionadded:: 2.5.1
+        The *server_side_params* parameter.
     """
 
     # set the login timeout
@@ -1287,7 +1367,8 @@ def connect(server='.', user=None, password=None, database='', timeout=0,
                               read_only=read_only,
                               use_datetime2=use_datetime2,
                               conn_properties=conn_properties,
-                              packet_size=packet_size)
+                              packet_size=packet_size,
+                              server_side_params=server_side_params)
 
     except _mssql.MSSQLDatabaseException, e:
         raise _database_error(OperationalError, e, e.args)

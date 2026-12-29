@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: pikepdf
-Version: 10.19.0
+Version: 10.20.0
 Summary: Read, write, repair, and transform PDFs in Python, powered by qpdf
 Keywords: PDF
 Author-Email: "James R. Barlow" <james@purplerock.ca>
@@ -10,12 +10,14 @@ License-File: third-party-licenses/CC-BY-4.0-veraPDF.txt
 License-File: third-party-licenses/GCC-exception-3.1.txt
 License-File: third-party-licenses/GPL-3.0.txt
 License-File: third-party-licenses/README.md
+License-File: third-party-licenses/hayro.txt
 License-File: third-party-licenses/libjpeg-turbo-README.ijg.txt
 License-File: third-party-licenses/libjpeg-turbo.txt
 License-File: third-party-licenses/microsoft-visual-cpp-runtime.txt
 License-File: third-party-licenses/openssl.txt
 License-File: third-party-licenses/pdfminer.six.txt
 License-File: third-party-licenses/qpdf.txt
+License-File: third-party-licenses/rust-std.txt
 License-File: third-party-licenses/sRGB-icc-profile.txt
 License-File: third-party-licenses/zlib.txt
 Classifier: Development Status :: 5 - Production/Stable

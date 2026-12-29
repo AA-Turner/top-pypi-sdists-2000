@@ -10563,7 +10563,7 @@ class DataFormatConversionProps:
         :param input_format: The input format to convert from for record format conversion.
         :param output_format: The output format to convert to for record format conversion.
         :param schema_configuration: The schema configuration to use in converting the input format to output format.
-        :param enabled: Whether data format conversion is enabled or not. Default: ``true``
+        :param enabled: Whether data format conversion is enabled or not. Default: true
 
         :see: https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html
         :exampleMetadata: infused
@@ -10620,7 +10620,7 @@ class DataFormatConversionProps:
     def enabled(self) -> typing.Optional[builtins.bool]:
         '''Whether data format conversion is enabled or not.
 
-        :default: ``true``
+        :default: true
         '''
         result = self._values.get("enabled")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -14174,7 +14174,7 @@ class MetadataExtractionProcessor(
                 firehose.MetadataExtractionProcessor.jq16({
                     "customer_id": ".customer_id",
                     "device": ".type.device",
-                    "year": ".event_timestamp|strftime(\"%Y\")"
+                    "year": ".event_timestamp|strftime(\\"%Y\\")"
                 })
             ],
             data_output_prefix="!{partitionKeyFromQuery:year}/!{partitionKeyFromQuery:device}/!{partitionKeyFromQuery:customer_id}/"
@@ -14350,8 +14350,8 @@ class OpenXJsonInputFormat(
     ) -> None:
         '''
         :param column_to_json_key_mappings: Maps column names to JSON keys that aren't identical to the column names. This is useful when the JSON contains keys that are Hive keywords. For example, ``timestamp`` is a Hive keyword. If you have a JSON key named ``timestamp``, set this parameter to ``{"ts": "timestamp"}`` to map this key to a column named ``ts`` Default: JSON keys are not renamed
-        :param convert_dots_in_json_keys_to_underscores: When set to ``true``, specifies that the names of the keys include dots and that you want Firehose to replace them with underscores. This is useful because Apache Hive does not allow dots in column names. For example, if the JSON contains a key whose name is "a.b", you can define the column name to be "a_b" when using this option. Default: ``false``
-        :param lowercase_column_names: Whether the JSON keys should be lowercased when written as column names. Default: ``true``
+        :param convert_dots_in_json_keys_to_underscores: When set to ``true``, specifies that the names of the keys include dots and that you want Firehose to replace them with underscores. This is useful because Apache Hive does not allow dots in column names. For example, if the JSON contains a key whose name is "a.b", you can define the column name to be "a_b" when using this option. Default: false
+        :param lowercase_column_names: Whether the JSON keys should be lowercased when written as column names. Default: true
         '''
         props = OpenXJsonInputFormatProps(
             column_to_json_key_mappings=column_to_json_key_mappings,
@@ -14395,8 +14395,8 @@ class OpenXJsonInputFormatProps:
         '''Props for OpenX JSON input format for data record format conversion.
 
         :param column_to_json_key_mappings: Maps column names to JSON keys that aren't identical to the column names. This is useful when the JSON contains keys that are Hive keywords. For example, ``timestamp`` is a Hive keyword. If you have a JSON key named ``timestamp``, set this parameter to ``{"ts": "timestamp"}`` to map this key to a column named ``ts`` Default: JSON keys are not renamed
-        :param convert_dots_in_json_keys_to_underscores: When set to ``true``, specifies that the names of the keys include dots and that you want Firehose to replace them with underscores. This is useful because Apache Hive does not allow dots in column names. For example, if the JSON contains a key whose name is "a.b", you can define the column name to be "a_b" when using this option. Default: ``false``
-        :param lowercase_column_names: Whether the JSON keys should be lowercased when written as column names. Default: ``true``
+        :param convert_dots_in_json_keys_to_underscores: When set to ``true``, specifies that the names of the keys include dots and that you want Firehose to replace them with underscores. This is useful because Apache Hive does not allow dots in column names. For example, if the JSON contains a key whose name is "a.b", you can define the column name to be "a_b" when using this option. Default: false
+        :param lowercase_column_names: Whether the JSON keys should be lowercased when written as column names. Default: true
 
         :exampleMetadata: infused
 
@@ -14444,7 +14444,7 @@ class OpenXJsonInputFormatProps:
         This is useful because Apache Hive does not allow dots in column names.
         For example, if the JSON contains a key whose name is "a.b", you can define the column name to be "a_b" when using this option.
 
-        :default: ``false``
+        :default: false
         '''
         result = self._values.get("convert_dots_in_json_keys_to_underscores")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -14453,7 +14453,7 @@ class OpenXJsonInputFormatProps:
     def lowercase_column_names(self) -> typing.Optional[builtins.bool]:
         '''Whether the JSON keys should be lowercased when written as column names.
 
-        :default: ``true``
+        :default: true
         '''
         result = self._values.get("lowercase_column_names")
         return typing.cast(typing.Optional[builtins.bool], result)
@@ -14605,16 +14605,16 @@ class OrcOutputFormat(
         stripe_size: typing.Optional["_aws_cdk_0cae9daa.Size"] = None,
     ) -> None:
         '''
-        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Default: ``Size.mebibytes(256)``
+        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Must be at least 64 MiB. Default: Size.mebibytes(256)
         :param bloom_filter_columns: The column names for which you want Firehose to create bloom filters. Default: no bloom filters are created
-        :param bloom_filter_false_positive_probability: The Bloom filter false positive probability (FPP). The lower the FPP, the bigger the bloom filter. Default: ``0.05``
-        :param compression: The compression code to use over data blocks. The possible values are ``NONE`` , ``SNAPPY`` , and ``ZLIB``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ``SNAPPY``
-        :param dictionary_key_threshold: Determines whether dictionary encoding should be applied to a column. If the number of distinct keys (unique values) in a column exceeds this fraction of the total non-null rows in that column, dictionary encoding will be turned off for that specific column. To turn off dictionary encoding, set this threshold to 0. To always use dictionary encoding, set this threshold to 1. Default: ``0.8``
-        :param enable_padding: Set this to ``true`` to indicate that you want stripes to be padded to the HDFS block boundaries. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: ``false``
-        :param format_version: The version of the ORC format to write. The possible values are ``V0_11`` and ``V0_12``. Default: ``V0_12``
+        :param bloom_filter_false_positive_probability: The Bloom filter false positive probability (FPP). The lower the FPP, the bigger the bloom filter. Must be between 0 and 1. Default: 0.05
+        :param compression: The compression code to use over data blocks. The possible values are ``NONE`` , ``SNAPPY`` , and ``ZLIB``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: OrcCompression.SNAPPY
+        :param dictionary_key_threshold: Determines whether dictionary encoding should be applied to a column. If the number of distinct keys (unique values) in a column exceeds this fraction of the total non-null rows in that column, dictionary encoding will be turned off for that specific column. To turn off dictionary encoding, set this threshold to 0. To always use dictionary encoding, set this threshold to 1. Must be between 0 and 1. Default: 0.8
+        :param enable_padding: Set this to ``true`` to indicate that you want stripes to be padded to the HDFS block boundaries. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: false
+        :param format_version: The version of the ORC format to write. The possible values are ``V0_11`` and ``V0_12``. Default: OrcFormatVersion.V0_12
         :param padding_tolerance: A number between 0 and 1 that defines the tolerance for block padding as a decimal fraction of stripe size. The default value is 0.05, which means 5 percent of stripe size. For the default values of 64 MiB ORC stripes and 256 MiB HDFS blocks, the default block padding tolerance of 5 percent reserves a maximum of 3.2 MiB for padding within the 256 MiB block. In such a case, if the available size within the block is more than 3.2 MiB, a new, smaller stripe is inserted to fit within that space. This ensures that no stripe crosses block boundaries and causes remote reads within a node-local task. Kinesis Data Firehose ignores this parameter when ``EnablePadding`` is ``false`` . Default: ``0.05`` if ``enablePadding`` is ``true``
-        :param row_index_stride: The number of rows between index entries. Default: 10000
-        :param stripe_size: The number of bytes in each stripe. The default is 64 MiB and the minimum is 8 MiB. Default: ``Size.mebibytes(64)``
+        :param row_index_stride: The number of rows between index entries. Must be at least 1000. Default: 10000
+        :param stripe_size: The number of bytes in each stripe. The default is 64 MiB and the minimum is 8 MiB. Default: Size.mebibytes(64)
         '''
         props = OrcOutputFormatProps(
             block_size=block_size,
@@ -14678,16 +14678,16 @@ class OrcOutputFormatProps:
     ) -> None:
         '''Props for ORC output format for data record format conversion.
 
-        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Default: ``Size.mebibytes(256)``
+        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Must be at least 64 MiB. Default: Size.mebibytes(256)
         :param bloom_filter_columns: The column names for which you want Firehose to create bloom filters. Default: no bloom filters are created
-        :param bloom_filter_false_positive_probability: The Bloom filter false positive probability (FPP). The lower the FPP, the bigger the bloom filter. Default: ``0.05``
-        :param compression: The compression code to use over data blocks. The possible values are ``NONE`` , ``SNAPPY`` , and ``ZLIB``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ``SNAPPY``
-        :param dictionary_key_threshold: Determines whether dictionary encoding should be applied to a column. If the number of distinct keys (unique values) in a column exceeds this fraction of the total non-null rows in that column, dictionary encoding will be turned off for that specific column. To turn off dictionary encoding, set this threshold to 0. To always use dictionary encoding, set this threshold to 1. Default: ``0.8``
-        :param enable_padding: Set this to ``true`` to indicate that you want stripes to be padded to the HDFS block boundaries. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: ``false``
-        :param format_version: The version of the ORC format to write. The possible values are ``V0_11`` and ``V0_12``. Default: ``V0_12``
+        :param bloom_filter_false_positive_probability: The Bloom filter false positive probability (FPP). The lower the FPP, the bigger the bloom filter. Must be between 0 and 1. Default: 0.05
+        :param compression: The compression code to use over data blocks. The possible values are ``NONE`` , ``SNAPPY`` , and ``ZLIB``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: OrcCompression.SNAPPY
+        :param dictionary_key_threshold: Determines whether dictionary encoding should be applied to a column. If the number of distinct keys (unique values) in a column exceeds this fraction of the total non-null rows in that column, dictionary encoding will be turned off for that specific column. To turn off dictionary encoding, set this threshold to 0. To always use dictionary encoding, set this threshold to 1. Must be between 0 and 1. Default: 0.8
+        :param enable_padding: Set this to ``true`` to indicate that you want stripes to be padded to the HDFS block boundaries. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: false
+        :param format_version: The version of the ORC format to write. The possible values are ``V0_11`` and ``V0_12``. Default: OrcFormatVersion.V0_12
         :param padding_tolerance: A number between 0 and 1 that defines the tolerance for block padding as a decimal fraction of stripe size. The default value is 0.05, which means 5 percent of stripe size. For the default values of 64 MiB ORC stripes and 256 MiB HDFS blocks, the default block padding tolerance of 5 percent reserves a maximum of 3.2 MiB for padding within the 256 MiB block. In such a case, if the available size within the block is more than 3.2 MiB, a new, smaller stripe is inserted to fit within that space. This ensures that no stripe crosses block boundaries and causes remote reads within a node-local task. Kinesis Data Firehose ignores this parameter when ``EnablePadding`` is ``false`` . Default: ``0.05`` if ``enablePadding`` is ``true``
-        :param row_index_stride: The number of rows between index entries. Default: 10000
-        :param stripe_size: The number of bytes in each stripe. The default is 64 MiB and the minimum is 8 MiB. Default: ``Size.mebibytes(64)``
+        :param row_index_stride: The number of rows between index entries. Must be at least 1000. Default: 10000
+        :param stripe_size: The number of bytes in each stripe. The default is 64 MiB and the minimum is 8 MiB. Default: Size.mebibytes(64)
 
         :exampleMetadata: infused
 
@@ -14747,9 +14747,9 @@ class OrcOutputFormatProps:
         This is useful if you intend to copy the data from Amazon S3 to HDFS before querying.
         Firehose uses this value for padding calculations.
 
-        :default: ``Size.mebibytes(256)``
+        Must be at least 64 MiB.
 
-        :minimum: ``Size.mebibytes(64)``
+        :default: Size.mebibytes(256)
         '''
         result = self._values.get("block_size")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Size"], result)
@@ -14771,11 +14771,11 @@ class OrcOutputFormatProps:
 
         The lower the FPP, the bigger the bloom filter.
 
-        :default: ``0.05``
+        Must be between 0 and 1.
+
+        :default: 0.05
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-bloomfilterfalsepositiveprobability
-        :maximum: ``1``
-        :minimum: ``0``
         '''
         result = self._values.get("bloom_filter_false_positive_probability")
         return typing.cast(typing.Optional[jsii.Number], result)
@@ -14788,7 +14788,7 @@ class OrcOutputFormatProps:
         Use ``SNAPPY`` for higher decompression speed.
         Use ``GZIP`` if the compression ratio is more important than speed.
 
-        :default: ``SNAPPY``
+        :default: OrcCompression.SNAPPY
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-compression
         '''
@@ -14803,11 +14803,11 @@ class OrcOutputFormatProps:
 
         To turn off dictionary encoding, set this threshold to 0. To always use dictionary encoding, set this threshold to 1.
 
-        :default: ``0.8``
+        Must be between 0 and 1.
+
+        :default: 0.8
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-dictionarykeythreshold
-        :maximum: ``1``
-        :minimum: ``0``
         '''
         result = self._values.get("dictionary_key_threshold")
         return typing.cast(typing.Optional[jsii.Number], result)
@@ -14818,7 +14818,7 @@ class OrcOutputFormatProps:
 
         This is useful if you intend to copy the data from Amazon S3 to HDFS before querying.
 
-        :default: ``false``
+        :default: false
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-enablepadding
         '''
@@ -14831,7 +14831,7 @@ class OrcOutputFormatProps:
 
         The possible values are ``V0_11`` and ``V0_12``.
 
-        :default: ``V0_12``
+        :default: OrcFormatVersion.V0_12
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-formatversion
         '''
@@ -14861,10 +14861,11 @@ class OrcOutputFormatProps:
     def row_index_stride(self) -> typing.Optional[jsii.Number]:
         '''The number of rows between index entries.
 
+        Must be at least 1000.
+
         :default: 10000
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-rowindexstride
-        :minimum: 1000
         '''
         result = self._values.get("row_index_stride")
         return typing.cast(typing.Optional[jsii.Number], result)
@@ -14875,10 +14876,9 @@ class OrcOutputFormatProps:
 
         The default is 64 MiB and the minimum is 8 MiB.
 
-        :default: ``Size.mebibytes(64)``
+        :default: Size.mebibytes(64)
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-orcserde.html#cfn-kinesisfirehose-deliverystream-orcserde-stripesizebytes
-        :minimum: ``Size.mebibytes(8)``
         '''
         result = self._values.get("stripe_size")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Size"], result)
@@ -15027,12 +15027,12 @@ class ParquetOutputFormat(
         writer_version: typing.Optional["ParquetWriterVersion"] = None,
     ) -> None:
         '''
-        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Default: ``Size.mebibytes(256)``
-        :param compression: The compression code to use over data blocks. The possible values are ``UNCOMPRESSED`` , ``SNAPPY`` , and ``GZIP``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ``SNAPPY``
-        :param enable_dictionary_compression: Indicates whether to enable dictionary compression. Default: ``false``
+        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Must be at least 64 MiB. Default: Size.mebibytes(256)
+        :param compression: The compression code to use over data blocks. The possible values are ``UNCOMPRESSED`` , ``SNAPPY`` , and ``GZIP``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ParquetCompression.SNAPPY
+        :param enable_dictionary_compression: Indicates whether to enable dictionary compression. Default: false
         :param max_padding: The maximum amount of padding to apply. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: no padding is applied
-        :param page_size: The Parquet page size. Column chunks are divided into pages. A page is conceptually an indivisible unit (in terms of compression and encoding). The minimum value is 64 KiB and the default is 1 MiB. Default: ``Size.mebibytes(1)``
-        :param writer_version: Indicates the version of Parquet to output. The possible values are ``V1`` and ``V2`` Default: ``V1``
+        :param page_size: The Parquet page size. Column chunks are divided into pages. A page is conceptually an indivisible unit (in terms of compression and encoding). The minimum value is 64 KiB and the default is 1 MiB. Default: Size.mebibytes(1)
+        :param writer_version: Indicates the version of Parquet to output. The possible values are ``V1`` and ``V2`` Default: ParquetWriterVersion.V1
         '''
         props = ParquetOutputFormatProps(
             block_size=block_size,
@@ -15084,12 +15084,12 @@ class ParquetOutputFormatProps:
     ) -> None:
         '''Props for Parquet output format for data record format conversion.
 
-        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Default: ``Size.mebibytes(256)``
-        :param compression: The compression code to use over data blocks. The possible values are ``UNCOMPRESSED`` , ``SNAPPY`` , and ``GZIP``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ``SNAPPY``
-        :param enable_dictionary_compression: Indicates whether to enable dictionary compression. Default: ``false``
+        :param block_size: The Hadoop Distributed File System (HDFS) block size. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Firehose uses this value for padding calculations. Must be at least 64 MiB. Default: Size.mebibytes(256)
+        :param compression: The compression code to use over data blocks. The possible values are ``UNCOMPRESSED`` , ``SNAPPY`` , and ``GZIP``. Use ``SNAPPY`` for higher decompression speed. Use ``GZIP`` if the compression ratio is more important than speed. Default: ParquetCompression.SNAPPY
+        :param enable_dictionary_compression: Indicates whether to enable dictionary compression. Default: false
         :param max_padding: The maximum amount of padding to apply. This is useful if you intend to copy the data from Amazon S3 to HDFS before querying. Default: no padding is applied
-        :param page_size: The Parquet page size. Column chunks are divided into pages. A page is conceptually an indivisible unit (in terms of compression and encoding). The minimum value is 64 KiB and the default is 1 MiB. Default: ``Size.mebibytes(1)``
-        :param writer_version: Indicates the version of Parquet to output. The possible values are ``V1`` and ``V2`` Default: ``V1``
+        :param page_size: The Parquet page size. Column chunks are divided into pages. A page is conceptually an indivisible unit (in terms of compression and encoding). The minimum value is 64 KiB and the default is 1 MiB. Default: Size.mebibytes(1)
+        :param writer_version: Indicates the version of Parquet to output. The possible values are ``V1`` and ``V2`` Default: ParquetWriterVersion.V1
 
         :exampleMetadata: infused
 
@@ -15133,9 +15133,9 @@ class ParquetOutputFormatProps:
         This is useful if you intend to copy the data from Amazon S3 to HDFS before querying.
         Firehose uses this value for padding calculations.
 
-        :default: ``Size.mebibytes(256)``
+        Must be at least 64 MiB.
 
-        :minimum: ``Size.mebibytes(64)``
+        :default: Size.mebibytes(256)
         '''
         result = self._values.get("block_size")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Size"], result)
@@ -15148,7 +15148,7 @@ class ParquetOutputFormatProps:
         Use ``SNAPPY`` for higher decompression speed.
         Use ``GZIP`` if the compression ratio is more important than speed.
 
-        :default: ``SNAPPY``
+        :default: ParquetCompression.SNAPPY
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-parquetserde.html#cfn-kinesisfirehose-deliverystream-parquetserde-compression
         '''
@@ -15159,7 +15159,7 @@ class ParquetOutputFormatProps:
     def enable_dictionary_compression(self) -> typing.Optional[builtins.bool]:
         '''Indicates whether to enable dictionary compression.
 
-        :default: ``false``
+        :default: false
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-parquetserde.html#cfn-kinesisfirehose-deliverystream-parquetserde-enabledictionarycompression
         '''
@@ -15185,10 +15185,9 @@ class ParquetOutputFormatProps:
 
         Column chunks are divided into pages. A page is conceptually an indivisible unit (in terms of compression and encoding). The minimum value is 64 KiB and the default is 1 MiB.
 
-        :default: ``Size.mebibytes(1)``
+        :default: Size.mebibytes(1)
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-parquetserde.html#cfn-kinesisfirehose-deliverystream-parquetserde-pagesizebytes
-        :minimum: ``Size.kibibytes(64)``
         '''
         result = self._values.get("page_size")
         return typing.cast(typing.Optional["_aws_cdk_0cae9daa.Size"], result)
@@ -15199,7 +15198,7 @@ class ParquetOutputFormatProps:
 
         The possible values are ``V1`` and ``V2``
 
-        :default: ``V1``
+        :default: ParquetWriterVersion.V1
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-parquetserde.html#cfn-kinesisfirehose-deliverystream-parquetserde-writerversion
         '''
@@ -15873,7 +15872,7 @@ class SchemaConfiguration(
 
         :param table: -
         :param region: The region of the database the table is in. Default: the region of the stack that contains the table reference is used
-        :param version_id: Specifies the table version for the output data schema. if set to ``LATEST``, Firehose uses the most recent table version. This means that any updates to the table are automatically picked up. Default: ``LATEST``
+        :param version_id: Specifies the table version for the output data schema. if set to ``LATEST``, Firehose uses the most recent table version. This means that any updates to the table are automatically picked up. Default: 'LATEST'
         '''
         if __debug__:
             type_hints = cached_type_hints(_typecheckingstub__16698efebf7812a619f54735d92a199e9f2be81de7b9a45a6b47a846ad97bb22)
@@ -15971,7 +15970,7 @@ class SchemaConfigurationFromCfnTableProps:
         '''Options for creating a Schema for record format conversion from a ``glue.CfnTable``.
 
         :param region: The region of the database the table is in. Default: the region of the stack that contains the table reference is used
-        :param version_id: Specifies the table version for the output data schema. if set to ``LATEST``, Firehose uses the most recent table version. This means that any updates to the table are automatically picked up. Default: ``LATEST``
+        :param version_id: Specifies the table version for the output data schema. if set to ``LATEST``, Firehose uses the most recent table version. This means that any updates to the table are automatically picked up. Default: 'LATEST'
 
         :exampleMetadata: fixture=_generated
 
@@ -16011,7 +16010,7 @@ class SchemaConfigurationFromCfnTableProps:
 
         if set to ``LATEST``, Firehose uses the most recent table version. This means that any updates to the table are automatically picked up.
 
-        :default: ``LATEST``
+        :default: 'LATEST'
 
         :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-kinesisfirehose-deliverystream-schemaconfiguration.html#cfn-kinesisfirehose-deliverystream-schemaconfiguration-versionid
         '''
@@ -16945,6 +16944,15 @@ class DisableLogging(
 
     def __init__(self) -> None:
         jsii.create(self.__class__, self, [])
+
+    @builtins.property
+    @jsii.member(jsii_name="logGroup")
+    def log_group(self) -> typing.Optional["_aws_logs_ab8ef8ce.ILogGroup"]:
+        '''The CloudWatch log group where log streams will be created to hold error logs.
+
+        :default: - if ``logging`` is set to ``true``, a log group will be created for you.
+        '''
+        return None
 
     @builtins.property
     @jsii.member(jsii_name="logging")

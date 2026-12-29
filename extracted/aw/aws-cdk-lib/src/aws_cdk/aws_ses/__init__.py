@@ -495,7 +495,7 @@ class AddHeaderActionConfig:
     def header_name(self) -> builtins.str:
         '''The name of the header that you want to add to the incoming message.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-addheaderaction.html#cfn-ses-receiptrule-addheaderaction-headername
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-addheaderaction.html#cfn-ses-receiptrule-addheaderaction-headername
         '''
         result = self._values.get("header_name")
         assert result is not None, "Required property 'header_name' is missing"
@@ -505,7 +505,7 @@ class AddHeaderActionConfig:
     def header_value(self) -> builtins.str:
         '''The content that you want to include in the header.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-addheaderaction.html#cfn-ses-receiptrule-addheaderaction-headervalue
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-addheaderaction.html#cfn-ses-receiptrule-addheaderaction-headervalue
         '''
         result = self._values.get("header_value")
         assert result is not None, "Required property 'header_value' is missing"
@@ -703,7 +703,7 @@ class BounceActionConfig:
     def message(self) -> builtins.str:
         '''Human-readable text to include in the bounce message.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-message
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-message
         '''
         result = self._values.get("message")
         assert result is not None, "Required property 'message' is missing"
@@ -715,7 +715,7 @@ class BounceActionConfig:
 
         This is the address that the bounce message is sent from.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-sender
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-sender
         '''
         result = self._values.get("sender")
         assert result is not None, "Required property 'sender' is missing"
@@ -725,7 +725,7 @@ class BounceActionConfig:
     def smtp_reply_code(self) -> builtins.str:
         '''The SMTP reply code, as defined by RFC 5321.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-smtpreplycode
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-smtpreplycode
         '''
         result = self._values.get("smtp_reply_code")
         assert result is not None, "Required property 'smtp_reply_code' is missing"
@@ -737,7 +737,7 @@ class BounceActionConfig:
 
         :default: - No status code.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-statuscode
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-statuscode
         '''
         result = self._values.get("status_code")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -748,7 +748,7 @@ class BounceActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-bounceaction.html#cfn-ses-receiptrule-bounceaction-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -8471,6 +8471,32 @@ class CfnMailManagerRuleSet(
                     replace_recipient=ses.CfnMailManagerRuleSet.ReplaceRecipientActionProperty(
                         replace_with=["replaceWith"]
                     ),
+                    reply=ses.CfnMailManagerRuleSet.ReplyActionProperty(
+                        engine=ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                            agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                                agent_harness_arn="agentHarnessArn",
+        
+                                # the properties below are optional
+                                harness_qualifier="harnessQualifier"
+                            ),
+                            agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                                agent_runtime_arn="agentRuntimeArn",
+        
+                                # the properties below are optional
+                                runtime_qualifier="runtimeQualifier"
+                            ),
+                            lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                                function_arn="functionArn"
+                            )
+                        ),
+                        from_email_address="fromEmailAddress",
+                        role_arn="roleArn",
+        
+                        # the properties below are optional
+                        action_failure_policy="actionFailurePolicy",
+                        configuration_set_name="configurationSetName",
+                        retry_time_minutes=123
+                    ),
                     send=ses.CfnMailManagerRuleSet.SendActionProperty(
                         role_arn="roleArn",
         
@@ -8904,6 +8930,152 @@ class CfnMailManagerRuleSet(
 
         def __repr__(self) -> str:
             return "AddHeaderActionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "agent_harness_arn": "agentHarnessArn",
+            "harness_qualifier": "harnessQualifier",
+        },
+    )
+    class AgentCoreHarnessReplyEngineProperty:
+        def __init__(
+            self,
+            *,
+            agent_harness_arn: builtins.str,
+            harness_qualifier: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param agent_harness_arn: 
+            :param harness_qualifier: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreharnessreplyengine.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ses as ses
+                
+                agent_core_harness_reply_engine_property = ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                    agent_harness_arn="agentHarnessArn",
+                
+                    # the properties below are optional
+                    harness_qualifier="harnessQualifier"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__c1dcdc1e2ec91cee3741c50d36a219e5ce0543e8bfac7c4759af8789b66e4d2f)
+                check_type(argname="argument agent_harness_arn", value=agent_harness_arn, expected_type=type_hints["agent_harness_arn"])
+                check_type(argname="argument harness_qualifier", value=harness_qualifier, expected_type=type_hints["harness_qualifier"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "agent_harness_arn": agent_harness_arn,
+            }
+            if harness_qualifier is not None:
+                self._values["harness_qualifier"] = harness_qualifier
+
+        @builtins.property
+        def agent_harness_arn(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreharnessreplyengine.html#cfn-ses-mailmanagerruleset-agentcoreharnessreplyengine-agentharnessarn
+            '''
+            result = self._values.get("agent_harness_arn")
+            assert result is not None, "Required property 'agent_harness_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def harness_qualifier(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreharnessreplyengine.html#cfn-ses-mailmanagerruleset-agentcoreharnessreplyengine-harnessqualifier
+            '''
+            result = self._values.get("harness_qualifier")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentCoreHarnessReplyEngineProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "agent_runtime_arn": "agentRuntimeArn",
+            "runtime_qualifier": "runtimeQualifier",
+        },
+    )
+    class AgentCoreRuntimeReplyEngineProperty:
+        def __init__(
+            self,
+            *,
+            agent_runtime_arn: builtins.str,
+            runtime_qualifier: typing.Optional[builtins.str] = None,
+        ) -> None:
+            '''
+            :param agent_runtime_arn: 
+            :param runtime_qualifier: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreruntimereplyengine.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ses as ses
+                
+                agent_core_runtime_reply_engine_property = ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                    agent_runtime_arn="agentRuntimeArn",
+                
+                    # the properties below are optional
+                    runtime_qualifier="runtimeQualifier"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5c319c2d54271b4a60eff9938bc0d9bee81c93f4337421b5b3359d19fe2e965a)
+                check_type(argname="argument agent_runtime_arn", value=agent_runtime_arn, expected_type=type_hints["agent_runtime_arn"])
+                check_type(argname="argument runtime_qualifier", value=runtime_qualifier, expected_type=type_hints["runtime_qualifier"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "agent_runtime_arn": agent_runtime_arn,
+            }
+            if runtime_qualifier is not None:
+                self._values["runtime_qualifier"] = runtime_qualifier
+
+        @builtins.property
+        def agent_runtime_arn(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreruntimereplyengine.html#cfn-ses-mailmanagerruleset-agentcoreruntimereplyengine-agentruntimearn
+            '''
+            result = self._values.get("agent_runtime_arn")
+            assert result is not None, "Required property 'agent_runtime_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def runtime_qualifier(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-agentcoreruntimereplyengine.html#cfn-ses-mailmanagerruleset-agentcoreruntimereplyengine-runtimequalifier
+            '''
+            result = self._values.get("runtime_qualifier")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "AgentCoreRuntimeReplyEngineProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -9533,6 +9705,56 @@ class CfnMailManagerRuleSet(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty",
+        jsii_struct_bases=[],
+        name_mapping={"function_arn": "functionArn"},
+    )
+    class LambdaReplyEngineProperty:
+        def __init__(self, *, function_arn: builtins.str) -> None:
+            '''
+            :param function_arn: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-lambdareplyengine.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ses as ses
+                
+                lambda_reply_engine_property = ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                    function_arn="functionArn"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__813b45efa5af665f5778453f467c84fdb2c6658b1f3502f33ee6bf45c48718c6)
+                check_type(argname="argument function_arn", value=function_arn, expected_type=type_hints["function_arn"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "function_arn": function_arn,
+            }
+
+        @builtins.property
+        def function_arn(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-lambdareplyengine.html#cfn-ses-mailmanagerruleset-lambdareplyengine-functionarn
+            '''
+            result = self._values.get("function_arn")
+            assert result is not None, "Required property 'function_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "LambdaReplyEngineProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.RelayActionProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -9684,6 +9906,260 @@ class CfnMailManagerRuleSet(
             )
 
     @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.ReplyActionProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "engine": "engine",
+            "from_email_address": "fromEmailAddress",
+            "role_arn": "roleArn",
+            "action_failure_policy": "actionFailurePolicy",
+            "configuration_set_name": "configurationSetName",
+            "retry_time_minutes": "retryTimeMinutes",
+        },
+    )
+    class ReplyActionProperty:
+        def __init__(
+            self,
+            *,
+            engine: typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.ReplyEngineProperty", typing.Dict[builtins.str, typing.Any]]],
+            from_email_address: builtins.str,
+            role_arn: builtins.str,
+            action_failure_policy: typing.Optional[builtins.str] = None,
+            configuration_set_name: typing.Optional[builtins.str] = None,
+            retry_time_minutes: typing.Optional[jsii.Number] = None,
+        ) -> None:
+            '''
+            :param engine: 
+            :param from_email_address: 
+            :param role_arn: 
+            :param action_failure_policy: 
+            :param configuration_set_name: 
+            :param retry_time_minutes: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ses as ses
+                
+                reply_action_property = ses.CfnMailManagerRuleSet.ReplyActionProperty(
+                    engine=ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                        agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                            agent_harness_arn="agentHarnessArn",
+                
+                            # the properties below are optional
+                            harness_qualifier="harnessQualifier"
+                        ),
+                        agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                            agent_runtime_arn="agentRuntimeArn",
+                
+                            # the properties below are optional
+                            runtime_qualifier="runtimeQualifier"
+                        ),
+                        lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                            function_arn="functionArn"
+                        )
+                    ),
+                    from_email_address="fromEmailAddress",
+                    role_arn="roleArn",
+                
+                    # the properties below are optional
+                    action_failure_policy="actionFailurePolicy",
+                    configuration_set_name="configurationSetName",
+                    retry_time_minutes=123
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__5c1c07d290b75155cb056e3c770d58a2ecc8f7300c14dace3d29b48bf537bb27)
+                check_type(argname="argument engine", value=engine, expected_type=type_hints["engine"])
+                check_type(argname="argument from_email_address", value=from_email_address, expected_type=type_hints["from_email_address"])
+                check_type(argname="argument role_arn", value=role_arn, expected_type=type_hints["role_arn"])
+                check_type(argname="argument action_failure_policy", value=action_failure_policy, expected_type=type_hints["action_failure_policy"])
+                check_type(argname="argument configuration_set_name", value=configuration_set_name, expected_type=type_hints["configuration_set_name"])
+                check_type(argname="argument retry_time_minutes", value=retry_time_minutes, expected_type=type_hints["retry_time_minutes"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "engine": engine,
+                "from_email_address": from_email_address,
+                "role_arn": role_arn,
+            }
+            if action_failure_policy is not None:
+                self._values["action_failure_policy"] = action_failure_policy
+            if configuration_set_name is not None:
+                self._values["configuration_set_name"] = configuration_set_name
+            if retry_time_minutes is not None:
+                self._values["retry_time_minutes"] = retry_time_minutes
+
+        @builtins.property
+        def engine(
+            self,
+        ) -> typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.ReplyEngineProperty"]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-engine
+            '''
+            result = self._values.get("engine")
+            assert result is not None, "Required property 'engine' is missing"
+            return typing.cast(typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.ReplyEngineProperty"], result)
+
+        @builtins.property
+        def from_email_address(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-fromemailaddress
+            '''
+            result = self._values.get("from_email_address")
+            assert result is not None, "Required property 'from_email_address' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def role_arn(self) -> builtins.str:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-rolearn
+            '''
+            result = self._values.get("role_arn")
+            assert result is not None, "Required property 'role_arn' is missing"
+            return typing.cast(builtins.str, result)
+
+        @builtins.property
+        def action_failure_policy(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-actionfailurepolicy
+            '''
+            result = self._values.get("action_failure_policy")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def configuration_set_name(self) -> typing.Optional[builtins.str]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-configurationsetname
+            '''
+            result = self._values.get("configuration_set_name")
+            return typing.cast(typing.Optional[builtins.str], result)
+
+        @builtins.property
+        def retry_time_minutes(self) -> typing.Optional[jsii.Number]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyaction.html#cfn-ses-mailmanagerruleset-replyaction-retrytimeminutes
+            '''
+            result = self._values.get("retry_time_minutes")
+            return typing.cast(typing.Optional[jsii.Number], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ReplyActionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.ReplyEngineProperty",
+        jsii_struct_bases=[],
+        name_mapping={
+            "agent_core_harness": "agentCoreHarness",
+            "agent_core_runtime": "agentCoreRuntime",
+            "lambda_": "lambda",
+        },
+    )
+    class ReplyEngineProperty:
+        def __init__(
+            self,
+            *,
+            agent_core_harness: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            agent_core_runtime: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            lambda_: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.LambdaReplyEngineProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+        ) -> None:
+            '''
+            :param agent_core_harness: 
+            :param agent_core_runtime: 
+            :param lambda_: 
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyengine.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_ses as ses
+                
+                reply_engine_property = ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                    agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                        agent_harness_arn="agentHarnessArn",
+                
+                        # the properties below are optional
+                        harness_qualifier="harnessQualifier"
+                    ),
+                    agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                        agent_runtime_arn="agentRuntimeArn",
+                
+                        # the properties below are optional
+                        runtime_qualifier="runtimeQualifier"
+                    ),
+                    lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                        function_arn="functionArn"
+                    )
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__cfa8c6acf44f080900b0c6f4cca249dc9a81b518fcaa367eafefbc695a35a6ab)
+                check_type(argname="argument agent_core_harness", value=agent_core_harness, expected_type=type_hints["agent_core_harness"])
+                check_type(argname="argument agent_core_runtime", value=agent_core_runtime, expected_type=type_hints["agent_core_runtime"])
+                check_type(argname="argument lambda_", value=lambda_, expected_type=type_hints["lambda_"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if agent_core_harness is not None:
+                self._values["agent_core_harness"] = agent_core_harness
+            if agent_core_runtime is not None:
+                self._values["agent_core_runtime"] = agent_core_runtime
+            if lambda_ is not None:
+                self._values["lambda_"] = lambda_
+
+        @builtins.property
+        def agent_core_harness(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyengine.html#cfn-ses-mailmanagerruleset-replyengine-agentcoreharness
+            '''
+            result = self._values.get("agent_core_harness")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty"]], result)
+
+        @builtins.property
+        def agent_core_runtime(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyengine.html#cfn-ses-mailmanagerruleset-replyengine-agentcoreruntime
+            '''
+            result = self._values.get("agent_core_runtime")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty"]], result)
+
+        @builtins.property
+        def lambda_(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.LambdaReplyEngineProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-replyengine.html#cfn-ses-mailmanagerruleset-replyengine-lambda
+            '''
+            result = self._values.get("lambda_")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.LambdaReplyEngineProperty"]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "ReplyEngineProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
         jsii_type="aws-cdk-lib.aws_ses.CfnMailManagerRuleSet.RuleActionProperty",
         jsii_struct_bases=[],
         name_mapping={
@@ -9697,6 +10173,7 @@ class CfnMailManagerRuleSet(
             "publish_to_sns": "publishToSns",
             "relay": "relay",
             "replace_recipient": "replaceRecipient",
+            "reply": "reply",
             "send": "send",
             "write_to_s3": "writeToS3",
         },
@@ -9715,6 +10192,7 @@ class CfnMailManagerRuleSet(
             publish_to_sns: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.SnsActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             relay: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.RelayActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             replace_recipient: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.ReplaceRecipientActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            reply: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.ReplyActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             send: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.SendActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             write_to_s3: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnMailManagerRuleSet.S3ActionProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         ) -> None:
@@ -9734,6 +10212,7 @@ class CfnMailManagerRuleSet(
             :param publish_to_sns: This action publishes the email content to an Amazon SNS topic.
             :param relay: This action relays the email to another SMTP server.
             :param replace_recipient: The action replaces certain or all recipients with a different set of recipients.
+            :param reply: 
             :param send: This action sends the email to the internet.
             :param write_to_s3: This action writes the MIME content of the email to an S3 bucket.
 
@@ -9814,6 +10293,32 @@ class CfnMailManagerRuleSet(
                     replace_recipient=ses.CfnMailManagerRuleSet.ReplaceRecipientActionProperty(
                         replace_with=["replaceWith"]
                     ),
+                    reply=ses.CfnMailManagerRuleSet.ReplyActionProperty(
+                        engine=ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                            agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                                agent_harness_arn="agentHarnessArn",
+                
+                                # the properties below are optional
+                                harness_qualifier="harnessQualifier"
+                            ),
+                            agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                                agent_runtime_arn="agentRuntimeArn",
+                
+                                # the properties below are optional
+                                runtime_qualifier="runtimeQualifier"
+                            ),
+                            lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                                function_arn="functionArn"
+                            )
+                        ),
+                        from_email_address="fromEmailAddress",
+                        role_arn="roleArn",
+                
+                        # the properties below are optional
+                        action_failure_policy="actionFailurePolicy",
+                        configuration_set_name="configurationSetName",
+                        retry_time_minutes=123
+                    ),
                     send=ses.CfnMailManagerRuleSet.SendActionProperty(
                         role_arn="roleArn",
                 
@@ -9843,6 +10348,7 @@ class CfnMailManagerRuleSet(
                 check_type(argname="argument publish_to_sns", value=publish_to_sns, expected_type=type_hints["publish_to_sns"])
                 check_type(argname="argument relay", value=relay, expected_type=type_hints["relay"])
                 check_type(argname="argument replace_recipient", value=replace_recipient, expected_type=type_hints["replace_recipient"])
+                check_type(argname="argument reply", value=reply, expected_type=type_hints["reply"])
                 check_type(argname="argument send", value=send, expected_type=type_hints["send"])
                 check_type(argname="argument write_to_s3", value=write_to_s3, expected_type=type_hints["write_to_s3"])
             self._values: typing.Dict[builtins.str, typing.Any] = {}
@@ -9866,6 +10372,8 @@ class CfnMailManagerRuleSet(
                 self._values["relay"] = relay
             if replace_recipient is not None:
                 self._values["replace_recipient"] = replace_recipient
+            if reply is not None:
+                self._values["reply"] = reply
             if send is not None:
                 self._values["send"] = send
             if write_to_s3 is not None:
@@ -9980,6 +10488,16 @@ class CfnMailManagerRuleSet(
             '''
             result = self._values.get("replace_recipient")
             return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.ReplaceRecipientActionProperty"]], result)
+
+        @builtins.property
+        def reply(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.ReplyActionProperty"]]:
+            '''
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-mailmanagerruleset-ruleaction.html#cfn-ses-mailmanagerruleset-ruleaction-reply
+            '''
+            result = self._values.get("reply")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnMailManagerRuleSet.ReplyActionProperty"]], result)
 
         @builtins.property
         def send(
@@ -10942,6 +11460,32 @@ class CfnMailManagerRuleSet(
                         ),
                         replace_recipient=ses.CfnMailManagerRuleSet.ReplaceRecipientActionProperty(
                             replace_with=["replaceWith"]
+                        ),
+                        reply=ses.CfnMailManagerRuleSet.ReplyActionProperty(
+                            engine=ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                                agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                                    agent_harness_arn="agentHarnessArn",
+                
+                                    # the properties below are optional
+                                    harness_qualifier="harnessQualifier"
+                                ),
+                                agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                                    agent_runtime_arn="agentRuntimeArn",
+                
+                                    # the properties below are optional
+                                    runtime_qualifier="runtimeQualifier"
+                                ),
+                                lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                                    function_arn="functionArn"
+                                )
+                            ),
+                            from_email_address="fromEmailAddress",
+                            role_arn="roleArn",
+                
+                            # the properties below are optional
+                            action_failure_policy="actionFailurePolicy",
+                            configuration_set_name="configurationSetName",
+                            retry_time_minutes=123
                         ),
                         send=ses.CfnMailManagerRuleSet.SendActionProperty(
                             role_arn="roleArn",
@@ -11989,6 +12533,32 @@ class CfnMailManagerRuleSetProps:
                         ),
                         replace_recipient=ses.CfnMailManagerRuleSet.ReplaceRecipientActionProperty(
                             replace_with=["replaceWith"]
+                        ),
+                        reply=ses.CfnMailManagerRuleSet.ReplyActionProperty(
+                            engine=ses.CfnMailManagerRuleSet.ReplyEngineProperty(
+                                agent_core_harness=ses.CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty(
+                                    agent_harness_arn="agentHarnessArn",
+            
+                                    # the properties below are optional
+                                    harness_qualifier="harnessQualifier"
+                                ),
+                                agent_core_runtime=ses.CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty(
+                                    agent_runtime_arn="agentRuntimeArn",
+            
+                                    # the properties below are optional
+                                    runtime_qualifier="runtimeQualifier"
+                                ),
+                                lambda_=ses.CfnMailManagerRuleSet.LambdaReplyEngineProperty(
+                                    function_arn="functionArn"
+                                )
+                            ),
+                            from_email_address="fromEmailAddress",
+                            role_arn="roleArn",
+            
+                            # the properties below are optional
+                            action_failure_policy="actionFailurePolicy",
+                            configuration_set_name="configurationSetName",
+                            retry_time_minutes=123
                         ),
                         send=ses.CfnMailManagerRuleSet.SendActionProperty(
                             role_arn="roleArn",
@@ -19977,7 +20547,7 @@ class Identity(
         '''Verify an email address.
 
         To complete the verification process look for an email from
-        no-reply-aws@amazon.com, open it and click the link.
+        ``no-reply-aws@amazon.com``, open it and click the link.
 
         :param email: -
         '''
@@ -20098,7 +20668,7 @@ class LambdaActionConfig:
     def function_arn(self) -> builtins.str:
         '''The Amazon Resource Name (ARN) of the AWS Lambda function.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-functionarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-functionarn
         '''
         result = self._values.get("function_arn")
         assert result is not None, "Required property 'function_arn' is missing"
@@ -20110,7 +20680,7 @@ class LambdaActionConfig:
 
         :default: 'Event'
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-invocationtype
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-invocationtype
         '''
         result = self._values.get("invocation_type")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -20121,7 +20691,7 @@ class LambdaActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-lambdaaction.html#cfn-ses-receiptrule-lambdaaction-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21302,7 +21872,7 @@ class S3ActionConfig:
     def bucket_name(self) -> builtins.str:
         '''The name of the Amazon S3 bucket that you want to send incoming mail to.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-bucketname
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-bucketname
         '''
         result = self._values.get("bucket_name")
         assert result is not None, "Required property 'bucket_name' is missing"
@@ -21314,7 +21884,7 @@ class S3ActionConfig:
 
         :default: - Emails are not encrypted.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-kmskeyarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-kmskeyarn
         '''
         result = self._values.get("kms_key_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21325,7 +21895,7 @@ class S3ActionConfig:
 
         :default: - No prefix.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-objectkeyprefix
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-objectkeyprefix
         '''
         result = self._values.get("object_key_prefix")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21336,7 +21906,7 @@ class S3ActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-s3action.html#cfn-ses-receiptrule-s3action-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21399,7 +21969,7 @@ class SNSActionConfig:
 
         :default: 'UTF-8'
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-snsaction.html#cfn-ses-receiptrule-snsaction-encoding
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-snsaction.html#cfn-ses-receiptrule-snsaction-encoding
         '''
         result = self._values.get("encoding")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21410,7 +21980,7 @@ class SNSActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-snsaction.html#cfn-ses-receiptrule-snsaction-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-snsaction.html#cfn-ses-receiptrule-snsaction-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21496,7 +22066,7 @@ class StopActionConfig:
 
         The only acceptable value is RuleSet.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-stopaction.html#cfn-ses-receiptrule-stopaction-scope
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-stopaction.html#cfn-ses-receiptrule-stopaction-scope
         '''
         result = self._values.get("scope")
         assert result is not None, "Required property 'scope' is missing"
@@ -21508,7 +22078,7 @@ class StopActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-stopaction.html#cfn-ses-receiptrule-stopaction-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-stopaction.html#cfn-ses-receiptrule-stopaction-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -21848,7 +22418,7 @@ class WorkmailActionConfig:
     def organization_arn(self) -> builtins.str:
         '''The Amazon Resource Name (ARN) of the Amazon WorkMail organization.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-workmailaction.html#cfn-ses-receiptrule-workmailaction-organizationarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-workmailaction.html#cfn-ses-receiptrule-workmailaction-organizationarn
         '''
         result = self._values.get("organization_arn")
         assert result is not None, "Required property 'organization_arn' is missing"
@@ -21860,7 +22430,7 @@ class WorkmailActionConfig:
 
         :default: - No notification is sent to SNS.
 
-        :link: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-workmailaction.html#cfn-ses-receiptrule-workmailaction-topicarn
+        :see: https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ses-receiptrule-workmailaction.html#cfn-ses-receiptrule-workmailaction-topicarn
         '''
         result = self._values.get("topic_arn")
         return typing.cast(typing.Optional[builtins.str], result)
@@ -24191,6 +24761,22 @@ def _typecheckingstub__4f8f006da023353c324f48b11537b98b4db340d70308cfdc558bfa6c7
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__c1dcdc1e2ec91cee3741c50d36a219e5ce0543e8bfac7c4759af8789b66e4d2f(
+    *,
+    agent_harness_arn: builtins.str,
+    harness_qualifier: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__5c319c2d54271b4a60eff9938bc0d9bee81c93f4337421b5b3359d19fe2e965a(
+    *,
+    agent_runtime_arn: builtins.str,
+    runtime_qualifier: typing.Optional[builtins.str] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ded3a906e094124971897d16d3630fdd3b095f90923a9cb7043426e87be61047(
     *,
     analyzer: builtins.str,
@@ -24250,6 +24836,13 @@ def _typecheckingstub__cacf681e0e6982078f5633a333a1337db9fbf1d3063eac31f1cfedea6
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__813b45efa5af665f5778453f467c84fdb2c6658b1f3502f33ee6bf45c48718c6(
+    *,
+    function_arn: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__ee1b6c41bf7e9edfdf9ce8016febd1bcf8525a8b0d7c5da2fa7bd000d3076e77(
     *,
     relay: builtins.str,
@@ -24266,6 +24859,27 @@ def _typecheckingstub__62513f6af30991e46b6f85049ba72def400b040c57eafb91074ef1ab9
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__5c1c07d290b75155cb056e3c770d58a2ecc8f7300c14dace3d29b48bf537bb27(
+    *,
+    engine: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.ReplyEngineProperty, typing.Dict[builtins.str, typing.Any]]],
+    from_email_address: builtins.str,
+    role_arn: builtins.str,
+    action_failure_policy: typing.Optional[builtins.str] = None,
+    configuration_set_name: typing.Optional[builtins.str] = None,
+    retry_time_minutes: typing.Optional[jsii.Number] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__cfa8c6acf44f080900b0c6f4cca249dc9a81b518fcaa367eafefbc695a35a6ab(
+    *,
+    agent_core_harness: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.AgentCoreHarnessReplyEngineProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    agent_core_runtime: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.AgentCoreRuntimeReplyEngineProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    lambda_: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.LambdaReplyEngineProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__305f0be9d67c9da493953a4770d737df26a1af8dedfd249fd9135006243da951(
     *,
     add_header: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.AddHeaderActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -24278,6 +24892,7 @@ def _typecheckingstub__305f0be9d67c9da493953a4770d737df26a1af8dedfd249fd91350062
     publish_to_sns: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.SnsActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     relay: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.RelayActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     replace_recipient: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.ReplaceRecipientActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    reply: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.ReplyActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     send: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.SendActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     write_to_s3: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnMailManagerRuleSet.S3ActionProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
 ) -> None:

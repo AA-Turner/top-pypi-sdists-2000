@@ -1,15 +1,17 @@
 use std::fs::File;
-use std::io::{BufReader, Cursor, Read};
-use std::path::PathBuf;
+use std::io::{BufReader, Cursor, Read, Seek};
+use std::path::{Path, PathBuf};
 
 use calamine::{
-    open_workbook_auto, open_workbook_auto_from_rs, Error as CalamineCrateError, Reader, Sheets,
+    open_workbook_auto, open_workbook_auto_from_rs, Dimensions, Error as CalamineCrateError,
+    Reader, Sheets,
 };
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyDeprecationWarning, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::PyType;
 use pyo3_file::PyFileLikeObject;
 
+use super::sheet::LoadState;
 use crate::{
     CalamineSheet, CalamineTable, Error, SheetMetadata, WorkbookProperties, WorksheetNotFound,
 };
@@ -87,36 +89,56 @@ impl SheetsEnum {
     fn worksheet_merge_cells(
         &mut self,
         name: &str,
-    ) -> Result<Option<Vec<calamine::Dimensions>>, Error> {
+        load: Option<bool>,
+    ) -> Result<LoadState<Vec<Dimensions>>, Error> {
+        fn read_merged_cells<RS: Read + Seek>(
+            sheets: &mut Sheets<RS>,
+            name: &str,
+            load: Option<bool>,
+        ) -> Result<LoadState<Vec<Dimensions>>, Error> {
+            match sheets {
+                Sheets::Ods(_) if load == Some(true) => return Err(Error::MergedCellsNotSupported),
+                Sheets::Ods(_) => return Ok(LoadState::NotSupported),
+                _ if load == Some(false) => return Ok(LoadState::NotLoaded),
+                Sheets::Xls(xls) => xls
+                    .merge_cells_by_sheet_name(name)
+                    .map_err(CalamineCrateError::Xls),
+                Sheets::Xlsx(xlsx) => xlsx
+                    .merge_cells_by_sheet_name(name)
+                    .map_err(CalamineCrateError::Xlsx),
+                Sheets::Xlsb(xlsb) => xlsb
+                    .merge_cells_by_sheet_name(name)
+                    .map_err(CalamineCrateError::Xlsb),
+            }
+            .map(LoadState::Loaded)
+            .map_err(Error::Calamine)
+        }
+
         match self {
-            SheetsEnum::File(f) => match f {
-                Sheets::Xls(xls_f) => xls_f
-                    .merge_cells_by_sheet_name(name)
-                    .map(Some)
-                    .map_err(CalamineCrateError::Xls)
-                    .map_err(Error::Calamine),
-                Sheets::Xlsx(xlsx_f) => xlsx_f
-                    .merge_cells_by_sheet_name(name)
-                    .map(Some)
-                    .map_err(CalamineCrateError::Xlsx)
-                    .map_err(Error::Calamine),
-                _ => Ok(None),
-            },
-            SheetsEnum::FileLike(f) => match f {
-                Sheets::Xls(xls_f) => xls_f
-                    .merge_cells_by_sheet_name(name)
-                    .map(Some)
-                    .map_err(CalamineCrateError::Xls)
-                    .map_err(Error::Calamine),
-                Sheets::Xlsx(xlsx_f) => xlsx_f
-                    .merge_cells_by_sheet_name(name)
-                    .map(Some)
-                    .map_err(CalamineCrateError::Xlsx)
-                    .map_err(Error::Calamine),
-                _ => Ok(None),
-            },
+            SheetsEnum::File(f) => read_merged_cells(f, name, load),
+            SheetsEnum::FileLike(f) => read_merged_cells(f, name, load),
             SheetsEnum::None => Err(Error::WorkbookClosed),
         }
+    }
+
+    fn worksheet_hyperlinks(
+        &mut self,
+        name: &str,
+        load: bool,
+    ) -> Result<LoadState<Vec<calamine::Hyperlink>>, Error> {
+        match self {
+            SheetsEnum::None => return Err(Error::WorkbookClosed),
+            SheetsEnum::File(Sheets::Xlsx(xlsx)) if load => xlsx.hyperlinks_by_sheet_name(name),
+            SheetsEnum::FileLike(Sheets::Xlsx(xlsx)) if load => xlsx.hyperlinks_by_sheet_name(name),
+            SheetsEnum::File(Sheets::Xlsx(_)) | SheetsEnum::FileLike(Sheets::Xlsx(_)) => {
+                return Ok(LoadState::NotLoaded)
+            }
+            _ if load => return Err(Error::HyperlinksNotSupported),
+            _ => return Ok(LoadState::NotSupported),
+        }
+        .map(LoadState::Loaded)
+        .map_err(CalamineCrateError::Xlsx)
+        .map_err(Error::Calamine)
     }
 
     fn load_tables(&mut self) -> Result<(), Error> {
@@ -195,6 +217,24 @@ impl SheetsEnum {
     }
 }
 
+// Reserve None for an omitted argument. An explicit Python None is not a bool.
+fn explicit_bool(value: &Bound<'_, PyAny>) -> PyResult<Option<bool>> {
+    value.extract().map(Some)
+}
+
+fn warn_implicit_load_merged_cells(py: Python<'_>, value: Option<bool>) -> PyResult<()> {
+    if value.is_some() {
+        return Ok(());
+    }
+    PyErr::warn(
+        py,
+        &py.get_type::<PyDeprecationWarning>(),
+        c"The default load_merged_cells=True is deprecated and will change to False in a future release. \
+          Pass load_merged_cells=True for XLSX, XLS or XLSB to load merged cell ranges or load_merged_cells=False to skip them.",
+        1,
+    )
+}
+
 #[pyclass]
 pub struct CalamineWorkbook {
     #[pyo3(get)]
@@ -247,22 +287,43 @@ impl CalamineWorkbook {
         path: Py<PyAny>,
         load_tables: bool,
     ) -> PyResult<Self> {
-        if let Ok(string_ref) = path.extract::<PathBuf>(py) {
-            let path = string_ref.to_string_lossy().to_string();
+        if let Ok(path) = path.extract::<PathBuf>(py) {
             return py.detach(|| Self::from_path(&path, load_tables));
         }
 
         Err(PyTypeError::new_err(""))
     }
 
-    #[pyo3(name = "get_sheet_by_name")]
-    fn py_get_sheet_by_name(&mut self, py: Python<'_>, name: &str) -> PyResult<CalamineSheet> {
-        py.detach(|| self.get_sheet_by_name(name))
+    #[pyo3(
+        name = "get_sheet_by_name",
+        signature = (name, *, load_merged_cells=None, load_hyperlinks=false),
+        text_signature = "($self, name, *, load_merged_cells=True, load_hyperlinks=False)"
+    )]
+    fn py_get_sheet_by_name(
+        &mut self,
+        py: Python<'_>,
+        name: &str,
+        #[pyo3(from_py_with = explicit_bool)] load_merged_cells: Option<bool>,
+        load_hyperlinks: bool,
+    ) -> PyResult<CalamineSheet> {
+        warn_implicit_load_merged_cells(py, load_merged_cells)?;
+        py.detach(|| self.get_sheet_by_name(name, load_merged_cells, load_hyperlinks))
     }
 
-    #[pyo3(name = "get_sheet_by_index")]
-    fn py_get_sheet_by_index(&mut self, py: Python<'_>, index: usize) -> PyResult<CalamineSheet> {
-        py.detach(|| self.get_sheet_by_index(index))
+    #[pyo3(
+        name = "get_sheet_by_index",
+        signature = (index, *, load_merged_cells=None, load_hyperlinks=false),
+        text_signature = "($self, index, *, load_merged_cells=True, load_hyperlinks=False)"
+    )]
+    fn py_get_sheet_by_index(
+        &mut self,
+        py: Python<'_>,
+        index: usize,
+        #[pyo3(from_py_with = explicit_bool)] load_merged_cells: Option<bool>,
+        load_hyperlinks: bool,
+    ) -> PyResult<CalamineSheet> {
+        warn_implicit_load_merged_cells(py, load_merged_cells)?;
+        py.detach(|| self.get_sheet_by_index(index, load_merged_cells, load_hyperlinks))
     }
 
     #[getter]
@@ -300,13 +361,8 @@ impl CalamineWorkbook {
         slf
     }
 
-    fn __exit__(
-        &mut self,
-        _exc_type: Py<PyAny>,
-        _exc_value: Py<PyAny>,
-        _traceback: Py<PyAny>,
-    ) -> PyResult<()> {
-        self.close()
+    fn __exit__(&mut self, _exc_type: Py<PyAny>, _exc_value: Py<PyAny>, _traceback: Py<PyAny>) {
+        self.sheets = SheetsEnum::None;
     }
 }
 
@@ -316,8 +372,7 @@ impl CalamineWorkbook {
         path_or_filelike: Py<PyAny>,
         load_tables: bool,
     ) -> PyResult<Self> {
-        if let Ok(string_ref) = path_or_filelike.extract::<PathBuf>(py) {
-            let path = string_ref.to_string_lossy().to_string();
+        if let Ok(path) = path_or_filelike.extract::<PathBuf>(py) {
             return py.detach(|| Self::from_path(&path, load_tables));
         }
 
@@ -350,7 +405,7 @@ impl CalamineWorkbook {
         })
     }
 
-    pub fn from_path(path: &str, load_tables: bool) -> PyResult<Self> {
+    pub fn from_path(path: &Path, load_tables: bool) -> PyResult<Self> {
         let mut sheets = SheetsEnum::File(open_workbook_auto(path).map_err(Error::Calamine)?);
         let sheet_names = sheets.sheet_names().to_owned();
         let sheets_metadata = sheets.sheets_metadata().to_owned();
@@ -361,7 +416,7 @@ impl CalamineWorkbook {
             table_names = Some(sheets.table_names()?);
         }
         Ok(Self {
-            path: Some(path.to_string()),
+            path: Some(path.to_string_lossy().into_owned()),
             workbook_type: WorkbookType::from(&sheets),
             sheets,
             sheets_metadata,
@@ -370,23 +425,35 @@ impl CalamineWorkbook {
         })
     }
 
-    fn get_sheet_by_name(&mut self, name: &str) -> PyResult<CalamineSheet> {
+    fn get_sheet_by_name(
+        &mut self,
+        name: &str,
+        load_merged_cells: Option<bool>,
+        load_hyperlinks: bool,
+    ) -> PyResult<CalamineSheet> {
         let range = self.sheets.worksheet_range(name)?;
-        let merge_cells_range = self.sheets.worksheet_merge_cells(name)?;
+        let merged_cells = self.sheets.worksheet_merge_cells(name, load_merged_cells)?;
+        let hyperlinks = self.sheets.worksheet_hyperlinks(name, load_hyperlinks)?;
         Ok(CalamineSheet::new(
             name.to_owned(),
             range,
-            merge_cells_range,
+            merged_cells,
+            hyperlinks,
         ))
     }
 
-    fn get_sheet_by_index(&mut self, index: usize) -> PyResult<CalamineSheet> {
+    fn get_sheet_by_index(
+        &mut self,
+        index: usize,
+        load_merged_cells: Option<bool>,
+        load_hyperlinks: bool,
+    ) -> PyResult<CalamineSheet> {
         let name = self
             .sheet_names
             .get(index)
             .ok_or_else(|| WorksheetNotFound::new_err(format!("Worksheet '{index}' not found")))?
             .to_string();
-        self.get_sheet_by_name(&name)
+        self.get_sheet_by_name(&name, load_merged_cells, load_hyperlinks)
     }
 
     fn get_table_by_name(&mut self, name: &str) -> PyResult<CalamineTable> {

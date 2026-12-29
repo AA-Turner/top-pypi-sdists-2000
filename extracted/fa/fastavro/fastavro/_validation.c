@@ -1685,7 +1685,7 @@ typedef PY_LONG_LONG __pyx_t_8fastavro_11_validation_long64;
 struct __pyx_opt_args_8fastavro_11_validation_validate;
 struct __pyx_opt_args_8fastavro_11_validation_validate_many;
 
-/* "fastavro/_validation.pyx":311
+/* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
@@ -1700,7 +1700,7 @@ struct __pyx_opt_args_8fastavro_11_validation_validate {
   int disable_tuple_notation;
 };
 
-/* "fastavro/_validation.pyx":331
+/* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
@@ -2227,9 +2227,6 @@ static PyObject* __Pyx_PyUnicode_Join(PyObject** values, Py_ssize_t value_count,
 #define __Pyx_PyExc_BaseException_Check(obj)  PyExceptionInstance_Check(obj)
 
 /* PyObjectCompare.proto */
-static CYTHON_INLINE int __Pyx_PyObject_CompareBoolEq_object_str(PyObject *op1, PyObject *op2, int pyop);
-
-/* PyObjectCompare.proto */
 static CYTHON_INLINE int __Pyx_PyObject_CompareBoolEq_object_object(PyObject *op1, PyObject *op2, int pyop);
 
 /* GetTopmostException.proto (used by SaveResetException) */
@@ -2271,8 +2268,21 @@ static CYTHON_INLINE void __Pyx__ExceptionSwap(PyThreadState *tstate, PyObject *
 static CYTHON_INLINE void __Pyx_ExceptionSwap(PyObject **type, PyObject **value, PyObject **tb);
 #endif
 
+/* PyValueError_Check.proto */
+#define __Pyx_PyExc_ValueError_Check(obj)  __Pyx_TypeCheck(obj, PyExc_ValueError)
+
+/* ListAppend.proto */
+#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
+static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x);
+#else
+#define __Pyx_PyList_Append(L,x) PyList_Append(L,x)
+#endif
+
 /* RaiseException.export */
 static void __Pyx_Raise(PyObject *type, PyObject *value, PyObject *tb, PyObject *cause);
+
+/* PyObjectCompare.proto */
+static CYTHON_INLINE int __Pyx_PyObject_CompareBoolEq_object_str(PyObject *op1, PyObject *op2, int pyop);
 
 /* PyDictContains.proto */
 static CYTHON_INLINE int __Pyx_PyDict_ContainsTF(PyObject* item, PyObject* dict, int eq) {
@@ -2434,13 +2444,6 @@ static void __Pyx_ArgTypeError(PyObject *obj, PyTypeObject *type, const char *na
 
 /* ArgTypeTest.proto */
 static CYTHON_INLINE int __Pyx_ArgTypeTest(PyObject *obj, PyTypeObject *type, int none_allowed, const char *name, int exact);
-
-/* ListAppend.proto */
-#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
-static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x);
-#else
-#define __Pyx_PyList_Append(L,x) PyList_Append(L,x)
-#endif
 
 /* HasAttr.proto (used by ImportImpl) */
 #if __PYX_LIMITED_VERSION_HEX >= 0x030d0000
@@ -2852,7 +2855,7 @@ namespace {
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_values;
     PyObject *__pyx_tuple[2];
     PyObject *__pyx_codeobj_tab[3];
-    PyObject *__pyx_string_tab[97];
+    PyObject *__pyx_string_tab[98];
 /* #### Code section: module_state_contents ### */
 /* PyFrozenDict.module_state_decls */
 #if CYTHON_COMPILING_IN_LIMITED_API
@@ -2921,83 +2924,84 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_n_u_LONG_MAX_VALUE __pyx_string_tab[17]
 #define __pyx_n_u_LONG_MIN_VALUE __pyx_string_tab[18]
 #define __pyx_n_u_Mapping __pyx_string_tab[19]
-#define __pyx_n_u_NoValue __pyx_string_tab[20]
-#define __pyx_n_u_Real __pyx_string_tab[21]
-#define __pyx_n_u_Sequence __pyx_string_tab[22]
-#define __pyx_n_u_UnknownType __pyx_string_tab[23]
-#define __pyx_n_u_ValidationError __pyx_string_tab[24]
-#define __pyx_n_u_ValidationErrorData __pyx_string_tab[25]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[26]
-#define __pyx_n_u_annotate __pyx_string_tab[27]
-#define __pyx_n_u_class_getitem __pyx_string_tab[28]
-#define __pyx_n_u_func __pyx_string_tab[29]
-#define __pyx_n_u_main __pyx_string_tab[30]
-#define __pyx_n_u_module __pyx_string_tab[31]
-#define __pyx_n_u_name_2 __pyx_string_tab[32]
-#define __pyx_n_u_qualname __pyx_string_tab[33]
-#define __pyx_n_u_test __pyx_string_tab[34]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[35]
-#define __pyx_n_u_logical_writers __pyx_string_tab[36]
-#define __pyx_n_u_schema_2 __pyx_string_tab[37]
-#define __pyx_n_u_schema_common __pyx_string_tab[38]
-#define __pyx_n_u_validate __pyx_string_tab[39]
-#define __pyx_n_u_validate_common __pyx_string_tab[40]
-#define __pyx_n_u_aliases __pyx_string_tab[41]
-#define __pyx_n_u_all __pyx_string_tab[42]
-#define __pyx_n_u_array __pyx_string_tab[43]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[44]
-#define __pyx_n_u_boolean __pyx_string_tab[45]
-#define __pyx_n_u_bytes __pyx_string_tab[46]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[47]
-#define __pyx_n_u_collections_abc __pyx_string_tab[48]
-#define __pyx_n_u_const __pyx_string_tab[49]
-#define __pyx_n_u_datum __pyx_string_tab[50]
-#define __pyx_n_u_default __pyx_string_tab[51]
-#define __pyx_n_u_disable_tuple_notation __pyx_string_tab[52]
-#define __pyx_n_u_double __pyx_string_tab[53]
-#define __pyx_n_u_enum __pyx_string_tab[54]
-#define __pyx_n_u_error __pyx_string_tab[55]
-#define __pyx_n_u_error_union __pyx_string_tab[56]
-#define __pyx_n_u_errors __pyx_string_tab[57]
-#define __pyx_n_u_extract_logical_type __pyx_string_tab[58]
-#define __pyx_n_u_extract_record_type __pyx_string_tab[59]
-#define __pyx_n_u_fastavro__validation __pyx_string_tab[60]
-#define __pyx_n_u_field __pyx_string_tab[61]
-#define __pyx_n_u_fields __pyx_string_tab[62]
-#define __pyx_n_u_fixed __pyx_string_tab[63]
-#define __pyx_n_u_float __pyx_string_tab[64]
-#define __pyx_n_u_get __pyx_string_tab[65]
-#define __pyx_n_u_int __pyx_string_tab[66]
-#define __pyx_n_u_items __pyx_string_tab[67]
-#define __pyx_n_u_long __pyx_string_tab[68]
-#define __pyx_n_u_map __pyx_string_tab[69]
-#define __pyx_n_u_name __pyx_string_tab[70]
-#define __pyx_n_u_named_schemas __pyx_string_tab[71]
-#define __pyx_n_u_null __pyx_string_tab[72]
-#define __pyx_n_u_numbers __pyx_string_tab[73]
-#define __pyx_n_u_object __pyx_string_tab[74]
-#define __pyx_n_u_options __pyx_string_tab[75]
-#define __pyx_n_u_parse_schema __pyx_string_tab[76]
-#define __pyx_n_u_pop __pyx_string_tab[77]
-#define __pyx_n_u_raise_errors __pyx_string_tab[78]
-#define __pyx_n_u_record __pyx_string_tab[79]
-#define __pyx_n_u_records __pyx_string_tab[80]
-#define __pyx_n_u_request __pyx_string_tab[81]
-#define __pyx_n_u_schema __pyx_string_tab[82]
-#define __pyx_n_u_schema_name __pyx_string_tab[83]
-#define __pyx_n_u_setdefault __pyx_string_tab[84]
-#define __pyx_n_u_size __pyx_string_tab[85]
-#define __pyx_n_u_strict __pyx_string_tab[86]
-#define __pyx_n_u_string __pyx_string_tab[87]
-#define __pyx_n_u_symbols __pyx_string_tab[88]
-#define __pyx_n_u_type_2 __pyx_string_tab[89]
-#define __pyx_n_u_union __pyx_string_tab[90]
-#define __pyx_n_u_validate_2 __pyx_string_tab[91]
-#define __pyx_n_u_validate_many __pyx_string_tab[92]
-#define __pyx_n_u_values __pyx_string_tab[93]
-#define __pyx_kp_b_iso88591_A_L_9A_8_Q __pyx_string_tab[94]
-#define __pyx_kp_b_iso88591_q_A_L_Ya_a_a_7_1_1_D_oRq_3aq __pyx_string_tab[95]
-#define __pyx_kp_b_iso88591_Qa_Q_q_q_Qa_1_G1G1_3a_aq_S_S_S __pyx_string_tab[96]
+#define __pyx_n_u_NAMED_TYPES __pyx_string_tab[20]
+#define __pyx_n_u_NoValue __pyx_string_tab[21]
+#define __pyx_n_u_Real __pyx_string_tab[22]
+#define __pyx_n_u_Sequence __pyx_string_tab[23]
+#define __pyx_n_u_UnknownType __pyx_string_tab[24]
+#define __pyx_n_u_ValidationError __pyx_string_tab[25]
+#define __pyx_n_u_ValidationErrorData __pyx_string_tab[26]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[27]
+#define __pyx_n_u_annotate __pyx_string_tab[28]
+#define __pyx_n_u_class_getitem __pyx_string_tab[29]
+#define __pyx_n_u_func __pyx_string_tab[30]
+#define __pyx_n_u_main __pyx_string_tab[31]
+#define __pyx_n_u_module __pyx_string_tab[32]
+#define __pyx_n_u_name_2 __pyx_string_tab[33]
+#define __pyx_n_u_qualname __pyx_string_tab[34]
+#define __pyx_n_u_test __pyx_string_tab[35]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[36]
+#define __pyx_n_u_logical_writers __pyx_string_tab[37]
+#define __pyx_n_u_schema_2 __pyx_string_tab[38]
+#define __pyx_n_u_schema_common __pyx_string_tab[39]
+#define __pyx_n_u_validate __pyx_string_tab[40]
+#define __pyx_n_u_validate_common __pyx_string_tab[41]
+#define __pyx_n_u_aliases __pyx_string_tab[42]
+#define __pyx_n_u_all __pyx_string_tab[43]
+#define __pyx_n_u_array __pyx_string_tab[44]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[45]
+#define __pyx_n_u_boolean __pyx_string_tab[46]
+#define __pyx_n_u_bytes __pyx_string_tab[47]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[48]
+#define __pyx_n_u_collections_abc __pyx_string_tab[49]
+#define __pyx_n_u_const __pyx_string_tab[50]
+#define __pyx_n_u_datum __pyx_string_tab[51]
+#define __pyx_n_u_default __pyx_string_tab[52]
+#define __pyx_n_u_disable_tuple_notation __pyx_string_tab[53]
+#define __pyx_n_u_double __pyx_string_tab[54]
+#define __pyx_n_u_enum __pyx_string_tab[55]
+#define __pyx_n_u_error __pyx_string_tab[56]
+#define __pyx_n_u_error_union __pyx_string_tab[57]
+#define __pyx_n_u_errors __pyx_string_tab[58]
+#define __pyx_n_u_extract_logical_type __pyx_string_tab[59]
+#define __pyx_n_u_extract_record_type __pyx_string_tab[60]
+#define __pyx_n_u_fastavro__validation __pyx_string_tab[61]
+#define __pyx_n_u_field __pyx_string_tab[62]
+#define __pyx_n_u_fields __pyx_string_tab[63]
+#define __pyx_n_u_fixed __pyx_string_tab[64]
+#define __pyx_n_u_float __pyx_string_tab[65]
+#define __pyx_n_u_get __pyx_string_tab[66]
+#define __pyx_n_u_int __pyx_string_tab[67]
+#define __pyx_n_u_items __pyx_string_tab[68]
+#define __pyx_n_u_long __pyx_string_tab[69]
+#define __pyx_n_u_map __pyx_string_tab[70]
+#define __pyx_n_u_name __pyx_string_tab[71]
+#define __pyx_n_u_named_schemas __pyx_string_tab[72]
+#define __pyx_n_u_null __pyx_string_tab[73]
+#define __pyx_n_u_numbers __pyx_string_tab[74]
+#define __pyx_n_u_object __pyx_string_tab[75]
+#define __pyx_n_u_options __pyx_string_tab[76]
+#define __pyx_n_u_parse_schema __pyx_string_tab[77]
+#define __pyx_n_u_pop __pyx_string_tab[78]
+#define __pyx_n_u_raise_errors __pyx_string_tab[79]
+#define __pyx_n_u_record __pyx_string_tab[80]
+#define __pyx_n_u_records __pyx_string_tab[81]
+#define __pyx_n_u_request __pyx_string_tab[82]
+#define __pyx_n_u_schema __pyx_string_tab[83]
+#define __pyx_n_u_schema_name __pyx_string_tab[84]
+#define __pyx_n_u_setdefault __pyx_string_tab[85]
+#define __pyx_n_u_size __pyx_string_tab[86]
+#define __pyx_n_u_strict __pyx_string_tab[87]
+#define __pyx_n_u_string __pyx_string_tab[88]
+#define __pyx_n_u_symbols __pyx_string_tab[89]
+#define __pyx_n_u_type_2 __pyx_string_tab[90]
+#define __pyx_n_u_union __pyx_string_tab[91]
+#define __pyx_n_u_validate_2 __pyx_string_tab[92]
+#define __pyx_n_u_validate_many __pyx_string_tab[93]
+#define __pyx_n_u_values __pyx_string_tab[94]
+#define __pyx_kp_b_iso88591_A_L_9A_8_Q __pyx_string_tab[95]
+#define __pyx_kp_b_iso88591_q_A_L_Ya_a_a_7_1_1_D_oRq_3aq __pyx_string_tab[96]
+#define __pyx_kp_b_iso88591_Qa_Q_q_q_Qa_1_G1G1_3a_aq_S_S_S __pyx_string_tab[97]
 /* #### Code section: module_state_clear ### */
 #if CYTHON_USE_MODULE_STATE
 static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
@@ -3018,7 +3022,7 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<2; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
   for (int i=0; i<3; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<97; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<98; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
 Py_CLEAR(clear_module_state->__pyx_CommonTypesMetaclassType);
@@ -3047,7 +3051,7 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<2; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
   for (int i=0; i<3; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<97; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<98; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
 Py_VISIT(traverse_module_state->__pyx_CommonTypesMetaclassType);
@@ -5048,6 +5052,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_record(PyObjec
 static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject *__pyx_v_datum, PyObject *__pyx_v_schema, PyObject *__pyx_v_named_schemas, PyObject *__pyx_v_parent_ns, int __pyx_v_raise_errors, PyObject *__pyx_v_options) {
   PyObject *__pyx_v_name = NULL;
   PyObject *__pyx_v_candidate = NULL;
+  PyObject *__pyx_v_extracted_type = NULL;
   PyObject *__pyx_v_schema_name = NULL;
   PyObject *__pyx_v_errors = 0;
   PyObject *__pyx_v_s = NULL;
@@ -5079,6 +5084,8 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
   PyObject *__pyx_t_22 = NULL;
   PyObject *__pyx_t_23 = NULL;
   PyObject *__pyx_t_24 = NULL;
+  PyObject *__pyx_t_25 = NULL;
+  PyObject *__pyx_t_26 = NULL;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
@@ -5124,7 +5131,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
  *     if isinstance(datum, tuple) and not options.get("disable_tuple_notation"):
  *         (name, datum) = datum             # <<<<<<<<<<<<<<
  *         for candidate in schema:
- *             if extract_record_type(candidate) == "record":
+ *             extracted_type = extract_record_type(candidate)
 */
     if ((likely(PyTuple_CheckExact(__pyx_v_datum))) || (PyList_CheckExact(__pyx_v_datum))) {
       PyObject* sequence = __pyx_v_datum;
@@ -5183,8 +5190,8 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
  *     if isinstance(datum, tuple) and not options.get("disable_tuple_notation"):
  *         (name, datum) = datum
  *         for candidate in schema:             # <<<<<<<<<<<<<<
- *             if extract_record_type(candidate) == "record":
- *                 schema_name = candidate["name"]
+ *             extracted_type = extract_record_type(candidate)
+ *             if extracted_type in const.NAMED_TYPES:
 */
     if (unlikely(__pyx_v_schema == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
@@ -5210,9 +5217,9 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
       /* "fastavro/_validation.pyx":184
  *         (name, datum) = datum
  *         for candidate in schema:
- *             if extract_record_type(candidate) == "record":             # <<<<<<<<<<<<<<
+ *             extracted_type = extract_record_type(candidate)             # <<<<<<<<<<<<<<
+ *             if extracted_type in const.NAMED_TYPES:
  *                 schema_name = candidate["name"]
- *             else:
 */
       __pyx_t_6 = NULL;
       __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 184, __pyx_L1_error)
@@ -5237,77 +5244,92 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
         if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 184, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
       }
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 184, __pyx_L1_error)
+      __Pyx_XDECREF_SET(__pyx_v_extracted_type, __pyx_t_3);
+      __pyx_t_3 = 0;
+
+      /* "fastavro/_validation.pyx":185
+ *         for candidate in schema:
+ *             extracted_type = extract_record_type(candidate)
+ *             if extracted_type in const.NAMED_TYPES:             # <<<<<<<<<<<<<<
+ *                 schema_name = candidate["name"]
+ *             else:
+*/
+      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 185, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_3);
+      __pyx_t_9 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_NAMED_TYPES); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 185, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_9);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_extracted_type, __pyx_t_9, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 185, __pyx_L1_error)
+      __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_validation.pyx":185
- *         for candidate in schema:
- *             if extract_record_type(candidate) == "record":
+        /* "fastavro/_validation.pyx":186
+ *             extracted_type = extract_record_type(candidate)
+ *             if extracted_type in const.NAMED_TYPES:
  *                 schema_name = candidate["name"]             # <<<<<<<<<<<<<<
  *             else:
- *                 schema_name = candidate
+ *                 schema_name = extracted_type
 */
-        __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_candidate, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 185, __pyx_L1_error)
-        __Pyx_GOTREF(__pyx_t_3);
-        __Pyx_XDECREF_SET(__pyx_v_schema_name, __pyx_t_3);
-        __pyx_t_3 = 0;
+        __pyx_t_9 = __Pyx_PyObject_Dict_GetItem(__pyx_v_candidate, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 186, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_9);
+        __Pyx_XDECREF_SET(__pyx_v_schema_name, __pyx_t_9);
+        __pyx_t_9 = 0;
 
-        /* "fastavro/_validation.pyx":184
- *         (name, datum) = datum
+        /* "fastavro/_validation.pyx":185
  *         for candidate in schema:
- *             if extract_record_type(candidate) == "record":             # <<<<<<<<<<<<<<
+ *             extracted_type = extract_record_type(candidate)
+ *             if extracted_type in const.NAMED_TYPES:             # <<<<<<<<<<<<<<
  *                 schema_name = candidate["name"]
  *             else:
 */
         goto __pyx_L10;
       }
 
-      /* "fastavro/_validation.pyx":187
+      /* "fastavro/_validation.pyx":188
  *                 schema_name = candidate["name"]
  *             else:
- *                 schema_name = candidate             # <<<<<<<<<<<<<<
+ *                 schema_name = extracted_type             # <<<<<<<<<<<<<<
  *             if schema_name == name:
  *                 return _validate(
 */
       /*else*/ {
-        __Pyx_INCREF(__pyx_v_candidate);
-        __Pyx_XDECREF_SET(__pyx_v_schema_name, __pyx_v_candidate);
+        __Pyx_INCREF(__pyx_v_extracted_type);
+        __Pyx_XDECREF_SET(__pyx_v_schema_name, __pyx_v_extracted_type);
       }
       __pyx_L10:;
 
-      /* "fastavro/_validation.pyx":188
+      /* "fastavro/_validation.pyx":189
  *             else:
- *                 schema_name = candidate
+ *                 schema_name = extracted_type
  *             if schema_name == name:             # <<<<<<<<<<<<<<
  *                 return _validate(
  *                     datum,
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_object(__pyx_v_schema_name, __pyx_v_name, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 188, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_object(__pyx_v_schema_name, __pyx_v_name, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 189, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_validation.pyx":189
- *                 schema_name = candidate
+        /* "fastavro/_validation.pyx":190
+ *                 schema_name = extracted_type
  *             if schema_name == name:
  *                 return _validate(             # <<<<<<<<<<<<<<
  *                     datum,
  *                     schema=candidate,
 */
-        __pyx_t_3 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_candidate, __pyx_v_named_schemas, __pyx_v_parent_ns, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 189, __pyx_L1_error)
-        __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_1 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 189, __pyx_L1_error)
-        __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+        __pyx_t_9 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_candidate, __pyx_v_named_schemas, __pyx_v_parent_ns, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 190, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_9);
+        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_9); if (unlikely((__pyx_t_1 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 190, __pyx_L1_error)
+        __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
         {
           __pyx_r = __pyx_t_1;
         }
         __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
         goto __pyx_L0;
 
-        /* "fastavro/_validation.pyx":188
+        /* "fastavro/_validation.pyx":189
  *             else:
- *                 schema_name = candidate
+ *                 schema_name = extracted_type
  *             if schema_name == name:             # <<<<<<<<<<<<<<
  *                 return _validate(
  *                     datum,
@@ -5318,14 +5340,14 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
  *     if isinstance(datum, tuple) and not options.get("disable_tuple_notation"):
  *         (name, datum) = datum
  *         for candidate in schema:             # <<<<<<<<<<<<<<
- *             if extract_record_type(candidate) == "record":
- *                 schema_name = candidate["name"]
+ *             extracted_type = extract_record_type(candidate)
+ *             if extracted_type in const.NAMED_TYPES:
 */
     }
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     /*else*/ {
 
-      /* "fastavro/_validation.pyx":198
+      /* "fastavro/_validation.pyx":199
  *                 )
  *         else:
  *             return False             # <<<<<<<<<<<<<<
@@ -5348,19 +5370,19 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
 */
   }
 
-  /* "fastavro/_validation.pyx":200
+  /* "fastavro/_validation.pyx":201
  *             return False
  * 
  *     cdef list errors = []             # <<<<<<<<<<<<<<
  *     for s in schema:
  *         try:
 */
-  __pyx_t_5 = PyList_New(0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 200, __pyx_L1_error)
+  __pyx_t_5 = PyList_New(0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 201, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __pyx_v_errors = ((PyObject*)__pyx_t_5);
   __pyx_t_5 = 0;
 
-  /* "fastavro/_validation.pyx":201
+  /* "fastavro/_validation.pyx":202
  * 
  *     cdef list errors = []
  *     for s in schema:             # <<<<<<<<<<<<<<
@@ -5369,7 +5391,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
 */
   if (unlikely(__pyx_v_schema == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-    __PYX_ERR(0, 201, __pyx_L1_error)
+    __PYX_ERR(0, 202, __pyx_L1_error)
   }
   __pyx_t_5 = __pyx_v_schema; __Pyx_INCREF(__pyx_t_5);
   __pyx_t_8 = 0;
@@ -5377,18 +5399,18 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
     {
       Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_5);
       #if !CYTHON_ASSUME_SAFE_SIZE
-      if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 201, __pyx_L1_error)
+      if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 202, __pyx_L1_error)
       #endif
       if (__pyx_t_8 >= __pyx_temp) break;
     }
-    __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_5, __pyx_t_8, __Pyx_ReferenceSharing_OwnStrongReference);
+    __pyx_t_9 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_5, __pyx_t_8, __Pyx_ReferenceSharing_OwnStrongReference);
     ++__pyx_t_8;
-    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 201, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_3);
-    __Pyx_XDECREF_SET(__pyx_v_s, __pyx_t_3);
-    __pyx_t_3 = 0;
+    if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 202, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_9);
+    __Pyx_XDECREF_SET(__pyx_v_s, __pyx_t_9);
+    __pyx_t_9 = 0;
 
-    /* "fastavro/_validation.pyx":202
+    /* "fastavro/_validation.pyx":203
  *     cdef list errors = []
  *     for s in schema:
  *         try:             # <<<<<<<<<<<<<<
@@ -5404,30 +5426,30 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
       __Pyx_XGOTREF(__pyx_t_13);
       /*try:*/ {
 
-        /* "fastavro/_validation.pyx":203
+        /* "fastavro/_validation.pyx":204
  *     for s in schema:
  *         try:
  *             ret = _validate(             # <<<<<<<<<<<<<<
  *                 datum,
  *                 schema=s,
 */
-        __pyx_t_3 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_s, __pyx_v_named_schemas, __pyx_v_parent_ns, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 203, __pyx_L16_error)
-        __Pyx_GOTREF(__pyx_t_3);
-        __Pyx_XDECREF_SET(__pyx_v_ret, __pyx_t_3);
-        __pyx_t_3 = 0;
+        __pyx_t_9 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_s, __pyx_v_named_schemas, __pyx_v_parent_ns, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 204, __pyx_L16_error)
+        __Pyx_GOTREF(__pyx_t_9);
+        __Pyx_XDECREF_SET(__pyx_v_ret, __pyx_t_9);
+        __pyx_t_9 = 0;
 
-        /* "fastavro/_validation.pyx":211
+        /* "fastavro/_validation.pyx":212
  *                 options=options,
  *             )
  *             if ret:             # <<<<<<<<<<<<<<
  *                 # We exit on the first passing type in Unions
  *                 return True
 */
-        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_ret); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 211, __pyx_L16_error)
+        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_ret); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 212, __pyx_L16_error)
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_validation.pyx":213
+          /* "fastavro/_validation.pyx":214
  *             if ret:
  *                 # We exit on the first passing type in Unions
  *                 return True             # <<<<<<<<<<<<<<
@@ -5441,7 +5463,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
           __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
           goto __pyx_L20_try_return;
 
-          /* "fastavro/_validation.pyx":211
+          /* "fastavro/_validation.pyx":212
  *                 options=options,
  *             )
  *             if ret:             # <<<<<<<<<<<<<<
@@ -5450,7 +5472,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
 */
         }
 
-        /* "fastavro/_validation.pyx":202
+        /* "fastavro/_validation.pyx":203
  *     cdef list errors = []
  *     for s in schema:
  *         try:             # <<<<<<<<<<<<<<
@@ -5467,50 +5489,50 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "fastavro/_validation.pyx":214
+      /* "fastavro/_validation.pyx":215
  *                 # We exit on the first passing type in Unions
  *                 return True
  *         except ValidationError as e:             # <<<<<<<<<<<<<<
  *             errors.extend(e.errors)
- *     if raise_errors:
+ *         except ValueError:
 */
-      __Pyx_ErrFetch(&__pyx_t_3, &__pyx_t_9, &__pyx_t_6);
-      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 214, __pyx_L18_except_error)
+      __Pyx_ErrFetch(&__pyx_t_9, &__pyx_t_3, &__pyx_t_6);
+      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 215, __pyx_L18_except_error)
       __Pyx_GOTREF(__pyx_t_14);
-      __pyx_t_15 = __Pyx_PyErr_GivenExceptionMatches(__pyx_t_3, __pyx_t_14);
+      __pyx_t_15 = __Pyx_PyErr_GivenExceptionMatches(__pyx_t_9, __pyx_t_14);
       __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-      __Pyx_ErrRestore(__pyx_t_3, __pyx_t_9, __pyx_t_6);
-      __pyx_t_3 = 0; __pyx_t_9 = 0; __pyx_t_6 = 0;
+      __Pyx_ErrRestore(__pyx_t_9, __pyx_t_3, __pyx_t_6);
+      __pyx_t_9 = 0; __pyx_t_3 = 0; __pyx_t_6 = 0;
       if (__pyx_t_15) {
         __Pyx_AddTraceback("fastavro._validation.validate_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
-        if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_9, &__pyx_t_3) < 0) __PYX_ERR(0, 214, __pyx_L18_except_error)
+        if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_3, &__pyx_t_9) < 0) __PYX_ERR(0, 215, __pyx_L18_except_error)
         __Pyx_XGOTREF(__pyx_t_6);
-        __Pyx_XGOTREF(__pyx_t_9);
         __Pyx_XGOTREF(__pyx_t_3);
-        __Pyx_INCREF(__pyx_t_9);
-        __pyx_v_e = __pyx_t_9;
+        __Pyx_XGOTREF(__pyx_t_9);
+        __Pyx_INCREF(__pyx_t_3);
+        __pyx_v_e = __pyx_t_3;
         /*try:*/ {
 
-          /* "fastavro/_validation.pyx":215
+          /* "fastavro/_validation.pyx":216
  *                 return True
  *         except ValidationError as e:
  *             errors.extend(e.errors)             # <<<<<<<<<<<<<<
- *     if raise_errors:
- *         raise ValidationError(*errors)
+ *         except ValueError:
+ *             # A logical type conversion failed (e.g. a plain string checked
 */
-          __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_v_e, __pyx_mstate_global->__pyx_n_u_errors); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 215, __pyx_L30_error)
+          __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_v_e, __pyx_mstate_global->__pyx_n_u_errors); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 216, __pyx_L30_error)
           __Pyx_GOTREF(__pyx_t_14);
-          __pyx_t_16 = __Pyx_PyList_Extend(__pyx_v_errors, __pyx_t_14); if (unlikely(__pyx_t_16 == ((int)-1))) __PYX_ERR(0, 215, __pyx_L30_error)
+          __pyx_t_16 = __Pyx_PyList_Extend(__pyx_v_errors, __pyx_t_14); if (unlikely(__pyx_t_16 == ((int)-1))) __PYX_ERR(0, 216, __pyx_L30_error)
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
 
         }
 
-        /* "fastavro/_validation.pyx":214
+        /* "fastavro/_validation.pyx":215
  *                 # We exit on the first passing type in Unions
  *                 return True
  *         except ValidationError as e:             # <<<<<<<<<<<<<<
  *             errors.extend(e.errors)
- *     if raise_errors:
+ *         except ValueError:
 */
         /*finally:*/ {
           /*normal exit:*/{
@@ -5550,13 +5572,67 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
           __pyx_L31:;
         }
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
+        __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
+        __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+        goto __pyx_L17_exception_handled;
+      }
+
+      /* "fastavro/_validation.pyx":217
+ *         except ValidationError as e:
+ *             errors.extend(e.errors)
+ *         except ValueError:             # <<<<<<<<<<<<<<
+ *             # A logical type conversion failed (e.g. a plain string checked
+ *             # against an int-date branch), so the datum is not of this type
+*/
+      __pyx_t_17 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ValueError))));
+      if (__pyx_t_17) {
+        __Pyx_AddTraceback("fastavro._validation.validate_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
+        if (__Pyx_GetException(&__pyx_t_9, &__pyx_t_3, &__pyx_t_6) < 0) __PYX_ERR(0, 217, __pyx_L18_except_error)
+        __Pyx_XGOTREF(__pyx_t_9);
+        __Pyx_XGOTREF(__pyx_t_3);
+        __Pyx_XGOTREF(__pyx_t_6);
+
+        /* "fastavro/_validation.pyx":220
+ *             # A logical type conversion failed (e.g. a plain string checked
+ *             # against an int-date branch), so the datum is not of this type
+ *             errors.append(ValidationErrorData(datum, s, parent_ns))             # <<<<<<<<<<<<<<
+ *     if raise_errors:
+ *         raise ValidationError(*errors)
+*/
+        __pyx_t_25 = NULL;
+        __Pyx_GetModuleGlobalName(__pyx_t_26, __pyx_mstate_global->__pyx_n_u_ValidationErrorData); if (unlikely(!__pyx_t_26)) __PYX_ERR(0, 220, __pyx_L18_except_error)
+        __Pyx_GOTREF(__pyx_t_26);
+        __pyx_t_10 = 1;
+        #if CYTHON_UNPACK_METHODS
+        if (unlikely(PyMethod_Check(__pyx_t_26))) {
+          __pyx_t_25 = PyMethod_GET_SELF(__pyx_t_26);
+          assert(__pyx_t_25);
+          PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_26);
+          __Pyx_INCREF(__pyx_t_25);
+          __Pyx_INCREF(__pyx__function);
+          __Pyx_DECREF_SET(__pyx_t_26, __pyx__function);
+          __pyx_t_10 = 0;
+        }
+        #endif
+        {
+          PyObject *__pyx_callargs[4] = {__pyx_t_25, __pyx_v_datum, __pyx_v_s, __pyx_v_parent_ns};
+          __pyx_t_14 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_26, __pyx_callargs+__pyx_t_10, (4-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+          __Pyx_XDECREF(__pyx_t_25); __pyx_t_25 = 0;
+          __Pyx_DECREF(__pyx_t_26); __pyx_t_26 = 0;
+          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 220, __pyx_L18_except_error)
+          __Pyx_GOTREF(__pyx_t_14);
+        }
+        __pyx_t_16 = __Pyx_PyList_Append(__pyx_v_errors, __pyx_t_14); if (unlikely(__pyx_t_16 == ((int)-1))) __PYX_ERR(0, 220, __pyx_L18_except_error)
+        __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
+
         __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
         __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
+        __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
         goto __pyx_L17_exception_handled;
       }
       goto __pyx_L18_except_error;
 
-      /* "fastavro/_validation.pyx":202
+      /* "fastavro/_validation.pyx":203
  *     cdef list errors = []
  *     for s in schema:
  *         try:             # <<<<<<<<<<<<<<
@@ -5583,7 +5659,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
       __pyx_L23_try_end:;
     }
 
-    /* "fastavro/_validation.pyx":201
+    /* "fastavro/_validation.pyx":202
  * 
  *     cdef list errors = []
  *     for s in schema:             # <<<<<<<<<<<<<<
@@ -5593,44 +5669,44 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_validation.pyx":216
- *         except ValidationError as e:
- *             errors.extend(e.errors)
+  /* "fastavro/_validation.pyx":221
+ *             # against an int-date branch), so the datum is not of this type
+ *             errors.append(ValidationErrorData(datum, s, parent_ns))
  *     if raise_errors:             # <<<<<<<<<<<<<<
  *         raise ValidationError(*errors)
  *     return False
 */
   if (unlikely(__pyx_v_raise_errors)) {
 
-    /* "fastavro/_validation.pyx":217
- *             errors.extend(e.errors)
+    /* "fastavro/_validation.pyx":222
+ *             errors.append(ValidationErrorData(datum, s, parent_ns))
  *     if raise_errors:
  *         raise ValidationError(*errors)             # <<<<<<<<<<<<<<
  *     return False
  * 
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 217, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 222, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_3 = PySequence_Tuple(__pyx_v_errors); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 217, __pyx_L1_error)
+    __pyx_t_6 = PySequence_Tuple(__pyx_v_errors); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 222, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_6);
+    __pyx_t_3 = __Pyx_PyObject_Call(__pyx_t_5, __pyx_t_6, NULL); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 222, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_9 = __Pyx_PyObject_Call(__pyx_t_5, __pyx_t_3, NULL); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 217, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+    __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __Pyx_Raise(__pyx_t_9, 0, 0, 0);
-    __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-    __PYX_ERR(0, 217, __pyx_L1_error)
+    __PYX_ERR(0, 222, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":216
- *         except ValidationError as e:
- *             errors.extend(e.errors)
+    /* "fastavro/_validation.pyx":221
+ *             # against an int-date branch), so the datum is not of this type
+ *             errors.append(ValidationErrorData(datum, s, parent_ns))
  *     if raise_errors:             # <<<<<<<<<<<<<<
  *         raise ValidationError(*errors)
  *     return False
 */
   }
 
-  /* "fastavro/_validation.pyx":218
+  /* "fastavro/_validation.pyx":223
  *     if raise_errors:
  *         raise ValidationError(*errors)
  *     return False             # <<<<<<<<<<<<<<
@@ -5658,11 +5734,14 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
   __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_9);
   __Pyx_XDECREF(__pyx_t_14);
+  __Pyx_XDECREF(__pyx_t_25);
+  __Pyx_XDECREF(__pyx_t_26);
   __Pyx_AddTraceback("fastavro._validation.validate_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = -1;
   __pyx_L0:;
   __Pyx_XDECREF(__pyx_v_name);
   __Pyx_XDECREF(__pyx_v_candidate);
+  __Pyx_XDECREF(__pyx_v_extracted_type);
   __Pyx_XDECREF(__pyx_v_schema_name);
   __Pyx_XDECREF(__pyx_v_errors);
   __Pyx_XDECREF(__pyx_v_s);
@@ -5674,7 +5753,7 @@ static CYTHON_INLINE int __pyx_f_8fastavro_11_validation_validate_union(PyObject
   return __pyx_r;
 }
 
-/* "fastavro/_validation.pyx":221
+/* "fastavro/_validation.pyx":226
  * 
  * 
  * cpdef _validate(             # <<<<<<<<<<<<<<
@@ -5711,7 +5790,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   __Pyx_RefNannySetupContext("_validate", 0);
   __Pyx_INCREF(__pyx_v_datum);
 
-  /* "fastavro/_validation.pyx":229
+  /* "fastavro/_validation.pyx":234
  *     dict options,
  * ):
  *     record_type = extract_record_type(schema)             # <<<<<<<<<<<<<<
@@ -5719,7 +5798,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
  * 
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 229, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 234, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -5738,13 +5817,13 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 229, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 234, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_record_type = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":230
+  /* "fastavro/_validation.pyx":235
  * ):
  *     record_type = extract_record_type(schema)
  *     result = None             # <<<<<<<<<<<<<<
@@ -5754,7 +5833,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   __Pyx_INCREF(Py_None);
   __pyx_v_result = Py_None;
 
-  /* "fastavro/_validation.pyx":232
+  /* "fastavro/_validation.pyx":237
  *     result = None
  * 
  *     logical_type = extract_logical_type(schema)             # <<<<<<<<<<<<<<
@@ -5762,7 +5841,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
  *         prepare = LOGICAL_WRITERS.get(logical_type)
 */
   __pyx_t_3 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 232, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 237, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -5781,24 +5860,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_2, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 232, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 237, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_logical_type = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":233
+  /* "fastavro/_validation.pyx":238
  * 
  *     logical_type = extract_logical_type(schema)
  *     if logical_type:             # <<<<<<<<<<<<<<
  *         prepare = LOGICAL_WRITERS.get(logical_type)
  *         if prepare:
 */
-  __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_v_logical_type); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 233, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_v_logical_type); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 238, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":234
+    /* "fastavro/_validation.pyx":239
  *     logical_type = extract_logical_type(schema)
  *     if logical_type:
  *         prepare = LOGICAL_WRITERS.get(logical_type)             # <<<<<<<<<<<<<<
@@ -5806,9 +5885,9 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
  *             datum = prepare(datum, schema)
 */
     __pyx_t_2 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 234, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 239, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 234, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 239, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
     __pyx_t_4 = 1;
@@ -5828,24 +5907,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 234, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 239, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __pyx_v_prepare = __pyx_t_1;
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":235
+    /* "fastavro/_validation.pyx":240
  *     if logical_type:
  *         prepare = LOGICAL_WRITERS.get(logical_type)
  *         if prepare:             # <<<<<<<<<<<<<<
  *             datum = prepare(datum, schema)
  * 
 */
-    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 235, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 240, __pyx_L1_error)
     if (__pyx_t_5) {
 
 
-      /* "fastavro/_validation.pyx":236
+      /* "fastavro/_validation.pyx":241
  *         prepare = LOGICAL_WRITERS.get(logical_type)
  *         if prepare:
  *             datum = prepare(datum, schema)             # <<<<<<<<<<<<<<
@@ -5872,13 +5951,13 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
         __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_2, __pyx_callargs+__pyx_t_4, (3-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 236, __pyx_L1_error)
+        if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 241, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_1);
       }
       __Pyx_DECREF_SET(__pyx_v_datum, __pyx_t_1);
       __pyx_t_1 = 0;
 
-      /* "fastavro/_validation.pyx":235
+      /* "fastavro/_validation.pyx":240
  *     if logical_type:
  *         prepare = LOGICAL_WRITERS.get(logical_type)
  *         if prepare:             # <<<<<<<<<<<<<<
@@ -5887,7 +5966,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     }
 
-    /* "fastavro/_validation.pyx":233
+    /* "fastavro/_validation.pyx":238
  * 
  *     logical_type = extract_logical_type(schema)
  *     if logical_type:             # <<<<<<<<<<<<<<
@@ -5896,32 +5975,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   }
 
-  /* "fastavro/_validation.pyx":239
+  /* "fastavro/_validation.pyx":244
  * 
  *     # explicit, so that cython is faster, but only for Base Validators
  *     if record_type == "null":             # <<<<<<<<<<<<<<
  *         result = validate_null(datum)
  *     elif record_type == "boolean":
 */
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 239, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 244, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":240
+    /* "fastavro/_validation.pyx":245
  *     # explicit, so that cython is faster, but only for Base Validators
  *     if record_type == "null":
  *         result = validate_null(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "boolean":
  *         result = validate_boolean(datum)
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_null(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 240, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 240, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_null(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 245, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 245, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":239
+    /* "fastavro/_validation.pyx":244
  * 
  *     # explicit, so that cython is faster, but only for Base Validators
  *     if record_type == "null":             # <<<<<<<<<<<<<<
@@ -5931,32 +6010,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":241
+  /* "fastavro/_validation.pyx":246
  *     if record_type == "null":
  *         result = validate_null(datum)
  *     elif record_type == "boolean":             # <<<<<<<<<<<<<<
  *         result = validate_boolean(datum)
  *     elif record_type == "string":
 */
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 241, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 246, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":242
+    /* "fastavro/_validation.pyx":247
  *         result = validate_null(datum)
  *     elif record_type == "boolean":
  *         result = validate_boolean(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "string":
  *         result = validate_string(datum)
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_boolean(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 242, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 242, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_boolean(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 247, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 247, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":241
+    /* "fastavro/_validation.pyx":246
  *     if record_type == "null":
  *         result = validate_null(datum)
  *     elif record_type == "boolean":             # <<<<<<<<<<<<<<
@@ -5966,32 +6045,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":243
+  /* "fastavro/_validation.pyx":248
  *     elif record_type == "boolean":
  *         result = validate_boolean(datum)
  *     elif record_type == "string":             # <<<<<<<<<<<<<<
  *         result = validate_string(datum)
  *     elif record_type == "int":
 */
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 243, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 248, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":244
+    /* "fastavro/_validation.pyx":249
  *         result = validate_boolean(datum)
  *     elif record_type == "string":
  *         result = validate_string(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "int":
  *         result = validate_int(datum)
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_string(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 244, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 244, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_string(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 249, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 249, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":243
+    /* "fastavro/_validation.pyx":248
  *     elif record_type == "boolean":
  *         result = validate_boolean(datum)
  *     elif record_type == "string":             # <<<<<<<<<<<<<<
@@ -6001,32 +6080,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":245
+  /* "fastavro/_validation.pyx":250
  *     elif record_type == "string":
  *         result = validate_string(datum)
  *     elif record_type == "int":             # <<<<<<<<<<<<<<
  *         result = validate_int(datum)
  *     elif record_type == "long":
 */
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 245, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 250, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":246
+    /* "fastavro/_validation.pyx":251
  *         result = validate_string(datum)
  *     elif record_type == "int":
  *         result = validate_int(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "long":
  *         result = validate_long(datum)
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_int(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 246, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 246, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_int(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 251, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 251, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":245
+    /* "fastavro/_validation.pyx":250
  *     elif record_type == "string":
  *         result = validate_string(datum)
  *     elif record_type == "int":             # <<<<<<<<<<<<<<
@@ -6036,32 +6115,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":247
+  /* "fastavro/_validation.pyx":252
  *     elif record_type == "int":
  *         result = validate_int(datum)
  *     elif record_type == "long":             # <<<<<<<<<<<<<<
  *         result = validate_long(datum)
  *     elif record_type in ("float", "double"):
 */
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 247, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 252, __pyx_L1_error)
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":248
+    /* "fastavro/_validation.pyx":253
  *         result = validate_int(datum)
  *     elif record_type == "long":
  *         result = validate_long(datum)             # <<<<<<<<<<<<<<
  *     elif record_type in ("float", "double"):
  *         result = validate_float(datum)
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_long(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 248, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 248, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_long(__pyx_v_datum); if (unlikely(__pyx_t_5 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 253, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 253, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":247
+    /* "fastavro/_validation.pyx":252
  *     elif record_type == "int":
  *         result = validate_int(datum)
  *     elif record_type == "long":             # <<<<<<<<<<<<<<
@@ -6071,7 +6150,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":249
+  /* "fastavro/_validation.pyx":254
  *     elif record_type == "long":
  *         result = validate_long(datum)
  *     elif record_type in ("float", "double"):             # <<<<<<<<<<<<<<
@@ -6080,7 +6159,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   __Pyx_INCREF(__pyx_v_record_type);
   __pyx_t_1 = __pyx_v_record_type;
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 249, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 254, __pyx_L1_error)
   if (!__pyx_t_7) {
 
   } else {
@@ -6089,7 +6168,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 
     goto __pyx_L6_bool_binop_done;
   }
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 249, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 254, __pyx_L1_error)
 
   __pyx_t_5 = __pyx_t_7;
 
@@ -6101,21 +6180,21 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":250
+    /* "fastavro/_validation.pyx":255
  *         result = validate_long(datum)
  *     elif record_type in ("float", "double"):
  *         result = validate_float(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "bytes":
  *         result = validate_bytes(datum)
 */
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_float(__pyx_v_datum); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 250, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 250, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_float(__pyx_v_datum); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 255, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 255, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":249
+    /* "fastavro/_validation.pyx":254
  *     elif record_type == "long":
  *         result = validate_long(datum)
  *     elif record_type in ("float", "double"):             # <<<<<<<<<<<<<<
@@ -6125,32 +6204,32 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":251
+  /* "fastavro/_validation.pyx":256
  *     elif record_type in ("float", "double"):
  *         result = validate_float(datum)
  *     elif record_type == "bytes":             # <<<<<<<<<<<<<<
  *         result = validate_bytes(datum)
  *     elif record_type == "fixed":
 */
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 251, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 256, __pyx_L1_error)
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":252
+    /* "fastavro/_validation.pyx":257
  *         result = validate_float(datum)
  *     elif record_type == "bytes":
  *         result = validate_bytes(datum)             # <<<<<<<<<<<<<<
  *     elif record_type == "fixed":
  *         result = validate_fixed(datum, schema=schema)
 */
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_bytes(__pyx_v_datum); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 252, __pyx_L1_error)
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 252, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_bytes(__pyx_v_datum); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 257, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 257, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":251
+    /* "fastavro/_validation.pyx":256
  *     elif record_type in ("float", "double"):
  *         result = validate_float(datum)
  *     elif record_type == "bytes":             # <<<<<<<<<<<<<<
@@ -6160,18 +6239,18 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":253
+  /* "fastavro/_validation.pyx":258
  *     elif record_type == "bytes":
  *         result = validate_bytes(datum)
  *     elif record_type == "fixed":             # <<<<<<<<<<<<<<
  *         result = validate_fixed(datum, schema=schema)
  *     elif record_type == "enum":
 */
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 253, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 258, __pyx_L1_error)
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":254
+    /* "fastavro/_validation.pyx":259
  *         result = validate_bytes(datum)
  *     elif record_type == "fixed":
  *         result = validate_fixed(datum, schema=schema)             # <<<<<<<<<<<<<<
@@ -6180,16 +6259,16 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 254, __pyx_L1_error)
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_fixed(__pyx_v_datum, ((PyObject*)__pyx_t_1)); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 254, __pyx_L1_error)
+    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 259, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_fixed(__pyx_v_datum, ((PyObject*)__pyx_t_1)); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 259, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 254, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 259, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":253
+    /* "fastavro/_validation.pyx":258
  *     elif record_type == "bytes":
  *         result = validate_bytes(datum)
  *     elif record_type == "fixed":             # <<<<<<<<<<<<<<
@@ -6199,18 +6278,18 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":255
+  /* "fastavro/_validation.pyx":260
  *     elif record_type == "fixed":
  *         result = validate_fixed(datum, schema=schema)
  *     elif record_type == "enum":             # <<<<<<<<<<<<<<
  *         result = validate_enum(datum, schema=schema)
  *     elif record_type == "array":
 */
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 255, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 260, __pyx_L1_error)
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":256
+    /* "fastavro/_validation.pyx":261
  *         result = validate_fixed(datum, schema=schema)
  *     elif record_type == "enum":
  *         result = validate_enum(datum, schema=schema)             # <<<<<<<<<<<<<<
@@ -6219,16 +6298,16 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 256, __pyx_L1_error)
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_enum(__pyx_v_datum, ((PyObject*)__pyx_t_1)); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 256, __pyx_L1_error)
+    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_enum(__pyx_v_datum, ((PyObject*)__pyx_t_1)); if (unlikely(__pyx_t_7 == ((int)-1) && PyErr_Occurred())) __PYX_ERR(0, 261, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 256, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 261, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":255
+    /* "fastavro/_validation.pyx":260
  *     elif record_type == "fixed":
  *         result = validate_fixed(datum, schema=schema)
  *     elif record_type == "enum":             # <<<<<<<<<<<<<<
@@ -6238,18 +6317,18 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":257
+  /* "fastavro/_validation.pyx":262
  *     elif record_type == "enum":
  *         result = validate_enum(datum, schema=schema)
  *     elif record_type == "array":             # <<<<<<<<<<<<<<
  *         result = validate_array(
  *             datum,
 */
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 257, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 262, __pyx_L1_error)
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":260
+    /* "fastavro/_validation.pyx":265
  *         result = validate_array(
  *             datum,
  *             schema=schema,             # <<<<<<<<<<<<<<
@@ -6258,24 +6337,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 260, __pyx_L1_error)
+    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 265, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":258
+    /* "fastavro/_validation.pyx":263
  *         result = validate_enum(datum, schema=schema)
  *     elif record_type == "array":
  *         result = validate_array(             # <<<<<<<<<<<<<<
  *             datum,
  *             schema=schema,
 */
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_array(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 258, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_array(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 263, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 258, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 263, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":257
+    /* "fastavro/_validation.pyx":262
  *     elif record_type == "enum":
  *         result = validate_enum(datum, schema=schema)
  *     elif record_type == "array":             # <<<<<<<<<<<<<<
@@ -6285,18 +6364,18 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":266
+  /* "fastavro/_validation.pyx":271
  *             options=options,
  *         )
  *     elif record_type == "map":             # <<<<<<<<<<<<<<
  *         result = validate_map(
  *             datum,
 */
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 266, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 271, __pyx_L1_error)
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":269
+    /* "fastavro/_validation.pyx":274
  *         result = validate_map(
  *             datum,
  *             schema=schema,             # <<<<<<<<<<<<<<
@@ -6305,24 +6384,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 269, __pyx_L1_error)
+    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 274, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":267
+    /* "fastavro/_validation.pyx":272
  *         )
  *     elif record_type == "map":
  *         result = validate_map(             # <<<<<<<<<<<<<<
  *             datum,
  *             schema=schema,
 */
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_map(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 267, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_map(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 272, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 267, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 272, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":266
+    /* "fastavro/_validation.pyx":271
  *             options=options,
  *         )
  *     elif record_type == "map":             # <<<<<<<<<<<<<<
@@ -6332,7 +6411,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":275
+  /* "fastavro/_validation.pyx":280
  *             options=options,
  *         )
  *     elif record_type in ("union", "error_union"):             # <<<<<<<<<<<<<<
@@ -6341,7 +6420,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   __Pyx_INCREF(__pyx_v_record_type);
   __pyx_t_1 = __pyx_v_record_type;
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_union, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 275, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_union, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 280, __pyx_L1_error)
   if (!__pyx_t_5) {
 
   } else {
@@ -6350,7 +6429,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 
     goto __pyx_L8_bool_binop_done;
   }
-  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_error_union, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 275, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_error_union, Py_EQ); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 280, __pyx_L1_error)
 
   __pyx_t_7 = __pyx_t_5;
 
@@ -6362,7 +6441,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   if (__pyx_t_5) {
 
 
-    /* "fastavro/_validation.pyx":278
+    /* "fastavro/_validation.pyx":283
  *         result = validate_union(
  *             datum,
  *             schema=schema,             # <<<<<<<<<<<<<<
@@ -6371,24 +6450,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyList_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_1))) __PYX_ERR(0, 278, __pyx_L1_error)
+    if (!(likely(PyList_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_1))) __PYX_ERR(0, 283, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":276
+    /* "fastavro/_validation.pyx":281
  *         )
  *     elif record_type in ("union", "error_union"):
  *         result = validate_union(             # <<<<<<<<<<<<<<
  *             datum,
  *             schema=schema,
 */
-    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_union(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 276, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_8fastavro_11_validation_validate_union(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(0, 281, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 276, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_5); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 281, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":275
+    /* "fastavro/_validation.pyx":280
  *             options=options,
  *         )
  *     elif record_type in ("union", "error_union"):             # <<<<<<<<<<<<<<
@@ -6398,7 +6477,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":284
+  /* "fastavro/_validation.pyx":289
  *             options=options,
  *         )
  *     elif record_type in ("record", "error", "request"):             # <<<<<<<<<<<<<<
@@ -6407,7 +6486,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   __Pyx_INCREF(__pyx_v_record_type);
   __pyx_t_1 = __pyx_v_record_type;
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 284, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 289, __pyx_L1_error)
   if (!__pyx_t_7) {
 
   } else {
@@ -6416,7 +6495,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 
     goto __pyx_L10_bool_binop_done;
   }
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 284, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 289, __pyx_L1_error)
   if (!__pyx_t_7) {
 
   } else {
@@ -6425,7 +6504,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 
     goto __pyx_L10_bool_binop_done;
   }
-  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_request, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 284, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_request, Py_EQ); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 289, __pyx_L1_error)
 
   __pyx_t_5 = __pyx_t_7;
 
@@ -6437,7 +6516,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   if (__pyx_t_7) {
 
 
-    /* "fastavro/_validation.pyx":287
+    /* "fastavro/_validation.pyx":292
  *         result = validate_record(
  *             datum,
  *             schema=schema,             # <<<<<<<<<<<<<<
@@ -6446,24 +6525,24 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     __pyx_t_1 = __pyx_v_schema;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 287, __pyx_L1_error)
+    if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 292, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":285
+    /* "fastavro/_validation.pyx":290
  *         )
  *     elif record_type in ("record", "error", "request"):
  *         result = validate_record(             # <<<<<<<<<<<<<<
  *             datum,
  *             schema=schema,
 */
-    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_record(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 285, __pyx_L1_error)
+    __pyx_t_7 = __pyx_f_8fastavro_11_validation_validate_record(__pyx_v_datum, ((PyObject*)__pyx_t_1), __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options); if (unlikely(__pyx_t_7 == ((int)-1))) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 285, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyBool_FromLong(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 290, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_validation.pyx":284
+    /* "fastavro/_validation.pyx":289
  *             options=options,
  *         )
  *     elif record_type in ("record", "error", "request"):             # <<<<<<<<<<<<<<
@@ -6473,7 +6552,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":293
+  /* "fastavro/_validation.pyx":298
  *             options=options,
  *         )
  *     elif record_type in named_schemas:             # <<<<<<<<<<<<<<
@@ -6482,13 +6561,13 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   if (unlikely(__pyx_v_named_schemas == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-    __PYX_ERR(0, 293, __pyx_L1_error)
+    __PYX_ERR(0, 298, __pyx_L1_error)
   }
-  __pyx_t_7 = (__Pyx_PyDict_ContainsTF(__pyx_v_record_type, __pyx_v_named_schemas, Py_EQ)); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 293, __pyx_L1_error)
+  __pyx_t_7 = (__Pyx_PyDict_ContainsTF(__pyx_v_record_type, __pyx_v_named_schemas, Py_EQ)); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 298, __pyx_L1_error)
   if (likely(__pyx_t_7)) {
 
 
-    /* "fastavro/_validation.pyx":296
+    /* "fastavro/_validation.pyx":301
  *         result = _validate(
  *             datum,
  *             schema=named_schemas[record_type],             # <<<<<<<<<<<<<<
@@ -6497,25 +6576,25 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
     if (unlikely(__pyx_v_named_schemas == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-      __PYX_ERR(0, 296, __pyx_L1_error)
+      __PYX_ERR(0, 301, __pyx_L1_error)
     }
-    __pyx_t_1 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 296, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 301, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
 
-    /* "fastavro/_validation.pyx":294
+    /* "fastavro/_validation.pyx":299
  *         )
  *     elif record_type in named_schemas:
  *         result = _validate(             # <<<<<<<<<<<<<<
  *             datum,
  *             schema=named_schemas[record_type],
 */
-    __pyx_t_2 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_t_1, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 294, __pyx_L1_error)
+    __pyx_t_2 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_t_1, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 299, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF_SET(__pyx_v_result, __pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_validation.pyx":293
+    /* "fastavro/_validation.pyx":298
  *             options=options,
  *         )
  *     elif record_type in named_schemas:             # <<<<<<<<<<<<<<
@@ -6525,7 +6604,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
     goto __pyx_L5;
   }
 
-  /* "fastavro/_validation.pyx":303
+  /* "fastavro/_validation.pyx":308
  *         )
  *     else:
  *         raise UnknownType(record_type)             # <<<<<<<<<<<<<<
@@ -6534,7 +6613,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   /*else*/ {
     __pyx_t_1 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 303, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 308, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __pyx_t_4 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -6553,16 +6632,16 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 303, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_Raise(__pyx_t_2, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __PYX_ERR(0, 303, __pyx_L1_error)
+    __PYX_ERR(0, 308, __pyx_L1_error)
   }
   __pyx_L5:;
 
-  /* "fastavro/_validation.pyx":305
+  /* "fastavro/_validation.pyx":310
  *         raise UnknownType(record_type)
  * 
  *     if raise_errors and result is False:             # <<<<<<<<<<<<<<
@@ -6583,7 +6662,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   if (unlikely(__pyx_t_7)) {
 
 
-    /* "fastavro/_validation.pyx":306
+    /* "fastavro/_validation.pyx":311
  * 
  *     if raise_errors and result is False:
  *         raise ValidationError(ValidationErrorData(datum, schema, field))             # <<<<<<<<<<<<<<
@@ -6591,10 +6670,10 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
  *     return bool(result)
 */
     __pyx_t_6 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 306, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 311, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __pyx_t_8 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_ValidationErrorData); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 306, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_ValidationErrorData); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 311, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __pyx_t_4 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -6613,7 +6692,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
       __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_9, __pyx_callargs+__pyx_t_4, (4-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 306, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 311, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
     }
     __pyx_t_4 = 1;
@@ -6634,14 +6713,14 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 306, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 311, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_Raise(__pyx_t_2, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __PYX_ERR(0, 306, __pyx_L1_error)
+    __PYX_ERR(0, 311, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":305
+    /* "fastavro/_validation.pyx":310
  *         raise UnknownType(record_type)
  * 
  *     if raise_errors and result is False:             # <<<<<<<<<<<<<<
@@ -6650,15 +6729,15 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
 */
   }
 
-  /* "fastavro/_validation.pyx":308
+  /* "fastavro/_validation.pyx":313
  *         raise ValidationError(ValidationErrorData(datum, schema, field))
  * 
  *     return bool(result)             # <<<<<<<<<<<<<<
  * 
  * 
 */
-  __pyx_t_7 = __Pyx_PyObject_IsTrue(__pyx_v_result); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
-  __pyx_t_2 = __Pyx_PyBool_FromLong((!(!__pyx_t_7))); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 308, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_IsTrue(__pyx_v_result); if (unlikely((__pyx_t_7 < 0))) __PYX_ERR(0, 313, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyBool_FromLong((!(!__pyx_t_7))); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 313, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
 
   {
@@ -6672,7 +6751,7 @@ static PyObject *__pyx_f_8fastavro_11_validation__validate(PyObject *__pyx_v_dat
   __pyx_t_2 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_validation.pyx":221
+  /* "fastavro/_validation.pyx":226
  * 
  * 
  * cpdef _validate(             # <<<<<<<<<<<<<<
@@ -6745,67 +6824,67 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_datum,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_named_schemas,&__pyx_mstate_global->__pyx_n_u_field,&__pyx_mstate_global->__pyx_n_u_raise_errors,&__pyx_mstate_global->__pyx_n_u_options,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 221, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 226, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 221, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 226, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "_validate", 0) < (0)) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "_validate", 0) < (0)) __PYX_ERR(0, 226, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 6; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("_validate", 1, 6, 6, i); __PYX_ERR(0, 221, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("_validate", 1, 6, 6, i); __PYX_ERR(0, 226, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 6)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 226, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 226, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 226, __pyx_L3_error)
       values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 226, __pyx_L3_error)
       values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 226, __pyx_L3_error)
       values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 221, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 226, __pyx_L3_error)
     }
     __pyx_v_datum = values[0];
     __pyx_v_schema = values[1];
     __pyx_v_named_schemas = ((PyObject*)values[2]);
     __pyx_v_field = ((PyObject*)values[3]);
-    __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 226, __pyx_L3_error)
+    __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 231, __pyx_L3_error)
     __pyx_v_options = ((PyObject*)values[5]);
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("_validate", 1, 6, 6, __pyx_nargs); __PYX_ERR(0, 221, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("_validate", 1, 6, 6, __pyx_nargs); __PYX_ERR(0, 226, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -6816,9 +6895,9 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_named_schemas), (&PyDict_Type), 1, "named_schemas", 1))) __PYX_ERR(0, 224, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_field), (&PyUnicode_Type), 1, "field", 1))) __PYX_ERR(0, 225, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_options), (&PyDict_Type), 1, "options", 1))) __PYX_ERR(0, 227, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_named_schemas), (&PyDict_Type), 1, "named_schemas", 1))) __PYX_ERR(0, 229, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_field), (&PyUnicode_Type), 1, "field", 1))) __PYX_ERR(0, 230, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_options), (&PyDict_Type), 1, "options", 1))) __PYX_ERR(0, 232, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_11_validation__validate(__pyx_self, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options);
 
   /* function exit code */
@@ -6847,7 +6926,7 @@ static PyObject *__pyx_pf_8fastavro_11_validation__validate(CYTHON_UNUSED PyObje
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("_validate", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 221, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_options, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 226, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -6871,7 +6950,7 @@ static PyObject *__pyx_pf_8fastavro_11_validation__validate(CYTHON_UNUSED PyObje
   return __pyx_r;
 }
 
-/* "fastavro/_validation.pyx":311
+/* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
@@ -6889,7 +6968,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datum, PyObject *__pyx_v_schema, CYTHON_UNUSED int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_11_validation_validate *__pyx_optional_args) {
   PyObject *__pyx_v_field = ((PyObject*)__pyx_mstate_global->__pyx_kp_u__3);
 
-  /* "fastavro/_validation.pyx":315
+  /* "fastavro/_validation.pyx":320
  *     object schema,
  *     str field="",
  *     bint raise_errors=True,             # <<<<<<<<<<<<<<
@@ -6898,7 +6977,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
 */
   int __pyx_v_raise_errors = ((int)1);
 
-  /* "fastavro/_validation.pyx":316
+  /* "fastavro/_validation.pyx":321
  *     str field="",
  *     bint raise_errors=True,
  *     bint strict=False,             # <<<<<<<<<<<<<<
@@ -6907,7 +6986,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
 */
   int __pyx_v_strict = ((int)0);
 
-  /* "fastavro/_validation.pyx":317
+  /* "fastavro/_validation.pyx":322
  *     bint raise_errors=True,
  *     bint strict=False,
  *     bint disable_tuple_notation=False,             # <<<<<<<<<<<<<<
@@ -6942,19 +7021,19 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
     }
   }
 
-  /* "fastavro/_validation.pyx":319
+  /* "fastavro/_validation.pyx":324
  *     bint disable_tuple_notation=False,
  * ):
  *     named_schemas = {}             # <<<<<<<<<<<<<<
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     return _validate(
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 319, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 324, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_named_schemas = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":320
+  /* "fastavro/_validation.pyx":325
  * ):
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)             # <<<<<<<<<<<<<<
@@ -6962,7 +7041,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
  *         datum,
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 320, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 325, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -6981,38 +7060,38 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (3-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 320, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 325, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_parsed_schema = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":327
+  /* "fastavro/_validation.pyx":332
  *         field,
  *         raise_errors,
  *         options={"strict": strict, "disable_tuple_notation": disable_tuple_notation},             # <<<<<<<<<<<<<<
  *     )
  * 
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 327, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 332, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_3 = __Pyx_PyBool_FromLong(__pyx_v_strict); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 327, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyBool_FromLong(__pyx_v_strict); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 332, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict, __pyx_t_3) < (0)) __PYX_ERR(0, 327, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict, __pyx_t_3) < (0)) __PYX_ERR(0, 332, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-  __pyx_t_3 = __Pyx_PyBool_FromLong(__pyx_v_disable_tuple_notation); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 327, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyBool_FromLong(__pyx_v_disable_tuple_notation); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 332, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_t_3) < (0)) __PYX_ERR(0, 327, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_t_3) < (0)) __PYX_ERR(0, 332, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-  /* "fastavro/_validation.pyx":321
+  /* "fastavro/_validation.pyx":326
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     return _validate(             # <<<<<<<<<<<<<<
  *         datum,
  *         parsed_schema,
 */
-  __pyx_t_3 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_parsed_schema, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, ((PyObject*)__pyx_t_1), 0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 321, __pyx_L1_error)
+  __pyx_t_3 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_datum, __pyx_v_parsed_schema, __pyx_v_named_schemas, __pyx_v_field, __pyx_v_raise_errors, ((PyObject*)__pyx_t_1), 0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 326, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   {
@@ -7026,7 +7105,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate(PyObject *__pyx_v_datu
   __pyx_t_3 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_validation.pyx":311
+  /* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
@@ -7093,65 +7172,65 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_datum,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_field,&__pyx_mstate_global->__pyx_n_u_raise_errors,&__pyx_mstate_global->__pyx_n_u_strict,&__pyx_mstate_global->__pyx_n_u_disable_tuple_notation,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 311, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 316, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "validate", 0) < (0)) __PYX_ERR(0, 311, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "validate", 0) < (0)) __PYX_ERR(0, 316, __pyx_L3_error)
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject*)__pyx_mstate_global->__pyx_kp_u__3));
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("validate", 0, 2, 6, i); __PYX_ERR(0, 311, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("validate", 0, 2, 6, i); __PYX_ERR(0, 316, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 316, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 316, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 311, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 316, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -7161,10 +7240,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
     __pyx_v_schema = values[1];
     __pyx_v_field = ((PyObject*)values[2]);
     if (values[3]) {
-      __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[3]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 315, __pyx_L3_error)
+      __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[3]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 320, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":315
+      /* "fastavro/_validation.pyx":320
  *     object schema,
  *     str field="",
  *     bint raise_errors=True,             # <<<<<<<<<<<<<<
@@ -7174,10 +7253,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       __pyx_v_raise_errors = ((int)1);
     }
     if (values[4]) {
-      __pyx_v_strict = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_strict == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 316, __pyx_L3_error)
+      __pyx_v_strict = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_strict == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 321, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":316
+      /* "fastavro/_validation.pyx":321
  *     str field="",
  *     bint raise_errors=True,
  *     bint strict=False,             # <<<<<<<<<<<<<<
@@ -7187,10 +7266,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       __pyx_v_strict = ((int)0);
     }
     if (values[5]) {
-      __pyx_v_disable_tuple_notation = __Pyx_PyObject_IsTrue(values[5]); if (unlikely((__pyx_v_disable_tuple_notation == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 317, __pyx_L3_error)
+      __pyx_v_disable_tuple_notation = __Pyx_PyObject_IsTrue(values[5]); if (unlikely((__pyx_v_disable_tuple_notation == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 322, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":317
+      /* "fastavro/_validation.pyx":322
  *     bint raise_errors=True,
  *     bint strict=False,
  *     bint disable_tuple_notation=False,             # <<<<<<<<<<<<<<
@@ -7202,7 +7281,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("validate", 0, 2, 6, __pyx_nargs); __PYX_ERR(0, 311, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("validate", 0, 2, 6, __pyx_nargs); __PYX_ERR(0, 316, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -7213,10 +7292,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_field), (&PyUnicode_Type), 1, "field", 1))) __PYX_ERR(0, 314, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_field), (&PyUnicode_Type), 1, "field", 1))) __PYX_ERR(0, 319, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_11_validation_2validate(__pyx_self, __pyx_v_datum, __pyx_v_schema, __pyx_v_field, __pyx_v_raise_errors, __pyx_v_strict, __pyx_v_disable_tuple_notation);
 
-  /* "fastavro/_validation.pyx":311
+  /* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
@@ -7258,7 +7337,7 @@ static PyObject *__pyx_pf_8fastavro_11_validation_2validate(CYTHON_UNUSED PyObje
   __pyx_t_2.raise_errors = __pyx_v_raise_errors;
   __pyx_t_2.strict = __pyx_v_strict;
   __pyx_t_2.disable_tuple_notation = __pyx_v_disable_tuple_notation;
-  __pyx_t_1 = __pyx_f_8fastavro_11_validation_validate(__pyx_v_datum, __pyx_v_schema, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 311, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_11_validation_validate(__pyx_v_datum, __pyx_v_schema, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 316, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -7282,7 +7361,7 @@ static PyObject *__pyx_pf_8fastavro_11_validation_2validate(CYTHON_UNUSED PyObje
   return __pyx_r;
 }
 
-/* "fastavro/_validation.pyx":331
+/* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
@@ -7299,7 +7378,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 ); /*proto*/
 static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v_records, PyObject *__pyx_v_schema, CYTHON_UNUSED int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_11_validation_validate_many *__pyx_optional_args) {
 
-  /* "fastavro/_validation.pyx":334
+  /* "fastavro/_validation.pyx":339
  *     object records,
  *     object schema,
  *     bint raise_errors=True,             # <<<<<<<<<<<<<<
@@ -7308,7 +7387,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
 */
   int __pyx_v_raise_errors = ((int)1);
 
-  /* "fastavro/_validation.pyx":335
+  /* "fastavro/_validation.pyx":340
  *     object schema,
  *     bint raise_errors=True,
  *     bint strict=False,             # <<<<<<<<<<<<<<
@@ -7317,7 +7396,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
 */
   int __pyx_v_strict = ((int)0);
 
-  /* "fastavro/_validation.pyx":336
+  /* "fastavro/_validation.pyx":341
  *     bint raise_errors=True,
  *     bint strict=False,
  *     bint disable_tuple_notation=False,             # <<<<<<<<<<<<<<
@@ -7373,43 +7452,43 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
     }
   }
 
-  /* "fastavro/_validation.pyx":339
+  /* "fastavro/_validation.pyx":344
  * ):
  *     cdef bint result
  *     cdef list errors = []             # <<<<<<<<<<<<<<
  *     cdef list results = []
  *     named_schemas = {}
 */
-  __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 339, __pyx_L1_error)
+  __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 344, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_errors = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":340
+  /* "fastavro/_validation.pyx":345
  *     cdef bint result
  *     cdef list errors = []
  *     cdef list results = []             # <<<<<<<<<<<<<<
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)
 */
-  __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 340, __pyx_L1_error)
+  __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 345, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_results = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":341
+  /* "fastavro/_validation.pyx":346
  *     cdef list errors = []
  *     cdef list results = []
  *     named_schemas = {}             # <<<<<<<<<<<<<<
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 341, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 346, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_named_schemas = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":342
+  /* "fastavro/_validation.pyx":347
  *     cdef list results = []
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)             # <<<<<<<<<<<<<<
@@ -7417,7 +7496,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
  *         try:
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 342, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 347, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -7436,13 +7515,13 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (3-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 342, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 347, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_parsed_schema = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":343
+  /* "fastavro/_validation.pyx":348
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:             # <<<<<<<<<<<<<<
@@ -7454,9 +7533,9 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
     __pyx_t_5 = 0;
     __pyx_t_6 = NULL;
   } else {
-    __pyx_t_5 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_v_records); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 343, __pyx_L1_error)
+    __pyx_t_5 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_v_records); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 348, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_6 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 343, __pyx_L1_error)
+    __pyx_t_6 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 348, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_6)) {
@@ -7464,7 +7543,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 343, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 348, __pyx_L1_error)
           #endif
           if (__pyx_t_5 >= __pyx_temp) break;
         }
@@ -7474,7 +7553,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 343, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 348, __pyx_L1_error)
           #endif
           if (__pyx_t_5 >= __pyx_temp) break;
         }
@@ -7485,13 +7564,13 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
         #endif
         ++__pyx_t_5;
       }
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 343, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 348, __pyx_L1_error)
     } else {
       __pyx_t_3 = __pyx_t_6(__pyx_t_1);
       if (unlikely(!__pyx_t_3)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 343, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 348, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -7501,7 +7580,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
     __Pyx_XDECREF_SET(__pyx_v_record, __pyx_t_3);
     __pyx_t_3 = 0;
 
-    /* "fastavro/_validation.pyx":344
+    /* "fastavro/_validation.pyx":349
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:
  *         try:             # <<<<<<<<<<<<<<
@@ -7517,60 +7596,60 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
       __Pyx_XGOTREF(__pyx_t_9);
       /*try:*/ {
 
-        /* "fastavro/_validation.pyx":352
+        /* "fastavro/_validation.pyx":357
  *                 raise_errors=raise_errors,
  *                 options={
  *                     "strict": strict,             # <<<<<<<<<<<<<<
  *                     "disable_tuple_notation": disable_tuple_notation,
  *                 }
 */
-        __pyx_t_3 = __Pyx_PyDict_NewPresized(2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 352, __pyx_L5_error)
+        __pyx_t_3 = __Pyx_PyDict_NewPresized(2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 357, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_strict); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 352, __pyx_L5_error)
+        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_strict); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 357, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_2);
-        if (PyDict_SetItem(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_strict, __pyx_t_2) < (0)) __PYX_ERR(0, 352, __pyx_L5_error)
+        if (PyDict_SetItem(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_strict, __pyx_t_2) < (0)) __PYX_ERR(0, 357, __pyx_L5_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_validation.pyx":353
+        /* "fastavro/_validation.pyx":358
  *                 options={
  *                     "strict": strict,
  *                     "disable_tuple_notation": disable_tuple_notation,             # <<<<<<<<<<<<<<
  *                 }
  *             )
 */
-        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_disable_tuple_notation); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 353, __pyx_L5_error)
+        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_disable_tuple_notation); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 358, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_2);
-        if (PyDict_SetItem(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_t_2) < (0)) __PYX_ERR(0, 352, __pyx_L5_error)
+        if (PyDict_SetItem(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_t_2) < (0)) __PYX_ERR(0, 357, __pyx_L5_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_validation.pyx":345
+        /* "fastavro/_validation.pyx":350
  *     for record in records:
  *         try:
  *             result = _validate(             # <<<<<<<<<<<<<<
  *                 record,
  *                 parsed_schema,
 */
-        __pyx_t_2 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_record, __pyx_v_parsed_schema, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__3, __pyx_v_raise_errors, ((PyObject*)__pyx_t_3), 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 345, __pyx_L5_error)
+        __pyx_t_2 = __pyx_f_8fastavro_11_validation__validate(__pyx_v_record, __pyx_v_parsed_schema, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__3, __pyx_v_raise_errors, ((PyObject*)__pyx_t_3), 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 350, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __pyx_t_10 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_10 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 345, __pyx_L5_error)
+        __pyx_t_10 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_10 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 350, __pyx_L5_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_v_result = __pyx_t_10;
 
-        /* "fastavro/_validation.pyx":356
+        /* "fastavro/_validation.pyx":361
  *                 }
  *             )
  *             results.append(result)             # <<<<<<<<<<<<<<
  *         except ValidationError as e:
  *             errors.extend(e.errors)
 */
-        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_result); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 356, __pyx_L5_error)
+        __pyx_t_2 = __Pyx_PyBool_FromLong(__pyx_v_result); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 361, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_11 = __Pyx_PyList_Append(__pyx_v_results, __pyx_t_2); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 356, __pyx_L5_error)
+        __pyx_t_11 = __Pyx_PyList_Append(__pyx_v_results, __pyx_t_2); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 361, __pyx_L5_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
 
-        /* "fastavro/_validation.pyx":344
+        /* "fastavro/_validation.pyx":349
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:
  *         try:             # <<<<<<<<<<<<<<
@@ -7586,7 +7665,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-      /* "fastavro/_validation.pyx":357
+      /* "fastavro/_validation.pyx":362
  *             )
  *             results.append(result)
  *         except ValidationError as e:             # <<<<<<<<<<<<<<
@@ -7594,7 +7673,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
  *     if raise_errors and errors:
 */
       __Pyx_ErrFetch(&__pyx_t_2, &__pyx_t_3, &__pyx_t_12);
-      __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 357, __pyx_L7_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 362, __pyx_L7_except_error)
       __Pyx_GOTREF(__pyx_t_13);
       __pyx_t_14 = __Pyx_PyErr_GivenExceptionMatches(__pyx_t_2, __pyx_t_13);
       __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
@@ -7602,7 +7681,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
       __pyx_t_2 = 0; __pyx_t_3 = 0; __pyx_t_12 = 0;
       if (__pyx_t_14) {
         __Pyx_AddTraceback("fastavro._validation.validate_many", __pyx_clineno, __pyx_lineno, __pyx_filename);
-        if (__Pyx_GetException(&__pyx_t_12, &__pyx_t_3, &__pyx_t_2) < 0) __PYX_ERR(0, 357, __pyx_L7_except_error)
+        if (__Pyx_GetException(&__pyx_t_12, &__pyx_t_3, &__pyx_t_2) < 0) __PYX_ERR(0, 362, __pyx_L7_except_error)
         __Pyx_XGOTREF(__pyx_t_12);
         __Pyx_XGOTREF(__pyx_t_3);
         __Pyx_XGOTREF(__pyx_t_2);
@@ -7610,21 +7689,21 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
         __pyx_v_e = __pyx_t_3;
         /*try:*/ {
 
-          /* "fastavro/_validation.pyx":358
+          /* "fastavro/_validation.pyx":363
  *             results.append(result)
  *         except ValidationError as e:
  *             errors.extend(e.errors)             # <<<<<<<<<<<<<<
  *     if raise_errors and errors:
  *         raise ValidationError(*errors)
 */
-          __pyx_t_13 = __Pyx_PyObject_GetAttrStr(__pyx_v_e, __pyx_mstate_global->__pyx_n_u_errors); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 358, __pyx_L18_error)
+          __pyx_t_13 = __Pyx_PyObject_GetAttrStr(__pyx_v_e, __pyx_mstate_global->__pyx_n_u_errors); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 363, __pyx_L18_error)
           __Pyx_GOTREF(__pyx_t_13);
-          __pyx_t_11 = __Pyx_PyList_Extend(__pyx_v_errors, __pyx_t_13); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 358, __pyx_L18_error)
+          __pyx_t_11 = __Pyx_PyList_Extend(__pyx_v_errors, __pyx_t_13); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 363, __pyx_L18_error)
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
         }
 
-        /* "fastavro/_validation.pyx":357
+        /* "fastavro/_validation.pyx":362
  *             )
  *             results.append(result)
  *         except ValidationError as e:             # <<<<<<<<<<<<<<
@@ -7675,7 +7754,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
       }
       goto __pyx_L7_except_error;
 
-      /* "fastavro/_validation.pyx":344
+      /* "fastavro/_validation.pyx":349
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:
  *         try:             # <<<<<<<<<<<<<<
@@ -7696,7 +7775,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
       __pyx_L12_try_end:;
     }
 
-    /* "fastavro/_validation.pyx":343
+    /* "fastavro/_validation.pyx":348
  *     named_schemas = {}
  *     parsed_schema = parse_schema(schema, named_schemas)
  *     for record in records:             # <<<<<<<<<<<<<<
@@ -7706,7 +7785,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
   }
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "fastavro/_validation.pyx":359
+  /* "fastavro/_validation.pyx":364
  *         except ValidationError as e:
  *             errors.extend(e.errors)
  *     if raise_errors and errors:             # <<<<<<<<<<<<<<
@@ -7721,7 +7800,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
   }
   {
     Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_v_errors);
-    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(0, 359, __pyx_L1_error)
+    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(0, 364, __pyx_L1_error)
     __pyx_t_23 = (__pyx_temp != 0);
   }
 
@@ -7732,25 +7811,25 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
   if (unlikely(__pyx_t_10)) {
 
 
-    /* "fastavro/_validation.pyx":360
+    /* "fastavro/_validation.pyx":365
  *             errors.extend(e.errors)
  *     if raise_errors and errors:
  *         raise ValidationError(*errors)             # <<<<<<<<<<<<<<
  *     return all(results)
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 360, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 365, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_2 = PySequence_Tuple(__pyx_v_errors); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 360, __pyx_L1_error)
+    __pyx_t_2 = PySequence_Tuple(__pyx_v_errors); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 365, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_3 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_t_2, NULL); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 360, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_t_2, NULL); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 365, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __PYX_ERR(0, 360, __pyx_L1_error)
+    __PYX_ERR(0, 365, __pyx_L1_error)
 
-    /* "fastavro/_validation.pyx":359
+    /* "fastavro/_validation.pyx":364
  *         except ValidationError as e:
  *             errors.extend(e.errors)
  *     if raise_errors and errors:             # <<<<<<<<<<<<<<
@@ -7759,7 +7838,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
 */
   }
 
-  /* "fastavro/_validation.pyx":361
+  /* "fastavro/_validation.pyx":366
  *     if raise_errors and errors:
  *         raise ValidationError(*errors)
  *     return all(results)             # <<<<<<<<<<<<<<
@@ -7770,7 +7849,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
     PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_v_results};
     __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_builtin_all, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 361, __pyx_L1_error)
+    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 366, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
   }
   {
@@ -7784,7 +7863,7 @@ static PyObject *__pyx_f_8fastavro_11_validation_validate_many(PyObject *__pyx_v
   __pyx_t_3 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_validation.pyx":331
+  /* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
@@ -7857,56 +7936,56 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_records,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_raise_errors,&__pyx_mstate_global->__pyx_n_u_strict,&__pyx_mstate_global->__pyx_n_u_disable_tuple_notation,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 331, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 336, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "validate_many", 0) < (0)) __PYX_ERR(0, 331, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "validate_many", 0) < (0)) __PYX_ERR(0, 336, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("validate_many", 0, 2, 5, i); __PYX_ERR(0, 331, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("validate_many", 0, 2, 5, i); __PYX_ERR(0, 336, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 336, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 336, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 331, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 336, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -7914,10 +7993,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
     __pyx_v_records = values[0];
     __pyx_v_schema = values[1];
     if (values[2]) {
-      __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[2]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 334, __pyx_L3_error)
+      __pyx_v_raise_errors = __Pyx_PyObject_IsTrue(values[2]); if (unlikely((__pyx_v_raise_errors == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 339, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":334
+      /* "fastavro/_validation.pyx":339
  *     object records,
  *     object schema,
  *     bint raise_errors=True,             # <<<<<<<<<<<<<<
@@ -7927,10 +8006,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       __pyx_v_raise_errors = ((int)1);
     }
     if (values[3]) {
-      __pyx_v_strict = __Pyx_PyObject_IsTrue(values[3]); if (unlikely((__pyx_v_strict == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 335, __pyx_L3_error)
+      __pyx_v_strict = __Pyx_PyObject_IsTrue(values[3]); if (unlikely((__pyx_v_strict == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 340, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":335
+      /* "fastavro/_validation.pyx":340
  *     object schema,
  *     bint raise_errors=True,
  *     bint strict=False,             # <<<<<<<<<<<<<<
@@ -7940,10 +8019,10 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       __pyx_v_strict = ((int)0);
     }
     if (values[4]) {
-      __pyx_v_disable_tuple_notation = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_disable_tuple_notation == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 336, __pyx_L3_error)
+      __pyx_v_disable_tuple_notation = __Pyx_PyObject_IsTrue(values[4]); if (unlikely((__pyx_v_disable_tuple_notation == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 341, __pyx_L3_error)
     } else {
 
-      /* "fastavro/_validation.pyx":336
+      /* "fastavro/_validation.pyx":341
  *     bint raise_errors=True,
  *     bint strict=False,
  *     bint disable_tuple_notation=False,             # <<<<<<<<<<<<<<
@@ -7955,7 +8034,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("validate_many", 0, 2, 5, __pyx_nargs); __PYX_ERR(0, 331, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("validate_many", 0, 2, 5, __pyx_nargs); __PYX_ERR(0, 336, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -7968,7 +8047,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_11_validation_4validate_many(__pyx_self, __pyx_v_records, __pyx_v_schema, __pyx_v_raise_errors, __pyx_v_strict, __pyx_v_disable_tuple_notation);
 
-  /* "fastavro/_validation.pyx":331
+  /* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
@@ -8000,7 +8079,7 @@ static PyObject *__pyx_pf_8fastavro_11_validation_4validate_many(CYTHON_UNUSED P
   __pyx_t_2.raise_errors = __pyx_v_raise_errors;
   __pyx_t_2.strict = __pyx_v_strict;
   __pyx_t_2.disable_tuple_notation = __pyx_v_disable_tuple_notation;
-  __pyx_t_1 = __pyx_f_8fastavro_11_validation_validate_many(__pyx_v_records, __pyx_v_schema, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 331, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_11_validation_validate_many(__pyx_v_records, __pyx_v_schema, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 336, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -8635,51 +8714,51 @@ __Pyx_RefNannySetupContext("PyInit__validation", 0);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_NoValue, __pyx_t_2) < (0)) __PYX_ERR(0, 26, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_validation.pyx":221
+  /* "fastavro/_validation.pyx":226
  * 
  * 
  * cpdef _validate(             # <<<<<<<<<<<<<<
  *     object datum,
  *     object schema,
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_1_validate, 0, __pyx_mstate_global->__pyx_n_u_validate, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 221, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_1_validate, 0, __pyx_mstate_global->__pyx_n_u_validate, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 226, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate, __pyx_t_2) < (0)) __PYX_ERR(0, 221, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate, __pyx_t_2) < (0)) __PYX_ERR(0, 226, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_validation.pyx":311
+  /* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
  *     object datum,
  *     object schema,
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_3validate, 0, __pyx_mstate_global->__pyx_n_u_validate_2, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 311, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_3validate, 0, __pyx_mstate_global->__pyx_n_u_validate_2, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 316, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[0]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate_2, __pyx_t_2) < (0)) __PYX_ERR(0, 311, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate_2, __pyx_t_2) < (0)) __PYX_ERR(0, 316, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_validation.pyx":331
+  /* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
  *     object records,
  *     object schema,
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_5validate_many, 0, __pyx_mstate_global->__pyx_n_u_validate_many, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 331, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_11_validation_5validate_many, 0, __pyx_mstate_global->__pyx_n_u_validate_many, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__validation, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 336, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[1]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate_many, __pyx_t_2) < (0)) __PYX_ERR(0, 331, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_validate_many, __pyx_t_2) < (0)) __PYX_ERR(0, 336, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
   /* "fastavro/_validation.pyx":1
@@ -8733,7 +8812,7 @@ static int __Pyx_InitCachedBuiltins(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   __pyx_builtin_object = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_object); if (!__pyx_builtin_object) __PYX_ERR(0, 26, __pyx_L1_error)
-  __pyx_builtin_all = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_all); if (!__pyx_builtin_all) __PYX_ERR(0, 361, __pyx_L1_error)
+  __pyx_builtin_all = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_all); if (!__pyx_builtin_all) __PYX_ERR(0, 366, __pyx_L1_error)
 
   /* Cached unbound methods */
   __pyx_mstate->__pyx_umethod_PyDict_Type_get.type = (PyObject*)&PyDict_Type;
@@ -8758,7 +8837,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   __Pyx_RefNannySetupContext("__Pyx_InitCachedConstants", 0);
 
-  /* "fastavro/_validation.pyx":311
+  /* "fastavro/_validation.pyx":316
  * 
  * 
  * cpdef validate(             # <<<<<<<<<<<<<<
@@ -8767,12 +8846,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[4] = {__pyx_mstate_global->__pyx_kp_u__3, Py_True, Py_False, Py_False};
-    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 4); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 311, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 4); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 316, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[0]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[0]);
 
-  /* "fastavro/_validation.pyx":331
+  /* "fastavro/_validation.pyx":336
  * 
  * 
  * cpdef validate_many(             # <<<<<<<<<<<<<<
@@ -8781,7 +8860,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[3] = {Py_True, Py_False, Py_False};
-    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 331, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 336, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[1]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
@@ -8822,38 +8901,38 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 8; } str_length_index[] = {{0},{5},{1},{1},{179},{8},{9},{25},{16},{23},{25},{24},{0},{13},{13},{8},{15},{14},{14},{7},{7},{4},{8},{11},{15},{19},{20},{12},{17},{8},{8},{10},{8},{12},{8},{13},{16},{7},{14},{9},{16},{7},{3},{5},{18},{7},{5},{18},{15},{5},{5},{7},{22},{6},{4},{5},{11},{6},{20},{19},{20},{5},{6},{5},{5},{3},{3},{5},{4},{3},{4},{13},{4},{7},{6},{7},{12},{3},{12},{6},{7},{7},{6},{11},{10},{4},{6},{6},{7},{4},{5},{8},{13},{6}};
+    const struct { const unsigned int length: 8; } str_length_index[] = {{0},{5},{1},{1},{179},{8},{9},{25},{16},{23},{25},{24},{0},{13},{13},{8},{15},{14},{14},{7},{11},{7},{4},{8},{11},{15},{19},{20},{12},{17},{8},{8},{10},{8},{12},{8},{13},{16},{7},{14},{9},{16},{7},{3},{5},{18},{7},{5},{18},{15},{5},{5},{7},{22},{6},{4},{5},{11},{6},{20},{19},{20},{5},{6},{5},{5},{3},{3},{5},{4},{3},{4},{13},{4},{7},{6},{7},{12},{3},{12},{6},{7},{7},{6},{11},{10},{4},{6},{6},{7},{4},{5},{8},{13},{6}};
     const struct { const unsigned int length: 9; } bytes_length_index[] = {{64},{140},{437}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (961 bytes) */
-static const char cstring[] = "x\332}S\315n\333F\020\216\000\245\221\033;6-\271\221\235\306]\265\010t\212\002!\006\232\034\212B\210]C\200\242X\266\343\264\047bD\256d\306\313]\211\273t\314\242-|\324\221G\036y\3241\307\034\373\010:\362\250G\350#t\226\372\263\225\264\0025\273\363?\363\315\354S\025\364h\345\347\246P\224\250sP\344U\240\316\005\047\216$6eN\233z\240(\013\210T\236c)\352i#N\216\016\216\236\356\275\330#\300m\342\321\367\324R\222H\277m1\220\222J\":\244\355;L9\234\350\360\262B\352\035\022\010\237pJm\242\004\351\241\335M\007uN9\221T\351\013)\003\347B\201r\0047\321\335\341\3352\261\035\017\2238\227T{\377\002L\322\n\330\266\211v\264\003R\301\245\047*\363\213\311D\327\261\200\231\037<\007K\226\013\205\264\316\251\013\313\274i\t\327\025|!\276\004\346\330\330\367\222\342\331L\201\225Uz\301U\275yj\276\256\375j\236\325\032o\017R\246\336\2342\\\321\256\007\254\361\346\260\376\252\3260\337\035\327O\017\216O\032o\232\207\013\217\t7sy\r=\335jS\234\001\363\3511\005vB\373>\345\026}\313/\270\370\300O\021\311\263y\376\003\317\023\336\022\273\017\nL\363(\270\302\377>N\313l\322+uL;\2469E\224\232\370K17\273T!6\256\026t|n\351\323\005\207\247\247\260}\226\232rp\323\263\357\003\233\335\025\225\n\017G\"8\236\360q\306t\031\357\031\254\267\320]\200\272\204.r\200;\000\214\201\347A\0002\340\226#*\363\350\262-\004\243\300\333\001\246\266\230\316\207u*\017,\332\006\353\302\022\214\351\325\020\\V\240mYx*\214\356\2736n\206\317\224\355Hhc;\312\357!\235-\226-|\024R\356\273T#\227\022\323\347\250I\257\022\201\303\004j\336\231^\343\231\0147Qxv*\372le0@\307\241\314N\211\3548W\324\3560\001J\303\315S\304%\023\274\353BO\343\251\377\366\024&\311}\306\260\036|qR\264\365\223\022\275\264\253\036`9S\243\236\350y\340 ;\251rR\311\204\"\203\353\"\3254\332\004z\235\000\237\325\024\n\351\374N\047\357XS\336\225\201\333\026L\352F\322\326g\203\231\017\310\005\036\\\352u\224\327\231\177\276\272\263\276\221|\3630\3310\022R\032g\013a-A\322\2103qqh$\331\373\203\227(\311\255\334\372\214G\321\213\321\017?}j\245\376\017\213\023g\274\336-\206\375$[""\2142\311g\201r\203\257\303\222v^\335\n\177\213@\273L>\314\375xw\\\330EY\2412\004\214\262V\010\177\214JQ5\311\255\217\326\277\217K\311\352fX\216\214T\224\275w\375g\270\217\tr\017\006\":\216\372\272\304\347\003\030\364\261\226\215;w\363\243\315\047q+\206$\2736h\215\263\371Q\276\034\367\207\031\355\327Or\233\341\263\270\220\252s\367\007\325d\265\020\036F\325\3500\256\352\332s\327\177\204\317CT\031\341\343\0100\362\312Vx\2423\031#\243\024\033X\307\\\020~\207m\0317\370o\243\026\326\277\340\347\001N\243mtD\311n\324\21737,\276\304?\030.\307\370k\330\272m\223\254\256%\371B\262\363H\343\266\275\223\024\266\306\267\252\370\262\376f\025\377e\261\023\277\034\326\246\275\375o\226\355\250\224\352I\212\001\332l\346\0476\010\342\312\372\340BOj<\235\323\275H\352\304zV\255\321n\365\243\361\261\374\251\370\2671\306\241\355\r\372a\346_\200\007\207p";
-    PyObject *data = __Pyx_DecompressString(cstring, 961, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (974 bytes) */
+static const char cstring[] = "x\332}S\315n\333F\020\216\000\245\221\033;6m\271\221\235\306]\265(|\212\002!\006\232\034\212B\210UC\200\254X\266\3426\047bD\256d\326\313]\211\273t\314\242-|\324\221G\036y\3241\307\034\373\010:\362\250G\350#t\226\372\263\225\264\002\265\2733;?\337|3\373L\005=Z\372\251!\024%\352\002\024y\035\250\013\301\211#\211M\231\323\246\036(\312\002\"\225\347X\212z\332\210\223\223\352\311\263\203\227\007\004\270M<\372\033\265\224$\322o[\014\244\244\222\210\016i\373\016S\016\047:\274,\221Z\207\004\302\047\234R\233(Azhw\333A]PN$U\372@\366\201s\241@9\202\233\350\356\360\356>\261\035\017\2238WT{\377\014L\322\022\330\266\211v\264\003R\301\225\047J\363\203\311D\327\261\200\231\357=\007!\313\305\205\264.\250\013\313\262i\t\327\025|\241\276\002\346\330X\367\322\305\363\331\005\"+\365\202\353Z\243e\036W~5\317+\365\267\325T\2505\246\002W\264\353\001\253\2779\252\275\256\324\315_Nk\255\352\351Y\375M\343h\3411\221f.\307\320\323\2456*\307\325C\263\365\356\244z\326\020\347\300|zJ\201\235\321\276O\271E\337\362K.\336\363\026\222z>\207R\365<\341-\211\207\240\3004O\202k\374\037b\343\314\006\275V\247\264c\232Sr\251\211\277\224~\263K\025\322\344jE\307\347\226\336]px\272\013\333g\251)\0077\335\373>\260\331YQ\251ps$\362\344\t\037\333M\227\251\2371|\207\350\005\277KD\243\0048\016\300\030x\036\004 \003n9\2424\217.\333B0\n\274\035`j\213\351|\210Sy`\3216X\227\226`LO\211\340\262\004m\313\302]at\337\265qH|\246lGB\033\313Q~\017\327\331\214\331\302G%\345\276K5s\351b\372\034o\322\243D\3420\201\232W\246\047z\246\303\241\024\236\235\252>\231\036\014\320q(\263\323Ev\234kjw\230\000\245\351\346)\343\222\t\336u\241\247\371\324\177{J\223\344>c\210\007\037\237\024m\375\272D/\255\252\007\010gj\324\023=\017\034\024\047(\047H&+\n8.RM\243M\250\327\t\360\205M\251\220\316\357t\362\244\365\312\2732p\333\202I]HZ\372\2541\363\006\271\300\203+=\216\362&\363\317\027\367\3267\222\257\036\047\033FB\212\343l>\254$\270\324\343L\\\030\032I\366\341\340\025jr+w>\343I\364r\364\335\217\037\233\251\377\343\302\304\031\217\367\013a?\311""\026\242L\362I\240\334\340\313\260\250\235W\267\303w\021h\227\311\207\271\237\356\215\363{\250\313\227\206\200Q\326\362\341\017Q1*\047\271\365\321\372\267q1Y\335\014\367##Ue\037\334\374\031\036b\202\334\243\201\210N\243\276\206\370b\000\203>b\331\270w\177k\264\371}\334\214!\311\256\r\232\343\354\326hk?\356\0173\332\257\237\3446\303\347q>\275\316=\034\224\223\325|x\024\225\243\243\270\254\261\347n\376\010_\204xe\204O#\300\310+\333\341\231\316d\214\214bl \216\271\"\374\006\3132n\311_GM\304\277\220\347\001Z\321\016:\242f/\352\307\231[\026\237\223\037\r\227c\3745l\336\265IV\327\222\255|\262\373D\363\266\263\233\344\267\307wP|\376\3766\212\377\262\330\215_\r+\323\332\3767\313NTL\357I\312\001\332lnMl\220\304\225\365\301\245\356\324x\332\247\007\221\324\211u\257\232\243\275\362\007\343\303\376\307\302\337\306\030\233v0\350\207\231\177\001\366\222\212\311";
+    PyObject *data = __Pyx_DecompressString(cstring, 974, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1220 bytes) */
-static const char cstring[] = "\377-type.?N\377ote that\377 Cython \377is delib\377erately \377stricter\376!\001n PEP-4\37784 and r\377ejects s\377ubclasse\377s of bui\337ltin [\001s.\377 If you \377need to \371p%\000%\tthen \367set\200\000e \047a\377nnotatio\373n_\233\000ing\047 \267dirb\000iv\242\000o\377 False.a\367dd_%\000efas\277tavro.\000\006_\377logical_\327wri\260\000s\017\007sc\357hema\000\r_co\357mmon6\007val3id\365\000\n\014/_\022\004\227\000\377.pyxINT_\377MAX_VALU\355E\010\002IN\006\004nte\377gralLOGI\377CAL_WRIT\177ERSLONG(\007\274\010\003+\005Mapp\350\000N\377oValueRe\377alSequen\377ceUnknow\313nT\246@V\223\003\227 Er\367ror\000\014Data___Pyx\001\000D\253@\377_NextRef\373__\313$e____^\240B_get\231 m\r\001\357func\025\001mai\275n\003\002odul&\002n{am.\002qual\004\005otestD\000is\263 Wrou\341@e\340-_\341#\230\000\004\327$\264%e_\317,\351 a\376\262`allarra\377yasyncio\367.coW\004sboo\277leanbyx\000c\337line_\245\000tr\377acebackc\367oll\227aons.\257abcc\005\000t\271@u\373md\227`ultdiwsab\314\000tup\322\000\356\321edou\022\000enusme\305!\000\002_un\360`\022\013\002s\266 ^\000t\301f\242\205\001\014\005\253re\231\000d\227\204\001e\242ni\276\304`ieldf\001\001s\377fixedflo\353at\353!n\355\"slo\237ngmap\330!\334!d\276\247$snull\215\000b\337ersob\317\205\001op~\377\204\001sparse\314$?poprai\014\000\240\003l\204\003\212\003sr\253ast\335\204\003\334\373$\275Aset\204$si\363ze\302\206\003\312\206\001ngsy\037mbols\376\206\001\366\002\357\204\005\276\366\204\006manyv\213\204\001s\377\200\001\360\006\000\017\020\330\377\026\027\330\020\021\330 !\277\340\004\024\220A\330\002\000L\377\240\001\240\030\250\021\330\004w\013\2109\017\000\010\t\330\000\000\374\000\003\t\000\021\033\2308\320#7=\270Q;\002\027\0307\003H\000\377\005\030\220q\330\004\030\230\373\001\3308\016\010\210\n\220!~B\001\014\025\220Y\230al\001\370p\000s\000y\000\035\036\340\024\036\336\021\000\024.\250a\216\000\r\024\377\2207\230!\2301\330\010\377\017\320\017\"\240!\330\014\337\022\220\047\230\021\016\002\004\007\357\200}\220D^\000""\010\016\210\357o\230R\230l\000\013\2103\357\210a\210q\311\000\020\000\005\377\023\320\022%\240Q\240a\377\330\004\r\210Q\340\004\023\277\320\023\047\240q\250\215\000\007\377\200q\330\010\022\220/\240\375\024\032\002\010\013\2101\330\014\377\024\220G\2301\230G\240\3751\270\001\010\200|\2203\220\377a\330\010\021\220\035\230a\336W\000\t\025\220Sf\001\021\320\317\021!\240\021\205\000\010\006\220\037v\235 \021\330\006\007\034\230Q\321\000\234\026\0078\006T\230\031\276\000P\000\036\217\230q\240\001\047\010\000\r\034\001\016w\250a\3306\013~\250Q&\013\377\330\014\r\330\023\024\330\032\375\033\260A\031\032\330\024\025\340\360y\n\n\023z\t\n\025\032\2409\250qA\371\001\331\000I\032\031\230!\201\0029 \377\002\207\000\022\023\330\205\002\311`\257\t\017\210k\246A\340\241D\007\363\230s\373\001\250AQ\320\0361\377\260\021\260\047\270\030\300\021}\340\325`4\210q\220\001";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1220, 1704);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1233 bytes) */
+static const char cstring[] = "\377-type.?N\377ote that\377 Cython \377is delib\377erately \377stricter\376!\001n PEP-4\37784 and r\377ejects s\377ubclasse\377s of bui\337ltin [\001s.\377 If you \377need to \371p%\000%\tthen \367set\200\000e \047a\377nnotatio\373n_\233\000ing\047 \267dirb\000iv\242\000o\377 False.a\367dd_%\000efas\277tavro.\000\006_\377logical_\327wri\260\000s\017\007sc\357hema\000\r_co\357mmon6\007val3id\365\000\n\014/_\022\004\227\000\377.pyxINT_\377MAX_VALU\355E\010\002IN\006\004nte\377gralLOGI\377CAL_WRIT\177ERSLONG(\007\274\010\003+\005Mapp\350\000N\377AMED_TYP\377ESNoValu\377eRealSeq\377uenceUnk_nownT\261@V\236\003\276\242 Error\000\014D\377ata__Pyx\372\001\000D\266@_Next\337Ref__\326$e_\367___\253B_getz\244 m\r\001func\025\001\357main\003\002odu\335l&\002nam.\002qu{al\004\005testD\000\273is\276 rou\354@e\302\353-_\354#\000\004\342$\277%e_\364\332,\364 a\275`alla\377rrayasyn\277cio.coW\004s\377booleanb\375yx\000cline_\376\245\000traceba\277ckcoll\242ao\177ns.abcc\005\000\335t\304@umd\242`ul\277tdisab\314\000tsup\322\000\334edou\022\000\237enume\305!\000\002_\223un\373`\013\002s\266 ^\000tX\314f\255\205\001\014\005re\231\000d\242\204\001\365e\255ni\317`ield\375f\001\001sfixed_float\353!n\355\"\377slongmap\364\330!\334!d\247$snul\375l\215\000bersob\366\332\205\001op\212\205\001spar\373se\314$popraai\014\000\240\003\204\003\212\003sr\253a\343st\350\204\003\373$\275Aset\236\204$size\315\206\003\325\206\001n\377gsymbols\360\211\207\001\366\002\372\204\005\201\205\006many\375v\213\204\001s\200\001\360\006\000\377\017\020\330\026\027\330\020\021\377\330 !\340\004\024\220A\375\330\002\000L\240\001\240\030\250\277\021\330\004\013\2109\017\000\010\343\t\330\000\000\000\003\t\000\021\033\230\2778\320#=\270Q;\002\027\371\0307\003H\000\005\030\220q\330\337\004\030\230\001\3308\016\010\210\367\n\220!B\001\014\025\220Y\303\230al\001p\000s\000y\000\035\036\367\340\024\036\021\000\024.\250a\376\216\000\r\024\2207\230!\230\3771\330\010\017\320\017\"\240\377!\330\014\022\220\047\230\021~\016""\002\004\007\200}\220D^\000\177\010\016\210o\230R\230l\000\177\013\2103\210a\210q\311\000\377\020\000\005\023\320\022%\240\377Q\240a\330\004\r\210Q\377\340\004\023\320\023\047\240q\375\250\215\000\007\200q\330\010\022\357\220/\240\024\032\002\010\013\210\3771\330\014\024\220G\2301\357\230G\2401\270\001\010\200|\377\2203\220a\330\010\021\220\367\035\230aW\000\t\025\220S~f\001\021\320\021!\240\021\205\000\266\010\006\220\037\235 \021\330\006\007\034\343\230Q\321\000\026\0078\006T\230\031|\276\000P\000\036\230q\240\001\047\010\274\000\r\034\001\016\250a\3306\013~\373\250Q&\013\330\014\r\330\023\357\024\330\032\033\260A\031\032\330\207\024\025\340y\n\n\023z\t\n\025\032\217\2409\250A\371\001\331\000I\032\031\313\230!\201\002 \377\002\207\000\022\023y\330\205\002\311`\t\017\210k\246A\235\340\241D\007\230s\373\001\250AQ\377\320\0361\260\021\260\047\270\357\030\300\021\340\325`4\210q\003\220\001";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1233, 1715);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (1704 bytes) */
-static const char bytes[] = "-type.?Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.add_notefastavro.fastavro._logical_writersfastavro._schemafastavro._schema_commonfastavro._validate_commonfastavro/_validation.pyxINT_MAX_VALUEINT_MIN_VALUEIntegralLOGICAL_WRITERSLONG_MAX_VALUELONG_MIN_VALUEMappingNoValueRealSequenceUnknownTypeValidationErrorValidationErrorData__Pyx_PyDict_NextRef__annotate____class_getitem____func____main____module____name____qualname____test___is_coroutine_logical_writers_schema_schema_common_validate_validate_commonaliasesallarrayasyncio.coroutinesbooleanbytescline_in_tracebackcollections.abcconstdatumdefaultdisable_tuple_notationdoubleenumerrorerror_unionerrorsextract_logical_typeextract_record_typefastavro._validationfieldfieldsfixedfloatgetintitemslongmapnamenamed_schemasnullnumbersobjectoptionsparse_schemapopraise_errorsrecordrecordsrequestschemaschema_namesetdefaultsizestrictstringsymbolstypeunionvalidatevalidate_manyvalues\200\001\360\006\000\017\020\330\026\027\330\020\021\330 !\340\004\024\220A\330\004\024\220L\240\001\240\030\250\021\330\004\013\2109\220A\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\021\033\2308\320#=\270Q\200\001\360\006\000\027\030\330\020\021\330 !\360\006\000\005\030\220q\330\004\030\230\001\330\004\024\220A\330\004\024\220L\240\001\240\030\250\021\330\004\010\210\n\220!\330\010\t\330\014\025\220Y\230a\330\020\021\330\020\021\330\020\021\330\026\027\330\035\036\340\024\036\230a\330\024.\250a\360\006\000\r\024\2207\230!\2301\330\010\017\320\017\"\240!\330\014\022\220\047\230\021\230!\2301\330\004\007\200}\220D\230\001\330\010\016\210o\230R\230q\330\004\013\2103\210a\210q\200\001\360\020\000\005\023\320\022%\240Q\240a\330\004\r\210Q\340\004\023\320\023\047\240q\250\001\330\004\007\200q\330\010\022\220/\240\024\240Q\240a\330\010\013\2101\330\014\024\220G\2301\230G\2401\360\006\000\005\010\200|\2203\220a""\330\010\021\220\035\230a\230q\330\t\025\220S\230\001\330\010\021\320\021!\240\021\240!\330\t\025\220S\230\001\330\010\021\220\037\240\001\240\021\330\t\025\220S\230\001\330\010\021\220\034\230Q\230a\330\t\025\220S\230\001\330\010\021\220\035\230a\230q\330\t\025\220T\230\031\240!\330\010\021\220\036\230q\240\001\330\t\025\220S\230\001\330\010\021\220\036\230q\240\001\330\t\025\220S\230\001\330\010\021\220\036\230q\240\016\250a\330\t\025\220S\230\001\330\010\021\220\035\230a\230~\250Q\330\t\025\220S\230\001\330\010\021\220\036\230q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220S\230\001\330\010\021\220\034\230Q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220T\230\031\240!\330\010\021\220\036\230q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220T\230\032\2409\250A\330\010\021\220\037\240\001\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220S\230\001\330\010\021\220\031\230!\330\014\r\330\023 \240\001\240\021\330\032\033\330\022\023\330\031\032\330\024\025\360\006\000\t\017\210k\230\021\230!\340\004\007\200}\220D\230\007\230s\240!\330\010\016\210o\230Q\320\0361\260\021\260\047\270\030\300\021\340\004\013\2104\210q\220\001";
+    #else /* compression: none (1715 bytes) */
+static const char bytes[] = "-type.?Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.add_notefastavro.fastavro._logical_writersfastavro._schemafastavro._schema_commonfastavro._validate_commonfastavro/_validation.pyxINT_MAX_VALUEINT_MIN_VALUEIntegralLOGICAL_WRITERSLONG_MAX_VALUELONG_MIN_VALUEMappingNAMED_TYPESNoValueRealSequenceUnknownTypeValidationErrorValidationErrorData__Pyx_PyDict_NextRef__annotate____class_getitem____func____main____module____name____qualname____test___is_coroutine_logical_writers_schema_schema_common_validate_validate_commonaliasesallarrayasyncio.coroutinesbooleanbytescline_in_tracebackcollections.abcconstdatumdefaultdisable_tuple_notationdoubleenumerrorerror_unionerrorsextract_logical_typeextract_record_typefastavro._validationfieldfieldsfixedfloatgetintitemslongmapnamenamed_schemasnullnumbersobjectoptionsparse_schemapopraise_errorsrecordrecordsrequestschemaschema_namesetdefaultsizestrictstringsymbolstypeunionvalidatevalidate_manyvalues\200\001\360\006\000\017\020\330\026\027\330\020\021\330 !\340\004\024\220A\330\004\024\220L\240\001\240\030\250\021\330\004\013\2109\220A\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\021\033\2308\320#=\270Q\200\001\360\006\000\027\030\330\020\021\330 !\360\006\000\005\030\220q\330\004\030\230\001\330\004\024\220A\330\004\024\220L\240\001\240\030\250\021\330\004\010\210\n\220!\330\010\t\330\014\025\220Y\230a\330\020\021\330\020\021\330\020\021\330\026\027\330\035\036\340\024\036\230a\330\024.\250a\360\006\000\r\024\2207\230!\2301\330\010\017\320\017\"\240!\330\014\022\220\047\230\021\230!\2301\330\004\007\200}\220D\230\001\330\010\016\210o\230R\230q\330\004\013\2103\210a\210q\200\001\360\020\000\005\023\320\022%\240Q\240a\330\004\r\210Q\340\004\023\320\023\047\240q\250\001\330\004\007\200q\330\010\022\220/\240\024\240Q\240a\330\010\013\2101\330\014\024\220G\2301\230G\2401\360\006\000\005\010\200|""\2203\220a\330\010\021\220\035\230a\230q\330\t\025\220S\230\001\330\010\021\320\021!\240\021\240!\330\t\025\220S\230\001\330\010\021\220\037\240\001\240\021\330\t\025\220S\230\001\330\010\021\220\034\230Q\230a\330\t\025\220S\230\001\330\010\021\220\035\230a\230q\330\t\025\220T\230\031\240!\330\010\021\220\036\230q\240\001\330\t\025\220S\230\001\330\010\021\220\036\230q\240\001\330\t\025\220S\230\001\330\010\021\220\036\230q\240\016\250a\330\t\025\220S\230\001\330\010\021\220\035\230a\230~\250Q\330\t\025\220S\230\001\330\010\021\220\036\230q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220S\230\001\330\010\021\220\034\230Q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220T\230\031\240!\330\010\021\220\036\230q\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220T\230\032\2409\250A\330\010\021\220\037\240\001\330\014\r\330\023\024\330\032\033\330\026\027\330\031\032\330\024\025\340\t\025\220S\230\001\330\010\021\220\031\230!\330\014\r\330\023 \240\001\240\021\330\032\033\330\022\023\330\031\032\330\024\025\360\006\000\t\017\210k\230\021\230!\340\004\007\200}\220D\230\007\230s\240!\330\010\016\210o\230Q\320\0361\260\021\260\047\270\030\300\021\340\004\013\2104\210q\220\001";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 94; i++) {
+    for (int i = 0; i < 95; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
       if (likely(string) && i >= 12) PyUnicode_InternInPlace(&string);
@@ -8864,8 +8943,8 @@ static const char bytes[] = "-type.?Note that Cython is deliberately stricter th
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 94; i < 97; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-94].length;
+    for (int i = 95; i < 98; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-95].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -8875,14 +8954,14 @@ static const char bytes[] = "-type.?Note that Cython is deliberately stricter th
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 97; i++) {
+    for (Py_ssize_t i = 0; i < 98; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 94;
+      PyObject **table = stringtab + 95;
       for (Py_ssize_t i=0; i<3; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
@@ -8938,17 +9017,17 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   PyObject* tuple_dedup_map = PyDict_New();
   if (unlikely(!tuple_dedup_map)) return -1;
   {
-    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 6, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 221};
+    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 6, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 226};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_datum, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_named_schemas, __pyx_mstate->__pyx_n_u_field, __pyx_mstate->__pyx_n_u_raise_errors, __pyx_mstate->__pyx_n_u_options};
     __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__validation_pyx, __pyx_mstate->__pyx_n_u_validate, __pyx_mstate->__pyx_kp_b_iso88591_Qa_Q_q_q_Qa_1_G1G1_3a_aq_S_S_S, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 6, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 311};
+    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 6, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 316};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_datum, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_field, __pyx_mstate->__pyx_n_u_raise_errors, __pyx_mstate->__pyx_n_u_strict, __pyx_mstate->__pyx_n_u_disable_tuple_notation};
     __pyx_mstate_global->__pyx_codeobj_tab[1] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__validation_pyx, __pyx_mstate->__pyx_n_u_validate_2, __pyx_mstate->__pyx_kp_b_iso88591_A_L_9A_8_Q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[1])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {5, 0, 0, 5, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 331};
+    const __Pyx_PyCode_New_function_description descr = {5, 0, 0, 5, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 336};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_records, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_raise_errors, __pyx_mstate->__pyx_n_u_strict, __pyx_mstate->__pyx_n_u_disable_tuple_notation};
     __pyx_mstate_global->__pyx_codeobj_tab[2] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__validation_pyx, __pyx_mstate->__pyx_n_u_validate_many, __pyx_mstate->__pyx_kp_b_iso88591_q_A_L_Ya_a_a_7_1_1_D_oRq_3aq, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[2])) goto bad;
   }
@@ -11213,59 +11292,6 @@ __pyx_return_false:
     return 0;
 }
 #endif
-static CYTHON_INLINE int __Pyx_PyObject_CompareBoolEq_object_str(PyObject *op1, PyObject *op2, int pyop) {
-    CYTHON_UNUSED_VAR(pyop);
-    if (unlikely(op2 == Py_None)) {
-        if (op1 == Py_None) goto __pyx_return_true; else goto __pyx_richcmp;
-    }
-    if (PyFloat_CheckExact(op1)) {
-        goto __pyx_richcmp;
-    }
-    if (PyLong_CheckExact(op1)) {
-        if (op1 == op2) goto __pyx_return_true;
-        goto __pyx_richcmp;
-    }
-    
-    if (likely(PyUnicode_CheckExact(op1))) {
-        if (op1 == op2) goto __pyx_return_true;
-        if (likely(op2 != Py_None)) {
-            return __Pyx_PyObject_CompareStrStrBoolEq(op1, op2);
-        }
-        goto __pyx_richcmp;
-    }
-    
-    if ((0)) goto __pyx_richcmp;
-    if ((0)) goto __pyx_return_true;
-    if ((0)) goto __pyx_return_false;
-__pyx_richcmp:
-    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_EQ);
-__pyx_return_true:
-    return 1;
-__pyx_return_false:
-    return 0;
-}
-
-/* PyObjectCompare */
-#ifndef __Pyx_DEFINED_PyObject_CompareStrStrBoolEq
-#define __Pyx_DEFINED_PyObject_CompareStrStrBoolEq
-static CYTHON_INLINE int __Pyx_PyObject_CompareStrStrBoolEq(PyObject* s1, PyObject* s2) {
-    #if __PYX_LIMITED_VERSION_HEX >= 0x030e0000
-    int result = PyUnicode_Equal(s1, s2);
-    #if !CYTHON_COMPILING_IN_CPYTHON
-    if (unlikely(result == -1)) return -1;
-    #endif
-    if (result == 0) goto __pyx_return_false; else goto __pyx_return_true;
-    #else
-    int result = PyUnicode_Compare(s1, s2);
-    if (unlikely((result == -1) && PyErr_Occurred())) return -1;
-    if (result == 0) goto __pyx_return_true; else goto __pyx_return_false;
-    #endif
-__pyx_return_true:
-    return 1;
-__pyx_return_false:
-    return 0;
-}
-#endif
 #if !(CYTHON_COMPILING_IN_PYPY || CYTHON_COMPILING_IN_GRAAL)
 #ifndef __Pyx_DEFINED_PyObject_ComparePyBytesPyBytesBoolEq
 #define __Pyx_DEFINED_PyObject_ComparePyBytesPyBytesBoolEq
@@ -11889,6 +11915,28 @@ static CYTHON_INLINE void __Pyx_ExceptionSwap(PyObject **type, PyObject **value,
 }
 #endif
 
+/* ListAppendAndDecrefInternal (used by ListAppend) */
+#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
+static CYTHON_INLINE void __Pyx__ListComp_AppendAndDecref(PyObject* list, Py_ssize_t len, PyObject* x) {
+    PyList_SET_ITEM(list, len, x);
+    Py_SET_SIZE(list, len + 1);
+}
+#endif
+
+/* ListAppend */
+#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
+static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x) {
+    PyListObject* L = (PyListObject*) list;
+    Py_ssize_t len = Py_SIZE(list);
+    if (likely(L->allocated > len) & likely(len > (L->allocated >> 1))) {
+        Py_INCREF(x);
+        __Pyx__ListComp_AppendAndDecref(list, len, x);
+        return 0;
+    }
+    return PyList_Append(list, x);
+}
+#endif
+
 /* RaiseException */
 static void __Pyx_Raise(PyObject *type, PyObject *value, PyObject *tb, PyObject *cause) {
     PyObject* owned_instance = NULL;
@@ -11995,6 +12043,59 @@ static void __Pyx_Raise(PyObject *type, PyObject *value, PyObject *tb, PyObject 
 bad:
     Py_XDECREF(owned_instance);
     return;
+}
+
+/* PyObjectCompare */
+#ifndef __Pyx_DEFINED_PyObject_CompareStrStrBoolEq
+#define __Pyx_DEFINED_PyObject_CompareStrStrBoolEq
+static CYTHON_INLINE int __Pyx_PyObject_CompareStrStrBoolEq(PyObject* s1, PyObject* s2) {
+    #if __PYX_LIMITED_VERSION_HEX >= 0x030e0000
+    int result = PyUnicode_Equal(s1, s2);
+    #if !CYTHON_COMPILING_IN_CPYTHON
+    if (unlikely(result == -1)) return -1;
+    #endif
+    if (result == 0) goto __pyx_return_false; else goto __pyx_return_true;
+    #else
+    int result = PyUnicode_Compare(s1, s2);
+    if (unlikely((result == -1) && PyErr_Occurred())) return -1;
+    if (result == 0) goto __pyx_return_true; else goto __pyx_return_false;
+    #endif
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
+}
+#endif
+static CYTHON_INLINE int __Pyx_PyObject_CompareBoolEq_object_str(PyObject *op1, PyObject *op2, int pyop) {
+    CYTHON_UNUSED_VAR(pyop);
+    if (unlikely(op2 == Py_None)) {
+        if (op1 == Py_None) goto __pyx_return_true; else goto __pyx_richcmp;
+    }
+    if (PyFloat_CheckExact(op1)) {
+        goto __pyx_richcmp;
+    }
+    if (PyLong_CheckExact(op1)) {
+        if (op1 == op2) goto __pyx_return_true;
+        goto __pyx_richcmp;
+    }
+    
+    if (likely(PyUnicode_CheckExact(op1))) {
+        if (op1 == op2) goto __pyx_return_true;
+        if (likely(op2 != Py_None)) {
+            return __Pyx_PyObject_CompareStrStrBoolEq(op1, op2);
+        }
+        goto __pyx_richcmp;
+    }
+    
+    if ((0)) goto __pyx_richcmp;
+    if ((0)) goto __pyx_return_true;
+    if ((0)) goto __pyx_return_false;
+__pyx_richcmp:
+    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_EQ);
+__pyx_return_true:
+    return 1;
+__pyx_return_false:
+    return 0;
 }
 
 /* CopyObjectArray (used by TupleOrListFromArrayImpl) */
@@ -12734,28 +12835,6 @@ static CYTHON_INLINE int __Pyx_ArgTypeTest(PyObject *obj, PyTypeObject *type, in
     __Pyx_ArgTypeError(obj, type, name, exact);
     return 0;
 }
-
-/* ListAppendAndDecrefInternal (used by ListAppend) */
-#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
-static CYTHON_INLINE void __Pyx__ListComp_AppendAndDecref(PyObject* list, Py_ssize_t len, PyObject* x) {
-    PyList_SET_ITEM(list, len, x);
-    Py_SET_SIZE(list, len + 1);
-}
-#endif
-
-/* ListAppend */
-#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
-static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x) {
-    PyListObject* L = (PyListObject*) list;
-    Py_ssize_t len = Py_SIZE(list);
-    if (likely(L->allocated > len) & likely(len > (L->allocated >> 1))) {
-        Py_INCREF(x);
-        __Pyx__ListComp_AppendAndDecref(list, len, x);
-        return 0;
-    }
-    return PyList_Append(list, x);
-}
-#endif
 
 /* HasAttr (used by ImportImpl) */
 #if __PYX_LIMITED_VERSION_HEX < 0x030d0000

@@ -91,6 +91,15 @@ class CfnLifecyclePolicy(
         cfn_lifecycle_policy = dlm.CfnLifecyclePolicy(self, "MyCfnLifecyclePolicy",
             copy_tags=False,
             create_interval=123,
+            cross_region_copy_configuration=dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                    interval=123,
+                    interval_unit="intervalUnit"
+                ),
+                destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                    target_region="targetRegion"
+                )]
+            ),
             cross_region_copy_targets=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
                 target_region="targetRegion"
             )],
@@ -106,6 +115,7 @@ class CfnLifecyclePolicy(
             ),
             execution_role_arn="executionRoleArn",
             extend_deletion=False,
+            policy_class="policyClass",
             policy_details=dlm.CfnLifecyclePolicy.PolicyDetailsProperty(
                 actions=[dlm.CfnLifecyclePolicy.ActionProperty(
                     cross_region_copy=[dlm.CfnLifecyclePolicy.CrossRegionCopyActionProperty(
@@ -127,6 +137,15 @@ class CfnLifecyclePolicy(
                 )],
                 copy_tags=False,
                 create_interval=123,
+                cross_region_copy_configuration=dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                    copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                        interval=123,
+                        interval_unit="intervalUnit"
+                    ),
+                    destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                        target_region="targetRegion"
+                    )]
+                ),
                 cross_region_copy_targets=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
                     target_region="targetRegion"
                 )],
@@ -261,12 +280,14 @@ class CfnLifecyclePolicy(
         *,
         copy_tags: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         create_interval: typing.Optional[jsii.Number] = None,
+        cross_region_copy_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         cross_region_copy_targets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyTargetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         default_policy: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         exclusions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.ExclusionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         execution_role_arn: typing.Optional[builtins.str] = None,
         extend_deletion: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        policy_class: typing.Optional[builtins.str] = None,
         policy_details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.PolicyDetailsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         retain_interval: typing.Optional[jsii.Number] = None,
         state: typing.Optional[builtins.str] = None,
@@ -278,12 +299,14 @@ class CfnLifecyclePolicy(
         :param id: Construct identifier for this resource (unique in its scope).
         :param copy_tags: *[Default policies only]* Indicates whether the policy should copy tags from the source resource to the snapshot or AMI. If you do not specify a value, the default is ``false`` . Default: false
         :param create_interval: *[Default policies only]* Specifies how often the policy should run and create snapshots or AMIs. The creation frequency can range from 1 to 7 days. If you do not specify a value, the default is 1. Default: 1
+        :param cross_region_copy_configuration: **[Multi-Availability Zone policies only]** Cross-Region copy configuration. Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
         :param cross_region_copy_targets: *[Default policies only]* Specifies destination Regions for snapshot or AMI copies. You can specify up to 3 destination Regions. If you do not want to create cross-Region copies, omit this parameter.
         :param default_policy: *[Default policies only]* Specify the type of default policy to create. - To create a default policy for EBS snapshots, that creates snapshots of all volumes in the Region that do not have recent backups, specify ``VOLUME`` . - To create a default policy for EBS-backed AMIs, that creates EBS-backed AMIs from all instances in the Region that do not have recent backups, specify ``INSTANCE`` .
         :param description: A description of the lifecycle policy. The characters ^[0-9A-Za-z _-]+$ are supported.
         :param exclusions: *[Default policies only]* Specifies exclusion parameters for volumes or instances for which you do not want to create snapshots or AMIs. The policy will not create snapshots or AMIs for target resources that match any of the specified exclusion parameters.
         :param execution_role_arn: The Amazon Resource Name (ARN) of the IAM role used to run the operations specified by the lifecycle policy.
         :param extend_deletion: *[Default policies only]* Defines the snapshot or AMI retention behavior for the policy if the source volume or instance is deleted, or if the policy enters the error, disabled, or deleted state. By default ( *ExtendDeletion=false* ): - If a source resource is deleted, Amazon Data Lifecycle Manager will continue to delete previously created snapshots or AMIs, up to but not including the last one, based on the specified retention period. If you want Amazon Data Lifecycle Manager to delete all snapshots or AMIs, including the last one, specify ``true`` . - If a policy enters the error, disabled, or deleted state, Amazon Data Lifecycle Manager stops deleting snapshots and AMIs. If you want Amazon Data Lifecycle Manager to continue deleting snapshots or AMIs, including the last one, if the policy enters one of these states, specify ``true`` . If you enable extended deletion ( *ExtendDeletion=true* ), you override both default behaviors simultaneously. If you do not specify a value, the default is ``false`` . Default: false
+        :param policy_class: The policy classification. Currently supported values:. - ``MULTI_AVAILABILITY_ZONE_POLICY`` — Creates a Multi-Availability Zone (Multi-AZ) policy that takes a snapshot every 15 minutes of each eligible Multi-AZ volume in the Region and retains only the most recent snapshot. Only one Multi-AZ policy can exist per Region. Cannot be combined with ``PolicyDetails`` or ``DefaultPolicy``.
         :param policy_details: The configuration details of the lifecycle policy. .. epigraph:: If you create a default policy, you can specify the request parameters either in the request body, or in the PolicyDetails request structure, but not both.
         :param retain_interval: *[Default policies only]* Specifies how long the policy should retain snapshots or AMIs before deleting them. The retention period can range from 2 to 14 days, but it must be greater than the creation frequency to ensure that the policy retains at least 1 snapshot or AMI at any given time. If you do not specify a value, the default is 7. Default: 7
         :param state: The activation state of the lifecycle policy.
@@ -296,12 +319,14 @@ class CfnLifecyclePolicy(
         props = CfnLifecyclePolicyProps(
             copy_tags=copy_tags,
             create_interval=create_interval,
+            cross_region_copy_configuration=cross_region_copy_configuration,
             cross_region_copy_targets=cross_region_copy_targets,
             default_policy=default_policy,
             description=description,
             exclusions=exclusions,
             execution_role_arn=execution_role_arn,
             extend_deletion=extend_deletion,
+            policy_class=policy_class,
             policy_details=policy_details,
             retain_interval=retain_interval,
             state=state,
@@ -419,6 +444,69 @@ class CfnLifecyclePolicy(
         return typing.cast(builtins.str, jsii.get(self, "attrArn"))
 
     @builtins.property
+    @jsii.member(jsii_name="attrPolicyDetailsCrossRegionCopyConfiguration")
+    def attr_policy_details_cross_region_copy_configuration(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''**[Multi-Availability Zone policies only]** Cross-Region copy configuration.
+
+        Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
+
+        :cloudformationAttribute: PolicyDetails.CrossRegionCopyConfiguration
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrPolicyDetailsCrossRegionCopyConfiguration"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPolicyDetailsCrossRegionCopyConfigurationCopyInterval")
+    def attr_policy_details_cross_region_copy_configuration_copy_interval(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''**[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.
+
+        :cloudformationAttribute: PolicyDetails.CrossRegionCopyConfiguration.CopyInterval
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrPolicyDetailsCrossRegionCopyConfigurationCopyInterval"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPolicyDetailsCrossRegionCopyConfigurationCopyIntervalInterval")
+    def attr_policy_details_cross_region_copy_configuration_copy_interval_interval(
+        self,
+    ) -> jsii.Number:
+        '''The interval between cross-Region copies.
+
+        The minimum is 1.
+
+        :cloudformationAttribute: PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.Interval
+        '''
+        return typing.cast(jsii.Number, jsii.get(self, "attrPolicyDetailsCrossRegionCopyConfigurationCopyIntervalInterval"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPolicyDetailsCrossRegionCopyConfigurationCopyIntervalIntervalUnit")
+    def attr_policy_details_cross_region_copy_configuration_copy_interval_interval_unit(
+        self,
+    ) -> builtins.str:
+        '''The unit of time in which to measure the **Interval**.
+
+        For example, to copy snapshots every 4 hours, specify ``Interval=4`` and ``IntervalUnit=HOURS``.
+
+        :cloudformationAttribute: PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.IntervalUnit
+        '''
+        return typing.cast(builtins.str, jsii.get(self, "attrPolicyDetailsCrossRegionCopyConfigurationCopyIntervalIntervalUnit"))
+
+    @builtins.property
+    @jsii.member(jsii_name="attrPolicyDetailsCrossRegionCopyConfigurationDestinations")
+    def attr_policy_details_cross_region_copy_configuration_destinations(
+        self,
+    ) -> "_aws_cdk_0cae9daa.IResolvable":
+        '''The destination Regions for the snapshot copies.
+
+        You can specify up to 3 destination Regions. Each Region can be specified only once.
+
+        :cloudformationAttribute: PolicyDetails.CrossRegionCopyConfiguration.Destinations
+        '''
+        return typing.cast("_aws_cdk_0cae9daa.IResolvable", jsii.get(self, "attrPolicyDetailsCrossRegionCopyConfigurationDestinations"))
+
+    @builtins.property
     @jsii.member(jsii_name="attrPolicyId")
     def attr_policy_id(self) -> builtins.str:
         '''The identifier of the lifecycle policy.
@@ -479,6 +567,24 @@ class CfnLifecyclePolicy(
             type_hints = cached_type_hints(_typecheckingstub__1e355d2d56ace5cc54090484cdfafed2a85a9b48fa91a8df756bb89f4e2e1a38)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "createInterval", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="crossRegionCopyConfiguration")
+    def cross_region_copy_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]]:
+        '''**[Multi-Availability Zone policies only]** Cross-Region copy configuration.'''
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]], jsii.get(self, "crossRegionCopyConfiguration"))
+
+    @cross_region_copy_configuration.setter
+    def cross_region_copy_configuration(
+        self,
+        value: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]],
+    ) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__81584d0a6419da95044ff294f63445bfd73ce53b8fcbc0d0d40798953030dba4)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "crossRegionCopyConfiguration", value)
 
     @builtins.property
     @jsii.member(jsii_name="crossRegionCopyTargets")
@@ -572,6 +678,22 @@ class CfnLifecyclePolicy(
             type_hints = cached_type_hints(_typecheckingstub__d5a72190a4691449f1542993dcce214b4e84f38189762057ccaccba7f456d683)
             check_type(argname="argument value", value=value, expected_type=type_hints["value"])
         jsii.set(self, "extendDeletion", value)
+
+    @builtins.property
+    @jsii.member(jsii_name="policyClass")
+    def policy_class(self) -> typing.Optional[builtins.str]:
+        '''The policy classification.
+
+        Currently supported values:.
+        '''
+        return typing.cast(typing.Optional[builtins.str], jsii.get(self, "policyClass"))
+
+    @policy_class.setter
+    def policy_class(self, value: typing.Optional[builtins.str]) -> None:
+        if __debug__:
+            type_hints = cached_type_hints(_typecheckingstub__2c09df81c9665c758595684edb8b53239fe68e4c49814244ffd1535a56937ab1)
+            check_type(argname="argument value", value=value, expected_type=type_hints["value"])
+        jsii.set(self, "policyClass", value)
 
     @builtins.property
     @jsii.member(jsii_name="policyDetails")
@@ -845,6 +967,81 @@ class CfnLifecyclePolicy(
 
         def __repr__(self) -> str:
             return "ArchiveRuleProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_dlm.CfnLifecyclePolicy.CopyIntervalProperty",
+        jsii_struct_bases=[],
+        name_mapping={"interval": "interval", "interval_unit": "intervalUnit"},
+    )
+    class CopyIntervalProperty:
+        def __init__(
+            self,
+            *,
+            interval: jsii.Number,
+            interval_unit: builtins.str,
+        ) -> None:
+            '''**[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.
+
+            :param interval: The interval between cross-Region copies. The minimum is 1.
+            :param interval_unit: The unit of time in which to measure the **Interval**. For example, to copy snapshots every 4 hours, specify ``Interval=4`` and ``IntervalUnit=HOURS``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-copyinterval.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_dlm as dlm
+                
+                copy_interval_property = dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                    interval=123,
+                    interval_unit="intervalUnit"
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__07300e1c67a7db17781964e70f3e3a4033db1bf5813bc1bf9db228f5bc66dcab)
+                check_type(argname="argument interval", value=interval, expected_type=type_hints["interval"])
+                check_type(argname="argument interval_unit", value=interval_unit, expected_type=type_hints["interval_unit"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {
+                "interval": interval,
+                "interval_unit": interval_unit,
+            }
+
+        @builtins.property
+        def interval(self) -> jsii.Number:
+            '''The interval between cross-Region copies.
+
+            The minimum is 1.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-copyinterval.html#cfn-dlm-lifecyclepolicy-copyinterval-interval
+            '''
+            result = self._values.get("interval")
+            assert result is not None, "Required property 'interval' is missing"
+            return typing.cast(jsii.Number, result)
+
+        @builtins.property
+        def interval_unit(self) -> builtins.str:
+            '''The unit of time in which to measure the **Interval**.
+
+            For example, to copy snapshots every 4 hours, specify ``Interval=4`` and ``IntervalUnit=HOURS``.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-copyinterval.html#cfn-dlm-lifecyclepolicy-copyinterval-intervalunit
+            '''
+            result = self._values.get("interval_unit")
+            assert result is not None, "Required property 'interval_unit' is missing"
+            return typing.cast(builtins.str, result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CopyIntervalProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -1130,6 +1327,89 @@ class CfnLifecyclePolicy(
 
         def __repr__(self) -> str:
             return "CrossRegionCopyActionProperty(%s)" % ", ".join(
+                k + "=" + repr(v) for k, v in self._values.items()
+            )
+
+    @jsii.data_type(
+        jsii_type="aws-cdk-lib.aws_dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty",
+        jsii_struct_bases=[],
+        name_mapping={"copy_interval": "copyInterval", "destinations": "destinations"},
+    )
+    class CrossRegionCopyConfigurationProperty:
+        def __init__(
+            self,
+            *,
+            copy_interval: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CopyIntervalProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
+            destinations: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyTargetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
+        ) -> None:
+            '''**[Multi-Availability Zone policies only]** Cross-Region copy configuration.
+
+            Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
+
+            :param copy_interval: **[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.
+            :param destinations: The destination Regions for the snapshot copies. You can specify up to 3 destination Regions. Each Region can be specified only once.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-crossregioncopyconfiguration.html
+            :exampleMetadata: fixture=_generated
+
+            Example::
+
+                # The code below shows an example of how to instantiate this type.
+                # The values are placeholders you should change.
+                from aws_cdk import aws_dlm as dlm
+                
+                cross_region_copy_configuration_property = dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                    copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                        interval=123,
+                        interval_unit="intervalUnit"
+                    ),
+                    destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                        target_region="targetRegion"
+                    )]
+                )
+            '''
+            if __debug__:
+                type_hints = cached_type_hints(_typecheckingstub__71048208f1c5ae6480aedac279577498439f6cd71d2877e79f50c2e3ece0bc24)
+                check_type(argname="argument copy_interval", value=copy_interval, expected_type=type_hints["copy_interval"])
+                check_type(argname="argument destinations", value=destinations, expected_type=type_hints["destinations"])
+            self._values: typing.Dict[builtins.str, typing.Any] = {}
+            if copy_interval is not None:
+                self._values["copy_interval"] = copy_interval
+            if destinations is not None:
+                self._values["destinations"] = destinations
+
+        @builtins.property
+        def copy_interval(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CopyIntervalProperty"]]:
+            '''**[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-crossregioncopyconfiguration.html#cfn-dlm-lifecyclepolicy-crossregioncopyconfiguration-copyinterval
+            '''
+            result = self._values.get("copy_interval")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CopyIntervalProperty"]], result)
+
+        @builtins.property
+        def destinations(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyTargetProperty"]]]]:
+            '''The destination Regions for the snapshot copies.
+
+            You can specify up to 3 destination Regions. Each Region can be specified only once.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-crossregioncopyconfiguration.html#cfn-dlm-lifecyclepolicy-crossregioncopyconfiguration-destinations
+            '''
+            result = self._values.get("destinations")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.List[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyTargetProperty"]]]], result)
+
+        def __eq__(self, rhs: typing.Any) -> builtins.bool:
+            return isinstance(rhs, self.__class__) and rhs._values == self._values
+
+        def __ne__(self, rhs: typing.Any) -> builtins.bool:
+            return not (rhs == self)
+
+        def __repr__(self) -> str:
+            return "CrossRegionCopyConfigurationProperty(%s)" % ", ".join(
                 k + "=" + repr(v) for k, v in self._values.items()
             )
 
@@ -2228,6 +2508,7 @@ class CfnLifecyclePolicy(
             "actions": "actions",
             "copy_tags": "copyTags",
             "create_interval": "createInterval",
+            "cross_region_copy_configuration": "crossRegionCopyConfiguration",
             "cross_region_copy_targets": "crossRegionCopyTargets",
             "event_source": "eventSource",
             "exclusions": "exclusions",
@@ -2250,6 +2531,7 @@ class CfnLifecyclePolicy(
             actions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.ActionProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             copy_tags: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
             create_interval: typing.Optional[jsii.Number] = None,
+            cross_region_copy_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             cross_region_copy_targets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyTargetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
             event_source: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.EventSourceProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
             exclusions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.ExclusionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -2269,6 +2551,7 @@ class CfnLifecyclePolicy(
             :param actions: *[Event-based policies only]* The actions to be performed when the event-based policy is activated. You can specify only one action per policy.
             :param copy_tags: *[Default policies only]* Indicates whether the policy should copy tags from the source resource to the snapshot or AMI. If you do not specify a value, the default is ``false`` . Default: false
             :param create_interval: *[Default policies only]* Specifies how often the policy should run and create snapshots or AMIs. The creation frequency can range from 1 to 7 days. If you do not specify a value, the default is 1. Default: 1
+            :param cross_region_copy_configuration: **[Multi-Availability Zone policies only]** Cross-Region copy configuration. Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
             :param cross_region_copy_targets: *[Default policies only]* Specifies destination Regions for snapshot or AMI copies. You can specify up to 3 destination Regions. If you do not want to create cross-Region copies, omit this parameter.
             :param event_source: *[Event-based policies only]* The event that activates the event-based policy.
             :param exclusions: *[Default policies only]* Specifies exclusion parameters for volumes or instances for which you do not want to create snapshots or AMIs. The policy will not create snapshots or AMIs for target resources that match any of the specified exclusion parameters.
@@ -2314,6 +2597,15 @@ class CfnLifecyclePolicy(
                     )],
                     copy_tags=False,
                     create_interval=123,
+                    cross_region_copy_configuration=dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                        copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                            interval=123,
+                            interval_unit="intervalUnit"
+                        ),
+                        destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                            target_region="targetRegion"
+                        )]
+                    ),
                     cross_region_copy_targets=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
                         target_region="targetRegion"
                     )],
@@ -2438,6 +2730,7 @@ class CfnLifecyclePolicy(
                 check_type(argname="argument actions", value=actions, expected_type=type_hints["actions"])
                 check_type(argname="argument copy_tags", value=copy_tags, expected_type=type_hints["copy_tags"])
                 check_type(argname="argument create_interval", value=create_interval, expected_type=type_hints["create_interval"])
+                check_type(argname="argument cross_region_copy_configuration", value=cross_region_copy_configuration, expected_type=type_hints["cross_region_copy_configuration"])
                 check_type(argname="argument cross_region_copy_targets", value=cross_region_copy_targets, expected_type=type_hints["cross_region_copy_targets"])
                 check_type(argname="argument event_source", value=event_source, expected_type=type_hints["event_source"])
                 check_type(argname="argument exclusions", value=exclusions, expected_type=type_hints["exclusions"])
@@ -2458,6 +2751,8 @@ class CfnLifecyclePolicy(
                 self._values["copy_tags"] = copy_tags
             if create_interval is not None:
                 self._values["create_interval"] = create_interval
+            if cross_region_copy_configuration is not None:
+                self._values["cross_region_copy_configuration"] = cross_region_copy_configuration
             if cross_region_copy_targets is not None:
                 self._values["cross_region_copy_targets"] = cross_region_copy_targets
             if event_source is not None:
@@ -2525,6 +2820,19 @@ class CfnLifecyclePolicy(
             '''
             result = self._values.get("create_interval")
             return typing.cast(typing.Optional[jsii.Number], result)
+
+        @builtins.property
+        def cross_region_copy_configuration(
+            self,
+        ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]]:
+            '''**[Multi-Availability Zone policies only]** Cross-Region copy configuration.
+
+            Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
+
+            :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-dlm-lifecyclepolicy-policydetails.html#cfn-dlm-lifecyclepolicy-policydetails-crossregioncopyconfiguration
+            '''
+            result = self._values.get("cross_region_copy_configuration")
+            return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]], result)
 
         @builtins.property
         def cross_region_copy_targets(
@@ -3512,12 +3820,14 @@ class CfnLifecyclePolicy(
     name_mapping={
         "copy_tags": "copyTags",
         "create_interval": "createInterval",
+        "cross_region_copy_configuration": "crossRegionCopyConfiguration",
         "cross_region_copy_targets": "crossRegionCopyTargets",
         "default_policy": "defaultPolicy",
         "description": "description",
         "exclusions": "exclusions",
         "execution_role_arn": "executionRoleArn",
         "extend_deletion": "extendDeletion",
+        "policy_class": "policyClass",
         "policy_details": "policyDetails",
         "retain_interval": "retainInterval",
         "state": "state",
@@ -3530,12 +3840,14 @@ class CfnLifecyclePolicyProps:
         *,
         copy_tags: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
         create_interval: typing.Optional[jsii.Number] = None,
+        cross_region_copy_configuration: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         cross_region_copy_targets: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Sequence[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.CrossRegionCopyTargetProperty", typing.Dict[builtins.str, typing.Any]]]]]] = None,
         default_policy: typing.Optional[builtins.str] = None,
         description: typing.Optional[builtins.str] = None,
         exclusions: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.ExclusionsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         execution_role_arn: typing.Optional[builtins.str] = None,
         extend_deletion: typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]] = None,
+        policy_class: typing.Optional[builtins.str] = None,
         policy_details: typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", typing.Union["CfnLifecyclePolicy.PolicyDetailsProperty", typing.Dict[builtins.str, typing.Any]]]] = None,
         retain_interval: typing.Optional[jsii.Number] = None,
         state: typing.Optional[builtins.str] = None,
@@ -3545,12 +3857,14 @@ class CfnLifecyclePolicyProps:
 
         :param copy_tags: *[Default policies only]* Indicates whether the policy should copy tags from the source resource to the snapshot or AMI. If you do not specify a value, the default is ``false`` . Default: false
         :param create_interval: *[Default policies only]* Specifies how often the policy should run and create snapshots or AMIs. The creation frequency can range from 1 to 7 days. If you do not specify a value, the default is 1. Default: 1
+        :param cross_region_copy_configuration: **[Multi-Availability Zone policies only]** Cross-Region copy configuration. Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
         :param cross_region_copy_targets: *[Default policies only]* Specifies destination Regions for snapshot or AMI copies. You can specify up to 3 destination Regions. If you do not want to create cross-Region copies, omit this parameter.
         :param default_policy: *[Default policies only]* Specify the type of default policy to create. - To create a default policy for EBS snapshots, that creates snapshots of all volumes in the Region that do not have recent backups, specify ``VOLUME`` . - To create a default policy for EBS-backed AMIs, that creates EBS-backed AMIs from all instances in the Region that do not have recent backups, specify ``INSTANCE`` .
         :param description: A description of the lifecycle policy. The characters ^[0-9A-Za-z _-]+$ are supported.
         :param exclusions: *[Default policies only]* Specifies exclusion parameters for volumes or instances for which you do not want to create snapshots or AMIs. The policy will not create snapshots or AMIs for target resources that match any of the specified exclusion parameters.
         :param execution_role_arn: The Amazon Resource Name (ARN) of the IAM role used to run the operations specified by the lifecycle policy.
         :param extend_deletion: *[Default policies only]* Defines the snapshot or AMI retention behavior for the policy if the source volume or instance is deleted, or if the policy enters the error, disabled, or deleted state. By default ( *ExtendDeletion=false* ): - If a source resource is deleted, Amazon Data Lifecycle Manager will continue to delete previously created snapshots or AMIs, up to but not including the last one, based on the specified retention period. If you want Amazon Data Lifecycle Manager to delete all snapshots or AMIs, including the last one, specify ``true`` . - If a policy enters the error, disabled, or deleted state, Amazon Data Lifecycle Manager stops deleting snapshots and AMIs. If you want Amazon Data Lifecycle Manager to continue deleting snapshots or AMIs, including the last one, if the policy enters one of these states, specify ``true`` . If you enable extended deletion ( *ExtendDeletion=true* ), you override both default behaviors simultaneously. If you do not specify a value, the default is ``false`` . Default: false
+        :param policy_class: The policy classification. Currently supported values:. - ``MULTI_AVAILABILITY_ZONE_POLICY`` — Creates a Multi-Availability Zone (Multi-AZ) policy that takes a snapshot every 15 minutes of each eligible Multi-AZ volume in the Region and retains only the most recent snapshot. Only one Multi-AZ policy can exist per Region. Cannot be combined with ``PolicyDetails`` or ``DefaultPolicy``.
         :param policy_details: The configuration details of the lifecycle policy. .. epigraph:: If you create a default policy, you can specify the request parameters either in the request body, or in the PolicyDetails request structure, but not both.
         :param retain_interval: *[Default policies only]* Specifies how long the policy should retain snapshots or AMIs before deleting them. The retention period can range from 2 to 14 days, but it must be greater than the creation frequency to ensure that the policy retains at least 1 snapshot or AMI at any given time. If you do not specify a value, the default is 7. Default: 7
         :param state: The activation state of the lifecycle policy.
@@ -3569,6 +3883,15 @@ class CfnLifecyclePolicyProps:
             cfn_lifecycle_policy_props = dlm.CfnLifecyclePolicyProps(
                 copy_tags=False,
                 create_interval=123,
+                cross_region_copy_configuration=dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                    copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                        interval=123,
+                        interval_unit="intervalUnit"
+                    ),
+                    destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                        target_region="targetRegion"
+                    )]
+                ),
                 cross_region_copy_targets=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
                     target_region="targetRegion"
                 )],
@@ -3584,6 +3907,7 @@ class CfnLifecyclePolicyProps:
                 ),
                 execution_role_arn="executionRoleArn",
                 extend_deletion=False,
+                policy_class="policyClass",
                 policy_details=dlm.CfnLifecyclePolicy.PolicyDetailsProperty(
                     actions=[dlm.CfnLifecyclePolicy.ActionProperty(
                         cross_region_copy=[dlm.CfnLifecyclePolicy.CrossRegionCopyActionProperty(
@@ -3605,6 +3929,15 @@ class CfnLifecyclePolicyProps:
                     )],
                     copy_tags=False,
                     create_interval=123,
+                    cross_region_copy_configuration=dlm.CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty(
+                        copy_interval=dlm.CfnLifecyclePolicy.CopyIntervalProperty(
+                            interval=123,
+                            interval_unit="intervalUnit"
+                        ),
+                        destinations=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
+                            target_region="targetRegion"
+                        )]
+                    ),
                     cross_region_copy_targets=[dlm.CfnLifecyclePolicy.CrossRegionCopyTargetProperty(
                         target_region="targetRegion"
                     )],
@@ -3735,12 +4068,14 @@ class CfnLifecyclePolicyProps:
             type_hints = cached_type_hints(_typecheckingstub__1414bd7f3e80e837a7b73bfb6d11bcc9e29191c357de74fe96a8efcfd1e89072)
             check_type(argname="argument copy_tags", value=copy_tags, expected_type=type_hints["copy_tags"])
             check_type(argname="argument create_interval", value=create_interval, expected_type=type_hints["create_interval"])
+            check_type(argname="argument cross_region_copy_configuration", value=cross_region_copy_configuration, expected_type=type_hints["cross_region_copy_configuration"])
             check_type(argname="argument cross_region_copy_targets", value=cross_region_copy_targets, expected_type=type_hints["cross_region_copy_targets"])
             check_type(argname="argument default_policy", value=default_policy, expected_type=type_hints["default_policy"])
             check_type(argname="argument description", value=description, expected_type=type_hints["description"])
             check_type(argname="argument exclusions", value=exclusions, expected_type=type_hints["exclusions"])
             check_type(argname="argument execution_role_arn", value=execution_role_arn, expected_type=type_hints["execution_role_arn"])
             check_type(argname="argument extend_deletion", value=extend_deletion, expected_type=type_hints["extend_deletion"])
+            check_type(argname="argument policy_class", value=policy_class, expected_type=type_hints["policy_class"])
             check_type(argname="argument policy_details", value=policy_details, expected_type=type_hints["policy_details"])
             check_type(argname="argument retain_interval", value=retain_interval, expected_type=type_hints["retain_interval"])
             check_type(argname="argument state", value=state, expected_type=type_hints["state"])
@@ -3750,6 +4085,8 @@ class CfnLifecyclePolicyProps:
             self._values["copy_tags"] = copy_tags
         if create_interval is not None:
             self._values["create_interval"] = create_interval
+        if cross_region_copy_configuration is not None:
+            self._values["cross_region_copy_configuration"] = cross_region_copy_configuration
         if cross_region_copy_targets is not None:
             self._values["cross_region_copy_targets"] = cross_region_copy_targets
         if default_policy is not None:
@@ -3762,6 +4099,8 @@ class CfnLifecyclePolicyProps:
             self._values["execution_role_arn"] = execution_role_arn
         if extend_deletion is not None:
             self._values["extend_deletion"] = extend_deletion
+        if policy_class is not None:
+            self._values["policy_class"] = policy_class
         if policy_details is not None:
             self._values["policy_details"] = policy_details
         if retain_interval is not None:
@@ -3798,6 +4137,19 @@ class CfnLifecyclePolicyProps:
         '''
         result = self._values.get("create_interval")
         return typing.cast(typing.Optional[jsii.Number], result)
+
+    @builtins.property
+    def cross_region_copy_configuration(
+        self,
+    ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]]:
+        '''**[Multi-Availability Zone policies only]** Cross-Region copy configuration.
+
+        Both ``CopyInterval`` and ``Destinations`` are required when set. Specify ``{}`` to disable cross-Region copying; omit to keep the current setting.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-dlm-lifecyclepolicy.html#cfn-dlm-lifecyclepolicy-crossregioncopyconfiguration
+        '''
+        result = self._values.get("cross_region_copy_configuration")
+        return typing.cast(typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty"]], result)
 
     @builtins.property
     def cross_region_copy_targets(
@@ -3880,6 +4232,17 @@ class CfnLifecyclePolicyProps:
         return typing.cast(typing.Optional[typing.Union[builtins.bool, "_aws_cdk_0cae9daa.IResolvable"]], result)
 
     @builtins.property
+    def policy_class(self) -> typing.Optional[builtins.str]:
+        '''The policy classification. Currently supported values:.
+
+        - ``MULTI_AVAILABILITY_ZONE_POLICY`` — Creates a Multi-Availability Zone (Multi-AZ) policy that takes a snapshot every 15 minutes of each eligible Multi-AZ volume in the Region and retains only the most recent snapshot. Only one Multi-AZ policy can exist per Region. Cannot be combined with ``PolicyDetails`` or ``DefaultPolicy``.
+
+        :see: http://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-dlm-lifecyclepolicy.html#cfn-dlm-lifecyclepolicy-policyclass
+        '''
+        result = self._values.get("policy_class")
+        return typing.cast(typing.Optional[builtins.str], result)
+
+    @builtins.property
     def policy_details(
         self,
     ) -> typing.Optional[typing.Union["_aws_cdk_0cae9daa.IResolvable", "CfnLifecyclePolicy.PolicyDetailsProperty"]]:
@@ -3950,12 +4313,14 @@ def _typecheckingstub__2602533fbe79433bf8a3cb4984e0ec983ab5d121243f4d319dfc6038c
     *,
     copy_tags: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     create_interval: typing.Optional[jsii.Number] = None,
+    cross_region_copy_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cross_region_copy_targets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyTargetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     default_policy: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     exclusions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.ExclusionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     execution_role_arn: typing.Optional[builtins.str] = None,
     extend_deletion: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    policy_class: typing.Optional[builtins.str] = None,
     policy_details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.PolicyDetailsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     retain_interval: typing.Optional[jsii.Number] = None,
     state: typing.Optional[builtins.str] = None,
@@ -4016,6 +4381,12 @@ def _typecheckingstub__1e355d2d56ace5cc54090484cdfafed2a85a9b48fa91a8df756bb89f4
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__81584d0a6419da95044ff294f63445bfd73ce53b8fcbc0d0d40798953030dba4(
+    value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__c77534ad651e2a8d67574cbcffaf68110be041f8971255d26c52491b23fdc32f(
     value: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.List[typing.Union[_aws_cdk_0cae9daa.IResolvable, CfnLifecyclePolicy.CrossRegionCopyTargetProperty]]]],
 ) -> None:
@@ -4048,6 +4419,12 @@ def _typecheckingstub__269443eefb0de5680ef719eb02ee0fda9c83a2e5291fa03da5a458a18
 
 def _typecheckingstub__d5a72190a4691449f1542993dcce214b4e84f38189762057ccaccba7f456d683(
     value: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]],
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__2c09df81c9665c758595684edb8b53239fe68e4c49814244ffd1535a56937ab1(
+    value: typing.Optional[builtins.str],
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4098,6 +4475,14 @@ def _typecheckingstub__e8e1039f6cae4097770e1e2f744b67af71fec5dee8b6c811d16906aab
     """Type checking stubs"""
     pass
 
+def _typecheckingstub__07300e1c67a7db17781964e70f3e3a4033db1bf5813bc1bf9db228f5bc66dcab(
+    *,
+    interval: jsii.Number,
+    interval_unit: builtins.str,
+) -> None:
+    """Type checking stubs"""
+    pass
+
 def _typecheckingstub__a9b28ae8c7d63af3dc6b9cff4da91a651b9df9c94011501d2f12308ab311cacc(
     *,
     cron_expression: typing.Optional[builtins.str] = None,
@@ -4115,6 +4500,14 @@ def _typecheckingstub__2c5fae284dc8f050edba69cd60584bdd81e13c9e3407c49aa284415b3
     encryption_configuration: typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.EncryptionConfigurationProperty, typing.Dict[builtins.str, typing.Any]]],
     target: builtins.str,
     retain_rule: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyRetainRuleProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+) -> None:
+    """Type checking stubs"""
+    pass
+
+def _typecheckingstub__71048208f1c5ae6480aedac279577498439f6cd71d2877e79f50c2e3ece0bc24(
+    *,
+    copy_interval: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CopyIntervalProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
+    destinations: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyTargetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
 ) -> None:
     """Type checking stubs"""
     pass
@@ -4223,6 +4616,7 @@ def _typecheckingstub__64a970d220e1b895bd71825b15385fe27ec0bc3bb778dbb76043312a4
     actions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.ActionProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     copy_tags: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     create_interval: typing.Optional[jsii.Number] = None,
+    cross_region_copy_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cross_region_copy_targets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyTargetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     event_source: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.EventSourceProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     exclusions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.ExclusionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
@@ -4300,12 +4694,14 @@ def _typecheckingstub__1414bd7f3e80e837a7b73bfb6d11bcc9e29191c357de74fe96a8efcfd
     *,
     copy_tags: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
     create_interval: typing.Optional[jsii.Number] = None,
+    cross_region_copy_configuration: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyConfigurationProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     cross_region_copy_targets: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Sequence[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.CrossRegionCopyTargetProperty, typing.Dict[builtins.str, typing.Any]]]]]] = None,
     default_policy: typing.Optional[builtins.str] = None,
     description: typing.Optional[builtins.str] = None,
     exclusions: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.ExclusionsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     execution_role_arn: typing.Optional[builtins.str] = None,
     extend_deletion: typing.Optional[typing.Union[builtins.bool, _aws_cdk_0cae9daa.IResolvable]] = None,
+    policy_class: typing.Optional[builtins.str] = None,
     policy_details: typing.Optional[typing.Union[_aws_cdk_0cae9daa.IResolvable, typing.Union[CfnLifecyclePolicy.PolicyDetailsProperty, typing.Dict[builtins.str, typing.Any]]]] = None,
     retain_interval: typing.Optional[jsii.Number] = None,
     state: typing.Optional[builtins.str] = None,

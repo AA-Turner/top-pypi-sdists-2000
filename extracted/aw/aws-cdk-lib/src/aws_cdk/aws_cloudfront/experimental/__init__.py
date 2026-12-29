@@ -68,10 +68,10 @@ class EdgeFunction(
     metaclass=jsii.JSIIMeta,
     jsii_type="aws-cdk-lib.aws_cloudfront.experimental.EdgeFunction",
 ):
-    '''A Lambda@Edge function.
+    '''A ``Lambda@Edge`` function.
 
-    Convenience resource for requesting a Lambda function in the 'us-east-1' region for use with Lambda@Edge.
-    Implements several restrictions enforced by Lambda@Edge.
+    Convenience resource for requesting a Lambda function in the 'us-east-1' region for use with ``Lambda@Edge``.
+    Implements several restrictions enforced by ``Lambda@Edge``.
 
     Note that this construct requires that the 'us-east-1' region has been bootstrapped.
     See https://docs.aws.amazon.com/cdk/latest/guide/bootstrapping.html or 'cdk bootstrap --help' for options.
@@ -167,7 +167,7 @@ class EdgeFunction(
         '''
         :param scope: -
         :param id: -
-        :param stack_id: The stack ID of Lambda@Edge function. Default: - ``edge-lambda-stack-${region}``
+        :param stack_id: The stack ID of ``Lambda@Edge`` function. Default: - ``edge-lambda-stack-${region}``
         :param code: The source code of your Lambda function. You can point to a file in an Amazon Simple Storage Service (Amazon S3) bucket or specify your source code as inline text.
         :param handler: The name of the method within your code that Lambda calls to execute your function. The format includes the file name. It can also include namespaces and other qualifiers, depending on the runtime. For more information, see https://docs.aws.amazon.com/lambda/latest/dg/foundation-progmodel.html. Use ``Handler.FROM_IMAGE`` when defining a function from a Docker image. NOTE: If you specify your source code as inline text by specifying the ZipFile property within the Code property, specify index.function_name as the handler.
         :param runtime: The runtime environment for the Lambda function that you are uploading. For valid values, see the Runtime property in the AWS Lambda Developer Guide. Use ``Runtime.FROM_IMAGE`` when defining a function from a Docker image.
@@ -291,6 +291,12 @@ class EdgeFunction(
 
         jsii.create(self.__class__, self, [scope, id, props])
 
+    @builtins.property
+    @jsii.member(jsii_name="tenancyConfig")
+    def tenancy_config(self) -> typing.Optional["_aws_lambda_b8f2f472.TenancyConfig"]:
+        '''The tenancy configuration for this function.'''
+        return None
+
     @jsii.member(jsii_name="addAlias")
     def add_alias(
         self,
@@ -307,7 +313,7 @@ class EdgeFunction(
         '''Defines an alias for this version.
 
         :param alias_name: -
-        :param additional_versions: Additional versions with individual weights this alias points to. Individual additional version weights specified here should add up to (less than) one. All remaining weight is routed to the default version. For example, the config is version: "1" additionalVersions: [{ version: "2", weight: 0.05 }] Then 5% of traffic will be routed to function version 2, while the remaining 95% of traffic will be routed to function version 1. Default: No additional versions
+        :param additional_versions: Additional versions with individual weights this alias points to. Individual additional version weights specified here should add up to (less than) one. All remaining weight is routed to the default version. For example, the config is version: "1" additionalVersions: ``[{ version: "2", weight: 0.05 }]`` Then 5% of traffic will be routed to function version 2, while the remaining 95% of traffic will be routed to function version 1. Default: No additional versions
         :param description: Description for the alias. Default: No description
         :param provisioned_concurrent_executions: Specifies a provisioned concurrency configuration for a function's alias. Default: No provisioned concurrency
         :param max_event_age: The maximum age of a request that Lambda sends to a function for processing. Minimum: 60 seconds Maximum: 6 hours Default: Duration.hours(6)
@@ -383,7 +389,7 @@ class EdgeFunction(
         :param filter_encryption: Add Customer managed KMS key to encrypt Filter Criteria. Default: - none
         :param filters: Add filter criteria to Event Source. Default: - none
         :param kafka_bootstrap_servers: A list of host and port pairs that are the addresses of the Kafka brokers in a self managed "bootstrap" Kafka cluster that a Kafka client connects to initially to bootstrap itself. They are in the format ``abc.example.com:9096``. Default: - none
-        :param kafka_consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern '[a-zA-Z0-9-/*:_+=.@-]*'. For more information, see `Customizable consumer group ID <https://docs.aws.amazon.com/lambda/latest/dg/with-msk.html#services-msk-consumer-group-id>`_. Default: - none
+        :param kafka_consumer_group_id: The identifier for the Kafka consumer group to join. The consumer group ID must be unique among all your Kafka event sources. After creating a Kafka event source mapping with the consumer group ID specified, you cannot update this value. The value must have a length between 1 and 200 and full the pattern ``'[a-zA-Z0-9-\\/*:_+=.@-]*'``. For more information, see `Customizable consumer group ID <https://docs.aws.amazon.com/lambda/latest/dg/with-msk.html#services-msk-consumer-group-id>`_. Default: - none
         :param kafka_consumption_mode: How Lambda reads records from the Kafka topic. Only supported for self-managed Kafka event sources (``kafkaBootstrapServers``). **Queue mode requires Kafka 4.2.0 or later.** In queue mode, ``startingPosition``, ``startingPositionTimestamp`` and ``maxBatchingWindow`` are not supported, and ``retryAttempts`` must be between 0 and 10000 and defaults to 0 (and, as in stream mode, requires ``provisionedPollerConfig``). The consumption mode can't be changed after the event source mapping is created. Default: - Lambda reads the topic in stream mode (``KafkaConsumptionMode.STREAM``)
         :param kafka_topic: The name of the Kafka topic. Default: - no topic
         :param log_level: Configuration for logging verbosity from the event source mapping poller. This configuration controls the verbosity of the logs generated by the polling infrastructure that reads events from the event source. The logs provide insights into the internal operations of the event source mapping, including connection status, polling behavior, and error conditions. Default: - No logging
@@ -903,7 +909,7 @@ class EdgeFunction(
     @builtins.property
     @jsii.member(jsii_name="edgeArn")
     def edge_arn(self) -> builtins.str:
-        '''The ARN of the version for Lambda@Edge.'''
+        '''The ARN of the version for ``Lambda@Edge``.'''
         return typing.cast(builtins.str, jsii.get(self, "edgeArn"))
 
     @builtins.property
@@ -1119,7 +1125,7 @@ class EdgeFunctionProps(_aws_lambda_b8f2f472.FunctionProps):
         runtime: "_aws_lambda_b8f2f472.Runtime",
         stack_id: typing.Optional[builtins.str] = None,
     ) -> None:
-        '''Properties for creating a Lambda@Edge function.
+        '''Properties for creating a ``Lambda@Edge`` function.
 
         :param max_event_age: The maximum age of a request that Lambda sends to a function for processing. Minimum: 60 seconds Maximum: 6 hours Default: Duration.hours(6)
         :param on_failure: The destination for failed invocations. Default: - no destination
@@ -1177,7 +1183,7 @@ class EdgeFunctionProps(_aws_lambda_b8f2f472.FunctionProps):
         :param code: The source code of your Lambda function. You can point to a file in an Amazon Simple Storage Service (Amazon S3) bucket or specify your source code as inline text.
         :param handler: The name of the method within your code that Lambda calls to execute your function. The format includes the file name. It can also include namespaces and other qualifiers, depending on the runtime. For more information, see https://docs.aws.amazon.com/lambda/latest/dg/foundation-progmodel.html. Use ``Handler.FROM_IMAGE`` when defining a function from a Docker image. NOTE: If you specify your source code as inline text by specifying the ZipFile property within the Code property, specify index.function_name as the handler.
         :param runtime: The runtime environment for the Lambda function that you are uploading. For valid values, see the Runtime property in the AWS Lambda Developer Guide. Use ``Runtime.FROM_IMAGE`` when defining a function from a Docker image.
-        :param stack_id: The stack ID of Lambda@Edge function. Default: - ``edge-lambda-stack-${region}``
+        :param stack_id: The stack ID of ``Lambda@Edge`` function. Default: - ``edge-lambda-stack-${region}``
 
         :exampleMetadata: infused
 
@@ -2111,7 +2117,7 @@ class EdgeFunctionProps(_aws_lambda_b8f2f472.FunctionProps):
 
     @builtins.property
     def stack_id(self) -> typing.Optional[builtins.str]:
-        '''The stack ID of Lambda@Edge function.
+        '''The stack ID of ``Lambda@Edge`` function.
 
         :default: - ``edge-lambda-stack-${region}``
         '''

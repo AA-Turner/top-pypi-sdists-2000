@@ -6,8 +6,9 @@ import socket
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, List, Optional, Tuple, Union, cast
-from urllib.parse import quote
+from urllib.parse import SplitResult, quote, urlsplit
 from uuid import UUID
 
 import requests
@@ -221,27 +222,83 @@ def normalize_host(host: Optional[str]) -> str:
     return normalized_host
 
 
+_CLOUD_APP_HOSTS = {
+    "us.i.posthog.com": US_APP_ENDPOINT,
+    "us.posthog.com": US_APP_ENDPOINT,
+    "app.posthog.com": US_APP_ENDPOINT,
+    "eu.i.posthog.com": EU_APP_ENDPOINT,
+    "eu.posthog.com": EU_APP_ENDPOINT,
+}
+
+
+def _json_object(body: bytes) -> dict[str, Any]:
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _split_origin(value: str) -> Optional[SplitResult]:
+    """``value`` split into its parts when it is an http or https URL with a host
+    and no credentials, query or fragment, else None. A ``?`` or ``#`` with
+    nothing after it counts as a query or a fragment."""
+    if "?" in value or "#" in value:
+        return None
+    try:
+        parts = urlsplit(value.strip())
+        _ = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    if "@" in parts.netloc:
+        return None
+    return parts
+
+
+def _cloud_app_host(value: str) -> Optional[str]:
+    """The region's app host when ``value`` is exactly a PostHog Cloud https
+    origin: no port other than 443 and no path other than a trailing slash."""
+    parts = _split_origin(value)
+    if (
+        parts is None
+        or parts.scheme != "https"
+        or parts.port not in (None, 443)
+        or parts.path not in ("", "/")
+    ):
+        return None
+    return _CLOUD_APP_HOSTS.get(parts.hostname or "")
+
+
+_CLOUD_INGESTION_ENDPOINTS = {
+    US_APP_ENDPOINT: US_INGESTION_ENDPOINT,
+    EU_APP_ENDPOINT: EU_INGESTION_ENDPOINT,
+}
+
+
 def determine_server_host(host: Optional[str]) -> str:
-    """Determines the server host to use."""
+    """Determines the server host to use.
+
+    A PostHog Cloud origin (app or ingestion host) is mapped to its region's
+    canonical ingestion host, however the origin is spelled: hostnames are
+    case-insensitive and ``:443`` is the default https port, so
+    ``https://EU.posthog.com:443/`` maps to ``https://eu.i.posthog.com`` just
+    as ``https://eu.posthog.com`` does. Anything that is not exactly a Cloud
+    origin — a custom host, or a Cloud host with a path prefix, which may be a
+    proxy — is returned as configured.
+    """
     host_or_default = normalize_host(host)
-    trimmed_host = remove_trailing_slash(host_or_default)
-    if trimmed_host in ("https://app.posthog.com", "https://us.posthog.com"):
-        return US_INGESTION_ENDPOINT
-    elif trimmed_host == "https://eu.posthog.com":
-        return EU_INGESTION_ENDPOINT
-    else:
-        return host_or_default
+    app_host = _cloud_app_host(host_or_default)
+    if app_host is not None:
+        return _CLOUD_INGESTION_ENDPOINTS[app_host]
+    return host_or_default
 
 
 def determine_app_host(host: Optional[str]) -> str:
     """Determines the host for app API calls. PostHog Cloud ingestion hosts don't serve them."""
     trimmed_host = remove_trailing_slash(normalize_host(host))
-    if trimmed_host in (US_INGESTION_ENDPOINT, "https://app.posthog.com"):
-        return US_APP_ENDPOINT
-    elif trimmed_host == EU_INGESTION_ENDPOINT:
-        return EU_APP_ENDPOINT
-    else:
-        return trimmed_host
+    return _cloud_app_host(trimmed_host) or trimmed_host
 
 
 def post(
@@ -508,24 +565,23 @@ class DatetimeSerializer(json.JSONEncoder):
         return super().encode(_replace_non_finite_floats(o))
 
 
-def _response_retry_after(res: requests.Response) -> Optional[float]:
-    retry_after = None
-    retry_after_header = res.headers.get("Retry-After")
-    if retry_after_header:
+def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
+    """Parse a ``Retry-After`` header (delta-seconds or HTTP-date) to seconds."""
+    if not header_value:
+        return None
+    try:
+        seconds = float(header_value)
+    except (ValueError, TypeError):
         try:
-            retry_after = float(retry_after_header)
-        except (ValueError, TypeError):
-            try:
-                from email.utils import parsedate_to_datetime
+            retry_at = parsedate_to_datetime(header_value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError, IndexError):
+            return None
+    # Clamp negative delays to 0.0 (matches emails.py and ai/evaluations/_transport.py).
+    return max(0.0, seconds) if math.isfinite(seconds) else None
 
-                retry_after = max(
-                    0.0,
-                    (
-                        parsedate_to_datetime(retry_after_header)
-                        - datetime.now(timezone.utc)
-                    ).total_seconds(),
-                )
-            except (ValueError, TypeError):
-                pass
 
-    return retry_after
+def _response_retry_after(res: requests.Response) -> Optional[float]:
+    return _parse_retry_after(res.headers.get("Retry-After"))

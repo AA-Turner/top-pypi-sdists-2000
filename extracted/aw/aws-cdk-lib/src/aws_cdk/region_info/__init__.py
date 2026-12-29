@@ -398,7 +398,7 @@ class FactName(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.region_info.FactN
     @jsii.member(jsii_name="DOMAIN_SUFFIX")
     @builtins.classmethod
     def DOMAIN_SUFFIX(cls) -> builtins.str:
-        '''The domain suffix for a region (e.g: 'amazonaws.com`).'''
+        '''The domain suffix for a region (e.g: ``amazonaws.com``).'''
         return typing.cast(builtins.str, jsii.sget(cls, "DOMAIN_SUFFIX"))
 
     @jsii.python.classproperty

@@ -9,6 +9,19 @@ from fakeredis._helpers import OK, SimpleError, SimpleString, casematch
 from fakeredis.commands_mixins._mixin_base import CommandsMixinBase
 
 
+def _exec_conditions_error(conditions: tuple[bytes, ...]) -> str:
+    """The error for the IFEQ/IFNE/NX/XX conditions Valkey 9.2 added to EXEC, which fakeredis does not evaluate."""
+    i = 0
+    while i < len(conditions):
+        takes_value = casematch(conditions[i], b"ifeq") or casematch(conditions[i], b"ifne")
+        is_condition = takes_value or casematch(conditions[i], b"nx") or casematch(conditions[i], b"xx")
+        arity = 2 if takes_value else 1
+        if not is_condition or i + arity >= len(conditions):
+            return msgs.EXEC_INVALID_CONDITION_MSG
+        i += arity + 1
+    return msgs.EXEC_CONDITIONS_UNSUPPORTED_MSG
+
+
 class TransactionsCommandsMixin(CommandsMixinBase):
     _run_command: Callable  # type: ignore
 
@@ -75,7 +88,8 @@ class TransactionsCommandsMixin(CommandsMixinBase):
         """Discard the transaction and watches, and give the EXECABORT error EXEC answers with for `error`."""
         self._forget_transaction()
         self._clear_watches()
-        return SimpleError(msgs.EXECABORT_BECAUSE_MSG.format(error.removeprefix("ERR ")))
+        error = error[4:] if error.startswith("ERR ") else error  # str.removeprefix came with Python 3.9
+        return SimpleError(msgs.EXECABORT_BECAUSE_MSG.format(error))
 
     @command(name="exec", fixed=(), repeat=(bytes,), flags=[msgs.FLAG_NO_SCRIPT, msgs.FLAG_TRANSACTION])
     def exec_(self, *conditions: bytes) -> Any:
@@ -95,19 +109,11 @@ class TransactionsCommandsMixin(CommandsMixinBase):
             self._clear_watches()
             raise SimpleError(msgs.DRAGONFLY_EXECABORT_MSG if self.server_type == "dragonfly" else msgs.EXECABORT_MSG)
         if conditions:
-            """The error for the IFEQ/IFNE/NX/XX conditions Valkey 9.2 added to EXEC, which fakeredis does not evaluate."""
-            i = 0
-            err_msg = msgs.EXEC_CONDITIONS_UNSUPPORTED_MSG
-            while i < len(conditions):
-                arity = 2 if casematch(conditions[i], b"ifeq") or casematch(conditions[i], b"ifne") else 1
-                if not (
-                    arity == 2 or casematch(conditions[i], b"nx") or casematch(conditions[i], b"xx")
-                ) or i + arity >= len(conditions):
-                    err_msg = msgs.EXEC_INVALID_CONDITION_MSG
-                i += arity + 1
-            raise self._exec_abort(err_msg)
+            raise self._exec_abort(_exec_conditions_error(conditions))
         transaction = self._transaction or []
         self._forget_transaction()
+        for key, db in list(self._watches):
+            db.get(key)  # looking up a key that expired reports it to its watchers
         watch_notified = self._watch_notified
         self._clear_watches()
         if watch_notified:
@@ -149,9 +155,8 @@ class TransactionsCommandsMixin(CommandsMixinBase):
                 raise SimpleError(msgs.DRAGONFLY_NOT_IN_TRANSACTION_MSG.format("WATCH"))
             raise SimpleError(msgs.WATCH_INSIDE_MULTI_MSG)
         for key in keys:
-            if key not in self._watches:
-                self._watches.add((key.key, self._db))
-                self._db.add_watch(key.key, self)
+            self._watches.add((key.key, self._db))
+            self._db.add_watch(key.key, self)
         return OK
 
     def notify_watch(self) -> None:
