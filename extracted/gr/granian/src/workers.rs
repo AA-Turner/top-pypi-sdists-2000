@@ -2,14 +2,14 @@ use pyo3::prelude::*;
 use std::{
     marker::PhantomData,
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic},
 };
 
 use super::asgi::serve::ASGIWorker;
 use super::metrics;
 use super::rsgi::serve::RSGIWorker;
 use super::tls::{
-    load_certs as tls_load_certs, load_crls as tls_load_crls, load_private_key as tls_load_pkey,
+    build_crypto_provider, load_certs as tls_load_certs, load_crls as tls_load_crls, load_private_key as tls_load_pkey,
     resolve_protocol_versions,
 };
 use super::wsgi::serve::WSGIWorker;
@@ -79,6 +79,13 @@ pub(crate) struct HTTP2Config {
     pub max_send_buffer_size: usize,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct BackpressureConfig {
+    pub limit: usize,
+    pub timeout: core::time::Duration,
+    pub status: hyper::StatusCode,
+}
+
 pub(crate) struct WorkerConfig {
     pub id: i32,
     sock: (
@@ -91,7 +98,8 @@ pub(crate) struct WorkerConfig {
     pub blocking_threads: usize,
     pub py_threads: usize,
     pub py_threads_idle_timeout: u64,
-    pub backpressure: usize,
+    pub py_loopback_thread: bool,
+    pub backpressure: BackpressureConfig,
     pub http_mode: String,
     pub http1_opts: HTTP1Config,
     pub http2_opts: HTTP2Config,
@@ -109,6 +117,7 @@ pub(crate) struct WorkerTlsConfig {
     cert: String,
     key: (String, Option<String>),
     proto: String,
+    ciphers: Option<Vec<String>>,
     ca: Option<String>,
     crl: Vec<String>,
     client_verify: bool,
@@ -126,7 +135,8 @@ impl WorkerConfig {
         blocking_threads: usize,
         py_threads: usize,
         py_threads_idle_timeout: u64,
-        backpressure: usize,
+        py_loopback_thread: bool,
+        backpressure: (usize, u64, u16),
         http_mode: &str,
         http1_opts: HTTP1Config,
         http2_opts: HTTP2Config,
@@ -137,6 +147,7 @@ impl WorkerConfig {
         ssl_key: Option<String>,
         ssl_key_password: Option<String>,
         ssl_protocol_min: &str,
+        ssl_ciphers: Option<Vec<String>>,
         ssl_ca: Option<String>,
         ssl_crl: Vec<String>,
         ssl_client_verify: bool,
@@ -147,6 +158,7 @@ impl WorkerConfig {
                 cert: ssl_cert.unwrap(),
                 key: (ssl_key.unwrap(), ssl_key_password),
                 proto: ssl_protocol_min.into(),
+                ciphers: ssl_ciphers,
                 ca: ssl_ca,
                 crl: ssl_crl,
                 client_verify: ssl_client_verify,
@@ -163,7 +175,12 @@ impl WorkerConfig {
             blocking_threads,
             py_threads,
             py_threads_idle_timeout,
-            backpressure,
+            py_loopback_thread,
+            backpressure: BackpressureConfig {
+                limit: backpressure.0,
+                timeout: core::time::Duration::from_millis(backpressure.1),
+                status: hyper::StatusCode::from_u16(backpressure.2).unwrap(),
+            },
             http_mode: http_mode.into(),
             http1_opts,
             http2_opts,
@@ -194,7 +211,11 @@ impl WorkerConfig {
     pub fn tls_cfg(&self) -> tls_listener::rustls::rustls::ServerConfig {
         let opts = self.tls_opts.as_ref().unwrap();
         let tls_protos = resolve_protocol_versions(&opts.proto);
+        let provider = Arc::new(build_crypto_provider(opts.ciphers.as_deref()));
 
+        let cfg_builder = tls_listener::rustls::rustls::ServerConfig::builder_with_provider(provider.clone())
+            .with_protocol_versions(&tls_protos)
+            .expect("invalid SSL protocol/cipher configuration");
         let cfg_builder = match &opts.ca {
             Some(ca) => {
                 let cas = tls_load_certs(ca.clone());
@@ -204,23 +225,25 @@ impl WorkerConfig {
                 }
                 let crls = tls_load_crls(opts.crl.iter());
                 let verifier = match opts.client_verify {
-                    true => tls_listener::rustls::rustls::server::WebPkiClientVerifier::builder(client_auth_cas.into())
-                        .with_crls(crls)
-                        .build()
-                        .unwrap(),
-                    false => {
-                        tls_listener::rustls::rustls::server::WebPkiClientVerifier::builder(client_auth_cas.into())
-                            .with_crls(crls)
-                            .allow_unauthenticated()
-                            .build()
-                            .unwrap()
-                    }
+                    true => tls_listener::rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
+                        client_auth_cas.into(),
+                        provider.clone(),
+                    )
+                    .with_crls(crls)
+                    .build()
+                    .unwrap(),
+                    false => tls_listener::rustls::rustls::server::WebPkiClientVerifier::builder_with_provider(
+                        client_auth_cas.into(),
+                        provider.clone(),
+                    )
+                    .with_crls(crls)
+                    .allow_unauthenticated()
+                    .build()
+                    .unwrap(),
                 };
-                tls_listener::rustls::rustls::ServerConfig::builder_with_protocol_versions(&tls_protos)
-                    .with_client_cert_verifier(verifier)
+                cfg_builder.with_client_cert_verifier(verifier)
             }
-            None => tls_listener::rustls::rustls::ServerConfig::builder_with_protocol_versions(&tls_protos)
-                .with_no_client_auth(),
+            None => cfg_builder.with_no_client_auth(),
         };
         let mut cfg = cfg_builder
             .with_single_cert(
@@ -233,6 +256,9 @@ impl WorkerConfig {
             "2" => vec![b"h2".to_vec()],
             _ => vec![b"h2".to_vec(), b"http/1.1".to_vec()],
         };
+        if opts.ciphers.is_some() {
+            cfg.ignore_client_order = true;
+        }
         cfg
     }
 }
@@ -248,12 +274,12 @@ pub(crate) struct WorkerMarkerConnUpgrades;
 
 #[derive(Clone)]
 pub(crate) struct WorkerCTXBase<M> {
-    pub callback: crate::callbacks::ArcCBScheduler,
+    pub callback: crate::py::interop::ArcApp,
     pub metrics: M,
 }
 
 impl<M> WorkerCTXBase<M> {
-    pub fn new(callback: crate::callbacks::PyCBScheduler, metrics: M) -> Self {
+    pub fn new(callback: Py<crate::py::interop::PyApp>, metrics: M) -> Self {
         Self {
             callback: Arc::new(callback),
             metrics,
@@ -263,7 +289,7 @@ impl<M> WorkerCTXBase<M> {
 
 #[derive(Clone)]
 pub(crate) struct WorkerCTXFiles<M> {
-    pub callback: crate::callbacks::ArcCBScheduler,
+    pub callback: crate::py::interop::ArcApp,
     pub metrics: M,
     pub static_mounts: Vec<(String, String)>,
     pub static_dir_to_file: Option<String>,
@@ -272,7 +298,7 @@ pub(crate) struct WorkerCTXFiles<M> {
 
 impl<M> WorkerCTXFiles<M> {
     pub fn new(
-        callback: crate::callbacks::PyCBScheduler,
+        callback: Py<crate::py::interop::PyApp>,
         metrics: M,
         files: Option<(Vec<(String, String)>, Option<String>, Option<String>)>,
     ) -> Self {
@@ -287,6 +313,57 @@ impl<M> WorkerCTXFiles<M> {
     }
 }
 
+const BACKPRESSURE_INTERVAL_MIN: u64 = 1;
+const BACKPRESSURE_INTERVAL_MAX: u64 = 5;
+const BACKPRESSURE_POLL_RATE: usize = 200;
+
+struct Backpressure {
+    cfg: BackpressureConfig,
+    parked: atomic::AtomicUsize,
+}
+
+struct BackpressureParked<'a>(&'a atomic::AtomicUsize);
+
+impl Drop for BackpressureParked<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, atomic::Ordering::Relaxed);
+    }
+}
+
+impl Backpressure {
+    fn new(cfg: BackpressureConfig) -> Self {
+        Self {
+            cfg,
+            parked: atomic::AtomicUsize::new(0),
+        }
+    }
+
+    #[inline]
+    fn interval(parked: usize) -> u64 {
+        ((parked / BACKPRESSURE_POLL_RATE) as u64).clamp(BACKPRESSURE_INTERVAL_MIN, BACKPRESSURE_INTERVAL_MAX)
+    }
+
+    async fn park(&self, rt: &crate::runtime::RuntimeRef) -> bool {
+        let mut now = tokio::time::Instant::now();
+        let deadline = now + self.cfg.timeout;
+        let pos = self.parked.fetch_add(1, atomic::Ordering::Relaxed);
+        let _parked = BackpressureParked(&self.parked);
+        let mut interval = BACKPRESSURE_INTERVAL_MIN + pos as u64 % Self::interval(pos + 1);
+
+        loop {
+            tokio::time::sleep_until(deadline.min(now + core::time::Duration::from_millis(interval))).await;
+            if rt.blocking_len() < self.cfg.limit {
+                return true;
+            }
+            now = tokio::time::Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            interval = Self::interval(self.parked.load(atomic::Ordering::Relaxed));
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Worker<C, A, H, F, M> {
     ctx: C,
@@ -295,6 +372,7 @@ pub(crate) struct Worker<C, A, H, F, M> {
     pub rt: crate::runtime::RuntimeRef,
     pub tasks: tokio_util::task::TaskTracker,
     target: F,
+    backpressure: Arc<Backpressure>,
     metrics: M,
 }
 
@@ -302,7 +380,7 @@ impl<C, A, H, F, M, Ret> Worker<C, A, H, F, M>
 where
     F: Fn(
             crate::runtime::RuntimeRef,
-            crate::callbacks::ArcCBScheduler,
+            crate::py::interop::ArcApp,
             crate::net::SockAddr,
             crate::net::SockAddr,
             crate::http::HTTPRequest,
@@ -311,7 +389,15 @@ where
         + Copy,
     Ret: Future<Output = crate::http::HTTPResponse>,
 {
-    pub fn new(ctx: C, acceptor: A, handler: H, rt: crate::runtime::RuntimeRef, target: F, metrics: M) -> Self {
+    pub fn new(
+        ctx: C,
+        acceptor: A,
+        handler: H,
+        rt: crate::runtime::RuntimeRef,
+        target: F,
+        backpressure: BackpressureConfig,
+        metrics: M,
+    ) -> Self {
         Self {
             ctx,
             acceptor,
@@ -319,6 +405,7 @@ where
             rt,
             tasks: tokio_util::task::TaskTracker::new(),
             target,
+            backpressure: Arc::new(Backpressure::new(backpressure)),
             metrics,
         }
     }
@@ -329,6 +416,7 @@ struct WorkerSvc<F, C, P> {
     f: F,
     ctx: C,
     rt: crate::runtime::RuntimeRef,
+    backpressure: Arc<Backpressure>,
     addr_local: crate::net::SockAddr,
     addr_remote: crate::net::SockAddr,
     _proto: PhantomData<P>,
@@ -344,7 +432,43 @@ macro_rules! service_proto_fut {
             $req,
             $proto,
         );
-        Box::pin(async move { Ok::<_, hyper::Error>(fut.await) })
+        if $self.rt.blocking_len() < $self.backpressure.cfg.limit {
+            Box::pin(async move { Ok::<_, hyper::Error>(fut.await) })
+        } else {
+            let rt = $self.rt.clone();
+            let backpressure = $self.backpressure.clone();
+            Box::pin(async move {
+                if backpressure.park(&rt).await {
+                    return Ok::<_, hyper::Error>(fut.await);
+                }
+                Ok(crate::http::response_backpressure(backpressure.cfg.status))
+            })
+        }
+    }};
+    (metrics $proto:expr, $self:expr, $req:expr) => {{
+        let fut = ($self.f)(
+            $self.rt.clone(),
+            $self.ctx.callback.clone(),
+            $self.addr_local.clone(),
+            $self.addr_remote.clone(),
+            $req,
+            $proto,
+        );
+        if $self.rt.blocking_len() < $self.backpressure.cfg.limit {
+            Box::pin(async move { Ok::<_, hyper::Error>(fut.await) })
+        } else {
+            let rt = $self.rt.clone();
+            let backpressure = $self.backpressure.clone();
+            let metrics = $self.ctx.metrics.clone();
+            metrics.backpressure_hits.fetch_add(1, atomic::Ordering::Relaxed);
+            Box::pin(async move {
+                if backpressure.park(&rt).await {
+                    return Ok::<_, hyper::Error>(fut.await);
+                }
+                metrics.backpressure_drops.fetch_add(1, atomic::Ordering::Relaxed);
+                Ok(crate::http::response_backpressure(backpressure.cfg.status))
+            })
+        }
     }};
 }
 
@@ -355,7 +479,7 @@ macro_rules! service_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -381,7 +505,7 @@ macro_rules! service_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -421,7 +545,7 @@ macro_rules! service_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -442,7 +566,7 @@ macro_rules! service_impl {
                     .metrics
                     .req_handled
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                service_proto_fut!($proto, self, req)
+                service_proto_fut!(metrics $proto, self, req)
             }
         }
 
@@ -451,7 +575,7 @@ macro_rules! service_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -495,7 +619,7 @@ macro_rules! service_impl {
                     });
                 }
 
-                service_proto_fut!($proto, self, req)
+                service_proto_fut!(metrics $proto, self, req)
             }
         }
     };
@@ -657,17 +781,12 @@ where
 }
 
 trait WorkerHandle<I, S> {
-    fn call(
-        self,
-        svc: S,
-        stream: I,
-        permit: tokio::sync::OwnedSemaphorePermit,
-        sig: Arc<tokio::sync::SetOnce<bool>>,
-    ) -> impl Future<Output = ()> + Send + 'static;
+    fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>)
+    -> impl Future<Output = ()> + Send + 'static;
 }
 
 macro_rules! conn_handle_h1_impl {
-    ($cb:tt, $self:expr, $svc:expr, $stream:expr, $permit:expr, $sig:expr) => {{
+    ($cb:tt, $self:expr, $svc:expr, $stream:expr, $sig:expr) => {{
         let mut done = false;
         let conn = $cb!($self.opts, hyper_util::rt::TokioIo::new($stream), $svc);
         tokio::pin!(conn);
@@ -684,13 +803,11 @@ macro_rules! conn_handle_h1_impl {
         if !done {
             _ = conn.as_mut().await;
         }
-
-        drop($permit);
     }};
 }
 
 macro_rules! conn_handle_ha_impl {
-    ($conn_method:ident, $self:expr, $svc:expr, $stream:expr, $permit:expr, $sig:expr) => {{
+    ($conn_method:ident, $self:expr, $svc:expr, $stream:expr, $sig:expr) => {{
         let mut done = false;
         let mut connb = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
         connb
@@ -727,13 +844,11 @@ macro_rules! conn_handle_ha_impl {
         if !done {
             _ = conn.as_mut().await;
         }
-
-        drop($permit);
     }};
 }
 
 macro_rules! conn_handle_h2_impl {
-    ($self:expr, $svc:expr, $stream:expr, $permit:expr, $sig:expr) => {{
+    ($self:expr, $svc:expr, $stream:expr, $sig:expr) => {{
         let mut done = false;
         let conn = hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
             .timer(hyper_util::rt::tokio::TokioTimer::new())
@@ -746,6 +861,7 @@ macro_rules! conn_handle_h2_impl {
             .max_frame_size($self.opts.max_frame_size)
             .max_header_list_size($self.opts.max_headers_size)
             .max_send_buf_size($self.opts.max_send_buffer_size)
+            .enable_connect_protocol()
             .serve_connection(hyper_util::rt::TokioIo::new($stream), $svc);
         tokio::pin!(conn);
 
@@ -761,35 +877,21 @@ macro_rules! conn_handle_h2_impl {
         if !done {
             _ = conn.as_mut().await;
         }
-
-        drop($permit);
     }};
 }
 
 macro_rules! conn_handle_h1 {
     ($cb:tt) => {
-        async fn call(
-            self,
-            svc: S,
-            stream: I,
-            permit: tokio::sync::OwnedSemaphorePermit,
-            sig: Arc<tokio::sync::SetOnce<bool>>,
-        ) {
-            conn_handle_h1_impl!($cb, self, svc, stream, permit, sig)
+        async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
+            conn_handle_h1_impl!($cb, self, svc, stream, sig)
         }
     };
     (metrics $cb:tt) => {
-        async fn call(
-            self,
-            svc: S,
-            stream: I,
-            permit: tokio::sync::OwnedSemaphorePermit,
-            sig: Arc<tokio::sync::SetOnce<bool>>,
-        ) {
+        async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
             self.metrics
                 .conn_active
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            conn_handle_h1_impl!($cb, self, svc, stream, permit, sig);
+            conn_handle_h1_impl!($cb, self, svc, stream, sig);
             self.metrics
                 .conn_active
                 .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -799,28 +901,16 @@ macro_rules! conn_handle_h1 {
 
 macro_rules! conn_handle_ha {
     ($conn_method:ident) => {
-        async fn call(
-            self,
-            svc: S,
-            stream: I,
-            permit: tokio::sync::OwnedSemaphorePermit,
-            sig: Arc<tokio::sync::SetOnce<bool>>,
-        ) {
-            conn_handle_ha_impl!($conn_method, self, svc, stream, permit, sig)
+        async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
+            conn_handle_ha_impl!($conn_method, self, svc, stream, sig)
         }
     };
     (metrics $conn_method:ident) => {
-        async fn call(
-            self,
-            svc: S,
-            stream: I,
-            permit: tokio::sync::OwnedSemaphorePermit,
-            sig: Arc<tokio::sync::SetOnce<bool>>,
-        ) {
+        async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
             self.metrics
                 .conn_active
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            conn_handle_ha_impl!($conn_method, self, svc, stream, permit, sig);
+            conn_handle_ha_impl!($conn_method, self, svc, stream, sig);
             self.metrics
                 .conn_active
                 .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -894,14 +984,8 @@ where
     S::Future: Send + 'static,
     S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    async fn call(
-        self,
-        svc: S,
-        stream: I,
-        permit: tokio::sync::OwnedSemaphorePermit,
-        sig: Arc<tokio::sync::SetOnce<bool>>,
-    ) {
-        conn_handle_h2_impl!(self, svc, stream, permit, sig);
+    async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
+        conn_handle_h2_impl!(self, svc, stream, sig);
     }
 }
 
@@ -912,17 +996,11 @@ where
     S::Future: Send + 'static,
     S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    async fn call(
-        self,
-        svc: S,
-        stream: I,
-        permit: tokio::sync::OwnedSemaphorePermit,
-        sig: Arc<tokio::sync::SetOnce<bool>>,
-    ) {
+    async fn call(self, svc: S, stream: I, sig: Arc<tokio::sync::SetOnce<bool>>) {
         self.metrics
             .conn_active
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        conn_handle_h2_impl!(self, svc, stream, permit, sig);
+        conn_handle_h2_impl!(self, svc, stream, sig);
         self.metrics
             .conn_active
             .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -948,26 +1026,22 @@ pub(crate) struct WorkerAcceptorUdsTls {
 }
 
 pub(crate) trait WorkerAcceptor<L> {
-    fn listen(
-        &self,
-        sig: tokio::sync::watch::Receiver<bool>,
-        listener: L,
-        backpressure: usize,
-    ) -> impl Future<Output = ()> + Send;
+    fn listen(&self, sig: tokio::sync::watch::Receiver<bool>, listener: L) -> impl Future<Output = ()> + Send;
 }
 
 macro_rules! acceptor_impl_stream {
-    ($proto_marker:ty, $sockwrap:expr, $stream:expr, $addr_remote:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $permit:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
+    ($proto_marker:ty, $sockwrap:expr, $stream:expr, $addr_remote:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
         let handle = $self.handle();
         let svc = WorkerSvc {
             f: $target,
             ctx: $ctx,
             rt: $rt,
+            backpressure: $self.backpressure.clone(),
             addr_local: $addr_local.clone(),
             addr_remote: $sockwrap($addr_remote),
             _proto: PhantomData::<$proto_marker>,
         };
-        $tasks.spawn(handle.call(svc, $stream, $permit, $connsig));
+        $tasks.spawn(handle.call(svc, $stream, $connsig));
     }};
 }
 
@@ -1002,19 +1076,18 @@ impl<TE: std::error::Error, A: std::fmt::Debug> AcceptError for tls_listener::Er
 }
 
 macro_rules! acceptor_impl_err {
-    ($err:expr, $permit:expr) => {{
+    ($err:expr) => {{
         if AcceptError::is_resource_error(&$err) {
             log::error!("Failed to accept connection: {:?}", $err);
             tokio::time::sleep(ACCEPT_ERR_DELAY).await;
         } else {
             log::debug!("TCP accept failed: {:?}", $err);
         }
-        drop($permit);
     }};
 }
 
 macro_rules! acceptor_impl_match {
-    ($proto_marker:ty, $sockwrap:expr, $event:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $permit:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
+    ($proto_marker:ty, $sockwrap:expr, $event:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
         match $event {
             Ok((stream, addr_remote)) => acceptor_impl_stream!(
                 $proto_marker,
@@ -1025,18 +1098,17 @@ macro_rules! acceptor_impl_match {
                 $addr_local,
                 $rt,
                 $tasks,
-                $permit,
                 $connsig,
                 $target,
                 $ctx
             ),
-            Err(err) => acceptor_impl_err!(err, $permit),
+            Err(err) => acceptor_impl_err!(err),
         }
     }};
 }
 
 macro_rules! acceptor_impl_match_metrics {
-    ($proto_marker:ty, $sockwrap:expr, $event:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $permit:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
+    ($proto_marker:ty, $sockwrap:expr, $event:expr, $self:expr, $addr_local:expr, $rt:expr, $tasks:expr, $connsig:expr, $target:expr, $ctx:expr) => {{
         match $event {
             Ok((stream, addr_remote)) => {
                 $self
@@ -1052,7 +1124,6 @@ macro_rules! acceptor_impl_match_metrics {
                     $addr_local,
                     $rt,
                     $tasks,
-                    $permit,
                     $connsig,
                     $target,
                     $ctx
@@ -1063,15 +1134,14 @@ macro_rules! acceptor_impl_match_metrics {
                     .metrics
                     .conn_err
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                acceptor_impl_err!(err, $permit)
+                acceptor_impl_err!(err)
             }
         }
     }};
 }
 
 macro_rules! acceptor_impl_loop {
-    ($proto_marker:ty, $sockwrap:expr, $matchi:ident, $self:expr, $sig:expr, $backpressure:expr, $listener:expr, $addr_local:expr) => {{
-        let semaphore = Arc::new(tokio::sync::Semaphore::new($backpressure));
+    ($proto_marker:ty, $sockwrap:expr, $matchi:ident, $self:expr, $sig:expr, $listener:expr, $addr_local:expr) => {{
         let connsig = Arc::new(tokio::sync::SetOnce::new());
         let mut accept_loop = true;
 
@@ -1080,15 +1150,11 @@ macro_rules! acceptor_impl_loop {
             let tasks = $self.tasks.clone();
             let target = $self.target;
             let ctx = $self.ctx.clone();
-            let semaphore = semaphore.clone();
             let connsig = connsig.clone();
 
             tokio::select! {
                 biased;
-                (permit, event) = async {
-                    let permit = semaphore.acquire_owned().await.unwrap();
-                    (permit, $listener.accept().await)
-                } => $matchi!(
+                event = $listener.accept() => $matchi!(
                     $proto_marker,
                     $sockwrap,
                     event,
@@ -1096,7 +1162,6 @@ macro_rules! acceptor_impl_loop {
                     $addr_local,
                     rt,
                     tasks,
-                    permit,
                     connsig,
                     target,
                     ctx
@@ -1116,7 +1181,7 @@ macro_rules! acceptor_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -1135,12 +1200,11 @@ macro_rules! acceptor_impl {
                 &self,
                 mut sig: tokio::sync::watch::Receiver<bool>,
                 listener: $listeneri,
-                backpressure: usize,
             ) {
                 let listener = <$listenero>::from_std(listener).unwrap();
                 let addr_local = $sockwrap(listener.local_addr().unwrap());
 
-                acceptor_impl_loop!(WorkerMarkerPlain, $sockwrap, acceptor_impl_match, self, sig, backpressure, listener, addr_local)
+                acceptor_impl_loop!(WorkerMarkerPlain, $sockwrap, acceptor_impl_match, self, sig, listener, addr_local)
             }
         }
 
@@ -1148,7 +1212,7 @@ macro_rules! acceptor_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -1168,12 +1232,11 @@ macro_rules! acceptor_impl {
                 &self,
                 mut sig: tokio::sync::watch::Receiver<bool>,
                 listener: $listeneri,
-                backpressure: usize,
             ) {
                 let tls_cfg = self.acceptor.opts.clone();
                 let (mut tls_listener, addr_local) = $tlswrap(tls_cfg, listener).unwrap();
 
-                acceptor_impl_loop!(WorkerMarkerTls, $sockwrap, acceptor_impl_match, self, sig, backpressure, tls_listener, addr_local)
+                acceptor_impl_loop!(WorkerMarkerTls, $sockwrap, acceptor_impl_match, self, sig, tls_listener, addr_local)
             }
         }
 
@@ -1181,7 +1244,7 @@ macro_rules! acceptor_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -1200,12 +1263,11 @@ macro_rules! acceptor_impl {
                 &self,
                 mut sig: tokio::sync::watch::Receiver<bool>,
                 listener: $listeneri,
-                backpressure: usize,
             ) {
                 let listener = <$listenero>::from_std(listener).unwrap();
                 let addr_local = $sockwrap(listener.local_addr().unwrap());
 
-                acceptor_impl_loop!(WorkerMarkerPlain, $sockwrap, acceptor_impl_match_metrics, self, sig, backpressure, listener, addr_local)
+                acceptor_impl_loop!(WorkerMarkerPlain, $sockwrap, acceptor_impl_match_metrics, self, sig, listener, addr_local)
             }
         }
 
@@ -1213,7 +1275,7 @@ macro_rules! acceptor_impl {
         where
             F: Fn(
                     crate::runtime::RuntimeRef,
-                    crate::callbacks::ArcCBScheduler,
+                    crate::py::interop::ArcApp,
                     crate::net::SockAddr,
                     crate::net::SockAddr,
                     crate::http::HTTPRequest,
@@ -1233,12 +1295,11 @@ macro_rules! acceptor_impl {
                 &self,
                 mut sig: tokio::sync::watch::Receiver<bool>,
                 listener: $listeneri,
-                backpressure: usize,
             ) {
                 let tls_cfg = self.acceptor.opts.clone();
                 let (mut tls_listener, addr_local) = $tlswrap(tls_cfg, listener).unwrap();
 
-                acceptor_impl_loop!(WorkerMarkerTls, $sockwrap, acceptor_impl_match_metrics, self, sig, backpressure, tls_listener, addr_local)
+                acceptor_impl_loop!(WorkerMarkerTls, $sockwrap, acceptor_impl_match_metrics, self, sig, tls_listener, addr_local)
             }
         }
     };

@@ -197,6 +197,40 @@ def test_asyncio(testdir: Pytester, caplog: LogCaptureFixture) -> None:
     assert caplog.messages[0] == "bogus error"
 
 
+def test_asyncio_callback_exception_message(testdir: Pytester) -> None:
+    testdir.makepyfile(
+        """
+        import asyncio
+
+        import pytest
+
+
+        @pytest.fixture
+        def anyio_backend():
+            return "asyncio"
+
+        @pytest.mark.anyio
+        async def test_callback_exception():
+            loop = asyncio.get_running_loop()
+            future = loop.create_future()
+            future.set_result(None)
+            loop.call_soon(future.set_result, None)
+            await asyncio.sleep(0)
+        """
+    )
+
+    result = testdir.runpytest(*pytest_args)
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        [
+            # CPython 3.11 raises "invalid state"; PyPy 3.11 tracks a newer
+            # CPython and raises "FINISHED: <Future finished result=None>".
+            "*InvalidStateError*",
+            "*Exception in callback Future.set_result(*)*",
+        ]
+    )
+
+
 def test_autouse_async_fixture(testdir: Pytester) -> None:
     testdir.makeconftest(
         """
@@ -497,30 +531,42 @@ def test_debugger_exit_in_taskgroup(testdir: Pytester, anyio_backend_name: str) 
 
 
 @pytest.mark.parametrize("anyio_backend_name", get_available_backends())
-def test_keyboardinterrupt_during_test(
-    testdir: Pytester, anyio_backend_name: str
+@pytest.mark.parametrize("location", ["test", "fixture setup", "fixture teardown"])
+def test_keyboardinterrupt_in_task_group(
+    testdir: Pytester, anyio_backend_name: str, location: str
 ) -> None:
+    raise_in_task_group = "await run_in_task_group()"
     testdir.makepyfile(
         f"""
         import pytest
-        from anyio import create_task_group, sleep
+        from anyio import create_task_group, sleep_forever
 
         @pytest.fixture
         def anyio_backend():
             return {anyio_backend_name!r}
 
-        async def send_keyboardinterrupt():
+        async def raise_exception():
             raise KeyboardInterrupt
 
-        @pytest.mark.anyio
-        async def test_anyio_mark_first():
+        async def run_in_task_group():
             async with create_task_group() as tg:
-                tg.start_soon(send_keyboardinterrupt)
-                await sleep(10)
+                tg.start_soon(raise_exception)
+                await sleep_forever()
+
+        @pytest.fixture
+        async def myfixture():
+            {raise_in_task_group if location == "fixture setup" else "pass"}
+            yield
+            {raise_in_task_group if location == "fixture teardown" else "pass"}
+
+        @pytest.mark.anyio
+        async def test_first(myfixture):
+            {raise_in_task_group if location == "test" else "pass"}
         """
     )
 
-    testdir.runpytest_subprocess(*pytest_args, timeout=3)
+    result = testdir.runpytest_subprocess(*pytest_args, timeout=10)
+    assert result.ret == pytest.ExitCode.INTERRUPTED
 
 
 def test_keyboard_interrupt_does_not_resume_test(testdir: Pytester) -> None:
@@ -910,3 +956,80 @@ def test_plugin_loads_with_filterwarnings_error(testdir: Pytester) -> None:
 
     result = testdir.runpytest_subprocess(*pytest_args)
     result.assert_outcomes(passed=1)
+
+
+def test_asyncio_runner_shutdown_exception(testdir: Pytester) -> None:
+    """
+    Test that exceptions reported during the shutdown of the asyncio test runner are
+    raised, and don't affect the following tests. Regression test for #1534.
+    """
+    testdir.makepyfile(
+        """
+        import asyncio
+
+        import pytest
+
+        pytestmark = pytest.mark.anyio
+
+
+        @pytest.fixture
+        def anyio_backend():
+            return "asyncio"
+
+
+        async def fail_on_cancel():
+            try:
+                await asyncio.sleep(10)
+            finally:
+                raise ValueError("shutdown error")
+
+
+        async def test_leftover_task():
+            asyncio.create_task(fail_on_cancel())
+            await asyncio.sleep(0)
+
+
+        async def test_next():
+            pass
+        """
+    )
+
+    result = testdir.runpytest(*pytest_args)
+    result.assert_outcomes(passed=1, failed=1)
+    result.stdout.fnmatch_lines(["*ValueError: shutdown error"])
+
+
+def test_asyncio_runner_shutdown_exception_after_skip(testdir: Pytester) -> None:
+    """
+    Test that exceptions reported during the shutdown of the asyncio test runner don't
+    mask an exception already being raised from the test.
+    """
+    testdir.makepyfile(
+        """
+        import asyncio
+
+        import pytest
+
+
+        @pytest.fixture
+        def anyio_backend():
+            return "asyncio"
+
+
+        async def fail_on_cancel():
+            try:
+                await asyncio.sleep(10)
+            finally:
+                raise ValueError("shutdown error")
+
+
+        @pytest.mark.anyio
+        async def test_skip():
+            asyncio.create_task(fail_on_cancel())
+            await asyncio.sleep(0)
+            pytest.skip()
+        """
+    )
+
+    result = testdir.runpytest(*pytest_args)
+    result.assert_outcomes(skipped=1)

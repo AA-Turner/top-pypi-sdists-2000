@@ -112,6 +112,69 @@ def test_list_parameters_convert_to_lists(type_annotation):
     assert result.exit_code == 0
 
 
+@pytest.mark.parametrize(
+    ("annotation", "expected"),
+    [
+        (list[int], [2, 1, 2]),
+        (set[int], {1, 2}),
+        (frozenset[int], frozenset({1, 2})),
+        (tuple[int, ...], (2, 1, 2)),
+    ],
+)
+def test_variadic_collections(annotation, expected):
+    app = typer.Typer()
+    empty = type(expected)()
+
+    def check(value):
+        assert type(value) is type(expected)
+        assert value == expected
+        return empty
+
+    @app.command()
+    def main(
+        numbers: annotation,
+        items: Annotated[annotation, typer.Option("--item", callback=check)],
+    ):
+        check(numbers)
+        assert items is empty
+
+    result = runner.invoke(
+        app, ["2", "1", "02", "--item", "2", "--item", "1", "--item", "02"]
+    )
+    assert result.exit_code == 0, result.output
+
+
+def test_collection_defaults_and_envvars():
+    app = typer.Typer()
+    seen = []
+
+    @app.command()
+    def main(
+        paths: Annotated[frozenset[Path], typer.Option(envvar="PATHS")] = frozenset(
+            {Path("b"), Path("a")}
+        ),
+        names: set[str] | None = None,
+        numbers: Annotated[
+            tuple[Literal[1, 2], ...], typer.Option(envvar="NUMBERS")
+        ] = (1, 2),
+    ):
+        seen.append((paths, names, numbers))
+
+    result = runner.invoke(app, ["--help"])
+    assert "[default: a, b]" in result.output
+    result = runner.invoke(app)
+    assert result.exit_code == 0
+    assert seen.pop() == (frozenset({Path("a"), Path("b")}), None, (1, 2))
+
+    result = runner.invoke(
+        app,
+        ["--names", "Rick"],
+        env={"PATHS": os.pathsep.join(["a b", "c"]), "NUMBERS": "2 1 2"},
+    )
+    assert result.exit_code == 0
+    assert seen.pop() == (frozenset({Path("a b"), Path("c")}), {"Rick"}, (2, 1, 2))
+
+
 def test_list_scalar_default_map() -> None:
     app = typer.Typer(context_settings={"default_map": {"nums": 7}})
 
@@ -133,6 +196,61 @@ def test_list_requires_single_type() -> None:
 
     with pytest.raises(ValueError, match="Expected one list item type"):
         runner.invoke(app, ["hello", "342"])
+
+
+def test_repeated_tuple_option():
+    from pydantic import PositiveInt
+
+    app = typer.Typer()
+
+    @app.command()
+    def main(
+        item: Annotated[list[tuple[str, PositiveInt]], typer.Option(envvar="ITEMS")],
+    ):
+        print(item)
+
+    result = runner.invoke(app, ["--item", "--width", "2", "--item", "--height", "3"])
+    assert result.exit_code == 0
+    assert result.stdout == "[('--width', 2), ('--height', 3)]\n"
+
+    result = runner.invoke(app, env={"ITEMS": "apple 2 pear 3"})
+    assert result.exit_code == 0
+    assert result.stdout == "[('apple', 2), ('pear', 3)]\n"
+
+    result = runner.invoke(app, env={"ITEMS": "apple 2 pear"})
+    assert result.exit_code == 2
+    assert "2 values are required, but 1 given" in result.output
+
+    result = runner.invoke(app, ["--item", "apple", "2", "--item", "pear", "0"])
+    assert result.exit_code == 2
+    assert "greater than 0" in result.output
+
+
+def test_repeated_single_value_tuple():
+    app = typer.Typer()
+
+    @app.command()
+    def main(item: Annotated[tuple[tuple[int], ...], typer.Option()]):
+        print(item)
+
+    result = runner.invoke(app, ["--item", "1", "--item", "2"])
+    assert result.exit_code == 0
+    assert result.stdout == "((1,), (2,))\n"
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [list[tuple[str, int]], Annotated[list[tuple[str, ...]], typer.Option()]],
+)
+def test_repeated_tuples_require_an_option_and_fixed_length(annotation):
+    app = typer.Typer()
+
+    @app.command()
+    def main(item: annotation):
+        pass  # pragma: no cover
+
+    with pytest.raises(AssertionError, match="complex sub-types"):
+        runner.invoke(app, ["--help"])
 
 
 @pytest.mark.parametrize(("cli_value", "expected"), [("1", 1), ("True", True)])
@@ -245,17 +363,43 @@ def test_custom_parse_value_error():
     assert "invalid literal for int()" in result.output
 
 
-def test_custom_parser_hex():
+def test_custom_parser_range():
     app = typer.Typer()
 
-    @app.command()
-    def custom_parser_hex(
-        hex_value: int = typer.Argument(None, parser=lambda x: int(x, 0)),
-    ):
-        assert hex_value == 0x56
+    class Port(int):
+        pass
 
-    result = runner.invoke(app, ["0x56"])
+    @app.command()
+    def main(port: Annotated[Port, typer.Option(parser=Port, min=1)]):
+        assert isinstance(port, Port)
+        assert port == 1
+
+    result = runner.invoke(app, ["--port", "1"])
     assert result.exit_code == 0
+
+    result = runner.invoke(app, ["--port", "0"])
+    assert result.exit_code == 2
+    assert "greater than or equal to 1" in result.output
+
+
+@pytest.mark.parametrize("clamp", [False, True])
+def test_optional_custom_parser_range(clamp):
+    app = typer.Typer()
+
+    def parse_workers(value: str) -> int | None:
+        return None if value == "auto" else int(value)
+
+    @app.command()
+    def main(
+        workers: Annotated[
+            int | None, typer.Option(parser=parse_workers, min=1, clamp=clamp)
+        ] = None,
+    ):
+        print(workers)
+
+    result = runner.invoke(app, ["--workers", "auto"])
+    assert result.exit_code == 0
+    assert result.stdout == "None\n"
 
 
 @pytest.mark.parametrize(
@@ -640,7 +784,19 @@ def test_argv_encoding_fallback(
         ),
         pytest.param(Annotated[bytes, typer.Option(...)], "<bytes>"),
         pytest.param(Annotated[list[str], typer.Option(...)], "<list[str]>"),
+        pytest.param(Annotated[set[int], typer.Option()], "<set[int]>"),
+        pytest.param(
+            Annotated[frozenset[SomeEnum], typer.Option()], "<frozenset[one|two|three]>"
+        ),
+        pytest.param(
+            Annotated[tuple[Literal["x", "y"], ...], typer.Option()],
+            "<tuple[x|y, ...]>",
+        ),
         pytest.param(Annotated[tuple[str, int], typer.Option(...)], "<str,int>..."),
+        pytest.param(
+            Annotated[list[tuple[Literal["a", "b"], int]], typer.Option()],
+            "<list[tuple[a|b,int]]>...",
+        ),
         pytest.param(Annotated[tuple[Path, str], typer.Option(...)], "<Path,str>..."),
         pytest.param(Annotated[str, typer.Option(..., resolve_path=True)], "<str>"),
         pytest.param(Annotated[Any, typer.Option(..., resolve_path=True)], "<path>"),

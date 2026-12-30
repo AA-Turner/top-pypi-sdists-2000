@@ -1,4 +1,10 @@
+from copy import copy, deepcopy
+from pickle import dumps, loads
+
+import pytest
+
 from graphql import Source, SourceLocation, get_location
+from graphql.language import source as source_module
 from graphql.language.location import get_locations
 
 
@@ -27,7 +33,7 @@ def describe_get_location():
             (2, 2),
             (3, 1),
             (3, 2),
-            (4, 0),
+            (3, 3),
             (4, 1),
             (4, 2),
         ]
@@ -41,7 +47,7 @@ def describe_get_location():
             (1, 1),
             (2, 1),
             (3, 1),
-            (4, 0),
+            (3, 2),
             (4, 1),
         ]
 
@@ -76,6 +82,12 @@ def describe_get_location():
         assert get_location(source, 0) == (1, 1)
         assert get_location(source, 2) == (2, 1)
 
+    def gets_locations_at_consecutive_line_starts_in_reverse_order():
+        source = Source("a\nb\nc")
+
+        assert get_location(source, 4) == (3, 1)
+        assert get_location(source, 2) == (2, 1)
+
     def uses_the_current_source_body_on_each_call():
         source = Source("a\nb")
 
@@ -84,6 +96,68 @@ def describe_get_location():
         assert get_location(source, 2) == (1, 3)
         source.body = "\r\nb"
         assert get_location(source, 2) == (2, 1)
+
+    # In GraphQL.js, frozen sources are supported. The equivalent in Python
+    # is a source where attributes can only be set during the initialization.
+    def gets_locations_when_the_source_is_frozen():
+        class FrozenSource(Source):
+            __slots__ = ("frozen",)
+
+            def __setattr__(self, name, value):
+                if getattr(self, "frozen", False):
+                    raise AttributeError(name)
+                super().__setattr__(name, value)
+
+        source = FrozenSource("a\nb")
+        source.frozen = True
+        with pytest.raises(AttributeError):
+            source.body = "ab"
+
+        assert get_location(source, 2) == (2, 1)
+        assert get_location(source, 2) == (2, 1)
+
+    def scans_the_source_body_only_once_for_many_positions(monkeypatch):
+        pattern = source_module._re_newline  # noqa: SLF001
+        calls = []
+
+        class CountingPattern:
+            @staticmethod
+            def finditer(body):
+                calls.append(body)
+                return pattern.finditer(body)
+
+        monkeypatch.setattr(source_module, "_re_newline", CountingPattern)
+        source = Source("\n" * 1000 + "a\r\n" * 1000)
+
+        locations = [get_location(source, 1000 + 3 * i) for i in range(1000)]
+        assert locations == [(1001 + i, 1) for i in range(1000)]
+        assert get_locations([(source, 999), (source, 4000)]) == [(1000, 1), (2001, 1)]
+        assert len(calls) == 1
+
+        source.body = "a\nb"
+        assert get_location(source, 2) == (2, 1)
+        assert get_location(source, 1) == (1, 2)
+        assert calls == [calls[0], "a\nb"]
+
+    def gets_locations_between_cr_and_lf_after_other_line_endings():
+        source = Source("\r\n\n\r\r\n")
+
+        assert get_location(source, 1) == (1, 2)
+        assert get_location(source, 5) == (4, 2)
+        assert get_location(source, 6) == (5, 1)
+
+    def gets_locations_in_copied_and_unpickled_sources():
+        source = Source("a\nb\nc")
+        assert get_location(source, 2) == (2, 1)
+
+        for other in (copy(source), deepcopy(source), loads(dumps(source))):
+            assert get_location(other, 4) == (3, 1)
+            other.body = "abcd"
+            assert get_location(other, 4) == (1, 5)
+            assert other == "abcd"
+            assert hash(other) == hash("abcd")
+
+        assert get_location(source, 4) == (3, 1)
 
 
 def describe_get_locations():
@@ -107,7 +181,7 @@ def describe_get_locations():
             (2, 2),
             (3, 1),
             (3, 2),
-            (4, 0),
+            (3, 3),
             (4, 1),
             (4, 2),
         ]
@@ -173,6 +247,21 @@ def describe_get_locations():
         assert get_locations(locations) == [(2, 1), (1, 2)]
         source.body = "a b"
         assert get_locations(locations) == [(1, 3), (1, 2)]
+
+    def uses_overridden_location_methods_of_sources():
+        class MappedSource(Source):
+            def get_location(self, position: int) -> SourceLocation:
+                line, column = super().get_location(position)
+                return SourceLocation(line + 10, column)
+
+        shifted = MappedSource("a\nb")
+        plain = Source("a\nb")
+
+        assert get_locations([(shifted, 2), (plain, 2), (shifted, 0)]) == [
+            (12, 1),
+            (2, 1),
+            (11, 1),
+        ]
 
 
 def describe_source_location():

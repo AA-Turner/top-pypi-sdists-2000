@@ -2,9 +2,9 @@ use pyo3::prelude::*;
 
 use super::http::{handle, handle_ws};
 
-use crate::callbacks::CallbackScheduler;
 use crate::conversion::{worker_http1_config_from_py, worker_http2_config_from_py};
 use crate::net::{ListenerSpec, SocketHolder};
+use crate::py::interop::PyApp;
 use crate::serve::gen_serve_match;
 use crate::workers::{WorkerConfig, WorkerSignal};
 
@@ -25,7 +25,8 @@ impl RSGIWorker {
             blocking_threads=512,
             py_threads=1,
             py_threads_idle_timeout=30,
-            backpressure=256,
+            py_loopback_thread=false,
+            backpressure=(256, 1000, 503),
             http_mode="1",
             http1_opts=None,
             http2_opts=None,
@@ -36,6 +37,7 @@ impl RSGIWorker {
             ssl_key=None,
             ssl_key_password=None,
             ssl_protocol_min="1.3",
+            ssl_ciphers=None,
             ssl_ca=None,
             ssl_crl=vec![],
             ssl_client_verify=false,
@@ -51,7 +53,8 @@ impl RSGIWorker {
         blocking_threads: usize,
         py_threads: usize,
         py_threads_idle_timeout: u64,
-        backpressure: usize,
+        py_loopback_thread: bool,
+        backpressure: (usize, u64, u16),
         http_mode: &str,
         http1_opts: Option<Py<PyAny>>,
         http2_opts: Option<Py<PyAny>>,
@@ -62,11 +65,14 @@ impl RSGIWorker {
         ssl_key: Option<String>,
         ssl_key_password: Option<String>,
         ssl_protocol_min: &str,
+        ssl_ciphers: Option<Vec<String>>,
         ssl_ca: Option<String>,
         ssl_crl: Vec<String>,
         ssl_client_verify: bool,
         metrics: (Option<u64>, Option<Py<crate::metrics::MetricsAggregator>>),
     ) -> PyResult<Self> {
+        let py_threads = py_threads.max(1);
+
         Ok(Self {
             config: WorkerConfig::new(
                 worker_id,
@@ -76,6 +82,7 @@ impl RSGIWorker {
                 blocking_threads,
                 py_threads,
                 py_threads_idle_timeout,
+                py_loopback_thread,
                 backpressure,
                 http_mode,
                 worker_http1_config_from_py(py, http1_opts)?,
@@ -87,6 +94,7 @@ impl RSGIWorker {
                 ssl_key,
                 ssl_key_password,
                 ssl_protocol_min,
+                ssl_ciphers,
                 ssl_ca,
                 ssl_crl,
                 ssl_client_verify,
@@ -95,13 +103,7 @@ impl RSGIWorker {
         })
     }
 
-    fn serve_mtr(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_mtr(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_mt,
             WorkerAcceptorTcpPlain,
@@ -116,13 +118,7 @@ impl RSGIWorker {
         );
     }
 
-    fn serve_str(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_str(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_st,
             WorkerAcceptorTcpPlain,
@@ -137,13 +133,7 @@ impl RSGIWorker {
         );
     }
 
-    fn serve_async(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_async(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_fut,
             WorkerAcceptorTcpPlain,
@@ -159,13 +149,7 @@ impl RSGIWorker {
     }
 
     #[cfg(unix)]
-    fn serve_mtr_uds(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_mtr_uds(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_mt_uds,
             WorkerAcceptorUdsPlain,
@@ -181,13 +165,7 @@ impl RSGIWorker {
     }
 
     #[cfg(unix)]
-    fn serve_str_uds(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_str_uds(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_st_uds,
             WorkerAcceptorUdsPlain,
@@ -203,13 +181,7 @@ impl RSGIWorker {
     }
 
     #[cfg(unix)]
-    fn serve_async_uds(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_async_uds(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_fut_uds,
             WorkerAcceptorUdsPlain,

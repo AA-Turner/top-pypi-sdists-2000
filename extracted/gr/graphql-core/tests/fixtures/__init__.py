@@ -1,8 +1,11 @@
 """Fixtures for graphql tests"""
 
 import json
+from asyncio import get_running_loop
+from contextlib import contextmanager, suppress
 from gc import collect
 from pathlib import Path
+from warnings import catch_warnings, simplefilter
 
 import pytest
 
@@ -13,6 +16,7 @@ __all__ = [
     "kitchen_sink_query",
     "kitchen_sink_sdl",
     "large_query",
+    "no_leftovers",
 ]
 
 
@@ -23,6 +27,47 @@ def cleanup(rounds=5):
     """
     for _generation in range(rounds):
         collect()
+
+
+@contextmanager
+def no_leftovers():
+    """Check that no asynchronous work is left behind.
+
+    Fails if a coroutine has never been awaited, if a pending task is destroyed, or if
+    the exception of a future is never retrieved.
+    """
+    messages = []
+    loop = None
+    with suppress(RuntimeError):
+        loop = get_running_loop()
+        loop.set_exception_handler(
+            lambda _loop, context: messages.append(context["message"])
+        )
+    with catch_warnings(record=True) as caught:
+        simplefilter("always")
+        # PyPy 3.12 itself uses a deprecated signature when closing async generators
+        simplefilter("ignore", DeprecationWarning)
+
+        def collect_leftovers():
+            # In PyPy, objects held by objects with finalizers are not collected in
+            # the same round, so go on until two rounds have found nothing.
+            quiet_rounds = 0
+            while quiet_rounds < 2:
+                found = len(messages)
+                collect()
+                messages.extend(str(warning.message) for warning in caught)
+                caught.clear()  # the warnings keep the coroutines alive
+                quiet_rounds = quiet_rounds + 1 if len(messages) == found else 0
+
+        collect_leftovers()  # do not report what other tests have left behind
+        messages.clear()
+        try:
+            yield
+            collect_leftovers()
+        finally:
+            if loop is not None:
+                loop.set_exception_handler(None)
+    assert not messages, messages
 
 
 def read_graphql(name):

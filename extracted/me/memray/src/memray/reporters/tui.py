@@ -397,6 +397,31 @@ class AllocationTable(Widget):
         table.sort(str(self.sort_column_id), reverse=True)
 
 
+def _format_pid(pid: Optional[int]) -> str:
+    """Return the PID to display in the header, or "???" if it's unknown."""
+    if pid is None:
+        return "???"
+    return str(pid)
+
+
+def _format_command_line(cmd_line: Optional[str]) -> str:
+    """Return the command line to display in the header.
+
+    A missing or empty command line is displayed as "???". If the program
+    being run is memray itself then we use "memray" instead of its full path.
+    """
+    if not cmd_line:
+        return "???"
+
+    if "/memray" in cmd_line:
+        cmd_args = cmd_line.split()
+        if cmd_args[0].endswith(("/memray", "/memray/__main__.py")):
+            cmd_args[0] = "memray"
+            return " ".join(cmd_args)
+
+    return cmd_line
+
+
 class Header(Widget):
     """Widget to display TUI header information."""
 
@@ -406,12 +431,17 @@ class Header(Widget):
     start = datetime.now()
     last_update = reactive(start)
 
-    def __init__(self, pid: Optional[int], cmd_line: Optional[str]):
+    def __init__(self, pid: str, cmd_line: str):
         super().__init__()
-        self.pid = str(pid) if pid is not None else "???"
-        if not cmd_line:
-            cmd_line = "???"
+        self.pid = pid
         self.command_line = cmd_line
+
+    def on_mount(self) -> None:
+        # The duration counts from when the view is shown, which is after the
+        # viewer has connected. The class level default is when this module was
+        # imported, and memray live imports it before it waits for a connection.
+        self.start = datetime.now()
+        self.last_update = self.start
 
     def compose(self) -> ComposeResult:
         header_metadata = HorizontalScroll(
@@ -479,7 +509,7 @@ class TUI(Screen[None]):
     paused = reactive(False, init=False)
     disconnected = reactive(False, init=False)
 
-    def __init__(self, pid: Optional[int], cmd_line: Optional[str], native: bool):
+    def __init__(self, pid: str, cmd_line: str, native: bool):
         self.pid = pid
         self.cmd_line = cmd_line
         self.native = native
@@ -713,15 +743,9 @@ class TUIApp(App[None]):
             else self._reader.command_line
         )
 
-        if cmd_line is not None and "/memray" in cmd_line:
-            cmd_args = cmd_line.split()
-            if any(cmd_args[0].endswith(p) for p in ("/memray", "/memray/__main__.py")):
-                cmd_args[0] = "memray"
-                cmd_line = " ".join(cmd_args)
-
         self.tui = TUI(
-            pid=self._reader.pid,
-            cmd_line=cmd_line,
+            pid=_format_pid(self._reader.pid),
+            cmd_line=_format_command_line(cmd_line),
             native=self._reader.has_native_traces,
         )
         self.push_screen(self.tui)

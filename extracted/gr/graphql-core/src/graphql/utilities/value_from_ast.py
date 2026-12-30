@@ -12,6 +12,7 @@ from ..language import (
     VariableNode,
 )
 from ..pyutils import Undefined, inspect
+from ..pyutils.suggestion_budget import NO_SUGGESTIONS, current_suggestion_budget
 from ..type import (
     GraphQLInputType,
     GraphQLScalarType,
@@ -20,6 +21,7 @@ from ..type import (
     is_list_type,
     is_non_null_type,
 )
+from .coerce_input_value import coerce_default_value
 
 __all__ = ["value_from_ast"]
 
@@ -142,10 +144,11 @@ def value_from_ast(
         for field_name, field in fields.items():
             field_node = field_nodes.get(field_name)
             if not field_node or is_missing_variable(field_node.value, variables):
-                if field.default_value is not Undefined:
+                coerced_default_value = coerce_default_value(field)
+                if coerced_default_value is not Undefined:
                     # Use out name as name if it exists (extension of GraphQL.js).
-                    coerced_obj[field.out_name or field_name] = field.default_value
-                elif is_non_null_type(field.type):  # pragma: no branch
+                    coerced_obj[field.out_name or field_name] = coerced_default_value
+                elif is_non_null_type(field.type):
                     return Undefined
                 continue
             field_value = value_from_ast(field_node.value, field.type, variables)
@@ -171,6 +174,8 @@ def value_from_ast(
         # Scalars fulfill parsing a literal value via `parse_literal()`. Invalid values
         # represent a failure to parse correctly, in which case Undefined is returned.
         type_ = cast("GraphQLScalarType", type_)
+        # This helper discards coercion errors, including the suggestions of enum types.
+        token = current_suggestion_budget.set(NO_SUGGESTIONS)
         try:
             if variables:
                 result = type_.parse_literal(value_node, variables)
@@ -178,6 +183,8 @@ def value_from_ast(
                 result = type_.parse_literal(value_node)
         except Exception:  # noqa: BLE001
             return Undefined
+        finally:
+            current_suggestion_budget.reset(token)
         return result
 
     # Not reachable. All possible input types have been considered.

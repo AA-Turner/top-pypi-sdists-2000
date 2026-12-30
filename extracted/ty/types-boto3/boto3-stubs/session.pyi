@@ -268,6 +268,7 @@ from types_boto3_kinesis_video_webrtc_storage.client import KinesisVideoWebRTCSt
 from types_boto3_kinesisanalytics.client import KinesisAnalyticsClient
 from types_boto3_kinesisanalyticsv2.client import KinesisAnalyticsV2Client
 from types_boto3_kinesisvideo.client import KinesisVideoClient
+from types_boto3_kiro_admin.client import KiroAdminClient
 from types_boto3_kms.client import KMSClient
 from types_boto3_lakeformation.client import LakeFormationClient
 from types_boto3_lambda.client import LambdaClient
@@ -289,7 +290,6 @@ from types_boto3_license_manager_user_subscriptions.client import (
 from types_boto3_lightsail.client import LightsailClient
 from types_boto3_location.client import LocationServiceClient
 from types_boto3_logs.client import CloudWatchLogsClient
-from types_boto3_lookoutequipment.client import LookoutEquipmentClient
 from types_boto3_m2.client import MainframeModernizationClient
 from types_boto3_machinelearning.client import MachineLearningClient
 from types_boto3_macie2.client import Macie2Client
@@ -374,7 +374,6 @@ from types_boto3_pipes.client import EventBridgePipesClient
 from types_boto3_polly.client import PollyClient
 from types_boto3_pricing.client import PricingClient
 from types_boto3_pricing_plan_manager.client import PricingPlanManagerClient
-from types_boto3_proton.client import ProtonClient
 from types_boto3_qapps.client import QAppsClient
 from types_boto3_qbusiness.client import QBusinessClient
 from types_boto3_qconnect.client import QConnectClient
@@ -5066,6 +5065,25 @@ class Session:
     @overload
     def client(
         self,
+        service_name: Literal["kiro-admin"],
+        region_name: str | None = ...,
+        api_version: str | None = ...,
+        use_ssl: bool | None = ...,
+        verify: bool | str | None = ...,
+        endpoint_url: str | None = ...,
+        aws_access_key_id: str | None = ...,
+        aws_secret_access_key: str | None = ...,
+        aws_session_token: str | None = ...,
+        config: Config | None = ...,
+        aws_account_id: str | None = ...,
+    ) -> KiroAdminClient:
+        """
+        Create client for KiroAdmin service.
+        """
+
+    @overload
+    def client(
+        self,
         service_name: Literal["kms"],
         region_name: str | None = ...,
         api_version: str | None = ...,
@@ -5384,25 +5402,6 @@ class Session:
     ) -> CloudWatchLogsClient:
         """
         Create client for CloudWatchLogs service.
-        """
-
-    @overload
-    def client(
-        self,
-        service_name: Literal["lookoutequipment"],
-        region_name: str | None = ...,
-        api_version: str | None = ...,
-        use_ssl: bool | None = ...,
-        verify: bool | str | None = ...,
-        endpoint_url: str | None = ...,
-        aws_access_key_id: str | None = ...,
-        aws_secret_access_key: str | None = ...,
-        aws_session_token: str | None = ...,
-        config: Config | None = ...,
-        aws_account_id: str | None = ...,
-    ) -> LookoutEquipmentClient:
-        """
-        Create client for LookoutEquipment service.
         """
 
     @overload
@@ -6961,25 +6960,6 @@ class Session:
     ) -> PricingPlanManagerClient:
         """
         Create client for PricingPlanManager service.
-        """
-
-    @overload
-    def client(
-        self,
-        service_name: Literal["proton"],
-        region_name: str | None = ...,
-        api_version: str | None = ...,
-        use_ssl: bool | None = ...,
-        verify: bool | str | None = ...,
-        endpoint_url: str | None = ...,
-        aws_access_key_id: str | None = ...,
-        aws_secret_access_key: str | None = ...,
-        aws_session_token: str | None = ...,
-        config: Config | None = ...,
-        aws_account_id: str | None = ...,
-    ) -> ProtonClient:
-        """
-        Create client for Proton service.
         """
 
     @overload

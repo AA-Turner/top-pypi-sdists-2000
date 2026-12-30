@@ -3,7 +3,7 @@ import pathlib
 import sys
 import threading
 import time
-from typing import List, Union, cast
+from typing import Dict, List, Union, cast
 
 import click
 from PIL import Image, UnidentifiedImageError
@@ -270,6 +270,9 @@ def p_command(
             raise click.BadParameter("extras must be a valid JSON string")
 
     session = new_session(model, **kwargs)
+    # Which input each output of this run was made from.
+    sources: Dict[pathlib.Path, pathlib.Path] = {}
+    failed: List[pathlib.Path] = []
 
     def process(each_input: pathlib.Path) -> None:
         try:
@@ -286,6 +289,7 @@ def p_command(
                         remove(each_input.read_bytes(), session=session, **kwargs),
                     )
                 )
+                sources[each_output] = each_input
 
                 if watch:
                     print(
@@ -294,6 +298,8 @@ def p_command(
 
                 if delete_input:
                     each_input.unlink()
+            elif each_output.samefile(each_input):
+                return
             elif delete_input:
                 # The output was written by an earlier run or by another input
                 # with the same name (in another subfolder, or with another
@@ -302,9 +308,17 @@ def p_command(
                     f"skipped: {each_input.absolute()} -> {each_output.absolute()} "
                     "already exists, input kept"
                 )
+            elif sources.get(each_output, each_input) != each_input:
+                # Outputs are not sorted into subfolders, so inputs with the
+                # same name share one output and only the first gets a cutout.
+                print(
+                    f"skipped: {each_input.absolute()} -> {each_output.absolute()} "
+                    f"was already made from {sources[each_output].absolute()}"
+                )
 
         except Exception as e:
-            print(e)
+            failed.append(each_input)
+            print(f"failed: {each_input.absolute()}: {e!r}")
 
     inputs = list(input.glob("**/*"))
 
@@ -316,6 +330,10 @@ def p_command(
     for each_input in inputs_tqdm:
         if not each_input.is_dir():
             process(each_input)
+
+    # A watch has no end result: a file still being copied fails at first.
+    if failed and not watch:
+        sys.exit(1)
 
     if watch:
         should_watch = True
@@ -349,7 +367,7 @@ def p_command(
                 if not path.exists():
                     return
 
-                if path.name == "stop.txt":
+                if path.name == "stop.txt" and path.parent.samefile(input):
                     nonlocal should_watch
                     should_watch = False
                     path.unlink()
@@ -359,7 +377,8 @@ def p_command(
                     process(path)
 
         event_handler = EventHandler()
-        observer.schedule(event_handler, str(input), recursive=False)
+        # Recursive like the first batch, which includes subfolders.
+        observer.schedule(event_handler, str(input), recursive=True)
         observer.start()
 
         try:

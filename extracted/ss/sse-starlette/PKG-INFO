@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sse-starlette
-Version: 5.0.0
+Version: 5.0.1
 Summary: SSE plugin for Starlette
 Author-email: sysid <sysid@gmx.de>
 License-Expression: BSD-3-Clause
@@ -98,6 +98,24 @@ app = Starlette(routes=[Route("/events", sse_endpoint)])
 For a detailed look at the internal task coordination, shutdown detection, and cancellation
 flows, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
+### When to choose:
+
+| | sse-starlette 5 | FastAPI built-in |
+|---|---|---|
+| **Frameworks** | Starlette and FastAPI | FastAPI |
+| **Event sources** | Generators, iterables, memory channels | Generator endpoints |
+| **Typed data** | Encodes Pydantic v2 models, no validation | Validates and encodes by return type |
+| **OpenAPI event schema** | [Written by hand](#typed-events-with-fastapi) | Generated from the return type |
+| **Server shutdown (uvicorn)** | Ends open streams, optionally with a [farewell event](#cooperative-shutdown) | Waits for open streams, unless `--timeout-graceful-shutdown` cuts them off |
+| **Stalled client** | Optional `send_timeout` | No timeout of its own |
+| **Client disconnect** | Stops the stream; optional [close handler](#close-handler) | Stops the stream |
+| **Dependency** | Additional package | Included in FastAPI |
+
+**Choose FastAPI's built-in SSE** for validated payloads and a generated API schema with little code.
+
+**Choose sse-starlette** for endless or long-lived streams, for plain Starlette, or if you need control
+over shutdown, timeouts, pings or cleanup.
+
 ## Key Components
 
 ### EventSourceResponse
@@ -164,10 +182,6 @@ JSONServerSentEvent({"orders": [order]})  # data: {"orders":[{"createdAt":"2026-
 
 - Models are encoded with `model_dump(mode="json", by_alias=True)`. For other options, pass your own
   JSON: `ServerSentEvent(order.model_dump_json(by_alias=True, exclude_none=True))`.
-- Outside a model, types that `json` does not support, such as `date` or `UUID`, still raise
-  `TypeError`.
-- Infinite and NaN floats raise `ValueError`, also in the `float` fields of a model. In model fields
-  without a precise type, such as `Any` or `dict`, Pydantic turns them into `null` without an error.
 - Pydantic v1 models are not supported and raise `TypeError`.
 
 ## Advanced Usage
@@ -223,13 +237,6 @@ async def items():
 Notes on the event schema:
 
 - Describe events with `itemSchema`, not with `schema`, which stands for the stream as a whole.
-  FastAPI documents that as a string, so a model there, or in `"model"`, contradicts it.
-- `itemSchema` comes from OpenAPI 3.2, but FastAPI marks its documents as 3.1.0. Tools that do not
-  know the keyword may ignore it.
-- `model_json_schema()` works here only for a model that contains no other models or enums: their
-  `#/$defs/...` references do not resolve inside an OpenAPI document. If another route returns such a
-  model, refer to it with `{"$ref": "#/components/schemas/Item"}`. If it is also a request body and its
-  input and output schemas differ, for example because a field has a default, the name is `Item-Output`.
 
 FastAPI documents every `"model"` in `responses` with the media type of the `response_class`. Since
 5.0.0 that is `text/event-stream`, also for error responses, although `HTTPException` sends JSON.
@@ -260,15 +267,6 @@ async def simple():
     yield JSONServerSentEvent(Item(name="lamp", price=19.5))
 ```
 
-This shorthand has limits:
-
-- It needs FastAPI 0.134.0 or later.
-- Options such as `ping` and `send_timeout` keep their defaults, unless you subclass
-  `EventSourceResponse`.
-- If the stream is cut short, the response may end before the generator's `finally` has run, and
-  `cleanup_timeout` does not cover it.
-- Wrap models in `JSONServerSentEvent`. A model that is yielded directly is sent as its `str()`.
-- A yielded `dict` holds event fields. In FastAPI's own SSE support it is the JSON payload.
 
 ### Custom Ping Configuration
 
@@ -466,7 +464,7 @@ cancellation on server shutdown.
 | `content` | `ContentStream` | Required | Async generator or iterable |
 | `ping` | `int` | 15 | Ping interval in seconds (`0` disables keep-alive pings) |
 | `sep` | `str` | `"\r\n"` | Line separator (`\r\n`, `\r`, `\n`) |
-| `send_timeout` | `float` | `None` | Timeout in seconds for each send of the headers, an event or a ping, including time spent in middleware; must be `> 0` (`None` = no limit) |
+| `send_timeout` | `float` | `None` | Timeout in seconds for each send of the headers, an event, a ping or the closing body, including time spent in middleware; must be `> 0` (`None` = no limit) |
 | `headers` | `dict` | `None` | Additional HTTP headers |
 | `ping_message_factory` | `Callable` | `None` | Custom ping message creator |
 | `client_close_handler_callable` | `Callable` | `None` | Async callback awaited with the `http.disconnect` message as soon as it arrives. The stream is cancelled first and torn down beside the handler; neither waits for the other. The handler runs to completion: only `close_handler_timeout` cuts it short, not shutdown and not the server cancelling the request. See [Close handler](#close-handler) |

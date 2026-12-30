@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from ...error import GraphQLError
-from ...language import SKIP, FragmentDefinitionNode, FragmentSpreadNode, VisitorAction
-from . import ASTValidationContext, ASTValidationRule
+from ...language import SKIP, FragmentDefinitionNode, VisitorAction
+from ...pyutils import truncate_string
+from ..get_fragment_graph import get_fragment_graph
+from . import ASTValidationRule
 
 __all__ = ["NoFragmentCyclesRule"]
 
@@ -36,16 +38,6 @@ class NoFragmentCyclesRule(ASTValidationRule):
     []
     """
 
-    def __init__(self, context: ASTValidationContext) -> None:
-        super().__init__(context)
-        # Tracks already visited fragments to maintain O(N) and to ensure that
-        # cycles are not redundantly reported.
-        self.visited_frags: set[str] = set()
-        # List of AST nodes used to produce meaningful errors
-        self.spread_path: list[FragmentSpreadNode] = []
-        # Position in the spread path
-        self.spread_path_index_by_name: dict[str, int] = {}
-
     @staticmethod
     def enter_operation_definition(*_args: Any) -> VisitorAction:
         return SKIP
@@ -57,52 +49,16 @@ class NoFragmentCyclesRule(ASTValidationRule):
 
         :meta private:
         """
-        self.detect_cycle_recursive(node)
-        return SKIP
-
-    def detect_cycle_recursive(self, fragment: FragmentDefinitionNode) -> None:
-        # This does a straight-forward DFS to find cycles.
-        # It does not terminate when a cycle was found but continues to explore
-        # the graph to find all possible cycles.
-        """Detect fragment spread cycles starting at the given fragment.
-
-        :meta private:
-        """
-        if fragment.name.value in self.visited_frags:
-            return
-
-        fragment_name = fragment.name.value
-        visited_frags = self.visited_frags
-        visited_frags.add(fragment_name)
-
-        spread_nodes = self.context.get_fragment_spreads(fragment.selection_set)
-        if not spread_nodes:
-            return
-
-        spread_path = self.spread_path
-        spread_path_index = self.spread_path_index_by_name
-        spread_path_index[fragment_name] = len(spread_path)
-        get_fragment = self.context.get_fragment
-
-        for spread_node in spread_nodes:
-            spread_name = spread_node.name.value
-            cycle_index = spread_path_index.get(spread_name)
-
-            spread_path.append(spread_node)
-            if cycle_index is None:
-                spread_fragment = get_fragment(spread_name)
-                if spread_fragment:
-                    self.detect_cycle_recursive(spread_fragment)
-            else:
-                cycle_path = spread_path[cycle_index:]
-                via_path = ", ".join("'" + s.name.value + "'" for s in cycle_path[:-1])
-                self.report_error(
-                    GraphQLError(
-                        f"Cannot spread fragment '{spread_name}' within itself"
-                        + (f" via {via_path}." if via_path else "."),
-                        cycle_path,
-                    )
+        cycles = get_fragment_graph(self.context).cycles_by_root.get(node, ())
+        for spread, via, truncated in cycles:
+            spread_name = truncate_string(spread.name.value)
+            via_path = ", ".join(f"'{truncate_string(s.name.value)}'" for s in via)
+            self.report_error(
+                GraphQLError(
+                    f"Cannot spread fragment '{spread_name}' within itself"
+                    + (f" via {via_path}" if via_path else "")
+                    + (", ..." if truncated else "."),
+                    [*via, spread],
                 )
-            spread_path.pop()
-
-        del spread_path_index[fragment_name]
+            )
+        return SKIP

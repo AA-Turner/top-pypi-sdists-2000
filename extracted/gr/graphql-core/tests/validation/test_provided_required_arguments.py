@@ -43,6 +43,22 @@ def describe_validate_provided_required_arguments():
                 """
             )
 
+        def truncates_fragment_and_missing_argument_names():
+            prefix = "F" * 100
+            assert_errors(
+                f"""
+                {{ ...{prefix}X }}
+                fragment {prefix}X(${prefix}Y: Int!) on Query {{ dog }}
+                """,
+                [
+                    {
+                        "message": f"Fragment '{prefix}...' argument '{prefix}...'"
+                        " of type 'Int!' is required, but it was not provided.",
+                        "locations": [(2, 19)],
+                    }
+                ],
+            )
+
         def missing_nullable_argument_with_default_is_allowed():
             assert_valid(
                 """
@@ -95,6 +111,26 @@ def describe_validate_provided_required_arguments():
                         " is required, but it was not provided.",
                         "locations": [(3, 19)],
                     },
+                ],
+            )
+
+        def reports_the_declared_type_even_when_it_is_unknown():
+            assert_errors(
+                """
+                {
+                  ...F
+                }
+                fragment F($items: [Missing!]!) on Query {
+                  foo
+                }
+                """,
+                [
+                    {
+                        "message": "Fragment 'F' argument 'items'"
+                        " of type '[Missing!]!' is required,"
+                        " but it was not provided.",
+                        "locations": [(3, 19)],
+                    }
                 ],
             )
 
@@ -396,6 +432,26 @@ def describe_validate_provided_required_arguments():
                         " 'String!' is required, but it was not provided.",
                         "locations": [(3, 31)],
                     },
+                ],
+            )
+
+        def shortens_names_and_the_type_in_a_missing_directive_argument_error():
+            name = "a" * 100
+            type_ = "T" * 1000
+            assert_sdl_errors(
+                f"""
+                type Query {{
+                  foo: String @{name}X
+                }}
+                directive @{name}X({name}Y: {type_}Z!) on FIELD_DEFINITION
+                """,
+                [
+                    {
+                        "message": f"Argument '@{name}...({name}...:)'"
+                        f" of type '{type_}...' is required,"
+                        " but it was not provided.",
+                        "locations": [(3, 31)],
+                    }
                 ],
             )
 

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from contextlib import suppress
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from ..error import GraphQLError
 from ..language import (
@@ -14,19 +15,21 @@ from ..language import (
     ObjectValueNode,
     ValueNode,
     VariableNode,
+    is_const_value_node,
 )
-from ..language.printer import print_for_error
+from ..language.printer import MAX_ERROR_LENGTH, print_for_error
 from ..pyutils import (
     Path,
+    SuggestionBudget,
     Undefined,
     did_you_mean,
     inspect,
     is_iterable,
     suggestion_list,
+    truncate_string,
 )
 from ..type import (
     GraphQLInputType,
-    GraphQLScalarType,
     assert_leaf_type,
     is_enum_type,
     is_input_object_type,
@@ -34,10 +37,12 @@ from ..type import (
     is_non_null_type,
     is_required_input_field,
 )
+from ..type.definition import coerce_enum_input
 from .replace_variables import replace_variables
 
 if TYPE_CHECKING:
     from ..execution.values import FragmentVariableValues, VariableValues
+    from ..type import GraphQLInputFieldMap
 
 __all__ = ["validate_input_literal", "validate_input_value"]
 
@@ -50,6 +55,7 @@ def validate_input_value(
     type_: GraphQLInputType,
     on_error: OnErrorCB,
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> None:
     """Validate that the provided input value is allowed for this type.
 
@@ -59,6 +65,7 @@ def validate_input_value(
     :param type_: GraphQL input type to validate the value against.
     :param on_error: Callback invoked for each validation error and path.
     :param hide_suggestions: Whether suggestion text should be omitted from errors.
+    :param suggestion_budget: Shared work allowance for computing error suggestions.
 
     Collect validation errors with their input paths:
 
@@ -101,7 +108,11 @@ def validate_input_value(
     ["Expected value of type 'ReviewInput' not to include unknown field 'rating',
      found: {'rating': 'extra field'}."]
     """
-    validate_input_value_impl(input_value, type_, on_error, hide_suggestions, None)
+    if suggestion_budget is None:
+        suggestion_budget = SuggestionBudget()
+    validate_input_value_impl(
+        input_value, type_, on_error, hide_suggestions, suggestion_budget, None
+    )
 
 
 def validate_input_value_impl(
@@ -109,8 +120,13 @@ def validate_input_value_impl(
     type_: GraphQLInputType,
     on_error: OnErrorCB,
     hide_suggestions: bool,
+    suggestion_budget: SuggestionBudget,
     path: Path | None,
-) -> None:
+) -> bool:
+    """Validate the input value and return whether it is null or coerces to null.
+
+    A OneOf Input Object checks the result for null after counting the fields.
+    """
     if is_non_null_type(type_):
         if input_value is Undefined:
             report_invalid_value(
@@ -118,28 +134,37 @@ def validate_input_value_impl(
                 f"Expected a value of non-null type '{type_}' to be provided.",
                 path,
             )
-            return
+            return False
         if input_value is None:
             report_invalid_value(
                 on_error,
                 f"Expected value of non-null type '{type_}' not to be None.",
                 path,
             )
-            return
-        validate_input_value_impl(
-            input_value, type_.of_type, on_error, hide_suggestions, path
+            return False
+        return validate_input_value_impl(
+            input_value,
+            type_.of_type,
+            on_error,
+            hide_suggestions,
+            suggestion_budget,
+            path,
         )
-        return
 
     if input_value is None or input_value is Undefined:
-        return
+        return True
 
     if is_list_type(type_):
         item_type = type_.of_type
         if not is_iterable(input_value):
             # Lists accept a non-list value as a list of one.
             validate_input_value_impl(
-                input_value, item_type, on_error, hide_suggestions, path
+                input_value,
+                item_type,
+                on_error,
+                hide_suggestions,
+                suggestion_budget,
+                path,
             )
         else:
             for index, item_value in enumerate(input_value):
@@ -148,6 +173,7 @@ def validate_input_value_impl(
                     item_type,
                     on_error,
                     hide_suggestions,
+                    suggestion_budget,
                     Path(path, index, None),
                 )
     elif is_input_object_type(type_):
@@ -155,105 +181,127 @@ def validate_input_value_impl(
             report_invalid_value(
                 on_error,
                 f"Expected value of type '{type_}' to be an object,"
-                f" found: {inspect(input_value)}.",
+                f" found: {print_input_value(input_value)}.",
                 path,
             )
-            return
+            return False
 
         field_defs = type_.fields
+        printed_value: str | None = None
+        provided_field_count = 0
+        null_field: str | None = None
 
         for field_name, field in field_defs.items():
             field_value = input_value.get(field_name, Undefined)
             if field_value is Undefined:
                 if is_required_input_field(field):
+                    printed_value = printed_value or print_input_value(input_value)
                     report_invalid_value(
                         on_error,
                         f"Expected value of type '{type_}' to include required"
-                        f" field '{field_name}', found: {inspect(input_value)}.",
+                        f" field '{field_name}', found: {printed_value}.",
                         path,
                     )
             else:
-                validate_input_value_impl(
+                provided_field_count += 1
+                if validate_input_value_impl(
                     field_value,
                     field.type,
                     on_error,
                     hide_suggestions,
+                    suggestion_budget,
                     Path(path, field_name, type_.name),
-                )
+                ):
+                    null_field = field_name
 
-        fields: list[str] = []
         # Ensure every provided field is defined.
         for field_name, field_value in input_value.items():
-            if field_value is Undefined:
-                continue
-            if field_name not in field_defs:
-                suggestion = (
-                    ""
-                    if hide_suggestions
-                    else did_you_mean(suggestion_list(field_name, list(field_defs)))
+            if field_name not in field_defs and field_value is not Undefined:
+                # The keys of a Python dict are not necessarily strings.
+                is_name = isinstance(field_name, str)
+                printed_name = (
+                    truncate_string(field_name) if is_name else inspect(field_name)
                 )
+                suggestion = suggest_input_field(
+                    field_defs,
+                    field_name,
+                    hide_suggestions or not is_name,
+                    suggestion_budget,
+                )
+                printed_value = printed_value or print_input_value(input_value)
                 report_invalid_value(
                     on_error,
                     f"Expected value of type '{type_}' not to include unknown"
-                    f" field '{field_name}'"
+                    f" field '{printed_name}'"
                     + (f".{suggestion} Found" if suggestion else ", found")
-                    + f": {inspect(input_value)}.",
+                    + f": {printed_value}.",
                     path,
                 )
-                continue
-            fields.append(field_name)
 
         if type_.is_one_of:
-            if len(fields) != 1:
+            if provided_field_count != 1:
                 report_invalid_value(
                     on_error,
                     get_one_of_input_object_error_message(type_),
                     path,
                 )
-
-            if fields:
-                field_name = fields[0]
-                value = input_value[field_name]
-                if value is None:
-                    report_invalid_value(
-                        on_error,
-                        get_one_of_input_object_error_message(type_),
-                        Path(path, field_name, type_.name),
-                    )
+            elif null_field is not None:
+                report_invalid_value(
+                    on_error,
+                    get_one_of_input_object_error_message(type_),
+                    Path(path, null_field, type_.name),
+                )
     else:
-        assert_leaf_type(type_)
+        leaf_type = assert_leaf_type(type_)
 
         result: Any = Undefined
         caught_error: Exception | None = None
 
         try:
-            # Note: only enum types accept ``hide_suggestions``, since scalar
-            # ``coerce_input_value`` functions are user-provided with a fixed
-            # signature.
-            if is_enum_type(type_):
-                result = type_.coerce_input_value(input_value, hide_suggestions)
+            coerce: Any = leaf_type.coerce_input_value
+            # The functions of scalars are user-provided with a fixed signature.
+            if is_enum_type(leaf_type):
+                result = coerce_enum_input(
+                    coerce, input_value, hide_suggestions, suggestion_budget
+                )
             else:
-                scalar_type = cast("GraphQLScalarType", type_)
-                result = scalar_type.coerce_input_value(input_value)
+                result = coerce(input_value)
         except GraphQLError as error:
             on_error(error, path.as_list() if path else [])
-            return
+            return False
         except Exception as error:  # noqa: BLE001
             caught_error = error
 
         if result is Undefined:
             report_invalid_value(
                 on_error,
-                f"Expected value of type '{type_}'"
-                + (
-                    f", but encountered error '{caught_error}'; found"
-                    if caught_error is not None
-                    else ", found"
-                )
-                + f": {inspect(input_value)}.",
+                get_invalid_scalar_message(
+                    type_, print_input_value(input_value), caught_error
+                ),
                 path,
                 caught_error,
             )
+        return result is None
+
+    return False
+
+
+def suggest_input_field(
+    fields: GraphQLInputFieldMap,
+    field_name: str,
+    hide_suggestions: bool,
+    budget: SuggestionBudget,
+) -> str:
+    return (
+        ""
+        if hide_suggestions or budget.exhausted
+        else did_you_mean(suggestion_list(field_name, fields, budget))
+    )
+
+
+def print_input_value(input_value: Any) -> str:
+    # The same value can be shown in many errors, so limit its size like for literals.
+    return truncate_string(inspect(input_value), MAX_ERROR_LENGTH)
 
 
 def report_invalid_value(
@@ -275,6 +323,7 @@ def validate_input_literal(
     variables: VariableValues | None = None,
     fragment_variable_values: FragmentVariableValues | None = None,
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> None:
     """Validate that the provided input literal is allowed for this type.
 
@@ -291,6 +340,7 @@ def validate_input_literal(
     :param fragment_variable_values: Fragment variable values for the current
         fragment scope.
     :param hide_suggestions: Whether suggestion text should be omitted from errors.
+    :param suggestion_budget: Shared work allowance for computing error suggestions.
 
     Validate literal input values and collect literal paths:
 
@@ -346,6 +396,9 @@ def validate_input_literal(
     """
     context = ValidationContext(
         static=not variables and not fragment_variable_values,
+        suggestion_budget=(
+            SuggestionBudget() if suggestion_budget is None else suggestion_budget
+        ),
         on_error=on_error,
         variables=variables,
         fragment_variable_values=fragment_variable_values,
@@ -357,6 +410,7 @@ class ValidationContext(NamedTuple):
     """Context for validating an input literal."""
 
     static: bool
+    suggestion_budget: SuggestionBudget
     on_error: OnErrorCB
     variables: VariableValues | None
     fragment_variable_values: FragmentVariableValues | None
@@ -368,13 +422,17 @@ def validate_input_literal_impl(
     type_: GraphQLInputType,
     hide_suggestions: bool,
     path: Path | None,
-) -> None:
+) -> bool:
+    """Validate the input literal and return whether it is null or coerces to null.
+
+    A OneOf Input Object checks the result for null after counting the fields.
+    """
     if isinstance(value_node, VariableNode):
         if context.static:
             # If no variable values are provided, this is being validated
             # statically, and cannot yet produce any validation errors for
             # variables.
-            return
+            return False
         scoped_variable_values = get_scoped_variable_values(context, value_node)
         value = (
             scoped_variable_values.coerced.get(value_node.name.value, Undefined)
@@ -385,22 +443,22 @@ def validate_input_literal_impl(
             if value is Undefined:
                 report_invalid_literal(
                     context.on_error,
-                    f"Expected variable '${value_node.name.value}' provided"
-                    f" to type '{type_}' to provide a runtime value.",
+                    f"Expected variable '${truncate_string(value_node.name.value)}'"
+                    f" provided to type '{type_}' to provide a runtime value.",
                     value_node,
                     path,
                 )
             elif value is None:
                 report_invalid_literal(
                     context.on_error,
-                    f"Expected variable '${value_node.name.value}' provided"
-                    f" to non-null type '{type_}' not to be None.",
+                    f"Expected variable '${truncate_string(value_node.name.value)}'"
+                    f" provided to non-null type '{type_}' not to be None.",
                     value_node,
                     path,
                 )
         # Note: This does no further checking that this variable is correct.
         # This assumes this variable usage has already been validated.
-        return
+        return False
 
     if is_non_null_type(type_):
         if isinstance(value_node, NullValueNode):
@@ -410,14 +468,13 @@ def validate_input_literal_impl(
                 value_node,
                 path,
             )
-            return
-        validate_input_literal_impl(
+            return False
+        return validate_input_literal_impl(
             context, value_node, type_.of_type, hide_suggestions, path
         )
-        return
 
     if isinstance(value_node, NullValueNode):
-        return
+        return True
 
     if is_list_type(type_):
         item_type = type_.of_type
@@ -444,19 +501,22 @@ def validate_input_literal_impl(
                 value_node,
                 path,
             )
-            return
+            return False
 
         field_defs = type_.fields
         field_nodes = {field.name.value: field for field in value_node.fields}
+        printed_value: str | None = None
+        null_field: ObjectFieldNode | None = None
 
         for field_name, field in field_defs.items():
             field_node = field_nodes.get(field_name)
             if field_node is None:
                 if is_required_input_field(field):
+                    printed_value = printed_value or print_for_error(value_node)
                     report_invalid_literal(
                         context.on_error,
                         f"Expected value of type '{type_}' to include required"
-                        f" field '{field_name}', found: {print_for_error(value_node)}.",
+                        f" field '{field_name}', found: {printed_value}.",
                         value_node,
                         path,
                     )
@@ -476,74 +536,72 @@ def validate_input_literal_impl(
                         if value is Undefined:
                             report_invalid_literal(
                                 context.on_error,
-                                f"Expected variable '${variable_name}' provided"
-                                f" to field '{field_name}' for OneOf Input Object"
-                                f" type '{type_}' to provide a runtime value.",
+                                f"Expected variable '${truncate_string(variable_name)}'"
+                                f" provided to field '{field_name}' for OneOf"
+                                f" Input Object type '{type_}'"
+                                " to provide a runtime value.",
                                 value_node,
                                 path,
                             )
                         elif value is None:
                             report_invalid_literal(
                                 context.on_error,
-                                f"Expected variable '${variable_name}' provided"
-                                f" to field '{field_name}' for OneOf Input Object"
-                                f" type '{type_}' not to be None.",
+                                f"Expected variable '${truncate_string(variable_name)}'"
+                                f" provided to field '{field_name}' for OneOf"
+                                f" Input Object type '{type_}' not to be None.",
                                 value_node,
                                 path,
                             )
                     elif value is Undefined and not is_required_input_field(field):
                         continue
 
-                validate_input_literal_impl(
+                if validate_input_literal_impl(
                     context,
                     field_value_node,
                     field.type,
                     hide_suggestions,
                     Path(path, field_name, type_.name),
-                )
+                ):
+                    null_field = field_node
 
-        fields = value_node.fields
-        known_fields: list[ObjectFieldNode] = []
+        provided_field_count = 0
         # Ensure every provided field is defined.
-        for field_node in fields:
+        for field_node in value_node.fields:
             field_name = field_node.name.value
             if field_name not in field_defs:
-                suggestion = (
-                    ""
-                    if hide_suggestions
-                    else did_you_mean(suggestion_list(field_name, list(field_defs)))
+                suggestion = suggest_input_field(
+                    field_defs, field_name, hide_suggestions, context.suggestion_budget
                 )
+                printed_value = printed_value or print_for_error(value_node)
                 report_invalid_literal(
                     context.on_error,
                     f"Expected value of type '{type_}' not to include unknown"
-                    f" field '{field_name}'"
+                    f" field '{truncate_string(field_name)}'"
                     + (f".{suggestion} Found" if suggestion else ", found")
-                    + f": {print_for_error(value_node)}.",
+                    + f": {printed_value}.",
                     field_node,
                     path,
                 )
             else:
-                known_fields.append(field_node)
+                provided_field_count += 1
 
         if type_.is_one_of:
-            is_not_exactly_one_field = len(known_fields) != 1
-            if is_not_exactly_one_field:
+            if provided_field_count != 1:
                 report_invalid_literal(
                     context.on_error,
                     get_one_of_input_object_error_message(type_),
                     value_node,
                     path,
                 )
-                return
-
-            field_value_node = known_fields[0].value
-            if isinstance(field_value_node, NullValueNode):
-                field_name = known_fields[0].name.value
+            elif null_field and (
+                not context.static or is_const_value_node(null_field.value)
+            ):
+                null_node = null_field.value
                 report_invalid_literal(
                     context.on_error,
                     get_one_of_input_object_error_message(type_),
-                    value_node,
-                    Path(path, field_name, None),
+                    value_node if isinstance(null_node, NullValueNode) else null_node,
+                    Path(path, null_field.name.value, type_.name),
                 )
     else:
         leaf_type = assert_leaf_type(type_)
@@ -558,42 +616,41 @@ def validate_input_literal_impl(
         variables = context.variables
         fragment_variable_values = context.fragment_variable_values
         try:
-            # Note: only enum types accept ``hide_suggestions``, since scalar
-            # ``coerce_input_literal``/``parse_literal`` functions are
-            # user-provided with a fixed signature.
-            if is_enum_type(leaf_type):
-                result = leaf_type.coerce_input_literal(
-                    replace_variables(value_node, variables, fragment_variable_values),
-                    hide_suggestions,
-                )
-            elif leaf_type.coerce_input_literal is not None:
-                result = leaf_type.coerce_input_literal(
-                    replace_variables(value_node, variables, fragment_variable_values)
-                )
-            else:
+            coerce: Any = leaf_type.coerce_input_literal
+            if coerce is None:
                 result = leaf_type.parse_literal(
                     value_node, variables.coerced if variables else None
                 )
+            else:
+                literal = replace_variables(
+                    value_node, variables, fragment_variable_values
+                )
+                # The functions of scalars are user-provided with a fixed signature.
+                if is_enum_type(leaf_type):
+                    result = coerce_enum_input(
+                        coerce, literal, hide_suggestions, context.suggestion_budget
+                    )
+                else:
+                    result = coerce(literal)
         except GraphQLError as error:
             context.on_error(error, path.as_list() if path else [])
-            return
+            return False
         except Exception as error:  # noqa: BLE001
             caught_error = error
 
         if result is Undefined:
             report_invalid_literal(
                 context.on_error,
-                f"Expected value of type '{type_}'"
-                + (
-                    f", but encountered error '{caught_error}'; found"
-                    if caught_error is not None
-                    else ", found"
-                )
-                + f": {print_for_error(value_node)}.",
+                get_invalid_scalar_message(
+                    type_, print_for_error(value_node), caught_error
+                ),
                 value_node,
                 path,
                 caught_error,
             )
+        return result is None
+
+    return False
 
 
 def get_scoped_variable_values(
@@ -620,6 +677,25 @@ def report_invalid_literal(
     on_error(
         GraphQLError(message, value_node, original_error=original_error),
         path.as_list() if path else [],
+    )
+
+
+def get_invalid_scalar_message(
+    type_: GraphQLInputType, value: str, caught_error: Exception | None
+) -> str:
+    message: str | None = None
+    if caught_error is not None:
+        # A scalar can raise an exception that cannot be converted to a string.
+        with suppress(Exception):
+            message = str(caught_error)
+    return (
+        f"Expected value of type '{type_}'"
+        + (
+            ", found"
+            if message is None
+            else f", but encountered error '{message}'; found"
+        )
+        + f": {value}."
     )
 
 

@@ -268,7 +268,7 @@ class Assembly:
     def compile(self, bind_args: t.Optional[dict[str, t.Any]] = None, lineno: t.Optional[int] = None) -> CodeType:
         return self.bind(bind_args, lineno=lineno).to_code()
 
-    def _label_ident(self, label: bc.Label) -> str:
+    def _label_ident(self, label: t.Union[bc.Label, bc.BasicBlock]) -> str:  # port-deviation: a TryBegin target can also be a BasicBlock
         return next(ident for ident, l in self._labels.items() if l is label)  # noqa: E741
 
     def dis(self) -> None:

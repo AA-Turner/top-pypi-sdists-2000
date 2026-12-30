@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import re
 from functools import partial
+from itertools import chain
 from typing import Any
 
 from ...error import GraphQLError
-from ...language import TypeDefinitionNode, TypeExtensionNode
+from ...language import (
+    InputObjectTypeExtensionNode,
+    TypeDefinitionNode,
+    TypeExtensionNode,
+)
 from ...pyutils import did_you_mean, inspect, suggestion_list
 from ...type import (
+    GraphQLOneOfDirective,
     is_enum_type,
     is_input_object_type,
     is_interface_type,
@@ -26,6 +32,7 @@ class PossibleTypeExtensionsRule(SDLValidationRule):
     """Possible type extension
 
     A type extension is only valid if the type is defined and has the same kind.
+    Input object extensions cannot apply the ``@oneOf`` directive.
 
     :param context: The validation context used while checking the document.
 
@@ -80,21 +87,45 @@ class PossibleTypeExtensionsRule(SDLValidationRule):
                     )
                 )
         else:
-            all_type_names = list(self.defined_types)
-            if self.schema:
-                all_type_names.extend(self.schema.type_map)
-            suggested_types = suggestion_list(type_name, all_type_names)
+            suggestion = ""
+            if not self.context.hide_suggestions:
+                suggestion = did_you_mean(
+                    suggestion_list(
+                        type_name,
+                        chain(self.defined_types, schema.type_map if schema else ()),
+                        self.context.suggestion_budget,
+                    )
+                )
             self.report_error(
                 GraphQLError(
                     f"Cannot extend type '{type_name}' because it is not defined."
-                    + did_you_mean(suggested_types),
+                    + suggestion,
                     node.name,
                 )
             )
 
     enter_scalar_type_extension = enter_object_type_extension = check_extension
     enter_interface_type_extension = enter_union_type_extension = check_extension
-    enter_enum_type_extension = enter_input_object_type_extension = check_extension
+    enter_enum_type_extension = check_extension
+
+    def enter_input_object_type_extension(
+        self, node: InputObjectTypeExtensionNode, *_args: Any
+    ) -> None:
+        """Called when entering an input object type extension node.
+
+        :meta private:
+        """
+        self.check_extension(node)
+        for directive in node.directives or ():
+            if directive.name.value == GraphQLOneOfDirective.name:
+                self.report_error(
+                    GraphQLError(
+                        "Directive '@oneOf' cannot be used"
+                        " on an input object type extension.",
+                        directive,
+                    )
+                )
+                break
 
 
 def_kind_to_ext_kind = partial(re.compile("(?<=_type_)definition$").sub, "extension")

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from asyncio import CancelledError, Event, Future, ensure_future, sleep
+from asyncio import CancelledError, Event, Future, ensure_future, sleep, wait_for
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -135,7 +135,253 @@ async def collect_work_run(work: Work) -> tuple[Any, Any, list[Any]]:
     return work_queue.initial_groups, work_queue.initial_streams, events
 
 
+async def close_queue(
+    work_queue: WorkQueue, reason: BaseException | None = None
+) -> None:
+    """Close the work queue and wait until all of its work has been cancelled"""
+    cleanup = work_queue.cancel(reason)
+    if cleanup is not None:
+        await cleanup
+
+
 def describe_work_queue():
+    async def cancels_a_shared_task_when_its_only_registered_group_fails():
+        group = Group(name="group")
+        missing = Group(name="missing")
+
+        async def never() -> Any:
+            await Event().wait()
+
+        def fail() -> Any:
+            raise RuntimeError("group failed")
+
+        on_abort = Spy(lambda _reason: None)
+        shared_task = WorkTask([group, missing], Computation(never, on_abort))
+        await wait_for(
+            collect_work_run(
+                Work(groups=[group], tasks=[shared_task, make_task([group], fail)])
+            ),
+            1,
+        )
+        assert on_abort.call_count == 1
+
+    async def cancels_shared_work_once_when_the_queue_is_closed():
+        groups = [Group(name="first"), Group(name="second")]
+        stream = Stream(FakeStreamQueue())
+
+        async def never() -> Any:
+            await Event().wait()
+
+        slow_tasks = [make_task([group], never) for group in groups]
+        shared_task = make_task(groups, "shared", Work(streams=[stream]))
+        work_queue = WorkQueue(Work(groups=groups, tasks=[shared_task, *slow_tasks]))
+        next_batch = ensure_future(anext(work_queue.events()))
+        for _ in range(3):
+            await sleep(0)
+        assert not next_batch.done()  # the result of the shared task is buffered
+        await wait_for(close_queue(work_queue), 1)
+        with pytest.raises(StopAsyncIteration):
+            await wait_for(next_batch, 1)
+        assert isinstance(stream.queue, FakeStreamQueue)
+        assert stream.queue.aborted_with == [None]
+
+    async def cancels_a_primed_task_discovered_after_its_parent_group_was_removed():
+        parent = Group(name="parent")
+        child = Group(parent, name="child")
+
+        async def never() -> Any:
+            await Event().wait()
+
+        async def clean_up() -> None:
+            await sleep(0)
+            closed.append("closed")
+
+        closed: list[str] = []
+        computation: Computation[Any] = Computation(never, lambda _reason: clean_up())
+        computation.prime()
+
+        work_queue = WorkQueue(
+            Work(groups=[child], tasks=[WorkTask([child], computation)])
+        )
+        assert work_queue.initial_groups == []
+        with pytest.raises(CancelledError):
+            computation.result()
+        await wait_for(close_queue(work_queue), 1)
+        assert closed == ["closed"]
+        assert computation.pending_future is None
+
+    async def keeps_a_stream_lazy_when_the_consumer_pulls_after_abort():
+        class LazyQueue(FakeStreamQueue):
+            async def batches(self) -> AsyncIterator[Sequence[WorkResult]]:
+                raise AssertionError("must not be started")  # pragma: no cover
+                yield
+
+        group = Group()
+        run_spy = Spy(lambda: WorkResult("group"))
+        reason = RuntimeError("delivery cancelled")
+        queue = LazyQueue()
+        work_queue = WorkQueue(
+            Work(
+                groups=[group],
+                tasks=[make_task([group], run_spy)],
+                streams=[Stream(queue)],
+            )
+        )
+        await wait_for(close_queue(work_queue, reason), 1)
+        with pytest.raises(StopAsyncIteration):
+            await wait_for(anext(work_queue.events()), 1)
+        await sleep(0)
+        assert queue.aborted_with == [reason]
+        assert run_spy.call_count == 0
+
+    async def closes_a_buffered_child_stream_when_its_last_group_fails():
+        group = Group()
+        failed: Future[WorkResult] = Future()
+        error = RuntimeError("group failed")
+        closed: list[str] = []
+
+        async def clean_up() -> None:
+            await sleep(0)
+            closed.append("closed")
+
+        child_queue = FakeStreamQueue(on_abort=lambda _reason: clean_up())
+        work_queue = WorkQueue(
+            Work(
+                groups=[group],
+                tasks=[
+                    make_task([group], "ready", Work(streams=[Stream(child_queue)])),
+                    make_task([group], lambda: failed),
+                ],
+            )
+        )
+        next_task = ensure_future(anext(work_queue.events()))
+        await sleep(0)
+        failed.set_exception(error)
+        assert await wait_for(next_task, 1) == [
+            GroupFailureEvent(group, error),
+            WorkQueueTerminationEvent(),
+        ]
+        assert child_queue.aborted_with == [error]
+        await wait_for(close_queue(work_queue), 1)
+        assert closed == ["closed"]
+
+    async def discards_a_completed_task_result_once_when_two_groups_are_cancelled():
+        groups = [Group(name="first"), Group(name="second")]
+        on_abort = Spy(lambda _reason: None)
+        task = WorkTask(groups, Computation(lambda: WorkResult("done"), on_abort))
+        result = task.computation.result()
+        work_queue = WorkQueue(Work(groups=groups, tasks=[task]))
+
+        await wait_for(close_queue(work_queue), 1)
+        assert on_abort.call_count == 1
+        assert task.computation.result() is result
+
+    async def cancels_the_work_of_stream_items_that_have_not_been_handled():
+        async def never() -> Any:
+            await Event().wait()
+
+        abort_task = Spy(lambda _reason: None)
+        task = WorkTask([Group()], Computation(never, abort_task))
+        task.computation.prime()
+        child_queue = FakeStreamQueue()
+        work = Work(tasks=[task], streams=[Stream(child_queue)])
+        first = Group(name="first")
+        stream = stream_from([WorkResult("item", work), WorkResult("other")])
+        work_queue = WorkQueue(
+            Work(groups=[first], tasks=[make_task([first], "first")], streams=[stream])
+        )
+        # the item is delivered, but the events after the first one are not requested
+        await wait_for(anext(work_queue.events()), 1)
+        for _ in range(3):
+            await sleep(0)
+
+        reason = RuntimeError("closed")
+        await wait_for(close_queue(work_queue, reason), 1)
+        assert abort_task.call_count == 1
+        assert child_queue.aborted_with == [reason]
+
+    async def cancels_the_child_after_the_queue_accepts_its_parent_result():
+        group = Group()
+        started = Event()
+
+        async def never() -> Any:
+            started.set()
+            await Event().wait()
+
+        abort_parent = Spy(lambda _reason: None)
+        abort_child = Spy(lambda _reason: None)
+        child = WorkTask([group], Computation(never, abort_child))
+        parent = WorkTask(
+            [group],
+            Computation(
+                lambda: WorkResult("parent", Work(tasks=[child])), abort_parent
+            ),
+        )
+        work_queue = WorkQueue(Work(groups=[group], tasks=[parent]))
+        next_task = ensure_future(anext(work_queue.events()))
+        await wait_for(started.wait(), 1)
+
+        await wait_for(close_queue(work_queue), 1)
+        with pytest.raises(StopAsyncIteration):
+            await wait_for(next_task, 1)
+        assert abort_parent.call_count == 0
+        assert abort_child.call_count == 1
+
+    async def cancels_sibling_tasks_and_streams_when_a_new_task_closes_the_queue():
+        group = Group()
+        stream = Stream(FakeStreamQueue())
+
+        async def never() -> Any:
+            await Event().wait()
+
+        def close() -> Any:
+            # must be done in another task, since this one will be cancelled
+            closing.append(ensure_future(close_queue(work_queue)))
+            return never()
+
+        closing: list[Future[None]] = []
+
+        abort_spy = Spy(lambda _reason: None)
+        sibling = WorkTask([group], Computation(never, abort_spy))
+        sibling.computation.prime()
+        child = make_task([group], close)
+        parent = make_task(
+            [group], "parent", Work(tasks=[child, sibling], streams=[stream])
+        )
+        work_queue = WorkQueue(Work(groups=[group], tasks=[parent]))
+
+        with pytest.raises(StopAsyncIteration):
+            await wait_for(anext(work_queue.events()), 1)
+        await wait_for(closing[0], 1)
+        assert abort_spy.call_count == 1
+        assert isinstance(stream.queue, FakeStreamQueue)
+        assert stream.queue.aborted_with == [None]
+
+    async def closes_a_sibling_stream_when_a_newly_released_group_cancels():
+        root = Group(name="root")
+        group = Group(root)
+        stream = Stream(FakeStreamQueue(never_stops=True))
+
+        def close() -> Any:
+            closing.append(ensure_future(close_queue(work_queue)))
+            return Event().wait()
+
+        closing: list[Future[None]] = []
+
+        child = make_task([group], close)
+        parent = make_task(
+            [root], "parent", Work(groups=[group], tasks=[child], streams=[stream])
+        )
+        work_queue = WorkQueue(Work(groups=[root], tasks=[parent]))
+        events = work_queue.events()
+
+        await wait_for(anext(events), 1)
+        with pytest.raises(StopAsyncIteration):
+            await wait_for(anext(events), 1)
+        await wait_for(closing[0], 1)
+        assert isinstance(stream.queue, FakeStreamQueue)
+        assert stream.queue.aborted_with == [None]
+
     async def runs_parent_and_child_groups_sequentially():
         root = Group(name="root")
         child = Group(root, name="child")
@@ -1155,7 +1401,7 @@ def describe_work_queue():
             StreamValuesEvent(root_stream, [1], [], []),
         ]
 
-        cancelled = ensure_future(work_queue.cancel())
+        cancelled = ensure_future(close_queue(work_queue))
         await sleep(0)
         assert child_task_cancelled is True
         assert child_stream_cancelled is True
@@ -1203,7 +1449,7 @@ def describe_work_queue():
         iterator = work_queue.events()
         await anext(iterator)
 
-        await work_queue.cancel(abort_reason)
+        await close_queue(work_queue, abort_reason)
 
         assert child_task_cancel_reasons == [abort_reason]
         assert child_stream_cancel_reasons == [abort_reason]
@@ -1227,7 +1473,7 @@ def describe_work_queue():
 
         consumer = ensure_future(consume())
         await sleep(0)  # park the consumer on the event channel
-        await work_queue.cancel()
+        await close_queue(work_queue)
         await consumer  # the stop sentinel ends the iteration
 
         assert events == []
@@ -1251,7 +1497,7 @@ def describe_work_queue():
         iterator = work_queue.events()
         consumer = ensure_future(anext(iterator))
         await sleep(0)
-        await work_queue.cancel()
+        await close_queue(work_queue)
         with pytest.raises(StopAsyncIteration):
             await consumer
 

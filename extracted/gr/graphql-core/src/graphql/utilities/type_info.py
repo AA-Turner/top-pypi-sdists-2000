@@ -146,6 +146,7 @@ class TypeInfo:
         self._field_def_stack: list[GraphQLField | None] = []
         self._default_value_stack: list[Any] = []
         self._directive: GraphQLDirective | None = None
+        self._in_directive = False
         self._argument: GraphQLArgument | None = None
         self._enum_value: GraphQLEnumValue | None = None
         self._fragment_signatures_by_name: FragmentSignatureByNameFn = (
@@ -613,6 +614,7 @@ class TypeInfo:
         :meta private:
         """
         self._directive = self._schema.get_directive(node.name.value)
+        self._in_directive = True
 
     def enter_operation_definition(self, node: OperationDefinitionNode) -> None:
         """Update this TypeInfo instance for an entered operation definition node.
@@ -667,11 +669,11 @@ class TypeInfo:
         )
         self._fragment_argument = arg_def
         arg_type = type_from_ast(self._schema, arg_def.type) if arg_def else None
-        # Fragment arguments have a variable default but no location default;
-        # push Undefined so get_default_value() reports "no default" here and the
-        # leave handler's default-value pop stays balanced (unlike GraphQL.js,
-        # which relies on an empty-stack read returning undefined).
-        self._default_value_stack.append(Undefined)
+        # An absent default value is None in the AST, but Undefined on this stack.
+        default_value = arg_def.default_value if arg_def else None
+        self._default_value_stack.append(
+            Undefined if default_value is None else default_value
+        )
         self._input_type_stack.append(arg_type if is_input_type(arg_type) else None)
 
     def enter_argument(self, node: ArgumentNode) -> None:
@@ -679,7 +681,10 @@ class TypeInfo:
 
         :meta private:
         """
-        field_or_directive = self.get_directive() or self.get_field_def()
+        # The directive is also None for an unknown directive.
+        field_or_directive = (
+            self.get_directive() if self._in_directive else self.get_field_def()
+        )
         if field_or_directive:
             arg_def = field_or_directive.args.get(node.name.value)
             arg_type = arg_def.type if arg_def else None
@@ -772,6 +777,7 @@ class TypeInfo:
         :meta private:
         """
         self._directive = None
+        self._in_directive = False
 
     def leave_operation_definition(self) -> None:
         """Update this TypeInfo instance for a left operation or (inline) fragment.

@@ -8,6 +8,7 @@ from pipenv import environments
 from pipenv.cli.options import (
     apply_default_categories,
     apply_env_vars,
+    apply_extra_categories,
     build_parser,
     build_state,
 )
@@ -76,6 +77,7 @@ def cmd_install(args, state):
     if state.installstate.all_categories:
         state.installstate.categories = state.project.pipfile.get_package_categories()
     else:
+        apply_extra_categories(args, state)
         apply_default_categories(args, state)
 
     ctx = RoutineContext.from_cli(
@@ -193,6 +195,8 @@ def cmd_uninstall(args, state):
     from pipenv.routines.context import RoutineContext
     from pipenv.routines.uninstall import do_uninstall
 
+    apply_extra_categories(args, state)
+
     # --dev means "operate on dev-packages"; translate it to a category so that
     # do_uninstall looks in the right Pipfile section.
     if getattr(args, "dev", None) and not state.installstate.categories:
@@ -208,6 +212,7 @@ def cmd_uninstall(args, state):
         # install_policy
         pre=state.installstate.pre,
         lock=False,
+        skip_lock=state.installstate.skip_lock,
         # package_selection
         packages=state.installstate.packages,
         editable_packages=state.installstate.editables,
@@ -494,6 +499,7 @@ def cmd_sync(args, state):
     if state.installstate.all_categories:
         state.installstate.categories = state.project.pipfile.get_package_categories()
     else:
+        apply_extra_categories(args, state)
         apply_default_categories(args, state)
 
     ctx = RoutineContext.from_cli(
@@ -713,6 +719,7 @@ def cmd_pylock(args, state):
                 lockfile_path=project.lockfile.location,
                 pylock_path=output_path,
                 dev_groups=groups,
+                record_attestation_identities=project.settings.record_attestation_identities,
             )
             pylock_file.write()
             console.print(

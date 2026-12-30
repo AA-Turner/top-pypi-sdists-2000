@@ -1,8 +1,15 @@
+from asyncio import Event, get_running_loop, wait_for
 from inspect import isasyncgen
 
 import pytest
 
-from graphql.execution import Executor, execute, subscribe
+from graphql.execution import (
+    Executor,
+    execute,
+    execute_sync,
+    experimental_execute_incrementally,
+    subscribe,
+)
 from graphql.language import parse
 from graphql.type import GraphQLField, GraphQLObjectType, GraphQLSchema, GraphQLString
 
@@ -68,6 +75,59 @@ def describe_customize_execution():
             {"foo": "barbar"},
             None,
         )
+
+    def uses_a_custom_executor_class_for_incremental_execution():
+        query = parse("{ foo }")
+
+        schema = GraphQLSchema(
+            GraphQLObjectType(
+                "Query",
+                {"foo": GraphQLField(GraphQLString, resolve=lambda *_args: "bar")},
+            )
+        )
+
+        class TestExecutor(Executor):
+            def __init__(self, *args, **kwargs):
+                assert kwargs.pop("custom_arg", None) == "baz"
+                super().__init__(*args, **kwargs)
+
+        assert experimental_execute_incrementally(
+            schema,
+            query,
+            executor_class=TestExecutor,
+            custom_arg="baz",
+        ) == (
+            {"foo": "bar"},
+            None,
+        )
+
+    async def uses_a_custom_executor_class_for_synchronous_execution():
+        schema = GraphQLSchema(
+            GraphQLObjectType("Query", {"foo": GraphQLField(GraphQLString)})
+        )
+        cleaned_up = Event()
+
+        class TestExecutor(Executor):
+            async def abort(self, reason=None):
+                assert str(reason).endswith("failed to complete synchronously.")
+                cleaned_up.set()
+
+        assert execute_sync(
+            schema, parse("{ foo }"), {"foo": "bar"}, executor_class=TestExecutor
+        ) == ({"foo": "bar"}, None)
+
+        future = get_running_loop().create_future()
+        with pytest.raises(RuntimeError, match="failed to complete synchronously"):
+            execute_sync(
+                schema,
+                parse("{ foo }"),
+                {"foo": future},
+                executor_class=TestExecutor,
+                check_sync=True,
+            )
+        await wait_for(cleaned_up.wait(), 1)
+        # only coroutines are closed, not other awaitables that are already running
+        assert not future.cancelled()
 
 
 def describe_customize_subscription():

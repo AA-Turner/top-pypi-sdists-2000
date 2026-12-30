@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from ..language import (
@@ -14,7 +15,7 @@ from ..language import (
     OperationDefinitionNode,
     SelectionSetNode,
 )
-from ..pyutils import RefSet
+from ..pyutils import RefSet, SuggestionBudget
 from ..type import (
     GraphQLDeferDirective,
     GraphQLIncludeDirective,
@@ -50,12 +51,69 @@ __all__ = [
 ]
 
 
-class DeferUsage(NamedTuple):
-    """An optionally labelled linked list of defer usages."""
+# The maximum number of delivery groups per response key, including the current payload
+# when it selects the key. If this is exceeded, all new defers are executed inline.
+MAX_GROUPS_PER_FIELD = 100
+
+# When distinct deferred visits to one named fragment exceed this limit, all new defers
+# at this response position are executed inline.
+MAX_DEFERRED_VISITS_PER_FRAGMENT = 100
+
+
+class DeferUsage:
+    """An optionally labelled linked list of defer usages.
+
+    Compared and hashed by identity. For internal use only.
+    """
+
+    __slots__ = "depth", "directive_node", "jump", "label", "parent_defer_usage"
 
     directive_node: DirectiveNode
     label: str | None
     parent_defer_usage: DeferUsage | None
+
+    depth: int
+    """The number of nested defers including this one.
+
+    Only a shallower defer can be an ancestor of another defer on the same field.
+    """
+
+    jump: DeferUsage | None
+    """An ancestor used to skip parents when looking up the one at a given depth."""
+
+    def __init__(
+        self,
+        directive_node: DirectiveNode,
+        label: str | None = None,
+        parent_defer_usage: DeferUsage | None = None,
+    ) -> None:
+        self.directive_node = directive_node
+        self.label = label
+        self.parent_defer_usage = parent = parent_defer_usage
+        if parent is None:
+            self.depth = 1
+            self.jump = None
+            return
+        self.depth = parent.depth + 1
+        # Skew binary gives us binary lifting's logarithmic ancestor lookup with
+        # one jump per defer. If the parent's first two jumps have equal length,
+        # merge them with the new parent edge. Otherwise use the parent edge alone.
+        # Only the shortest length can repeat, so one merge suffices and building
+        # all jumps takes linear time.
+        # https://en.wikipedia.org/wiki/Skew_binary_number_system
+        parent_jump = parent.jump
+        next_jump = parent_jump and parent_jump.jump
+        self.jump = (
+            next_jump
+            if parent_jump
+            and next_jump
+            and parent.depth - parent_jump.depth == parent_jump.depth - next_jump.depth
+            else parent
+        )
+
+    def __repr__(self) -> str:
+        label = "" if self.label is None else f"label={self.label!r}, "
+        return f"{self.__class__.__name__}({label}depth={self.depth})"
 
 
 class FieldDetails(NamedTuple):
@@ -64,6 +122,7 @@ class FieldDetails(NamedTuple):
     node: FieldNode
     defer_usage: DeferUsage | None
     fragment_variable_values: FragmentVariableValues | None = None
+    """Variables in scope for this field's arguments and directives."""
 
 
 class FragmentDetails(NamedTuple):
@@ -79,7 +138,8 @@ GroupedFieldSet: TypeAlias = dict[str, FieldDetailsList]
 VisitedFragmentNames: TypeAlias = dict[str, RefSet[DirectiveNode | None]]
 
 
-class CollectFieldsContext(NamedTuple):
+@dataclass(slots=True)
+class CollectFieldsContext:
     """Context for collecting fields."""
 
     schema: GraphQLSchema
@@ -90,8 +150,10 @@ class CollectFieldsContext(NamedTuple):
     visited_fragment_names: VisitedFragmentNames
     hide_suggestions: bool
     forbidden_directive_instances: list[DirectiveNode]
-    forbid_skip_and_include: bool
+    for_subscription_validation: bool
     on_selection_set: Callable[[SelectionSetNode], None] | None = None
+    suggestion_budget: SuggestionBudget | None = None
+    inline_new_defers: bool = False
 
 
 class CollectedFields(NamedTuple):
@@ -109,8 +171,9 @@ def collect_fields(
     runtime_type: GraphQLObjectType,
     operation: OperationDefinitionNode,
     hide_suggestions: bool = False,
-    forbid_skip_and_include: bool = False,
+    for_subscription_validation: bool = False,
     on_selection_set: Callable[[SelectionSetNode], None] | None = None,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> CollectedFields:
     """Collect fields.
 
@@ -133,15 +196,20 @@ def collect_fields(
         {},
         hide_suggestions,
         [],
-        forbid_skip_and_include,
+        for_subscription_validation,
         on_selection_set,
+        SuggestionBudget() if suggestion_budget is None else suggestion_budget,
     )
 
     visit_selection_sets(
         context, operation.selection_set, grouped_field_set, new_defer_usages
     )
     return CollectedFields(
-        grouped_field_set, new_defer_usages, context.forbidden_directive_instances
+        grouped_field_set,
+        finish_defer_usages(
+            grouped_field_set, new_defer_usages, context.inline_new_defers
+        ),
+        context.forbidden_directive_instances,
     )
 
 
@@ -153,6 +221,7 @@ def collect_subfields(
     return_type: GraphQLObjectType,
     field_details_list: FieldDetailsList,
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> CollectedFields:
     """Collect subfields.
 
@@ -175,6 +244,8 @@ def collect_subfields(
         hide_suggestions,
         [],
         False,
+        None,
+        SuggestionBudget() if suggestion_budget is None else suggestion_budget,
     )
     sub_grouped_field_set: dict[str, list[FieldDetails]] = defaultdict(list)
     new_defer_usages: list[DeferUsage] = []
@@ -189,10 +260,15 @@ def collect_subfields(
                 new_defer_usages,
                 field_detail.defer_usage,
                 field_detail.fragment_variable_values,
+                field_detail.defer_usage,
             )
 
     return CollectedFields(
-        sub_grouped_field_set, new_defer_usages, context.forbidden_directive_instances
+        sub_grouped_field_set,
+        finish_defer_usages(
+            sub_grouped_field_set, new_defer_usages, context.inline_new_defers
+        ),
+        context.forbidden_directive_instances,
     )
 
 
@@ -203,26 +279,20 @@ def visit_selection_sets(
     new_defer_usages: list[DeferUsage],
     defer_usage: DeferUsage | None = None,
     fragment_variable_values: FragmentVariableValues | None = None,
+    inherited_defer_usage: DeferUsage | None = None,
 ) -> None:
     """Collect the fields of a selection set and the selection sets it contains.
 
+    The inherited defer usage is the one with which the parent field was selected.
+
     For internal use only.
     """
-    (
-        schema,
-        fragments,
-        variable_values,
-        _operation,
-        runtime_type,
-        visited_fragment_names,
-        hide_suggestions,
-        _forbidden_directive_instances,
-        _forbid_skip_and_include,
-        on_selection_set,
-    ) = context
+    schema = context.schema
+    variable_values = context.variable_values
+    runtime_type = context.runtime_type
 
-    if on_selection_set:
-        on_selection_set(selection_set)
+    if context.on_selection_set:
+        context.on_selection_set(selection_set)
 
     for selection in selection_set.selections:
         if isinstance(selection, FieldNode):
@@ -241,31 +311,23 @@ def visit_selection_sets(
                 continue
 
             new_defer_usage = get_defer_usage(
-                variable_values,
+                context,
                 fragment_variable_values,
                 selection,
                 defer_usage,
             )
 
-            if new_defer_usage is None:
-                visit_selection_sets(
-                    context,
-                    selection.selection_set,
-                    grouped_field_set,
-                    new_defer_usages,
-                    defer_usage,
-                    fragment_variable_values,
-                )
-            else:
+            if new_defer_usage is not None:
                 new_defer_usages.append(new_defer_usage)
-                visit_selection_sets(
-                    context,
-                    selection.selection_set,
-                    grouped_field_set,
-                    new_defer_usages,
-                    new_defer_usage,
-                    fragment_variable_values,
-                )
+            visit_selection_sets(
+                context,
+                selection.selection_set,
+                grouped_field_set,
+                new_defer_usages,
+                defer_usage if new_defer_usage is None else new_defer_usage,
+                fragment_variable_values,
+                inherited_defer_usage,
+            )
         elif isinstance(selection, FragmentSpreadNode):  # pragma: no branch
             frag_name = selection.name.value
 
@@ -274,39 +336,49 @@ def visit_selection_sets(
             ):
                 continue
 
-            fragment = fragments.get(frag_name)
+            fragment = context.fragments.get(frag_name)
             if fragment is None or not does_fragment_condition_match(
                 schema, fragment.definition, runtime_type
             ):
                 continue
 
             new_defer_usage = get_defer_usage(
-                variable_values,
+                context,
                 fragment_variable_values,
                 selection,
                 defer_usage,
             )
 
-            maybe_new_defer_usage = (
+            fragment_defer_usage = (
                 defer_usage if new_defer_usage is None else new_defer_usage
             )
+            visited_fragment_names = context.visited_fragment_names
             visited_defer_set = visited_fragment_names.get(frag_name)
             if visited_defer_set is None:
                 visited_defer_set = visited_fragment_names[frag_name] = RefSet()
 
-            if None in visited_defer_set or (
-                maybe_new_defer_usage is not None
-                and maybe_new_defer_usage.directive_node in visited_defer_set
+            if None in visited_defer_set:
+                continue
+            if (
+                fragment_defer_usage is not None
+                and len(visited_defer_set) >= MAX_DEFERRED_VISITS_PER_FRAGMENT
+                and fragment_defer_usage.directive_node not in visited_defer_set
+            ):
+                context.inline_new_defers = True
+            if context.inline_new_defers:
+                fragment_defer_usage = inherited_defer_usage
+            if (
+                fragment_defer_usage is not None
+                and fragment_defer_usage.directive_node in visited_defer_set
             ):
                 continue
-
-            if new_defer_usage is not None:
+            if new_defer_usage is not None and fragment_defer_usage is new_defer_usage:
                 new_defer_usages.append(new_defer_usage)
 
             visited_defer_set.add(
                 None
-                if maybe_new_defer_usage is None
-                else maybe_new_defer_usage.directive_node
+                if fragment_defer_usage is None
+                else fragment_defer_usage.directive_node
             )
 
             fragment_variable_signatures = fragment.variable_signatures
@@ -317,7 +389,8 @@ def visit_selection_sets(
                     fragment_variable_signatures,
                     variable_values,
                     fragment_variable_values,
-                    hide_suggestions,
+                    context.hide_suggestions,
+                    context.suggestion_budget,
                 )
 
             visit_selection_sets(
@@ -325,13 +398,58 @@ def visit_selection_sets(
                 fragment.definition.selection_set,
                 grouped_field_set,
                 new_defer_usages,
-                maybe_new_defer_usage,
+                fragment_defer_usage,
                 new_fragment_variable_values,
+                inherited_defer_usage,
             )
 
 
+def finish_defer_usages(
+    grouped_field_set: GroupedFieldSet,
+    new_defer_usages: list[DeferUsage],
+    inline_new_defers: bool = False,
+) -> list[DeferUsage]:
+    """Get the defer usages for which delivery groups shall be created.
+
+    New groups have not been announced yet. If a field exceeds its group limit or a
+    fragment exceeds its visit limit, deliver all selections at this position under
+    their inherited defers. Collections for child objects make their own decisions.
+    """
+    if not new_defer_usages or not (
+        inline_new_defers or has_excess_groups(grouped_field_set)
+    ):
+        return new_defer_usages
+
+    # A defer and its parent can both be new at this object. Inlining both moves their
+    # fields to the nearest ancestor from before this collection, if any. Parents come
+    # first, so we find that ancestor once per defer instead of walking the same chain
+    # for every field.
+    old_parents: dict[DeferUsage | None, DeferUsage | None] = {}
+    for defer_usage in new_defer_usages:
+        parent = defer_usage.parent_defer_usage
+        old_parents[defer_usage] = old_parents.get(parent, parent)
+    for field_details_list in grouped_field_set.values():
+        for index, field_details in enumerate(field_details_list):
+            old_usage = field_details.defer_usage
+            if old_usage in old_parents:
+                field_details_list[index] = field_details._replace(
+                    defer_usage=old_parents[old_usage]
+                )
+    return []
+
+
+def has_excess_groups(grouped_field_set: GroupedFieldSet) -> bool:
+    """Check whether a field belongs to more delivery groups than allowed."""
+    return any(
+        len(field_details_list) > MAX_GROUPS_PER_FIELD
+        and len({field_details.defer_usage for field_details in field_details_list})
+        > MAX_GROUPS_PER_FIELD
+        for field_details_list in grouped_field_set.values()
+    )
+
+
 def get_defer_usage(
-    variable_values: VariableValues,
+    context: CollectFieldsContext,
     fragment_variable_values: FragmentVariableValues | None,
     node: FragmentSpreadNode | InlineFragmentNode,
     parent_defer_usage: DeferUsage | None,
@@ -342,6 +460,11 @@ def get_defer_usage(
     deferred based on the experimental flag, defer directive present and
     not disabled by the "if" argument.
     """
+    # Subscription validation only needs the root fields. Other rules validate
+    # directive arguments, which may not be valid for execution yet.
+    if context.for_subscription_validation:
+        return None
+
     defer_name = GraphQLDeferDirective.name
     directive_node = next(
         (
@@ -358,11 +481,11 @@ def get_defer_usage(
     defer = get_argument_values(
         GraphQLDeferDirective,
         directive_node,
-        variable_values,
+        context.variable_values,
         fragment_variable_values,
     )
 
-    if defer.get("if") is False:
+    if defer.get("if") is False or context.inline_new_defers:
         return None
 
     return DeferUsage(directive_node, defer.get("label"), parent_defer_usage)
@@ -391,7 +514,7 @@ def should_include_node(
         if node.directives
         else None
     )
-    if skip_directive_node and context.forbid_skip_and_include:
+    if skip_directive_node and context.for_subscription_validation:
         context.forbidden_directive_instances.append(skip_directive_node)
         return False
     skip = (
@@ -420,7 +543,7 @@ def should_include_node(
         if node.directives
         else None
     )
-    if include_directive_node and context.forbid_skip_and_include:
+    if include_directive_node and context.for_subscription_validation:
         context.forbidden_directive_instances.append(include_directive_node)
         return False
     include = (

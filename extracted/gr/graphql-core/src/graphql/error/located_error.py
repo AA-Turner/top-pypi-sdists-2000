@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterator
 from contextlib import suppress
-from typing import TYPE_CHECKING
+from itertools import islice
+from typing import TYPE_CHECKING, Any
 
 from ..language.source import Source, is_source
 from ..pyutils import inspect
 from .graphql_error import GraphQLError
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
-
     from ..language.ast import Node
 
 __all__ = ["located_error"]
 
 suppress_attribute_error = suppress(AttributeError)
+
+# The maximum number of nodes in a located error. The same field can be selected many
+# times, and it can fail for many items of a list. Therefore, only
+# the first nodes are used.
+MAX_ERROR_NODES = 10
 
 
 def located_error(
@@ -31,7 +36,8 @@ def located_error(
     responsible for the original Exception.
 
     :param original_error: The original error value to wrap.
-    :param nodes: The AST nodes associated with the error.
+    :param nodes: The AST nodes associated with the error. Only the first 10 nodes are
+        used. This also holds for the nodes of the original error.
     :param path: The response path associated with the error.
     :returns: The GraphQL error.
 
@@ -53,21 +59,57 @@ def located_error(
     # other contexts.
     if isinstance(original_error, GraphQLError) and original_error.path is not None:
         return original_error
-    try:
-        message = str(original_error.message)  # type: ignore
-    except AttributeError:
-        message = str(original_error)
+    message = get_error_message(original_error)
     try:
         source = original_error.source  # type: ignore
         if not is_source(source):
             source = Source(source) if isinstance(source, str) else None
     except AttributeError:
         source = None
-    try:
-        positions = original_error.positions  # type: ignore
-    except AttributeError:
-        positions = None
-
     with suppress_attribute_error:
         nodes = original_error.nodes or nodes  # type: ignore
-    return GraphQLError(message, nodes, source, positions, path, original_error)
+    return GraphQLError(
+        message,
+        limit_error_nodes(nodes),
+        source,
+        get_error_positions(original_error),
+        path,
+        original_error,
+    )
+
+
+def limit_error_nodes(nodes: Any) -> Any:
+    """Limit the given nodes or positions of an error to the maximum number."""
+    if nodes is None or (
+        isinstance(nodes, (list, tuple)) and len(nodes) <= MAX_ERROR_NODES
+    ):
+        return nodes  # this is the common case, check it cheaply first
+    if isinstance(nodes, Collection) and len(nodes) > MAX_ERROR_NODES:
+        return [*islice(nodes, MAX_ERROR_NODES)]
+    return nodes
+
+
+def get_error_positions(error: Exception) -> Any:
+    """Get the positions of an arbitrary exception, limited to the maximum number.
+
+    Exceptions of an application can have a different attribute with this name.
+    """
+    positions = getattr(error, "positions", None)
+    if positions is None or isinstance(error, GraphQLError):
+        return limit_error_nodes(positions)
+    if isinstance(positions, (Collection, Iterator)):
+        positions = [*islice(positions, MAX_ERROR_NODES)]
+        if all(isinstance(position, int) for position in positions):
+            return positions
+    return None
+
+
+def get_error_message(error: Exception) -> str:
+    """Get the message of an arbitrary exception, even if it cannot be formatted."""
+    try:
+        try:
+            return str(error.message)  # type: ignore
+        except AttributeError:
+            return str(error)
+    except Exception:  # noqa: BLE001
+        return f"Unexpected error value: {inspect(error)}"

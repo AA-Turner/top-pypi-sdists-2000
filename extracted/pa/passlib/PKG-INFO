@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: passlib
-Version: 1.9.6
+Version: 1.10.0
 Summary: Comprehensive password hashing framework supporting over 30 schemes
 Project-URL: Homepage, https://github.com/notypecheck/passlib
 Project-URL: Repository, https://github.com/notypecheck/passlib

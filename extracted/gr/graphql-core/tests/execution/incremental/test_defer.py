@@ -227,6 +227,141 @@ def modified_args(args: dict[str, Any], **modifications: Any) -> dict[str, Any]:
 def describe_execute_defer_directive():
     """Execute: Defer Directive"""
 
+    async def delivers_new_defers_inline_above_the_group_limit():
+        """Delivers new defers inline above the limit and keeps defers on list items"""
+        group = "... @defer(if: $deferHere) { id } "
+
+        def get_document(defer_here: bool) -> DocumentNode:
+            return parse(
+                f"""
+                query ($deferHere: Boolean! = {str(defer_here).lower()}) {{
+                  ... @defer(label: "outer") {{
+                    hero {{
+                      {group * 100}
+                      ... @defer(label: "overflow", if: $deferHere) {{
+                        id
+                        ... @defer(label: "nested", if: $deferHere) {{ inner: id }}
+                        friends @stream(initialCount: 1) {{
+                          id
+                          ... @defer(label: "inside") {{ name }}
+                        }}
+                      }}
+                      ... @defer(label: "other", if: $deferHere) {{ other: id }}
+                    }}
+                  }}
+                }}
+                """
+            )
+
+        result = await complete(get_document(True))
+        assert result == await complete(get_document(False))
+        labels = {
+            pending.get("label")
+            for part in result
+            for pending in part.get("pending", ())
+        }
+        assert {"outer", "inside"} <= labels
+        assert "other" not in labels
+
+    async def keeps_the_outer_defer_when_a_fragment_exceeds_its_visit_limit():
+        document = parse(
+            f"""
+            {{
+              hero {{ id }}
+              ... @defer(label: "outer") {{
+                hero {{ ...Details }}
+              }}
+            }}
+            fragment Details on Hero {{
+              {"...Name @defer " * 101}
+            }}
+            fragment Name on Hero {{ name }}
+            """
+        )
+        assert await complete(document) == [
+            {
+                "data": {"hero": {"id": "1"}},
+                "pending": [{"id": "0", "path": [], "label": "outer"}],
+                "hasNext": True,
+            },
+            {
+                "incremental": [
+                    {"id": "0", "data": {"name": "Luke"}, "subPath": ["hero"]}
+                ],
+                "completed": [{"id": "0"}],
+                "hasNext": False,
+            },
+        ]
+
+    async def counts_each_defer_once_per_field_and_preserves_disjoint_defers():
+        groups = [
+            f'... @defer(label: "group{i}")'
+            f" {{ alias{i}: id {'name name' if i < 100 else ''} }}"
+            for i in range(101)
+        ]
+        result = await complete(parse(f"{{ hero {{ {' '.join(groups)} }} }}"))
+        assert result[0] == {
+            "data": {"hero": {}},
+            "pending": [
+                {"id": str(i), "path": ["hero"], "label": f"group{i}"}
+                for i in range(101)
+            ],
+            "hasNext": True,
+        }
+
+    async def recognizes_a_later_ancestor_and_retains_a_shallower_unrelated_defer():
+        document = parse(
+            """
+            {
+              hero {
+                ... @defer {
+                  ... @defer(label: "outer") {
+                    ... @defer {
+                      ... @defer { name }
+                    }
+                    name
+                  }
+                }
+                ... @defer(label: "sibling") { name }
+              }
+            }
+            """
+        )
+        assert await complete(document) == [
+            {
+                "data": {"hero": {}},
+                "pending": [
+                    {"id": "0", "path": ["hero"], "label": "outer"},
+                    {"id": "1", "path": ["hero"], "label": "sibling"},
+                ],
+                "hasNext": True,
+            },
+            {
+                "incremental": [{"id": "0", "data": {"name": "Luke"}}],
+                "completed": [{"id": "0"}, {"id": "1"}],
+                "hasNext": False,
+            },
+        ]
+
+    async def executes_deferred_groups_early_after_a_synchronous_initial_result():
+        started = Event()
+
+        def name(_info):
+            started.set()
+            return "Luke"
+
+        result = experimental_execute_incrementally(
+            schema,
+            parse("{ hero { id ... @defer { name } } }"),
+            {"hero": {"id": 1, "name": name}},
+            enable_early_execution=True,
+        )
+        assert isinstance(result, ExperimentalIncrementalExecutionResults)
+        assert not started.is_set()
+        await sleep(0)
+        assert started.is_set()
+        await result.subsequent_results.aclose()
+
     def can_format_and_print_pending_result():
         """Can format and print a PendingResult"""
         result = PendingResult("foo", [])
@@ -2810,10 +2945,7 @@ def describe_execute_defer_directive():
         with pytest.raises(StopAsyncIteration):
             await anext(iterator)
 
-    @pytest.mark.parametrize("reject_late", [False, True])
-    async def ignores_late_shared_outcomes_after_a_fragment_and_descendants_fail(
-        reject_late,
-    ):
+    async def ignores_late_shared_outcomes_after_a_fragment_and_descendants_fail():
         """Ignores late shared outcomes after a fragment and its descendants fail"""
         test_schema = build_schema(
             """
@@ -2933,11 +3065,11 @@ def describe_execute_defer_directive():
         }
 
         # Keep K pending while work owned by the failed fragments settles.
-        value_future.set_result("late")
-        if reject_late:
-            late_future.set_exception(RuntimeError("late failure"))
-        else:
-            late_future.set_result("late")
+        # Unlike in GraphQL.js, the work is also cancelled soon after the failure.
+        for _ in range(12):
+            await sleep(0)
+        assert value_future.cancelled()
+        assert late_future.cancelled()
         await sleep(0)
         keep_future.set_result("kept")
 
@@ -4459,6 +4591,23 @@ def describe_execute_defer_directive():
                 pass  # pragma: no cover
         assert author_calls == 0
 
+    async def reports_cancellation_on_the_next_pull_even_after_cleanup_has_finished():
+        controller = AbortController()
+        result = experimental_execute_incrementally(
+            cancellation_schema,
+            parse("{ ... @defer { scalarList } }"),
+            abort_signal=controller.signal,
+        )
+        assert isinstance(result, ExperimentalIncrementalExecutionResults)
+        controller.abort(RuntimeError("delivery cancelled"))
+        await sleep(0)
+
+        results = result.subsequent_results
+        with pytest.raises(RuntimeError, match="delivery cancelled"):
+            await anext(results)
+        with pytest.raises(StopAsyncIteration):
+            await anext(results)
+
     async def cancels_pending_deferred_execution_groups():
         """Cancels pending deferred execution groups"""
         abort_controller = AbortController()
@@ -4571,20 +4720,14 @@ def describe_execute_defer_directive():
         ) as exc_info:
             await result_task
 
-        # the cleanup only runs when the exposed partial result is consumed
-        assert items_source.aclose_calls == 0
-        result = await exc_info.value.aborted_result
-        assert isinstance(result, ExperimentalIncrementalExecutionResults)
-        anext_task = ensure_future(anext(result.subsequent_results))
+        # the cleanup runs even if the exposed partial result is not consumed
         await items_source.aclose_started.wait()
         assert items_source.aclose_calls == 1
-        # the rejection must settle only after the child cleanup has settled
-        assert not anext_task.done()
-
         items_source.release_aclose.set()
-        with pytest.raises(AbortError, match="This operation was aborted"):
-            await anext_task
-        assert items_source.aclose_finished
+        result = await exc_info.value.aborted_result
+        assert isinstance(result, ExperimentalIncrementalExecutionResults)
+        while not items_source.aclose_finished:  # noqa: ASYNC110
+            await sleep(0)
 
     async def ignores_deferred_payloads_resolved_after_cancellation():
         """Should ignore deferred payloads resolved after cancellation"""

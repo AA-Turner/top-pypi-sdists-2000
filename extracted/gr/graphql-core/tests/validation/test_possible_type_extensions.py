@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Any
 
 from graphql.utilities import build_schema
 from graphql.validation.rules.possible_type_extensions import PossibleTypeExtensionsRule
@@ -41,6 +42,21 @@ def describe_validate_possible_type_extensions():
             extend input FooInputObject @dummy
             """
         )
+
+    def rejects_one_of_on_an_input_object_extension():
+        extension = "extend input Choice @oneOf"
+        errors: list[Any] = [
+            {
+                "message": "Directive '@oneOf' cannot be used"
+                " on an input object type extension.",
+                "locations": [(1, 21)],
+            }
+        ]
+        assert_errors(f"{extension}\ninput Choice {{ a: Int }}", errors)
+        assert_errors(extension, errors, build_schema("input Choice { a: Int }"))
+
+    def allows_adding_fields_to_an_input_object_defined_with_one_of():
+        assert_valid("input Choice @oneOf { a: Int } extend input Choice { b: Int }")
 
     def many_extensions_per_type():
         assert_valid(
@@ -93,6 +109,22 @@ def describe_validate_possible_type_extensions():
                 {"message": message, "locations": [(8, 25)]},
                 {"message": message, "locations": [(9, 26)]},
             ],
+        )
+
+    def extending_unknown_type_no_suggestions():
+        assert_errors(
+            """
+            type Known
+            extend type Unknown @dummy
+            """,
+            [
+                {
+                    "message": "Cannot extend type 'Unknown'"
+                    " because it is not defined.",
+                    "locations": [(3, 25)],
+                },
+            ],
+            hide_suggestions=True,
         )
 
     def does_not_consider_non_type_definitions():

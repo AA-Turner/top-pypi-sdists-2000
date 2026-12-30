@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from asyncio import Event, Future, ensure_future, sleep
-from collections.abc import Awaitable
+import warnings
+from asyncio import Event, Future, ensure_future, sleep, wait_for
+from collections.abc import Awaitable, Coroutine
+from inspect import CORO_CLOSED, getcoroutinestate
+from typing import Any
 
 import pytest
 
@@ -27,6 +30,8 @@ from graphql.type import (
     GraphQLString,
 )
 from graphql.utilities import build_schema
+
+from ..fixtures import no_leftovers
 
 pytestmark = pytest.mark.anyio
 
@@ -92,6 +97,50 @@ def describe_execute_hooks():
 
         assert result == ({"test": "ok"}, None)
         assert calls == ["asyncWork"]
+
+    async def observes_a_failing_awaitable_returned_by_an_async_hook():
+        finished: Future[None] = Future()
+        observed = Event()
+
+        async def async_work_finished(_info):
+            # Exercise callers which supply an async callback.
+            try:
+                await finished
+            finally:
+                observed.set()
+
+        result = execute(
+            execute_hook_schema,
+            parse("{ test }"),
+            hooks=ExecutionHooks(async_work_finished=async_work_finished),  # type: ignore[arg-type]
+        )
+
+        assert result == ({"test": "ok"}, None)
+        finished.set_exception(RuntimeError("hook failed"))
+        await wait_for(observed.wait(), 1)
+
+    def closes_an_awaitable_returned_by_an_async_hook_without_event_loop():
+        coroutines: list[Coroutine[Any, Any, None]] = []
+
+        async def run_hook():
+            raise RuntimeError("hook failed")  # pragma: no cover
+
+        def async_work_finished(_info):
+            coroutine = run_hook()
+            coroutines.append(coroutine)
+            return coroutine
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            result = execute(
+                execute_hook_schema,
+                parse("{ test }"),
+                hooks=ExecutionHooks(async_work_finished=async_work_finished),
+            )
+
+        assert result == ({"test": "ok"}, None)
+        assert len(coroutines) == 1
+        assert getcoroutinestate(coroutines[0]) == CORO_CLOSED
 
     def runs_post_execution_hooks_synchronously_when_no_async_work_is_tracked():
         calls: list[str] = []
@@ -486,6 +535,115 @@ def describe_execute_hooks():
         return_finished.set_result(None)
         await exc_info.value.aborted_result
         await async_work_finished.wait()
+
+    async def waits_for_source_cleanup_when_a_stream_closes_before_its_first_pull():
+        closing, cleaned_up = Event(), Event()
+        events: list[str] = []
+
+        class Source:
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):  # pragma: no cover
+                raise AssertionError("unexpected pull")
+
+            async def aclose(self):
+                closing.set()
+                await cleaned_up.wait()
+                events.append("closed")
+
+        result = experimental_execute_incrementally(
+            cancellation_hook_schema,
+            parse("{ todo { items @stream } }"),
+            root_value={"todo": {"items": Source()}},
+            hooks=ExecutionHooks(
+                async_work_finished=lambda _info: events.append("finished")
+            ),
+        )
+        assert isinstance(result, Awaitable)
+        with no_leftovers():
+            incremental_result = await wait_for(result, 1)
+            assert isinstance(
+                incremental_result, ExperimentalIncrementalExecutionResults
+            )
+            subsequent_results = incremental_result.subsequent_results
+            close_task = ensure_future(subsequent_results.aclose())
+            await wait_for(closing.wait(), 1)
+            await sleep(0)
+            assert events == []
+            cleaned_up.set()
+            await wait_for(close_task, 1)
+        assert events == ["closed", "finished"]
+
+    async def waits_for_a_running_deferred_resolver_after_consumer_closes_delivery():
+        started, cancelled, cleaned_up = Event(), Event(), Event()
+        events: list[str] = []
+
+        async def items(_info):
+            started.set()
+            try:
+                await Event().wait()
+            finally:
+                cancelled.set()
+                await cleaned_up.wait()
+                events.append("settled")
+
+        result = experimental_execute_incrementally(
+            cancellation_hook_schema,
+            parse("{ todo { id ... @defer { items } } }"),
+            root_value={"todo": {"id": "1", "items": items}},
+            enable_early_execution=True,
+            hooks=ExecutionHooks(
+                async_work_finished=lambda _info: events.append("finished")
+            ),
+        )
+        assert isinstance(result, ExperimentalIncrementalExecutionResults)
+        with no_leftovers():
+            await wait_for(started.wait(), 1)
+            close_task = ensure_future(result.subsequent_results.aclose())
+            await wait_for(cancelled.wait(), 1)
+            await sleep(0)
+            assert events == []
+            cleaned_up.set()
+            await wait_for(close_task, 1)
+        assert events == ["settled", "finished"]
+
+    async def waits_for_a_deferred_resolver_that_cancels_before_returning():
+        controller = AbortController()
+        events: list[str] = []
+
+        async def late_items():
+            await release.wait()
+            events.append("settled")
+
+        def items(_info):
+            controller.abort()
+            events.append("returned")
+            return items_task
+
+        def async_work_finished(_info):
+            events.append("finished")
+            finished.set()
+
+        release, finished = Event(), Event()
+        items_task = ensure_future(late_items())
+        await sleep(0)
+        result = experimental_execute_incrementally(
+            cancellation_hook_schema,
+            parse("{ todo { id ... @defer { items } } }"),
+            root_value={"todo": {"id": "1", "items": items}},
+            abort_signal=controller.signal,
+            hooks=ExecutionHooks(async_work_finished=async_work_finished),
+        )
+        assert isinstance(result, ExperimentalIncrementalExecutionResults)
+        with no_leftovers():
+            with pytest.raises(AbortError):
+                await wait_for(anext(result.subsequent_results), 1)
+            # the task is not cancelled, since it may also be used by somebody else
+            assert events == ["returned"]
+            release.set()
+            await wait_for(finished.wait(), 1)
+        assert events == ["returned", "settled", "finished"]
 
     async def fires_async_work_finished_after_all_incremental_payloads_are_delivered():
         deferred_items: Future[list[str]] = Future()

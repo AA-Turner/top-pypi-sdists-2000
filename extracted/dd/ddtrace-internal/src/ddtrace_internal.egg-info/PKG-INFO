@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: ddtrace-internal
-Version: 0.6.0
+Version: 0.6.1
 Summary: Shared runtime and utilities for Datadog Python packages.
 Author-email: "Datadog, Inc." <package@datadoghq.com>
 License-Expression: BSD-3-Clause OR Apache-2.0

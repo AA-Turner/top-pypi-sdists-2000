@@ -43,6 +43,10 @@ budget_schema = build_schema(
 )
 
 
+# Fields with subfields are compared in pairs, unlike repeated simple fields.
+repeated_fields = " ".join(["... on Node { f { x } }"] * 10)
+
+
 @contextmanager
 def budget_of(limit):
     # Temporarily lower the module-level complexity budget so the budget tests can
@@ -66,6 +70,36 @@ def max_field_comparisons_of(limit):
 
 
 def describe_validate_overlapping_fields_can_be_merged():
+    def compares_the_type_of_typename_across_mutually_exclusive_fragments():
+        schema = build_schema(
+            """
+            type Query { result: Result }
+            union Result = A | B
+            type A { id: ID! }
+            type B { id: ID! }
+            """
+        )
+        assert_errors(
+            """
+            {
+              result {
+                ... on A { value: __typename }
+                ... on B { value: id }
+              }
+            }
+            """,
+            [
+                {
+                    "message": "Fields 'value' conflict"
+                    " because they return conflicting types 'String!' and 'ID!'."
+                    " Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(4, 28), (5, 28)],
+                }
+            ],
+            schema,
+        )
+
     def compares_wrapped_return_types_across_object_types():
         schema = build_schema(
             """
@@ -271,7 +305,11 @@ def describe_validate_overlapping_fields_can_be_merged():
             (
                 "Spreads 'Local' conflict because Local(x: 1) and Local(x: 1, y: 2)"
                 " have different fragment arguments."
-            )
+            ),
+            (
+                "Spreads 'Local' conflict because Local(x: 1, y: 2) and Local(x: 1)"
+                " have different fragment arguments."
+            ),
         ]
 
     def keeps_similarly_named_variables_from_different_scopes_distinct():
@@ -295,8 +333,8 @@ def describe_validate_overlapping_fields_can_be_merged():
         ]
 
     def describe_fragment_arguments_must_produce_fields_that_can_be_merged():
-        def ignores_argument_order_and_undeclared_fragment_arguments():
-            assert_valid(
+        def compares_undeclared_spread_arguments():
+            assert_errors(
                 """
                 query Query($x: Int, $y: Int) {
                   ...WithArgs(y: $y, x: $x, ignored: true)
@@ -306,8 +344,76 @@ def describe_validate_overlapping_fields_can_be_merged():
                   a(x: $x)
                   b(y: $y)
                 }
+                """,
+                [
+                    {
+                        "message": "Spreads 'WithArgs' conflict because"
+                        " WithArgs(y: $y, x: $x, ignored: true)"
+                        " and WithArgs(x: $x, y: $y)"
+                        " have different fragment arguments.",
+                        "locations": [(3, 19), (4, 19)],
+                    }
+                ],
+            )
+
+        def compares_repeated_argument_names_on_written_spread_calls():
+            assert_errors(
+                """
+                {
+                  ...F(x: 1, x: 1)
+                  ...F(x: 1)
+                }
+                fragment F($x: Int) on Type { a(x: $x) }
+                """,
+                [
+                    {
+                        "message": "Spreads 'F' conflict because"
+                        " F(x: 1, x: 1) and F(x: 1)"
+                        " have different fragment arguments.",
+                        "locations": [(3, 19), (4, 19)],
+                    }
+                ],
+            )
+
+        def does_not_report_a_conflict_for_identical_repeated_arguments():
+            assert_valid(
+                """
+                { ...F(x: 1, x: 2) ...F(x: 1, x: 2) }
+                fragment F($x: Int) on Type { a(x: $x) }
                 """
             )
+
+        def ignores_supplied_argument_order_including_undeclared_arguments():
+            assert_valid(
+                """
+                { ...F(extra: true, n: 1) ...F(n: 1, extra: true) }
+                fragment F($n: Int) on Type { a(x: $n) }
+                """
+            )
+
+        def compares_a_bare_spread_with_arguments_for_a_fragment_without_parameters():
+            # compares a bare spread with arguments supplied to a fragment without
+            # parameters
+            schema = build_schema("type Query { value: Int }")
+            document = parse(
+                """
+                query { ...F ...Wrapper }
+                fragment F on Query { value }
+                fragment Wrapper on Query { ...F(extra: 1) }
+                """,
+                experimental_fragment_arguments=True,
+            )
+            assert validate(schema, document) == [
+                {
+                    "message": "Spreads 'F' conflict because F and F(extra: 1)"
+                    " have different fragment arguments.",
+                    "locations": [(2, 25), (4, 45)],
+                },
+                {
+                    "message": "Unknown argument 'extra' on fragment 'F'.",
+                    "locations": [(4, 50)],
+                },
+            ]
 
         def allows_conflicting_spreads_at_different_depths():
             assert_valid(
@@ -341,6 +447,62 @@ def describe_validate_overlapping_fields_can_be_merged():
                 """
             )
 
+        def leaves_a_cycle_with_fragment_arguments_to_no_fragment_cycles_rule():
+            schema = build_schema("type Query { name(id: Int): String }")
+            document = parse(
+                """
+                {
+                  name
+                  ...A(x: 1)
+                }
+                fragment A($x: Int) on Query {
+                  name
+                  ...A(x: $x)
+                }
+                """,
+                experimental_fragment_arguments=True,
+            )
+            assert validate(schema, document, [OverlappingFieldsCanBeMergedRule]) == []
+            assert validate(schema, document) == [
+                {
+                    "message": "Cannot spread fragment 'A' within itself.",
+                    "locations": [(8, 19)],
+                }
+            ]
+
+        def only_ignores_the_spread_closing_a_cycle_and_not_an_equal_one():
+            # AST nodes without locations are equal if they have the same content.
+            schema = build_schema("type Query { a: Int b: Int }")
+            document = parse(
+                """
+                { k: b ...A(x: 1) }
+                fragment A($x: Int) on Query { k: a ...A(x: 1) }
+                """,
+                no_location=True,
+                experimental_fragment_arguments=True,
+            )
+            errors = validate(schema, document, [OverlappingFieldsCanBeMergedRule])
+            assert len(errors) == 1
+            assert "'b' and 'a' are different fields" in errors[0].message
+
+        def terminates_when_two_fragments_forward_variables_to_each_other():
+            assert_valid(
+                """
+                {
+                  name
+                  ...A(x: 1)
+                }
+                fragment A($x: Int) on T {
+                  name
+                  ...B(y: $x)
+                }
+                fragment B($y: Int) on T {
+                  name
+                  ...A(x: $y)
+                }
+                """
+            )
+
         def encounters_conflict_in_fragments():
             assert_errors(
                 """
@@ -362,7 +524,83 @@ def describe_validate_overlapping_fields_can_be_merged():
                 ],
             )
 
-        def reports_a_fragment_argument_conflict_once_when_spreads_are_reversed():
+        def describe_mutually_exclusive_parent_types():
+            schema = build_schema(
+                """
+                interface Pet { owner: Human }
+                type Dog implements Pet { owner: Human }
+                type Cat implements Pet { owner: Human }
+                type Human { name(surname: Boolean): String }
+                type Query { pet: Pet }
+                """
+            )
+            fragment = """
+                fragment Name($surname: Boolean) on Human {
+                  name(surname: $surname)
+                }
+                """
+
+            def allows_differing_arguments_below_mutually_exclusive_fields():
+                assert_valid(
+                    """
+                    {
+                      pet {
+                        ... on Dog { owner { ...Name(surname: true) } }
+                        ... on Cat { owner { ...Name(surname: false) } }
+                      }
+                    }
+                    """
+                    + fragment,
+                    schema=schema,
+                )
+
+            def rejects_differing_arguments_below_overlapping_parent_fields():
+                assert_errors(
+                    """
+                    {
+                      pet {
+                        owner { ...Name(surname: true) }
+                        ... on Cat { owner { ...Name(surname: false) } }
+                      }
+                    }
+                    """
+                    + fragment,
+                    [
+                        {
+                            "message": "Spreads 'Name' conflict"
+                            " because Name(surname: true) and Name(surname: false)"
+                            " have different fragment arguments.",
+                            "locations": [(4, 33), (5, 46)],
+                        }
+                    ],
+                    schema,
+                )
+
+            def rejects_differing_arguments_within_one_selection_set():
+                assert_errors(
+                    """
+                    {
+                      pet {
+                        ... on Dog { ...OwnerName(surname: true) }
+                        ... on Cat { ...OwnerName(surname: false) }
+                      }
+                    }
+                    fragment OwnerName($surname: Boolean) on Pet {
+                      owner { name(surname: $surname) }
+                    }
+                    """,
+                    [
+                        {
+                            "message": "Spreads 'OwnerName' conflict because"
+                            " OwnerName(surname: true) and OwnerName(surname: false)"
+                            " have different fragment arguments.",
+                            "locations": [(4, 38), (5, 38)],
+                        }
+                    ],
+                    schema,
+                )
+
+        def reports_the_written_spread_pair_in_each_operation_even_when_reversed():
             assert_errors(
                 """
                 query First {
@@ -383,7 +621,156 @@ def describe_validate_overlapping_fields_can_be_merged():
                         " WithArgs(x: 3) and WithArgs(x: 4)"
                         " have different fragment arguments.",
                         "locations": [(3, 19), (4, 19)],
+                    },
+                    {
+                        "message": "Spreads 'WithArgs' conflict because"
+                        " WithArgs(x: 4) and WithArgs(x: 3)"
+                        " have different fragment arguments.",
+                        "locations": [(7, 19), (8, 19)],
+                    },
+                ],
+            )
+
+        def reports_every_conflicting_pair_of_repeated_spreads_within_its_operation():
+            # reports every conflicting pair of repeated spreads within its own
+            # operation
+            schema = build_schema("type Query { value(x: Int): Int }")
+            document = parse(
+                """
+                query First {
+                  ...F(x: 1)
+                  ...F(x: 2)
+                  ...F(x: 1)
+                  ...F(x: 2)
+                }
+                query EqualOnly { ...F(x: 1) ...F(x: 1) }
+                query Second {
+                  ...F(x: 2)
+                  ...F(x: 1)
+                  ...F(x: 2)
+                  ...F(x: 1)
+                }
+                fragment F($x: Int) on Query { value(x: $x) }
+                """,
+                experimental_fragment_arguments=True,
+            )
+            errors = validate(schema, document)
+            assert [
+                [location.line for location in error.locations or []]
+                for error in errors
+            ] == [
+                [3, 4],
+                [3, 6],
+                [4, 5],
+                [5, 6],
+                [10, 11],
+                [10, 13],
+                [11, 12],
+                [12, 13],
+            ]
+
+        def reports_the_same_written_pair_only_once_across_variable_scopes():
+            assert_errors(
+                """
+                query First { ...A(x: 1) ...B }
+                query Second { ...B ...A(x: 2) }
+                fragment A($x: Int) on Type { ...F(x: $x) }
+                fragment B on Type { ...F(x: 3) }
+                fragment F($x: Int) on Type { a(x: $x) }
+                """,
+                [
+                    {
+                        "message": "Spreads 'F' conflict because F(x: $x) and F(x: 3)"
+                        " have different fragment arguments.",
+                        "locations": [(4, 47), (5, 38)],
                     }
+                ],
+            )
+
+        def reports_each_written_spread_that_conflicts_with_one_in_a_shared_fragment():
+            # reports each written spread that conflicts with a spread in a shared
+            # fragment
+            schema = build_schema("type Query { value(x: Int): Int }")
+            document = parse(
+                """
+                query First {
+                  ...WithArgs(x: 1)
+                  ...Wrapper
+                }
+                query Second {
+                  ...Wrapper
+                  ...WithArgs(x: 1)
+                }
+                fragment Wrapper on Query { ...Inner }
+                fragment Inner on Query { ...WithArgs(x: 2) }
+                fragment WithArgs($x: Int) on Query { value(x: $x) }
+                """,
+                experimental_fragment_arguments=True,
+            )
+            errors = validate(schema, document)
+            assert [error.locations for error in errors] == [
+                [(3, 19), (11, 43)],
+                [(8, 19), (11, 43)],
+            ]
+
+        def reports_each_conflicting_spread_even_when_another_has_identical_arguments():
+            # reports each conflicting spread even when another occurrence has
+            # identical arguments
+            schema = build_schema(
+                """
+                interface Pet { name(x: Int): String }
+                type Dog implements Pet { name(x: Int): String }
+                type Cat implements Pet { name(x: Int): String }
+                type Query { pet: Pet }
+                """
+            )
+            document = parse(
+                """
+                {
+                  pet {
+                    ... on Dog { ...Name(x: 1) }
+                    ... on Dog { ...Name(x: 2) }
+                    ... on Cat { ...Name(x: 1) }
+                  }
+                }
+                fragment Name($x: Int) on Pet { name(x: $x) }
+                """,
+                experimental_fragment_arguments=True,
+            )
+            errors = validate(schema, document)
+            assert [error.locations for error in errors] == [
+                [(4, 34), (5, 34)],
+                [(5, 34), (6, 34)],
+            ]
+            limited_errors = validate(schema, document, max_errors=1)
+            assert [error.message for error in limited_errors] == [
+                errors[0].message,
+                "Too many validation errors, error limit reached. Validation aborted.",
+            ]
+
+        def prints_the_arguments_from_each_reported_spread_site():
+            assert_errors(
+                """
+                {
+                  ...F(x: 1, y: 2)
+                  ...F(y: 2, x: 1)
+                  ...F(x: 3)
+                }
+                fragment F($x: Int, $y: Int) on Type { a(x: $x) }
+                """,
+                [
+                    {
+                        "message": "Spreads 'F' conflict because"
+                        " F(x: 1, y: 2) and F(x: 3)"
+                        " have different fragment arguments.",
+                        "locations": [(3, 19), (5, 19)],
+                    },
+                    {
+                        "message": "Spreads 'F' conflict because"
+                        " F(y: 2, x: 1) and F(x: 3)"
+                        " have different fragment arguments.",
+                        "locations": [(4, 19), (5, 19)],
+                    },
                 ],
             )
 
@@ -510,9 +897,9 @@ def describe_validate_overlapping_fields_can_be_merged():
                 """,
                 [
                     {
-                        "message": "Fields 'a' conflict because they have"
-                        " differing arguments. Use different aliases on the fields"
-                        " to fetch both if this was intentional.",
+                        "message": "Fields 'a' conflict because their arguments"
+                        " reference variables from different scopes. Use different"
+                        " aliases on the fields to fetch both if this was intentional.",
                         "locations": [(3, 19), (7, 19)],
                     },
                 ],
@@ -652,7 +1039,7 @@ def describe_validate_overlapping_fields_can_be_merged():
                     {
                         "message": "Spreads 'Shared' conflict because"
                         " Shared(size: $value) and Shared(size: $value)"
-                        " have different fragment arguments.",
+                        " reference variables from different scopes.",
                         "locations": [(7, 19), (10, 19)],
                     },
                 ],
@@ -669,6 +1056,42 @@ def describe_validate_overlapping_fields_can_be_merged():
                   a(x: $size)
                 }
                 """
+            )
+
+        def compares_every_fragment_argument_when_fields_use_a_fragment_variable():
+            # compares every supplied fragment argument when merging fields that use
+            # a fragment variable
+            schema = build_schema(
+                "type Query { child: Query, value(arg: Int): Int, f(arg: Int): Int }"
+            )
+
+            def query(inner_y):
+                return f"""
+                    {{
+                      ...F(x: 1, y: 1)
+                      child {{ ...F(x: 1, y: {inner_y}) }}
+                    }}
+                    fragment F($x: Int, $y: Int) on Query {{
+                      value(arg: $x)
+                      child {{ value(arg: $x) }}
+                      f(arg: $y)
+                    }}
+                    """
+
+            # The commandAndOwnerPets example in graphql-spec#1081 changes the
+            # argument the field uses. Here both value fields still receive $x.
+            # SameVariableScope calls SameArguments on the two spreads of F, so
+            # changing only y makes the fields at child.value conflict.
+            assert_valid(query(1), schema=schema)
+            errors = validate(
+                schema, parse(query(2), experimental_fragment_arguments=True)
+            )
+            assert len(errors) == 1
+            assert errors[0].message == (
+                "Fields 'child' conflict because subfields 'value' conflict"
+                " because their arguments use a variable from spreads of 'F'"
+                " with different fragment arguments. Use different aliases"
+                " on the fields to fetch both if this was intentional."
             )
 
         def compares_a_shared_selection_set_in_distinct_variable_scopes():
@@ -708,7 +1131,8 @@ def describe_validate_overlapping_fields_can_be_merged():
                 assert [error.message for error in validate(schema, ast)] == [
                     (
                         "Fields 'child' conflict because subfields 'value' conflict"
-                        " because they have differing arguments. Use different aliases"
+                        " because their arguments reference variables"
+                        " from different scopes. Use different aliases"
                         " on the fields to fetch both if this was intentional."
                     )
                 ]
@@ -736,9 +1160,10 @@ def describe_validate_overlapping_fields_can_be_merged():
                 [
                     {
                         "message": "Fields 'mother' conflict because subfields"
-                        " 'doesKnowCommand' conflict because they have differing"
-                        " arguments. Use different aliases on the fields to fetch"
-                        " both if this was intentional.",
+                        " 'doesKnowCommand' conflict because their arguments use a"
+                        " variable from spreads of 'DoesKnowCommandNested' with"
+                        " different fragment arguments. Use different aliases on"
+                        " the fields to fetch both if this was intentional.",
                         "locations": [(7, 21), (15, 21), (14, 19), (13, 19)],
                     },
                 ],
@@ -775,6 +1200,74 @@ def describe_validate_overlapping_fields_can_be_merged():
                     },
                 ],
             )
+
+    def merges_repeated_bare_spreads_within_and_across_selection_sets():
+        spreads = "...Name " * 1000
+        assert_valid(
+            f"""
+            fragment Both on Dog {{ {spreads} ...Other }}
+            fragment Other on Dog {{ {spreads} }}
+            fragment Name on Dog {{ name }}
+            """
+        )
+
+    def merges_repeated_simple_fields_within_and_across_selection_sets():
+        fields = "name " * 1000
+        assert_valid(
+            f"""
+            fragment Both on Dog {{ {fields} ...Other }}
+            fragment Other on Dog {{ {fields} }}
+            """
+        )
+
+    def merges_repeated_fields_with_equivalent_list_and_non_null_types():
+        schema = build_schema(
+            """
+            type Query { result: Result }
+            union Result = A | B
+            type A { ids: [ID!]! }
+            type B { ids: [ID!]! }
+            """
+        )
+        fields = "ids " * 500
+        assert_valid(
+            f"""
+            {{
+              result {{
+                ... on A {{ {fields} }}
+                ... on B {{ {fields} }}
+              }}
+              result {{
+                ... on B {{ {fields} }}
+              }}
+            }}
+            """,
+            schema=schema,
+        )
+
+    def counts_each_wrapper_when_checking_a_group_of_simple_fields():
+        # 100 wrappers per comparison, with a budget of 500,000.
+        type_ = "[" * 50 + "ID" + "]!" * 50
+        schema = build_schema(
+            f"""
+            type Query {{ result: Result }}
+            union Result = A | B
+            type A {{ ids: {type_} }}
+            type B {{ ids: {type_} }}
+            """
+        )
+        assert_errors(
+            f"""
+            {{
+              result {{
+                ... on A {{ ids }}
+                ... on B {{ {"ids " * 5001} }}
+              }}
+            }}
+            """,
+            [{"message": "Validation aborted."}],
+            schema=schema,
+        )
 
     def unique_fields():
         assert_valid(
@@ -1088,6 +1581,25 @@ def describe_validate_overlapping_fields_can_be_merged():
             ],
         )
 
+    def different_args_first_has_two_second_missing_one():
+        assert_errors(
+            """
+            fragment conflictingArgs on Dog {
+              doesKnowCommand(dogCommand: SIT, atExpertLevel: true)
+              doesKnowCommand(dogCommand: SIT)
+            }
+            """,
+            [
+                {
+                    "message": "Fields 'doesKnowCommand' conflict"
+                    " because they have differing arguments."
+                    " Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(3, 15), (4, 15)],
+                }
+            ],
+        )
+
     def conflicting_arg_values():
         assert_errors(
             """
@@ -1140,6 +1652,70 @@ def describe_validate_overlapping_fields_can_be_merged():
               }
             }
             """
+        )
+
+    def rejects_different_fields_on_an_interface_and_an_object_type():
+        # A "Dog" is also a "Pet", thus these fields can overlap in both orders.
+        assert_errors(
+            """
+            fragment interfaceFirst on Pet {
+              ... on Pet {
+                x: name
+              }
+              ... on Dog {
+                x: nickname
+              }
+            }
+            """,
+            [
+                {
+                    "message": "Fields 'x' conflict"
+                    " because 'name' and 'nickname' are different fields."
+                    " Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(4, 17), (7, 17)],
+                }
+            ],
+        )
+        assert_errors(
+            """
+            fragment objectFirst on Pet {
+              ... on Dog {
+                x: nickname
+              }
+              ... on Pet {
+                x: name
+              }
+            }
+            """,
+            [
+                {
+                    "message": "Fields 'x' conflict"
+                    " because 'nickname' and 'name' are different fields."
+                    " Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(4, 17), (7, 17)],
+                }
+            ],
+        )
+
+    def compares_each_occurrence_of_a_repeated_argument():
+        assert_errors(
+            """
+            fragment conflictingArgs on Dog {
+              doesKnowCommand(dogCommand: SIT, dogCommand: SIT)
+              doesKnowCommand(dogCommand: HEEL, dogCommand: SIT)
+            }
+            """,
+            [
+                {
+                    "message": "Fields 'doesKnowCommand' conflict"
+                    " because they have differing arguments."
+                    " Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(3, 15), (4, 15)],
+                }
+            ],
         )
 
     def allows_different_order_of_args():
@@ -1283,7 +1859,7 @@ second line\"\"\"
             errors = validate(schema, document, [OverlappingFieldsCanBeMergedRule])
             assert len(errors) == error_count
             if error_count:
-                assert "different fragment arguments" in errors[0].message
+                assert "reference variables from different scopes" in errors[0].message
 
     def compares_nested_fragment_arguments_in_their_enclosing_variable_scope():
         schema = build_schema("scalar Input type Query { field(value: Input): String }")
@@ -1317,7 +1893,7 @@ second line\"\"\"
         )
         errors = validate(schema, document, [OverlappingFieldsCanBeMergedRule])
         assert len(errors) == 1
-        assert "they have differing arguments" in errors[0].message
+        assert "spreads of 'F' with different fragment arguments" in errors[0].message
         locations = errors[0].locations
         assert locations
         assert locations[0].line == 4
@@ -1340,6 +1916,24 @@ second line\"\"\"
         for error in errors:
             assert "they have differing arguments" in error.message
 
+    def reuses_spread_comparisons_in_different_variable_scopes():
+        assert_errors(
+            """
+            query First { ...A(x: 1) ...B }
+            query Second { ...A(x: 2) ...B }
+            fragment A($x: Int) on Type { ...F(x: $x) }
+            fragment B on Type { ...F(x: 3) }
+            fragment F($x: Int) on Type { a(x: $x) }
+            """,
+            [
+                {
+                    "message": "Spreads 'F' conflict because F(x: $x) and F(x: 3)"
+                    " have different fragment arguments.",
+                    "locations": [(4, 43), (5, 34)],
+                }
+            ],
+        )
+
     def reuses_stream_argument_comparisons_across_fragment_uses():
         schema = build_schema("type Query { child: Query, list: [Int] }")
         document = parse(
@@ -1357,6 +1951,50 @@ second line\"\"\"
         assert len(errors) == 2
         for error in errors:
             assert "they have overlapping stream directives. See" in error.message
+
+    def compares_forwarded_variables_through_distinct_written_callers():
+        schema = build_schema("type Query { child: Query value(arg: Int): Int }")
+        document = parse(
+            """
+            {
+              equal: child { ...Outer(x: 1) child { ...Outer(x: 1) } }
+              different: child { ...Outer(x: 1) child { ...Outer(x: 2) } }
+            }
+            fragment Outer($x: Int) on Query { ...Middle(x: $x) }
+            fragment Middle($x: Int) on Query { ...Inner(x: $x) }
+            fragment Inner($x: Int) on Query {
+              value(arg: $x)
+              child { value(arg: $x) }
+            }
+            """,
+            experimental_fragment_arguments=True,
+        )
+        errors = validate(schema, document, [OverlappingFieldsCanBeMergedRule])
+        assert [error.locations for error in errors] == [
+            [(4, 49), (10, 23), (10, 15), (9, 15)]
+        ]
+
+    def reports_conflicts_once_when_a_fragment_with_arguments_is_defined_twice():
+        schema = build_schema("type Query { a: Int b: Int value(arg: Int): Int }")
+        definition = "fragment F($x: Int) on Query { ...G(x: $x) ...H }"
+        assert_errors(
+            f"""
+            {{ a }}
+            {definition}
+            {definition}
+            fragment G($x: Int) on Query {{ value(arg: $x) k: a }}
+            fragment H on Query {{ k: b }}
+            """,
+            [
+                {
+                    "message": "Fields 'k' conflict because 'a' and 'b'"
+                    " are different fields. Use different aliases on the fields"
+                    " to fetch both if this was intentional.",
+                    "locations": [(5, 59), (6, 35)],
+                }
+            ],
+            schema=schema,
+        )
 
     def keeps_variable_scopes_separate_when_fields_share_their_argument_nodes():
         schema = build_schema("type Query { value(arg: Int): Int }")
@@ -1392,7 +2030,10 @@ second line\"\"\"
         )
         errors = validate(schema, shared_document, [OverlappingFieldsCanBeMergedRule])
         assert len(errors) == 1
-        assert "they have differing arguments" in errors[0].message
+        assert (
+            "their arguments reference variables from different scopes"
+            in errors[0].message
+        )
 
     def compares_unknown_field_names_consistently_across_fragment_uses():
         schema = build_schema("type Query { child: Query }")
@@ -2546,6 +3187,13 @@ second line\"\"\"
             """
         )
 
+    def compares_deeply_nested_fields_within_the_default_recursion_limit():
+        # The comparison may only use a few stack frames per level of nesting.
+        depth = 198
+        schema = build_schema("type Query { child: Query name: String }")
+        fields = "child { " * depth + "name" + " }" * depth
+        assert_valid(f"{{ {fields} {fields} }}", schema=schema)
+
     def describe_complexity_budget():
         def aborts_validation_when_the_complexity_budget_is_exceeded():
             # Repeated inline fragments select the same response name, forcing O(n^2)
@@ -2553,9 +3201,7 @@ second line\"\"\"
             # whole validation instead of running the comparison to completion. The
             # trailing `other` selection set is never visited, so exactly one error
             # is reported for the whole document.
-            query = (
-                "{ field { " + " ".join(["... on Node { x }"] * 10) + " } other { x } }"
-            )
+            query = f"{{ field {{ {repeated_fields} }} other {{ x }} }}"
             with budget_of(10):
                 assert_errors(
                     query,
@@ -2566,7 +3212,7 @@ second line\"\"\"
         def error_does_not_keep_the_exceeded_budget_alive():
             # The error is raised from deep inside the conflict search,
             # but must not keep its traceback, which keeps the comparison alive.
-            query = "{ field { " + " ".join(["... on Node { x }"] * 10) + " } }"
+            query = f"{{ field {{ {repeated_fields} }} }}"
             with budget_of(10):
                 errors = validate(
                     budget_schema,
@@ -2583,7 +3229,7 @@ second line\"\"\"
             # The unknown field reaches the error limit, and the exceeded budget then
             # aborts the validation, without discarding the earlier error and without
             # anything staying attached to the aborted error.
-            query = "{ unknown field { " + " ".join(["... on Node { x }"] * 10) + " } }"
+            query = f"{{ unknown field {{ {repeated_fields} }} }}"
             with budget_of(10):
                 errors = validate(
                     budget_schema,
@@ -2602,7 +3248,7 @@ second line\"\"\"
 
         def creates_a_new_error_for_every_abort():
             # A shared error would add the frames of every validation to its traceback.
-            query = parse("{ field { " + " ".join(["... on Node { x }"] * 10) + " } }")
+            query = parse(f"{{ field {{ {repeated_fields} }} }}")
             with budget_of(10):
                 errors1 = validate(
                     budget_schema, query, [OverlappingFieldsCanBeMergedRule]
@@ -2643,20 +3289,19 @@ second line\"\"\"
             # no spurious abort error.
             with budget_of(100):
                 assert_valid(
-                    "{ field { ... on Node { x } ... on Node { x } } }",
+                    "{ field { ... on Node { f { x } } ... on Node { f { x } } } }",
                     schema=budget_schema,
                 )
 
         def reads_the_budget_when_the_validation_of_the_rule_starts():
-            document = parse(
-                "{ field { " + " ".join(["... on Node { x }"] * 10) + " } }"
-            )
-            with budget_of(90):
+            document = parse(f"{{ field {{ {repeated_fields} }} }}")
+            # Each of the 45 pairs costs two units, and two more for its subfields.
+            with budget_of(180):
                 errors = validate(
                     budget_schema, document, [OverlappingFieldsCanBeMergedRule]
                 )
             assert errors == []
-            with budget_of(89):
+            with budget_of(179):
                 errors = validate(
                     budget_schema, document, [OverlappingFieldsCanBeMergedRule]
                 )
@@ -2678,23 +3323,14 @@ second line\"\"\"
             assert errors == [{"message": "Validation aborted."}]
             assert errors[0].locations is None
 
-        def spends_the_budget_linearly_for_spreads_of_undefined_fragments():
+        def spends_nothing_for_spreads_of_undefined_fragments():
             schema = build_schema("type Query { name: String }")
-            rules = [OverlappingFieldsCanBeMergedRule]
-
-            def document(count):
-                spreads = " ".join(f"...missing{i}" for i in range(count))
-                return parse(f"{{ node {{ {spreads} }} }}")
-
-            assert validate(schema, document(8192), rules) == []
-            # one unit per resolved spread and one for the only remaining fragment
-            for count in (1024, 8192):
-                with budget_of(count + 1):
-                    assert validate(schema, document(count), rules) == []
-                with budget_of(count):
-                    assert validate(schema, document(count), rules) == [
-                        {"message": "Validation aborted."}
-                    ]
+            spreads = " ".join(f"...missing{i}" for i in range(8192))
+            document = parse(f"{{ node {{ {spreads} }} }}")
+            with budget_of(0):
+                assert (
+                    validate(schema, document, [OverlappingFieldsCanBeMergedRule]) == []
+                )
 
         def spends_one_unit_per_wrapper_level_of_compared_return_types():
             rules = [OverlappingFieldsCanBeMergedRule]
@@ -2712,12 +3348,35 @@ second line\"\"\"
                     type B {{ value: {wrapped} }}
                     """
                 )
-                # two units for the pair of fields, one per list and non-null type
-                cost = 2 + (1 + 2 * depth)
+                # one unit per list and non-null type
+                cost = 1 + 2 * depth
                 with budget_of(cost):
                     assert validate(schema, query, rules) == []
                 with budget_of(cost - 1):
                     assert validate(schema, query, rules) == [
+                        {"message": "Validation aborted."}
+                    ]
+
+        def matches_the_names_of_two_selection_sets_only_once_across_scopes():
+            schema = build_schema("type Query { a: Int b: Int c: Int }")
+            rules = [OverlappingFieldsCanBeMergedRule]
+            for names in ("a", "a b", "a b c"):
+                # F has a different variable scope in each query.
+                document = parse(
+                    f"""
+                    query First {{ ...F(x: 1) ...G }}
+                    query Second {{ ...F(x: 2) ...G }}
+                    fragment F($x: Int) on Query {{ {names} }}
+                    fragment G on Query {{ {names} }}
+                    """,
+                    experimental_fragment_arguments=True,
+                )
+                # one unit for matching each name, and one per scope for skipping it
+                cost = 12 + 3 * len(names.split())
+                with budget_of(cost):
+                    assert validate(schema, document, rules) == []
+                with budget_of(cost - 1):
+                    assert validate(schema, document, rules) == [
                         {"message": "Validation aborted."}
                     ]
 
@@ -2726,12 +3385,8 @@ second line\"\"\"
             rules = [OverlappingFieldsCanBeMergedRule]
             for query in ("{ wrapped wrapped }", "{ named named }"):
                 document = parse(query)
-                with budget_of(2):
+                with budget_of(0):
                     assert validate(schema, document, rules) == []
-                with budget_of(1):
-                    assert validate(schema, document, rules) == [
-                        {"message": "Validation aborted."}
-                    ]
 
         def aborts_when_comparing_return_types_like_everywhere_else():
             schema = build_schema(
@@ -2757,11 +3412,11 @@ second line\"\"\"
                 " Use different aliases on the fields to fetch both if this was"
                 " intentional."
             )
-            # two field pairs cost four units, and the last unit is for the list type
-            with budget_of(5):
+            # two units for the pair of fields, and the last one for the list type
+            with budget_of(3):
                 errors = validate(schema, document, rules)
             assert [error.message for error in errors] == [conflict]
-            with budget_of(4):
+            with budget_of(2):
                 errors = validate(schema, document, rules)
             assert [error.message for error in errors] == [
                 conflict,
@@ -2780,17 +3435,15 @@ second line\"\"\"
                 )
 
             def is_used_with_a_warning_if_it_was_changed():
-                document = parse(
-                    "{ field { " + " ".join(["... on Node { x }"] * 10) + " } }"
-                )
+                document = parse(f"{{ field {{ {repeated_fields} }} }}")
                 rules = [OverlappingFieldsCanBeMergedRule]
                 with (
-                    max_field_comparisons_of(45),
+                    max_field_comparisons_of(90),
                     pytest.warns(DeprecationWarning, match="MAX_FIELD_COMPARISONS"),
                 ):
                     assert validate(budget_schema, document, rules) == []
                 with (
-                    max_field_comparisons_of(44),
+                    max_field_comparisons_of(89),
                     pytest.warns(DeprecationWarning, match="MAX_COMPLEXITY_BUDGET"),
                 ):
                     assert validate(budget_schema, document, rules) == [

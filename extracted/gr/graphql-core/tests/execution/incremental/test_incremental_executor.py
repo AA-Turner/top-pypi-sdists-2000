@@ -85,6 +85,11 @@ def parked_execution_group(executor: IncrementalExecutor) -> ExecutionGroup:
 
 
 def describe_incremental_executor():
+    def has_few_enough_attributes_for_fast_access():
+        # CPython shares the attribute names of all instances of a class only if there
+        # are at most 30 of them; otherwise every attribute access would be slower.
+        assert len(vars(build_executor("{ echo }"))) < 30
+
     def rejects_defer_on_subscription_root_fields():
         result = experimental_execute_incrementally(
             schema, parse("subscription { ... @defer { echo } }")
@@ -122,10 +127,12 @@ def describe_incremental_executor():
     async def aborting_incremental_work_awaits_asynchronous_cleanup():
         executor = build_executor("{ echo }")
         group = parked_execution_group(executor)
-        executor.tasks.append(group)
+        executor.get_or_create_incremental_work().tasks.append(group)
         stream_queue = parked_stream_queue()
         await sleep(0)  # let the stream producer start
-        executor.streams.append(ItemStream(cast("Path", None), None, stream_queue, 0))
+        executor.get_or_create_incremental_work().streams.append(
+            ItemStream(cast("Path", None), None, stream_queue, 0)
+        )
 
         abort_result = executor.abort()
         assert is_awaitable(abort_result)
@@ -133,15 +140,25 @@ def describe_incremental_executor():
 
     async def aborting_in_background_settles_asynchronous_cleanup():
         executor = build_executor("{ echo }")
-        executor.tasks.append(parked_execution_group(executor))
+        executor.get_or_create_incremental_work().tasks.append(
+            parked_execution_group(executor)
+        )
         executor.abort_in_background()
         assert executor.background_futures
-        await executor.cancel_incremental_work()
+        cleanup = executor.cancel_incremental_work()
+        assert cleanup is not None
+        await cleanup
+        assert executor.cancel_incremental_work() is None  # nothing left to do
 
     async def cancelling_incremental_work_awaits_abort_cleanup():
         executor = build_executor("{ echo }")
-        executor.tasks.append(parked_execution_group(executor))
-        await executor.cancel_incremental_work()
+        executor.get_or_create_incremental_work().tasks.append(
+            parked_execution_group(executor)
+        )
+        cleanup = executor.cancel_incremental_work()
+        assert cleanup is not None
+        await cleanup
+        assert executor.cancel_incremental_work() is None  # nothing left to do
 
     def memoizes_sub_execution_plans_per_defer_usage_set():
         executor = build_executor("{ echo }")
@@ -161,7 +178,9 @@ def describe_incremental_executor():
     async def failing_execution_group_awaits_asynchronous_abort_cleanup():
         executor = build_executor("{ echo }")
         sub_executor = executor.create_sub_executor()
-        sub_executor.tasks.append(parked_execution_group(sub_executor))
+        sub_executor.get_or_create_incremental_work().tasks.append(
+            parked_execution_group(sub_executor)
+        )
 
         async def failing_fields() -> dict:
             raise RuntimeError("execution group failed")
@@ -179,60 +198,4 @@ def describe_incremental_executor():
         )
         assert is_awaitable(result)
         with pytest.raises(RuntimeError, match="execution group failed"):
-            await result
-
-    async def failing_awaitable_stream_item_awaits_asynchronous_abort_cleanup():
-        executor = build_executor("{ echo }")
-        sub_executor = executor.create_sub_executor()
-        sub_executor.tasks.append(parked_execution_group(sub_executor))
-
-        async def failing_value() -> None:
-            raise RuntimeError("stream item failed")
-
-        async def failing_item() -> None:
-            # never awaited, disposed via close() below
-            raise RuntimeError("stream item failed")  # pragma: no cover
-
-        sub_executor.complete_awaitable_value = (  # type: ignore[method-assign]
-            lambda *_args: failing_value()
-        )
-        item = failing_item()
-        result = sub_executor.complete_stream_item(
-            cast("Path", None),
-            item,
-            [],
-            cast("Any", None),
-            cast("Any", None),
-        )
-        assert is_awaitable(result)
-        with pytest.raises(RuntimeError, match="stream item failed"):
-            await result
-        item.close()  # dispose of the item that was never awaited
-
-    async def failing_stream_item_completion_awaits_asynchronous_abort_cleanup():
-        executor = build_executor("{ echo }")
-        sub_executor = executor.create_sub_executor()
-        sub_executor.tasks.append(parked_execution_group(sub_executor))
-
-        async def failing_completion() -> None:
-            raise RuntimeError("completion failed")
-
-        def raise_error(raw_error: Exception, *_args: object) -> None:
-            raise raw_error
-
-        sub_executor.complete_value = (  # type: ignore[method-assign]
-            lambda *_args: failing_completion()
-        )
-        sub_executor.handle_field_error = cast(  # type: ignore[method-assign]
-            "Any", raise_error
-        )
-        result = sub_executor.complete_stream_item(
-            cast("Path", None),
-            "item",
-            [],
-            cast("Any", None),
-            cast("Any", None),
-        )
-        assert is_awaitable(result)
-        with pytest.raises(RuntimeError, match="completion failed"):
             await result

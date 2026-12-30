@@ -8,7 +8,7 @@ import secrets
 import warnings
 from collections.abc import Callable
 from types import TracebackType
-from typing import Any, ClassVar, Literal, ParamSpec, TypedDict, TypeVar, overload
+from typing import Any, ClassVar, Literal, NotRequired, ParamSpec, TypedDict, TypeVar, overload
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -16,7 +16,7 @@ import jwt
 import pydantic
 from oauthlib.oauth2 import WebApplicationClient
 from starlette.exceptions import HTTPException
-from starlette.requests import Request
+from starlette.requests import Request, cookie_parser
 from starlette.responses import RedirectResponse
 
 from fastapi_sso.pkce import get_pkce_challenge_pair
@@ -49,19 +49,26 @@ def _media_type(response: httpx.Response) -> str:
     return response.headers.get("content-type", "").partition(";")[0].strip().lower()
 
 
-# `total=False` on the subclass makes `jwks_uri` optional while the keys inherited
-# from the base stay required. This is the usual way of mixing both before Python
-# 3.11, where `typing.NotRequired` is not available yet.
-class _DiscoveryDocumentBase(TypedDict):
+def _read_cookie(request: Request, name: str) -> str | None:
+    """Return the value of the cookie called exactly `name`."""
+    # `request.cookies` strips Unicode whitespace from names. A sibling domain can set `\xa0__Host-name`, which
+    # browsers don't treat as `__Host-` prefixed, and it would be read as `__Host-name`.
+    value = None
+    for header in request.headers.getlist("cookie"):
+        for pair in header.split(";"):
+            key, separator, _ = pair.partition("=")
+            if separator and key.strip(" \t") == name:
+                value = cookie_parser(pair)[name]
+    return value
+
+
+class DiscoveryDocument(TypedDict):
+    """Discovery document."""
+
     authorization_endpoint: str
     token_endpoint: str
     userinfo_endpoint: str
-
-
-class DiscoveryDocument(_DiscoveryDocumentBase, total=False):
-    """Discovery document."""
-
-    jwks_uri: str
+    jwks_uri: NotRequired[str]
 
 
 class UnsetStateWarning(UserWarning):
@@ -84,6 +91,9 @@ class OpenID(pydantic.BaseModel):
 
     id: str | None = None
     email: pydantic.EmailStr | None = None
+    """Not necessarily verified, see `email_verified`."""
+    email_verified: bool | None = None
+    """Whether the provider reports `email` as verified. `None` if unknown."""
     first_name: str | None = None
     last_name: str | None = None
     display_name: str | None = None
@@ -122,6 +132,11 @@ class SSOBase:
     additional_headers: ClassVar[dict[str, Any] | None] = None
     uses_pkce: bool = False
     requires_state: bool = True
+    cookie_samesite: Literal["lax", "none"] = "lax"
+    """`SameSite` of the login cookies. Use `none` if the provider calls back with a cross-site POST request.
+
+    Always `lax` if `allow_insecure_http` is set, because browsers accept `none` only over HTTPS.
+    """
     use_id_token_for_user_info: ClassVar[bool] = False
     use_basic_auth: ClassVar[bool] = True
     # Only asymmetric algorithms: the response is verified with a public key from the
@@ -180,6 +195,33 @@ class SSOBase:
         self._pkce_code_challenge: str | None = None
         self._pkce_code_verifier: str | None = None
         self._pkce_challenge_method = "S256"
+
+    def _cookie_name(self, name: str) -> str:
+        # Browsers accept the prefix only on Secure cookies without a Domain, so other subdomains can't set them.
+        return name if self.allow_insecure_http else f"__Host-{name}"
+
+    @property
+    def state_cookie_name(self) -> str:
+        """Name of the cookie `state` is matched against.
+
+        It is `__Host-sso_state`, or `sso_state` if `allow_insecure_http` is set. The prefixed cookie has to be
+        set with `Secure`, `Path=/` and no `Domain`, otherwise browsers reject it.
+        """
+        return self._cookie_name("sso_state")
+
+    @property
+    def pkce_cookie_name(self) -> str:
+        """Name of the cookie that carries the PKCE code verifier. Works the same way as `state_cookie_name`."""
+        return self._cookie_name("pkce_code_verifier")
+
+    def _set_cookie(self, response: RedirectResponse, name: str, value: str) -> None:
+        response.set_cookie(
+            name,
+            value,
+            httponly=True,
+            samesite="lax" if self.allow_insecure_http else self.cookie_samesite,
+            secure=not self.allow_insecure_http,
+        )
 
     @property
     def state(self) -> str | None:
@@ -447,9 +489,10 @@ class SSOBase:
             state = self._generated_state
         if state is not None and not self._binds_state_cookie:
             warnings.warn(
-                "'get_login_url' returns a URL only, so the 'state' it carries is not bound to the 'sso_state' "
-                "cookie and 'verify_and_process' will reject the callback with 'State cookie not found'. Use "
-                "'get_login_redirect', which sets the cookie, or set 'sso_state' on the response yourself.",
+                f"'get_login_url' returns a URL only, so the 'state' it carries is not bound to the "
+                f"'{self.state_cookie_name}' cookie and 'verify_and_process' will reject the callback with 'State "
+                "cookie not found'. Use 'get_login_redirect', which sets the cookie, or set the cookie named by "
+                "'state_cookie_name' on the response yourself.",
                 category=SecurityWarning,
                 stacklevel=2,
             )
@@ -490,15 +533,9 @@ class SSOBase:
             self._binds_state_cookie = False
         response = RedirectResponse(login_uri, 303)
         if self.uses_pkce:
-            response.set_cookie("pkce_code_verifier", str(self._pkce_code_verifier))
+            self._set_cookie(response, self.pkce_cookie_name, str(self._pkce_code_verifier))
         if state is not None:
-            response.set_cookie(
-                "sso_state",
-                state,
-                httponly=True,
-                samesite="lax",
-                secure=not self.allow_insecure_http,
-            )
+            self._set_cookie(response, self.state_cookie_name, state)
         return response
 
     @overload
@@ -570,14 +607,14 @@ class SSOBase:
         if self._state is None and self.requires_state:
             raise SSOLoginError(400, "'state' parameter was not found in callback request")
         if self._state is not None:
-            sso_state = request.cookies.get("sso_state")
+            sso_state = _read_cookie(request, self.state_cookie_name)
             if sso_state is None:
                 raise SSOLoginError(401, "State cookie not found")
             if not secrets.compare_digest(sso_state.encode(), self._state.encode()):
                 raise SSOLoginError(401, "Invalid state")
         pkce_code_verifier: str | None = None
         if self.uses_pkce:
-            pkce_code_verifier = request.cookies.get("pkce_code_verifier")
+            pkce_code_verifier = _read_cookie(request, self.pkce_cookie_name)
             if pkce_code_verifier is None:
                 warnings.warn(
                     "PKCE code verifier was not found in the request Cookie. This will probably lead to a login error."
@@ -695,6 +732,7 @@ class SSOBase:
 
         Raises:
             ReusedOauthClientWarning: If the SSO object is reused, which is not safe and caused security issues.
+            SSOLoginError: If the userinfo request fails or a required ID token is missing.
 
         Returns:
             Optional[OpenID]: User information in OpenID format if the login was successful (convert_response == True).
@@ -761,12 +799,16 @@ class SSOBase:
             uri, headers, _ = self.oauth_client.add_token(await self.userinfo_endpoint)
             headers.update(additional_headers)
             session.headers.update(headers)
+            if convert_response and self.use_id_token_for_user_info:
+                if not self._id_token:
+                    raise SSOLoginError(401, f"Provider {self.provider!r} did not return id token.")
+                return await self.openid_from_token(_decode_id_token(self._id_token), session)
             response = await session.get(uri)
+            if not response.is_success:
+                raise SSOLoginError(
+                    401, f"Userinfo request to provider {self.provider!r} failed with status {response.status_code}"
+                )
             content = await self.parse_userinfo_response(response, session)
             if convert_response:
-                if self.use_id_token_for_user_info:
-                    if not self._id_token:
-                        raise SSOLoginError(401, f"Provider {self.provider!r} did not return id token.")
-                    return await self.openid_from_token(_decode_id_token(self._id_token), session)
                 return await self.openid_from_response(content, session)
             return content

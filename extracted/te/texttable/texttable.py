@@ -63,7 +63,7 @@ __all__ = ["Texttable", "ArraySizeError"]
 
 __author__ = 'Gerome Fournier <jef(at)foutaise.org>'
 __license__ = 'MIT'
-__version__ = '1.7.7'
+__version__ = '1.7.8'
 __credits__ = """\
 Jeff Kowalczyk:
     - textwrap improved import
@@ -475,6 +475,9 @@ class Texttable:
             n = str(int(round(cls._to_float(x))))
             if hasattr(x, '__int__') and int(x) == x:
                 return str(int(x))
+            if hasattr(x, '__round__'):
+                # a float can't hold all the digits of a Decimal or Fraction
+                return str(int(round(x)))
             return str(n)
         except (ValueError, OverflowError):
             raise FallbackToText()

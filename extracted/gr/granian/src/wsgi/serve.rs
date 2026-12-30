@@ -3,9 +3,9 @@ use pyo3::prelude::*;
 use super::http::handle;
 
 use crate::{
-    callbacks::CallbackScheduler,
     conversion::{worker_http1_config_from_py, worker_http2_config_from_py},
     net::{ListenerSpec, SocketHolder},
+    py::interop::PyApp,
     serve::gen_serve_match,
     workers::{WorkerConfig, WorkerSignal},
 };
@@ -27,7 +27,7 @@ impl WSGIWorker {
             blocking_threads=512,
             py_threads=1,
             py_threads_idle_timeout=30,
-            backpressure=128,
+            backpressure=(128, 1000, 503),
             http_mode="1",
             http1_opts=None,
             http2_opts=None,
@@ -37,6 +37,7 @@ impl WSGIWorker {
             ssl_key=None,
             ssl_key_password=None,
             ssl_protocol_min="1.3",
+            ssl_ciphers=None,
             ssl_ca=None,
             ssl_crl=vec![],
             ssl_client_verify=false,
@@ -52,7 +53,7 @@ impl WSGIWorker {
         blocking_threads: usize,
         py_threads: usize,
         py_threads_idle_timeout: u64,
-        backpressure: usize,
+        backpressure: (usize, u64, u16),
         http_mode: &str,
         http1_opts: Option<Py<PyAny>>,
         http2_opts: Option<Py<PyAny>>,
@@ -62,11 +63,14 @@ impl WSGIWorker {
         ssl_key: Option<String>,
         ssl_key_password: Option<String>,
         ssl_protocol_min: &str,
+        ssl_ciphers: Option<Vec<String>>,
         ssl_ca: Option<String>,
         ssl_crl: Vec<String>,
         ssl_client_verify: bool,
         metrics: (Option<u64>, Option<Py<crate::metrics::MetricsAggregator>>),
     ) -> PyResult<Self> {
+        let py_threads = py_threads.max(1);
+
         Ok(Self {
             config: WorkerConfig::new(
                 worker_id,
@@ -76,6 +80,7 @@ impl WSGIWorker {
                 blocking_threads,
                 py_threads,
                 py_threads_idle_timeout,
+                false,
                 backpressure,
                 http_mode,
                 worker_http1_config_from_py(py, http1_opts)?,
@@ -87,6 +92,7 @@ impl WSGIWorker {
                 ssl_key,
                 ssl_key_password,
                 ssl_protocol_min,
+                ssl_ciphers,
                 ssl_ca,
                 ssl_crl,
                 ssl_client_verify,
@@ -95,13 +101,7 @@ impl WSGIWorker {
         })
     }
 
-    fn serve_mtr(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_mtr(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_mt,
             WorkerAcceptorTcpPlain,
@@ -116,13 +116,7 @@ impl WSGIWorker {
         );
     }
 
-    fn serve_str(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_str(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_st,
             WorkerAcceptorTcpPlain,
@@ -138,13 +132,7 @@ impl WSGIWorker {
     }
 
     #[cfg(unix)]
-    fn serve_mtr_uds(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_mtr_uds(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_mt_uds,
             WorkerAcceptorUdsPlain,
@@ -160,13 +148,7 @@ impl WSGIWorker {
     }
 
     #[cfg(unix)]
-    fn serve_str_uds(
-        &self,
-        py: Python,
-        callback: Py<CallbackScheduler>,
-        event_loop: &Bound<PyAny>,
-        signal: Py<WorkerSignal>,
-    ) {
+    fn serve_str_uds(&self, py: Python, callback: Py<PyApp>, event_loop: &Bound<PyAny>, signal: Py<WorkerSignal>) {
         gen_serve_match!(
             crate::serve::serve_st_uds,
             WorkerAcceptorUdsPlain,

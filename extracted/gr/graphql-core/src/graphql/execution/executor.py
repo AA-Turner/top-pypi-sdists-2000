@@ -4,17 +4,23 @@ from __future__ import annotations
 
 from asyncio import (
     FIRST_COMPLETED,
+    CancelledError,
+    current_task,
     ensure_future,
     gather,
     get_running_loop,
     iscoroutine,
+    isfuture,
+    shield,
     wait,
 )
+from collections import deque
 from collections.abc import (
     AsyncIterable,
     AsyncIterator,
     Awaitable,
     Callable,
+    Coroutine,
     Iterable,
     Iterator,
     Mapping,
@@ -32,6 +38,7 @@ from typing import (
 )
 
 from ..error import GraphQLError, located_error
+from ..error.located_error import MAX_ERROR_NODES
 from ..language import (
     DocumentNode,
     FieldNode,
@@ -44,6 +51,7 @@ from ..pyutils import (
     AwaitableOrValue,
     Path,
     RefMap,
+    SuggestionBudget,
     Undefined,
     async_reduce,
     gather_with_cancel,
@@ -55,6 +63,19 @@ from ..pyutils.is_awaitable import (
 )
 from ..pyutils.is_awaitable import (
     is_awaitable as default_is_awaitable,
+)
+from ..pyutils.task_cancellation import (
+    CancellingFuture,
+    allow_cancelling_again,
+    cancel_task,
+    finish_cleanup,
+    is_unstarted_coroutine,
+    is_unstarted_task,
+    observe_future,
+    protect_task,
+    run_cleanup,
+    settle_all,
+    unprotect_task,
 )
 from ..type import (
     GraphQLAbstractType,
@@ -70,6 +91,7 @@ from ..type import (
     GraphQLStreamDirective,
     GraphQLTypeResolver,
     assert_valid_schema,
+    get_nullable_type,
     is_abstract_type,
     is_leaf_type,
     is_list_type,
@@ -78,6 +100,7 @@ from ..type import (
 )
 from ..type.directives import GraphQLDisableErrorPropagationDirective
 from .aborted_graphql_execution_error import AbortedGraphQLExecutionError
+from .async_iterables import aclosing
 from .collect_fields import (
     CollectedFields,
     DeferUsage,
@@ -90,6 +113,7 @@ from .collect_fields import (
 )
 from .get_variable_signature import get_variable_signature
 from .middleware import MiddlewareManager
+from .pending_work import PendingWork
 from .types import ExecutionResult, ExperimentalIncrementalExecutionResults
 from .values import (
     VariableValues,
@@ -99,11 +123,12 @@ from .values import (
 )
 
 if TYPE_CHECKING:
-    from asyncio import Future
+    from asyncio import Future, Task
     from typing import TypeAlias, TypeGuard
 
     from ..pyutils import UndefinedType
     from .get_variable_signature import GraphQLVariableSignature
+    from .incremental.build_execution_plan import DeferUsageSet, ExecutionPlan
 
 __all__ = [
     "AsyncWorkFinishedInfo",
@@ -162,10 +187,21 @@ class ExecutionHooks(NamedTuple):
     running even after the result has been delivered; this hook allows
     interested execution harnesses to track when this asynchronous work
     completes. Errors raised by the hook are ignored.
+
+    The ``before_complete_list_item`` hook is run synchronously before each item of a
+    list is completed, including awaitable items, nested lists and streamed items. It
+    gets the response path of the item and the resolver info of the field that returned
+    the list. This allows interested execution harnesses to count the list items of a
+    request, and to abort the execution via the abort signal if there are too many.
+    If the hook raises an error or returns an awaitable, the item is not completed and
+    an error is reported at the path of the item.
     """
 
     async_work_finished: Callable[[AsyncWorkFinishedInfo], None] | None = None
     """Called after all tracked asynchronous execution work has settled."""
+
+    before_complete_list_item: Callable[[Path, GraphQLResolveInfo], None] | None = None
+    """Called synchronously before completing each list item."""
 
 
 class CollectedErrors:
@@ -174,14 +210,32 @@ class CollectedErrors:
     For internal use only.
     """
 
-    __slots__ = "_error_positions", "_errors"
+    __slots__ = (
+        "_error_positions",
+        "_errors",
+        "_last_live_parent",
+        "aborted",
+        "ended",
+    )
 
-    _error_positions: set[Path | None]
+    aborted: bool
+    """Whether the execution collecting these errors has been aborted."""
+
+    ended: bool
+    """Whether the execution collecting these errors has ended or been aborted."""
+
+    # The nulled positions by the id of their paths, since hashing a path takes longer
+    # the deeper it is. The values keep the paths alive.
+    _error_positions: dict[int, Path | None] | None
+    _last_live_parent: Path | None
     _errors: list[GraphQLError]
 
     def __init__(self) -> None:
-        self._error_positions = set()
+        self._error_positions = None
+        self._last_live_parent = None
         self._errors = []
+        self.aborted = False
+        self.ended = False
 
     @property
     def errors(self) -> list[GraphQLError]:
@@ -198,18 +252,187 @@ class CollectedErrors:
         """
         if self.has_nulled_position(path):
             return
-        self._error_positions.add(path)
+        error_positions = self._error_positions
+        if error_positions is None:
+            self._error_positions = {id(path): path}
+        else:
+            error_positions[id(path)] = path
         self._errors.append(error)
 
     def has_nulled_position(self, start_path: Path | None) -> bool:
         """Check whether the given position or one of its ancestors is nulled."""
         error_positions = self._error_positions
+        if not error_positions:
+            return False
         path = start_path
-        while path is not None:
-            if path in error_positions:
-                return True
+        while id(path) not in error_positions:
+            # Sibling fields and list items share the same ancestors.
+            if path is None or path is self._last_live_parent:
+                self._last_live_parent = start_path.prev if start_path else None
+                return False
             path = path.prev
-        return None in error_positions
+        return True
+
+
+class ExecutionEndedError(RuntimeError):
+    """Internal error stopping work that is not needed any more.
+
+    It is not reported, since the execution that would report it has ended.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("Aborted!")
+
+
+class PendingList:
+    """An async list that is being completed and can be stopped from outside.
+
+    It is registered as soon as its iterator has been acquired, since the coroutine
+    completing the list may be started late or never, and then could not clean up.
+
+    For internal use only.
+    """
+
+    __slots__ = (
+        "error",
+        "executor",
+        "interrupted",
+        "interrupted_later",
+        "iterator",
+        "path",
+        "pending_items",
+        "task",
+        "waiter",
+    )
+
+    executor: Executor
+    path: Path
+    iterator: AsyncIterator[Any]
+    task: Task[Any] | None
+    """The task completing the list, or None if this has not been started."""
+    error: BaseException | None
+    """The error with which the list has been stopped, if it has been stopped."""
+    interrupted: bool
+    """Whether the task has been cancelled in order to stop the list."""
+    interrupted_later: bool
+    """Whether the task will be cancelled as soon as it has finished a cleanup."""
+    pending_items: int
+    """The number of items that are still being completed."""
+    waiter: Future[None] | None
+    """The future on which the task waits for these items after the last pull."""
+
+    def __init__(
+        self, executor: Executor, path: Path, iterator: AsyncIterator[Any]
+    ) -> None:
+        self.executor = executor
+        self.path = path
+        self.iterator = iterator
+        self.task = None
+        self.error = None
+        self.interrupted = False
+        self.interrupted_later = False
+        self.pending_items = 0
+        self.waiter = None
+
+    def finish(self) -> bool:
+        """Unregister the list, return whether it was still registered."""
+        pending_lists = self.executor.pending_lists
+        return pending_lists is not None and pending_lists.delete(self.path, self)
+
+    def stop(self, error: BaseException) -> None:
+        """Stop the list with the given error and close its iterator.
+
+        This must not be called by the task completing the list itself.
+        """
+        if not self.finish():
+            return
+        self.error = error
+        task, waiter = self.task, self.waiter
+        if task is None:
+            self.executor.clean_up_in_background(close_async_iterator(self.iterator))
+        elif waiter is not None:
+            if not waiter.done():
+                waiter.set_result(None)
+        elif protect_task(task):
+            # The task is waiting for the next item. As with asyncio.timeout(), it is
+            # cancelled and will convert the cancellation to the given error. It stays
+            # protected from other cancellations until it has cleaned up.
+            self.interrupted = True
+            task.cancel()
+        else:
+            # The task is already being cancelled, or something that the source is
+            # waiting for is cleaning up in the same task and must finish this first.
+            self.interrupted_later = cancel_task(task)
+
+    def on_item_done(self, item_task: Future[Any]) -> None:
+        """Handle that an item has been completed or has failed.
+
+        A failing item stops the list even if the next pull is still pending.
+        """
+        self.pending_items -= 1
+        error = CancelledError() if item_task.cancelled() else item_task.exception()
+        if error is not None:
+            self.stop(error)
+        elif not self.pending_items:
+            waiter = self.waiter
+            if waiter is not None and not waiter.done():
+                waiter.set_result(None)
+
+
+class SharedExecutionState:
+    """The caches and allowances of one execution or subscription event.
+
+    This is a separate object, because attribute access is slower for classes with 30
+    or more instance attributes in CPython.
+
+    For internal use only.
+    """
+
+    __slots__ = (
+        "cleanups",
+        "deferred_execution_plans",
+        "discarded_tasks",
+        "field_nodes",
+        "inherited_defer_usages",
+        "initial_execution_plans",
+        "relevant_sub_fields",
+        "stream_usages",
+        "suggestion_budget",
+    )
+
+    # The cleanups that are running in the background.
+    cleanups: set[Future[Any]]
+    # The tasks of fields and list items that are not needed any more.
+    discarded_tasks: set[Future[Any]]
+
+    # The caches are keyed by field details lists.
+    relevant_sub_fields: dict[
+        tuple[GraphQLObjectType, int],
+        tuple[FieldDetailsList, CollectedFields | GraphQLError],
+    ]
+    stream_usages: RefMap[FieldDetailsList, StreamUsage | None]
+    # The nodes of fields that have been selected many times.
+    field_nodes: RefMap[FieldDetailsList, list[FieldNode]]
+    # The distinct defer usages with which fields have been selected.
+    inherited_defer_usages: RefMap[FieldDetailsList, tuple[DeferUsage, ...]]
+    # The execution plans memoized by the original grouped field set.
+    initial_execution_plans: RefMap[GroupedFieldSet, ExecutionPlan]
+    deferred_execution_plans: RefMap[
+        GroupedFieldSet, list[tuple[DeferUsageSet, ExecutionPlan]]
+    ]
+    # The work allowance for error suggestions.
+    suggestion_budget: SuggestionBudget
+
+    def __init__(self) -> None:
+        self.cleanups = set()
+        self.discarded_tasks = set()
+        self.relevant_sub_fields = {}
+        self.stream_usages = RefMap()
+        self.field_nodes = RefMap()
+        self.inherited_defer_usages = RefMap()
+        self.initial_execution_plans = RefMap()
+        self.deferred_execution_plans = RefMap()
+        self.suggestion_budget = SuggestionBudget()
 
 
 class Executor(Generic[TContext]):
@@ -255,6 +478,7 @@ class Executor(Generic[TContext]):
         errors.
     :param abort_signal: External signal that may abort execution.
     :param hooks: Execution hooks supplied by the caller.
+    :param create_result_map: Function creating the dicts for the results of the fields.
 
     >>> from graphql import Executor, build_schema, parse
     >>> schema = build_schema('type Query { greeting: String }')
@@ -319,11 +543,17 @@ class Executor(Generic[TContext]):
     hooks: ExecutionHooks | None
     """Execution hooks supplied by the caller."""
 
+    create_result_map: Callable[[], dict[str, Any]] | None = None
+    """Optional function creating the dicts that store the results of the fields."""
+
     async_helpers: GraphQLResolveInfoHelpers
     """Helpers for asynchronous work that are passed to the resolvers."""
 
     collected_errors: CollectedErrors
     """The errors collected during execution."""
+
+    pending_lists: PendingWork[PendingList] | None
+    """The async lists being completed (an ordered set, created on demand)."""
 
     pending_incremental_futures: set[Future[Any]]
     """Pending futures belonging to incremental work (shared with sub-executors)."""
@@ -336,6 +566,9 @@ class Executor(Generic[TContext]):
 
     middleware_manager: MiddlewareManager | None
     """The manager for the middleware that wraps the field resolvers, if any."""
+
+    tracked_awaitables: list[Any] | None = None
+    """The awaitables to discard if a synchronous execution fails, if tracked."""
 
     error_propagation: bool
     """Whether execution should use error propagation."""
@@ -369,6 +602,7 @@ class Executor(Generic[TContext]):
         hide_suggestions: bool = False,
         abort_signal: AbortSignal | None = None,
         hooks: ExecutionHooks | None = None,
+        create_result_map: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema
         self.fragment_definitions = fragment_definitions
@@ -384,6 +618,8 @@ class Executor(Generic[TContext]):
         self.hide_suggestions = hide_suggestions
         self.abort_signal = abort_signal
         self.hooks = hooks
+        if create_result_map is not None:
+            self.create_result_map = create_result_map
         self.async_helpers = GraphQLResolveInfoHelpers(
             gather=self.gather_async_work, track=self.track_async_work
         )
@@ -395,16 +631,16 @@ class Executor(Generic[TContext]):
         self.is_awaitable = is_awaitable or default_is_awaitable
         self.is_async_iterable = is_async_iterable or default_is_async_iterable
         self.collected_errors = CollectedErrors()
+        self.pending_lists = None
         # Attributes holding shared execution state: these are shared between
         # this executor and all its sub-executors, since sub-executors are
         # created as shallow copies that replace only the per-execution state.
         self.pending_incremental_futures = set()
         self.background_futures = set()
         self.async_work_finished_hook_task = None
-        self._relevant_sub_fields: dict[
-            tuple[GraphQLObjectType, int], tuple[FieldDetailsList, CollectedFields]
-        ] = {}
-        self._stream_usages: RefMap[FieldDetailsList, StreamUsage] = RefMap()
+        # This is also shared between this executor and all its sub-executors,
+        # but not between subscription events.
+        self._shared_state = SharedExecutionState()
 
     @classmethod
     def build(  # noqa: PLR0913, PLR0917
@@ -426,6 +662,7 @@ class Executor(Generic[TContext]):
         hide_suggestions: bool = False,
         abort_signal: AbortSignal | None = None,
         hooks: ExecutionHooks | None = None,
+        create_result_map: Callable[[], dict[str, Any]] | None = None,
         **custom_args: Any,
     ) -> list[GraphQLError] | Executor:
         """Build an executor.
@@ -465,6 +702,9 @@ class Executor(Generic[TContext]):
             request errors.
         :param abort_signal: AbortSignal used to cancel execution.
         :param hooks: Execution hooks invoked during this operation.
+        :param create_result_map: Function creating the dict for the results of the
+            fields each time a set of fields is executed. It must return a new empty
+            dict, possibly of a subclass. Defaults to creating a plain ``dict``.
         :returns: The executor for the validated execution arguments, or a list of
             validation errors.
 
@@ -577,6 +817,11 @@ class Executor(Generic[TContext]):
         if isinstance(variable_values, list):
             return variable_values  # errors
 
+        # Pass this only when set, so that custom executor classes with a constructor
+        # that does not know it keep working.
+        if create_result_map is not None:
+            custom_args["create_result_map"] = create_result_map
+
         return cls(
             schema,
             fragment_definitions,
@@ -627,6 +872,11 @@ class Executor(Generic[TContext]):
         executor = copy(self)
         executor.root_value = payload
         executor.collected_errors = CollectedErrors()
+        executor.pending_lists = None
+        # The field details lists used as cache keys are created anew for every event,
+        # so sharing the caches would only keep the lists of past events alive. Also,
+        # an event must not find the work allowance of past events exhausted.
+        executor._shared_state = SharedExecutionState()  # noqa: SLF001
         return executor
 
     def execute_operation(
@@ -706,6 +956,7 @@ class Executor(Generic[TContext]):
                     root_type,
                     operation,
                     self.hide_suggestions,
+                    suggestion_budget=self._shared_state.suggestion_budget,
                 )
             except RecursionError:
                 collected_fields = None
@@ -734,24 +985,26 @@ class Executor(Generic[TContext]):
                     try:
                         data = await result
                     except GraphQLError as error:
-                        self.collected_errors.add(error, None)
+                        self.add_error(error, None)
                         return self.build_response(None)
-                    except Exception:
+                    except (Exception, CancelledError):
                         # cancel incremental work started early and close the
                         # stream sources before re-raising, e.g. the abort reason
-                        await self.cancel_incremental_work()
-                        self.run_async_work_finished_hook()
+                        await self.finish_incremental_work()
                         raise
                     return self.build_response(data)
 
+                awaitable_result = await_result()
                 if abort_signal is None:
-                    return await_result()
-                return self.with_aborted_execution_error(await_result())
+                    return awaitable_result
+                if self.tracked_awaitables is not None:
+                    self.tracked_awaitables.append(awaitable_result)
+                return self.with_aborted_execution_error(awaitable_result)
 
             data = cast("dict[str, Any]", result)
 
         except GraphQLError as error:
-            self.collected_errors.add(error, None)
+            self.add_error(error, None)
             return self.finish(self.build_response(None))
 
         return self.finish(self.build_response(data))
@@ -806,6 +1059,7 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
+        self.end_execution()
         self.run_async_work_finished_hook()
         errors = self.collected_errors.errors
         return ExecutionResult(data, errors or None)
@@ -826,7 +1080,6 @@ class Executor(Generic[TContext]):
         :meta private:
         """
         is_awaitable = self.is_awaitable
-        abort_signal = self.abort_signal
 
         def reducer(
             results: dict[str, Any],
@@ -834,10 +1087,9 @@ class Executor(Generic[TContext]):
         ) -> AwaitableOrValue[dict[str, Any]]:
             response_name, field_details_list = field_item
             field_path = Path(path, response_name, parent_type.name)
-            if abort_signal is not None and abort_signal.aborted:
-                # Reject the whole operation rather than serially completing the
-                # remaining fields with located abort errors.
-                raise self.abort_error()
+            if self.is_aborted():
+                self.skip_field(parent_type, field_details_list, field_path, results)
+                return results
             result = self.execute_field(
                 parent_type,
                 source_value,
@@ -858,7 +1110,11 @@ class Executor(Generic[TContext]):
             results[response_name] = result
             return results
 
-        return async_reduce(reducer, grouped_field_set.items(), {})
+        create_result_map = self.create_result_map
+        initial_results = {} if create_result_map is None else create_result_map()
+        return async_reduce(
+            reducer, grouped_field_set.items(), initial_results, is_awaitable
+        )
 
     def execute_fields(
         self,
@@ -875,13 +1131,20 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
-        results: dict[str, Any] = {}
+        create_result_map = self.create_result_map
+        results = {} if create_result_map is None else create_result_map()
         is_awaitable = self.is_awaitable
+        abort_signal = self.abort_signal
         awaitable_fields: list[str] = []
         append_awaitable = awaitable_fields.append
         try:
             for response_name, field_details_list in grouped_field_set.items():
                 field_path = Path(path, response_name, parent_type.name)
+                if abort_signal is not None and abort_signal.aborted:
+                    self.skip_field(
+                        parent_type, field_details_list, field_path, results
+                    )
+                    continue
                 result = self.execute_field(
                     parent_type,
                     source_value,
@@ -898,7 +1161,7 @@ class Executor(Generic[TContext]):
                 # Ensure that awaitables created by other fields are settled,
                 # as they may also fail.
                 self.settle_in_background(
-                    [results[field] for field in awaitable_fields]
+                    [results[field] for field in awaitable_fields], cancellable=True
                 )
             raise
 
@@ -924,6 +1187,25 @@ class Executor(Generic[TContext]):
             return results
 
         return get_results()
+
+    def skip_field(
+        self,
+        parent_type: GraphQLObjectType,
+        field_details_list: FieldDetailsList,
+        path: Path,
+        results: dict[str, Any],
+    ) -> None:
+        """Skip a field because the execution has been aborted.
+
+        :meta private:
+        """
+        field_name = field_details_list[0].node.name.value
+        field_def = self.schema.get_field(parent_type, field_name)
+        if field_def:
+            self.handle_field_error(
+                ExecutionEndedError(), field_def.type, field_details_list, path
+            )
+            results[cast("str", path.key)] = None
 
     def execute_field(
         self,
@@ -956,15 +1238,25 @@ class Executor(Generic[TContext]):
         if self.middleware_manager:
             resolve_fn = self.middleware_manager.get_field_resolver(resolve_fn)
 
-        info = self.build_resolve_info(
-            field_def, to_nodes(field_details_list), parent_type, path
-        )
+        if len(field_details_list) <= MAX_ERROR_NODES:
+            field_nodes = to_nodes(field_details_list)
+        else:
+            # Do not collect many nodes again for every item of a list. The items share
+            # the list of nodes in this case.
+            nodes_cache = self._shared_state.field_nodes
+            field_nodes = nodes_cache.get(field_details_list) or to_nodes(
+                field_details_list
+            )
+            nodes_cache[field_details_list] = field_nodes
+
+        info = self.build_resolve_info(field_def, field_nodes, parent_type, path)
 
         # Get the resolve function, regardless of if its result is normal or abrupt
         # (error).
         try:
-            # Build a dictionary of arguments from the field.arguments AST, using the
-            # variables scope to fulfill any variable references.
+            # TODO: Document that resolvers should treat arguments and all nested
+            # values, including custom scalar values, as read-only because field
+            # argument coercion may be memoized in the future.
             args = (
                 get_argument_values(
                     field_def,
@@ -972,6 +1264,7 @@ class Executor(Generic[TContext]):
                     self.variable_values,
                     first_field_details.fragment_variable_values,
                     self.hide_suggestions,
+                    self._shared_state.suggestion_budget,
                 )
                 if field_def.args or first_field_node.arguments
                 else {}
@@ -1075,7 +1368,9 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
-        error = located_error(raw_error, to_nodes(field_details_list), path.as_list())
+        error = located_error(
+            raw_error, to_error_nodes(field_details_list), path.as_list()
+        )
 
         # If the field type is non-nullable, then it is resolved without any protection
         # from errors, however it still properly locates the error.
@@ -1084,7 +1379,7 @@ class Executor(Generic[TContext]):
 
         # Otherwise, error protection is applied, logging the error and resolving a
         # null value for this field if one is encountered.
-        self.collected_errors.add(error, path)
+        self.add_error(error, path, return_type)
 
     def complete_value(
         self,
@@ -1192,7 +1487,12 @@ class Executor(Generic[TContext]):
         )  # pragma: no cover
         raise TypeError(msg)  # pragma: no cover
 
-    async def with_abort_signal(self, awaitable: Awaitable[T]) -> T:
+    async def with_abort_signal(
+        self,
+        awaitable: Awaitable[T],
+        on_discard: Callable[[T], Any] | None = None,
+        discard_type: GraphQLOutputType | None = None,
+    ) -> T:
         """Await a value, but cancel immediately if the abort signal is triggered.
 
         This wraps awaitables returned by resolvers (and awaitable list items) so
@@ -1203,28 +1503,85 @@ class Executor(Generic[TContext]):
         If the abort signal fires before the awaitable settles, the underlying
         awaitable is cancelled and the abort reason is raised (an exception reason
         is raised as is, any other value is reported as an unexpected error value).
+        If the awaitable still produces a value, e.g. because it settled in the same
+        tick or ignored the cancellation, this value is passed to ``on_discard``,
+        or discarded following the given ``discard_type``.
+
+        If the abort signal has already fired, the awaitable is not awaited any more,
+        but also not cancelled, since it may be used by somebody else.
 
         :meta private:
         """
         abort_signal = self.abort_signal
         if abort_signal is None:
             return await awaitable
+        if abort_signal.aborted:
+            if is_unstarted_coroutine(awaitable):
+                awaitable.close()
+            else:
+                task = ensure_future(awaitable)
+                self.discard_when_done(task, on_discard, discard_type)
+                self.settle_in_background([task])
+            raise self.abort_error()
         task = ensure_future(awaitable)
+        abort = ensure_future(abort_signal.wait())
+        try:
+            await wait({task, abort}, return_when=FIRST_COMPLETED)
+        except CancelledError:
+            await self.cancel_and_discard(task, on_discard, discard_type)
+            raise
+        finally:
+            if not abort.done():
+                abort.cancel()
         if not abort_signal.aborted:
-            abort = ensure_future(abort_signal.wait())
-            try:
-                await wait({task, abort}, return_when=FIRST_COMPLETED)
-            finally:
-                if not abort.done():
-                    abort.cancel()
-            if not abort_signal.aborted:
-                return task.result()
+            return task.result()
         # The abort signal fired (possibly in the same tick the task settled);
         # discard any task result and reject with the abort reason.
-        task.cancel()
-        with suppress(BaseException):
-            await task
+        await self.cancel_and_discard(task, on_discard, discard_type)
         raise self.abort_error()
+
+    def discard_when_done(
+        self,
+        task: Future[T],
+        on_discard: Callable[[T], Any] | None,
+        discard_type: GraphQLOutputType | None,
+    ) -> None:
+        """Discard the value of a task as soon as it produces one.
+
+        :meta private:
+        """
+
+        def discard(task: Future[T]) -> None:
+            if task.cancelled() or task.exception() is not None:
+                return
+            if on_discard is not None:
+                on_discard(task.result())
+            elif discard_type is not None:
+                self.discard_value(discard_type, task.result())
+
+        if task.done():
+            discard(task)
+        else:
+            task.add_done_callback(discard)
+
+    async def cancel_and_discard(
+        self,
+        task: Future[T],
+        on_discard: Callable[[T], Any] | None,
+        discard_type: GraphQLOutputType | None,
+    ) -> None:
+        """Cancel a task and discard the value if it still produces one.
+
+        :meta private:
+        """
+        task.cancel()
+        # This uses a callback, since the value would be lost here if we were cancelled
+        # when the task has just finished.
+        self.discard_when_done(task, on_discard, discard_type)
+        if task.done():
+            return
+        # If we were cancelled again, this would interrupt the cleanup of the task.
+        await finish_cleanup(settle_all([task]))
 
     def abort_error(self) -> Exception:
         """Return the exception to raise when execution has been aborted.
@@ -1261,6 +1618,11 @@ class Executor(Generic[TContext]):
             abort = ensure_future(abort_signal.wait())  # type: ignore[union-attr]
             try:
                 await wait({task, abort}, return_when=FIRST_COMPLETED)
+            except CancelledError:
+                task.cancel()
+                with suppress(BaseException):
+                    await self.discard_result(task)
+                raise
             finally:
                 if not abort.done():
                     abort.cancel()
@@ -1269,8 +1631,20 @@ class Executor(Generic[TContext]):
         # The abort signal fired (possibly in the same tick the task settled);
         # let the partial result settle in the background and expose it on the
         # aborted execution error that the operation is rejected with.
-        self.settle_in_background([task])
+        # If it is not yet available, an incremental result will finish by itself.
+        self.settle_in_background([self.discard_result(task) if task.done() else task])
         raise self.create_aborted_execution_error(task)
+
+    async def discard_result(self, task: Future[Any]) -> None:
+        """Wait for a result that will not be returned to the caller.
+
+        If this is an incremental result, nobody else would finish its execution.
+
+        :meta private:
+        """
+        result = await task
+        if isinstance(result, ExperimentalIncrementalExecutionResults):
+            await result.subsequent_results.aclose()
 
     def finish(self, result: T) -> T:
         """Check that execution has not been aborted before returning its result.
@@ -1296,12 +1670,107 @@ class Executor(Generic[TContext]):
         return AbortedGraphQLExecutionError(reason, result)
 
     def abort(self, reason: BaseException | None = None) -> AwaitableOrValue[None]:
-        """Abort the incremental work produced by this executor.
+        """Abort the pending work of this executor.
 
-        The base executor produces no incremental work, so this is a no-op.
+        The base executor produces no incremental work, so this only closes the
+        async lists that are still being completed.
 
         :meta private:
         """
+        self.collected_errors.aborted = True
+        self.end_execution()
+        return None
+
+    def is_aborted(self) -> bool:
+        """Check whether this execution has been aborted or has already ended.
+
+        :meta private:
+        """
+        abort_signal = self.abort_signal
+        return self.collected_errors.ended or (
+            abort_signal is not None and abort_signal.aborted
+        )
+
+    def is_path_aborted(self, path: Path) -> bool:
+        """Check whether the value at the given position is not needed any more.
+
+        This is the case when the execution has been aborted or has already ended, or
+        when the position or one of its ancestors has been nulled.
+
+        :meta private:
+        """
+        collected_errors = self.collected_errors
+        return collected_errors.ended or collected_errors.has_nulled_position(path)
+
+    def end_execution(self) -> None:
+        """Mark the execution as ended and close all lists still being completed.
+
+        These can only be lists that have been discarded. Other values that are still
+        delivered from now on will be discarded as well.
+
+        :meta private:
+        """
+        self.collected_errors.ended = True
+        self.close_pending_lists(None, ExecutionEndedError())
+
+    def add_error(
+        self,
+        error: GraphQLError,
+        path: Path | None,
+        return_type: GraphQLOutputType | None = None,
+    ) -> None:
+        """Record an error nulling the given position and cancel the work below it.
+
+        :meta private:
+        """
+        self.collected_errors.add(error, path)
+        if return_type is None or not is_leaf_type(get_nullable_type(return_type)):
+            self.cancel_work_at(path, error)
+
+    def cancel_work_at(self, path: Path | None, error: GraphQLError) -> None:
+        """Cancel the work at or below the given position, which has been nulled.
+
+        :meta private:
+        """
+        self.close_pending_lists(path, error)
+
+    def close_pending_lists(self, path: Path | None, error: BaseException) -> None:
+        """Close all lists still being completed at or below the given position.
+
+        :meta private:
+        """
+        pending_lists = self.pending_lists
+        if pending_lists is not None:
+            pending_lists.for_each_at(path, lambda pending: pending.stop(error))
+
+    def track_awaitables(self) -> None:
+        """Track the awaitables found during execution.
+
+        An execution that must be synchronous can thus discard them when it fails.
+
+        :meta private:
+        """
+        is_awaitable = self.is_awaitable
+        awaitables = self.tracked_awaitables = []
+
+        def track_awaitable(value: Any) -> TypeGuard[Awaitable]:
+            if not is_awaitable(value):
+                return False
+            awaitables.append(value)
+            return True
+
+        self.is_awaitable = track_awaitable
+
+    def discard_tracked_awaitables(self) -> None:
+        """Discard all tracked awaitables that have not been awaited.
+
+        Coroutines hold the coroutines they are waiting for, but these are not closed
+        together with them, which would cause "was never awaited" warnings.
+
+        :meta private:
+        """
+        for awaitable in self.tracked_awaitables or ():
+            discard_awaitable(awaitable)
 
     def track_incremental_future(self, future: Future[Any]) -> None:
         """Register a pending future belonging to incremental work.
@@ -1316,29 +1785,63 @@ class Executor(Generic[TContext]):
         futures.add(future)
         future.add_done_callback(futures.discard)
 
-    async def cancel_incremental_work(
+    def cancel_incremental_work(
         self, reason: BaseException | None = None
-    ) -> None:
+    ) -> Coroutine[Any, Any, None] | None:
         """Cancel all pending incremental work and close the stream sources.
 
         Aborts the incremental work produced by this executor, which cancels
         the still pending incremental execution tasks and triggers the early
-        return of the stream sources, and cancels any remaining pending
-        incremental futures, waiting until all cancellation has settled.
+        return of the stream sources. Returns a coroutine that cancels any remaining
+        pending incremental futures and waits until all cancellation has settled,
+        or None if there is nothing to be awaited.
 
         :meta private:
         """
         abort_result = self.abort(reason)
-        if default_is_awaitable(abort_result):
-            await abort_result
-        futures = self.pending_incremental_futures
-        if futures:
-            pending = list(futures)
-            for future in pending:
-                future.cancel()
-            await gather(*pending, return_exceptions=True)
+        discarded_tasks = self._shared_state.discarded_tasks
+        cleanups = self._shared_state.cleanups
+        pending_futures = self.pending_incremental_futures
+        if abort_result is None and not (
+            discarded_tasks or cleanups or pending_futures
+        ):
+            return None
 
-    def settle_in_background(self, awaitables: list[Awaitable[Any]]) -> None:
+        async def settle() -> None:
+            if default_is_awaitable(abort_result):
+                await abort_result
+            futures = [*discarded_tasks]
+            for future in futures:
+                cancel_aborted(future)
+            for future in pending_futures:
+                cancel_task(future)
+                futures.append(future)
+            await settle_all(futures)
+            while cleanups:
+                await wait(list(cleanups))
+
+        return settle()
+
+    async def finish_incremental_work(self) -> None:
+        """Cancel all pending incremental work and signal that it has finished.
+
+        The work is aborted immediately. The cleanup is run in its own task and goes on
+        when waiting for it is cancelled.
+
+        :meta private:
+        """
+        cancelled = self.cancel_incremental_work()
+
+        async def finish() -> None:
+            if cancelled is not None:
+                await cancelled
+            self.run_async_work_finished_hook()
+
+        await shield(run_cleanup(finish()))
+
+    def settle_in_background(
+        self, awaitables: list[Awaitable[Any]], cancellable: bool = False
+    ) -> Future[Any] | None:
         """Settle the given pending awaitables in the background.
 
         A bubbling synchronous error must not wait for pending sibling awaitables,
@@ -1346,6 +1849,11 @@ class Executor(Generic[TContext]):
         they would be orphaned (the Python analog of silencing JS unhandled
         rejections). Without a running event loop the awaitables can never run;
         pending coroutines are then closed instead to dispose of them.
+
+        If the awaitables are cancellable, the coroutines among them are cancelled
+        when the incremental execution is stopped before they have settled.
+
+        Returns a future for the outcome if there is a running event loop.
 
         :meta private:
         """
@@ -1355,11 +1863,80 @@ class Executor(Generic[TContext]):
             for awaitable in awaitables:
                 if iscoroutine(awaitable):  # pragma: no branch
                     awaitable.close()
-            return
-        future = gather(*awaitables, return_exceptions=True)
+            return None
+        futures = ensure_futures(awaitables)
+        if cancellable:
+            # do not cancel futures that may also be used by somebody else
+            other_futures = {id(awaitable) for awaitable in awaitables}
+            self.add_discarded_tasks(
+                [task for task in futures if id(task) not in other_futures]
+            )
+        future = gather(*futures, return_exceptions=True)
         background_futures = self.background_futures
         background_futures.add(future)
         future.add_done_callback(background_futures.discard)
+        return future
+
+    def clean_up_in_background(self, *cleanups: Awaitable[Any]) -> None:
+        """Run cleanups in the background.
+
+        In contrast to other things that are settled in the background, this is waited
+        for when the incremental execution is stopped.
+
+        :meta private:
+        """
+        future = self.settle_in_background(list(cleanups))
+        if future is not None:  # pragma: no branch
+            pending_cleanups = self._shared_state.cleanups
+            pending_cleanups.add(future)
+            future.add_done_callback(pending_cleanups.discard)
+
+    def add_discarded_tasks(self, tasks: list[Future[Any]]) -> None:
+        """Remember tasks to be cancelled when the incremental execution is stopped.
+
+        :meta private:
+        """
+        discarded_tasks = self._shared_state.discarded_tasks
+        for task in tasks:
+            discarded_tasks.add(task)
+            task.add_done_callback(discarded_tasks.discard)
+
+    def discard_value(self, type_: GraphQLOutputType, value: Any) -> None:
+        """Discard a value of the given type that will not be completed.
+
+        Asynchronous list sources are closed without being pulled from, and
+        awaitables held by the value are settled in the background, following its
+        declared type, so that their errors can be observed before they would
+        otherwise be orphaned. If the execution has been aborted, coroutines held by
+        the value are closed instead of being started.
+
+        :meta private:
+        """
+        awaitables: list[Awaitable[Any]] = []
+        collect_discarded_value(value, type_, self, awaitables)
+        if awaitables:
+            self.settle_in_background(awaitables)
+
+    def is_discarded_awaitable(self, value: Any) -> TypeGuard[Awaitable]:
+        """Check whether a discarded value is an awaitable that needs to be settled.
+
+        If the execution has been aborted, coroutines that have not been started are
+        closed and do not need to be settled. Futures and tasks are never cancelled,
+        since they may also be used by somebody else.
+
+        :meta private:
+        """
+        if not self.is_awaitable(value):
+            return False
+        if not is_unstarted_coroutine(value):
+            return True
+        abort_signal = self.abort_signal
+        aborted = self.collected_errors.aborted or (
+            abort_signal is not None and abort_signal.aborted
+        )
+        if aborted:
+            value.close()
+        return not aborted
 
     def track_async_work(self, values: Sequence[Any]) -> None:
         """Track possibly awaitable values as pending asynchronous work.
@@ -1390,6 +1967,19 @@ class Executor(Generic[TContext]):
         """
         return gather_with_cancel(*values)
 
+    def run_hook_safely(self, hook: Callable[[T], Any], info: T) -> None:
+        """Run the given execution hook, ignoring its errors.
+
+        The hook's return value is discarded, but if it is awaitable, it is still
+        settled in the background, so that its errors are observed.
+
+        :meta private:
+        """
+        with suppress_exceptions:
+            result = hook(info)
+            if self.is_awaitable(result):
+                self.settle_in_background([result])
+
     def run_async_work_finished_hook(self) -> None:
         """Run the hook signaling that all asynchronous work has finished.
 
@@ -1407,41 +1997,50 @@ class Executor(Generic[TContext]):
         info = AsyncWorkFinishedInfo(self)
         background_futures = self.background_futures
         if not background_futures:
-            with suppress_exceptions:
-                hook(info)
+            self.run_hook_safely(hook, info)
             return
 
         async def wait_and_run_hook() -> None:
             while background_futures:
                 await wait(list(background_futures))
-            with suppress_exceptions:
-                hook(info)
+            self.run_hook_safely(hook, info)
 
         # keep a reference to the task so that it is not garbage collected
         self.async_work_finished_hook_task = ensure_future(wait_and_run_hook())
 
-    def cancellable_iterable(self, iterable: AsyncIterable[T]) -> AsyncIterable[T]:
+    def cancellable_iterable(
+        self,
+        iterable: AsyncIterable[T],
+        item_type: GraphQLOutputType | None = None,
+    ) -> AsyncIterable[T]:
         """Wrap an async iterable so pending iteration is cancelled on abort.
 
         When the abort signal is triggered, any pending ``__anext__`` call returns
         immediately by raising the abort reason. This mirrors the JavaScript
         ``cancellableIterable``; GraphQL-core needs no ``AbortSignalListener``
         class since ``with_abort_signal()`` already provides the cancellation
-        mechanism.
+        mechanism. An item that is still yielded after the abort is discarded
+        following the given ``item_type``.
 
         :meta private:
         """
         if self.abort_signal is None:
             return iterable
+        abort_signal = self.abort_signal
         with_abort_signal = self.with_abort_signal
         iterator = iterable.__aiter__()
+
+        async def raise_abort_error() -> T:
+            raise self.abort_error()
 
         class CancellableAsyncIterator:
             def __aiter__(self) -> AsyncIterator[T]:
                 return self
 
             def __anext__(self) -> Awaitable[T]:
-                return with_abort_signal(iterator.__anext__())
+                if abort_signal.aborted:
+                    return raise_abort_error()  # do not start another pull
+                return with_abort_signal(iterator.__anext__(), None, item_type)
 
             async def aclose(self) -> None:
                 aclose = getattr(iterator, "aclose", None)
@@ -1464,7 +2063,13 @@ class Executor(Generic[TContext]):
         :meta private:
         """
         try:
-            resolved = await self.with_abort_signal(result)
+            if self.collected_errors.aborted:
+                self.discard_value(return_type, result)
+                raise ExecutionEndedError  # noqa: TRY301
+            resolved = await self.with_abort_signal(result, None, return_type)
+            if self.is_path_aborted(path):
+                self.discard_value(return_type, resolved)
+                raise ExecutionEndedError  # noqa: TRY301
             completed = self.complete_value(
                 return_type,
                 field_details_list,
@@ -1495,14 +2100,31 @@ class Executor(Generic[TContext]):
         if isinstance(path.key, int):
             return None
 
-        stream_usage = self._stream_usages.get(field_details_list)
-        if stream_usage is not None:
-            return stream_usage  # pragma: no cover
+        # fields without directives cannot be streamed
+        if not field_details_list[0].node.directives:
+            return None
 
-        # validation only allows equivalent streams on multiple fields, so it is
-        # safe to only check the first field_node for the stream directive
+        stream_usages = self._shared_state.stream_usages
+        stream_usage = stream_usages.get(field_details_list, Undefined)
+        if stream_usage is Undefined:
+            stream_usage = self.read_stream_usage(field_details_list)
+            stream_usages[field_details_list] = stream_usage
+        return stream_usage
+
+    def read_stream_usage(
+        self, field_details_list: FieldDetailsList
+    ) -> StreamUsage | None:
+        """Read the stream usage from the directives of the given field.
+
+        :meta private:
+        """
+        # Validation rejects overlapping fields with @stream, so we only need to check
+        # the first field node for the directive.
         stream = get_directive_values(
-            GraphQLStreamDirective, field_details_list[0].node, self.variable_values
+            GraphQLStreamDirective,
+            field_details_list[0].node,
+            self.variable_values,
+            field_details_list[0].fragment_variable_values,
         )
 
         if not stream or stream.get("if") is False:
@@ -1521,17 +2143,15 @@ class Executor(Generic[TContext]):
             raise TypeError(msg)
 
         streamed_field_details_list: FieldDetailsList = [
-            FieldDetails(field_details.node, None)
+            FieldDetails(
+                field_details.node, None, field_details.fragment_variable_values
+            )
             for field_details in field_details_list
         ]
 
-        stream_usage = StreamUsage(
+        return StreamUsage(
             stream.get("label"), stream["initialCount"], streamed_field_details_list
         )
-
-        self._stream_usages[field_details_list] = stream_usage
-
-        return stream_usage
 
     def handle_stream(
         self,
@@ -1542,6 +2162,7 @@ class Executor(Generic[TContext]):
         stream_usage: StreamUsage,
         info: GraphQLResolveInfo,
         item_type: GraphQLOutputType,
+        materialized: bool = False,
     ) -> bool:
         """Handle streaming of the remaining list items, if supported.
 
@@ -1560,6 +2181,7 @@ class Executor(Generic[TContext]):
         path: Path,
         async_iterator: AsyncIterator[Any],
         position_context: TContext | None,
+        pending_list: PendingList,
     ) -> list[Any]:
         """Complete an async iterator.
 
@@ -1568,6 +2190,13 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
+        if pending_list.error is not None:  # stopped before the first step
+            raise pending_list.error
+        task = pending_list.task = cast("Task[Any]", current_task())
+        allow_cancelling_again(task)
+        # Tasks can count their cancellation requests since Python 3.11. A source can
+        # increase this number by using timeouts that cancel the task.
+        cancelling: Callable[[], int] = getattr(task, "cancelling", int)
         is_awaitable = self.is_awaitable
         complete_list_item_value = self.complete_list_item_value
         complete_awaitable_list_item_value = self.complete_awaitable_list_item_value
@@ -1575,13 +2204,14 @@ class Executor(Generic[TContext]):
         append_completed = completed_results.append
         awaitable_indices: list[int] = []
         append_awaitable = awaitable_indices.append
-        stream_usage = self.get_stream_usage(field_details_list, path)
+        hooks = self.hooks
         try:
             early_return = async_iterator.aclose  # type: ignore[attr-defined]
         except AttributeError:
             early_return = None
         index = 0
         try:
+            stream_usage = self.get_stream_usage(field_details_list, path)
             while True:
                 if (
                     stream_usage
@@ -1596,20 +2226,32 @@ class Executor(Generic[TContext]):
                         item_type,
                     )
                 ):
+                    early_return = None  # the stream owns the iterator now
                     break
 
-                item_path = path.add_key(index, None)
+                item_path = Path(path, index, None)
+                cancelled_before = cancelling()
                 try:
                     item = await anext(async_iterator)
                 except StopAsyncIteration:
+                    early_return = None  # exhausted
                     break
                 except Exception as raw_error:
                     raise located_error(
-                        raw_error, to_nodes(field_details_list), path.as_list()
+                        raw_error, to_error_nodes(field_details_list), path.as_list()
                     ) from raw_error
 
+                if pending_list.error is not None:
+                    # the source has yielded although the pull has been cancelled
+                    self.discard_value(item_type, item)
+                    raise pending_list.error  # noqa: TRY301
+
+                if hooks is not None:
+                    item = self.observe_list_item(item, item_type, item_path, info)
+
+                item_task: Future[Any]
                 if is_awaitable(item):
-                    append_completed(
+                    item_task = ensure_future(
                         complete_awaitable_list_item_value(
                             item,
                             item_type,
@@ -1619,7 +2261,7 @@ class Executor(Generic[TContext]):
                             position_context,
                         )
                     )
-                    append_awaitable(index)
+                    append_completed(item_task)
 
                 elif complete_list_item_value(
                     item,
@@ -1630,37 +2272,92 @@ class Executor(Generic[TContext]):
                     item_path,
                     position_context,
                 ):
-                    append_awaitable(index)
+                    item_task = ensure_future(completed_results[index])
+                    completed_results[index] = item_task
 
+                else:
+                    index += 1
+                    continue
+
+                append_awaitable(index)
                 index += 1
-        except Exception:
-            if early_return is not None:  # pragma: no branch
-                with suppress_exceptions:
-                    await early_return()
-            if awaitable_indices:
-                # Settle any awaitable items already collected in the background,
-                # so that the current error is not delayed.
-                self.settle_in_background(
+                if item_task.done():
+                    item_task.result()  # completed eagerly, raise if it failed
+                else:
+                    pending_list.pending_items += 1
+                    item_task.add_done_callback(pending_list.on_item_done)
+
+            if pending_list.error is not None:
+                # the source has ended because the pull has been cancelled
+                raise pending_list.error  # noqa: TRY301
+
+            if pending_list.pending_items:
+                waiter = pending_list.waiter = CancellingFuture(
                     [completed_results[index] for index in awaitable_indices]
                 )
-            raise
-
-        if not awaitable_indices:
-            return completed_results
-
-        if len(awaitable_indices) == 1:
-            # If there is only one index, avoid the overhead of parallelization.
-            index = awaitable_indices[0]
-            completed_results[index] = await completed_results[index]
+                await waiter
+                if pending_list.error is not None:
+                    raise pending_list.error  # noqa: TRY301
+        except (Exception, CancelledError) as raw_error:
+            pending_list.finish()
+            error: BaseException = raw_error
+            interrupted = pending_list.interrupted
+            if interrupted:
+                # Take back our own cancellation of the task. In Python 3.10, it cannot
+                # be told apart from another one that was requested at the same time.
+                uncancel = getattr(task, "uncancel", None)
+                if uncancel is None or uncancel() <= cancelled_before:
+                    error = cast("BaseException", pending_list.error)
+                elif not isinstance(raw_error, CancelledError):
+                    error = CancelledError()
+            elif pending_list.interrupted_later:
+                error = cast("BaseException", pending_list.error)
+            # protect the cleanup, unless this has already been done
+            protected = interrupted or protect_task(task)
+            try:
+                await self.discard_item_tasks(
+                    [completed_results[index] for index in awaitable_indices]
+                )
+            finally:
+                try:
+                    if early_return is not None:
+                        with suppress_exceptions:
+                            await early_return()
+                finally:
+                    cancelled = protected and unprotect_task(task)
+            if cancelled and not isinstance(error, CancelledError):
+                raise CancelledError from None
+            if error is raw_error:
+                raise
         else:
-            awaited_results = await gather_with_cancel(
-                *(completed_results[index] for index in awaitable_indices)
-            )
-            for index, sub_result in zip(
-                awaitable_indices, awaited_results, strict=True
-            ):
-                completed_results[index] = sub_result
-        return completed_results
+            pending_list.finish()
+            for index in awaitable_indices:
+                completed_results[index] = completed_results[index].result()
+            return completed_results
+        # Raised here in order to keep the cause and the context of the error.
+        raise error
+
+    async def discard_item_tasks(self, item_tasks: list[Future[Any]]) -> None:
+        """Discard the given tasks completing the items of a list that has failed.
+
+        :meta private:
+        """
+        started: list[Future[Any]] = []
+        unstarted: list[Future[Any]] = []
+        for task in item_tasks:
+            if not task.done():
+                if is_unstarted_task(task):
+                    # If this was cancelled, the awaitables held by the coroutine
+                    # would never be awaited.
+                    unstarted.append(task)
+                else:
+                    cancel_task(task)
+                    started.append(task)
+        if unstarted:
+            self.add_discarded_tasks(unstarted)
+            self.settle_in_background(cast("list[Awaitable[Any]]", unstarted))
+        if started:
+            await settle_all(started)
 
     def complete_list_value(
         self,
@@ -1680,7 +2377,13 @@ class Executor(Generic[TContext]):
         item_type = return_type.of_type
 
         if self.is_async_iterable(result):
-            async_iterator = self.cancellable_iterable(result).__aiter__()
+            async_iterator = self.cancellable_iterable(result, item_type).__aiter__()
+
+            pending_list = PendingList(self, path, async_iterator)
+            pending_lists = self.pending_lists
+            if pending_lists is None:
+                pending_lists = self.pending_lists = PendingWork()
+            pending_lists.add(path, pending_list)
 
             return self.complete_async_iterator_value(
                 item_type,
@@ -1689,6 +2392,7 @@ class Executor(Generic[TContext]):
                 path,
                 async_iterator,
                 position_context,
+                pending_list,
             )
 
         if not is_iterable(result):
@@ -1720,9 +2424,6 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
-        # This is specified as a simple map, however we're optimizing the path
-        # where the list contains no awaitable routine objects by avoiding creating
-        # another awaitable object.
         is_awaitable = self.is_awaitable
         complete_list_item_value = self.complete_list_item_value
         complete_awaitable_list_item_value = self.complete_awaitable_list_item_value
@@ -1730,11 +2431,21 @@ class Executor(Generic[TContext]):
         append_completed = completed_results.append
         awaitable_indices: list[int] = []
         append_awaitable = awaitable_indices.append
-        stream_usage = self.get_stream_usage(field_details_list, path)
+        try:
+            stream_usage = self.get_stream_usage(field_details_list, path)
+        except Exception:
+            self.discard_value(GraphQLList(item_type), items)
+            raise
         iterator = iter(items)
+        abort_signal = self.abort_signal
+        hooks = self.hooks
         index = 0
+        read_failed = False
         try:
             while True:
+                if abort_signal is not None and abort_signal.aborted:
+                    raise ExecutionEndedError  # noqa: TRY301
+
                 if (
                     stream_usage
                     and index == stream_usage.initial_count
@@ -1746,6 +2457,7 @@ class Executor(Generic[TContext]):
                         stream_usage,
                         info,
                         item_type,
+                        is_materialized(items),
                     )
                 ):
                     break
@@ -1754,10 +2466,21 @@ class Executor(Generic[TContext]):
                     item = next(iterator)
                 except StopIteration:
                     break
+                except Exception:
+                    read_failed = True
+                    raise
+
+                if abort_signal is not None and abort_signal.aborted:
+                    # the iterator itself has aborted the execution
+                    self.discard_value(item_type, item)
+                    continue
 
                 # No need to modify the info object containing the path,
                 # since from here on it is not ever accessed by resolver functions.
                 item_path = path.add_key(index, None)
+
+                if hooks is not None:
+                    item = self.observe_list_item(item, item_type, item_path, info)
 
                 if is_awaitable(item):
                     append_completed(
@@ -1785,17 +2508,30 @@ class Executor(Generic[TContext]):
 
                 index += 1
         except Exception:
-            # Do not close the iterator. Instead, drain it so that any awaitable
-            # items it still holds can be settled in the background before they
-            # would be orphaned.
+            # Settle the awaitable items in the background before they would be
+            # orphaned, including those that a collection still holds. An iterator
+            # that creates its items on demand is closed instead.
             maybe_awaitables = [completed_results[index] for index in awaitable_indices]
-            maybe_awaitables.extend(collect_iterator_awaitables(iterator, is_awaitable))
+            maybe_awaitables.extend(
+                collect_iterator_awaitables(
+                    iterator,
+                    not read_failed and is_materialized(items),
+                    self,
+                    item_type,
+                )
+            )
             if maybe_awaitables:
-                self.settle_in_background(maybe_awaitables)
+                self.settle_in_background(maybe_awaitables, cancellable=True)
             raise
 
+        # Return the list directly if every collected item completed synchronously.
         if not awaitable_indices:
             return completed_results
+
+        if self.tracked_awaitables is not None:
+            self.tracked_awaitables.extend(
+                completed_results[index] for index in awaitable_indices
+            )
 
         async def get_completed_results() -> list[Any]:
             if len(awaitable_indices) == 1:
@@ -1813,6 +2549,42 @@ class Executor(Generic[TContext]):
             return completed_results
 
         return get_completed_results()
+
+    def observe_list_item(
+        self,
+        item: Any,
+        item_type: GraphQLOutputType,
+        item_path: Path,
+        info: GraphQLResolveInfo,
+    ) -> Any:
+        """Run the hook that is called before completing a list item.
+
+        Returns the item to be completed. If the hook fails or aborts the execution, the
+        item is discarded and the error is returned instead.
+
+        :meta private:
+        """
+        try:
+            hook = self.hooks.before_complete_list_item  # type: ignore[union-attr]
+            if hook is None:
+                return item
+            result: Any = hook(item_path, info)
+            if result is not None and default_is_awaitable(result):
+                if is_unstarted_coroutine(result):
+                    result.close()
+                else:
+                    self.settle_in_background([result])
+                msg = "The before_complete_list_item hook must complete synchronously."
+                raise TypeError(msg)  # noqa: TRY301
+            abort_signal = self.abort_signal
+            if abort_signal is not None and abort_signal.aborted:
+                raise self.abort_error()  # noqa: TRY301
+        except BaseException as error:
+            self.discard_value(item_type, item)
+            if not isinstance(error, Exception):
+                raise
+            return error
+        return item
 
     def complete_list_item_value(
         self,
@@ -1886,7 +2658,13 @@ class Executor(Generic[TContext]):
         :meta private:
         """
         try:
-            resolved = await self.with_abort_signal(item)
+            if self.collected_errors.aborted:
+                self.discard_value(item_type, item)
+                raise ExecutionEndedError  # noqa: TRY301
+            resolved = await self.with_abort_signal(item, None, item_type)
+            if self.is_path_aborted(item_path):
+                self.discard_value(item_type, resolved)
+                raise ExecutionEndedError  # noqa: TRY301
             completed = self.complete_value(
                 item_type,
                 field_details_list,
@@ -1948,9 +2726,15 @@ class Executor(Generic[TContext]):
         if self.is_awaitable(runtime_type):
 
             async def await_complete_object_value() -> Any:
+                if self.collected_errors.aborted:
+                    self.discard_value(return_type, runtime_type)
+                    raise ExecutionEndedError
+                resolved_type = await self.with_abort_signal(runtime_type)  # type: ignore
+                if self.is_path_aborted(path):
+                    raise ExecutionEndedError
                 value = self.complete_object_value(
                     self.ensure_valid_runtime_type(
-                        await self.with_abort_signal(runtime_type),  # type: ignore
+                        resolved_type,
                         return_type,
                         field_details_list,
                         info,
@@ -2001,7 +2785,7 @@ class Executor(Generic[TContext]):
                 " a 'resolve_type' function or each possible type should provide"
                 " an 'is_type_of' function."
             )
-            raise GraphQLError(msg, to_nodes(field_details_list))
+            raise GraphQLError(msg, to_error_nodes(field_details_list))
 
         if not isinstance(runtime_type_name, str):
             msg = (
@@ -2011,7 +2795,7 @@ class Executor(Generic[TContext]):
                 f" {inspect(result)}, received '{inspect(runtime_type_name)}',"
                 " which is not a valid Object type name."
             )
-            raise GraphQLError(msg, to_nodes(field_details_list))
+            raise GraphQLError(msg, to_error_nodes(field_details_list))
 
         runtime_type = self.schema.get_type(runtime_type_name)
 
@@ -2020,21 +2804,21 @@ class Executor(Generic[TContext]):
                 f"Abstract type '{return_type}' was resolved to a type"
                 f" '{runtime_type_name}' that does not exist inside the schema."
             )
-            raise GraphQLError(msg, to_nodes(field_details_list))
+            raise GraphQLError(msg, to_error_nodes(field_details_list))
 
         if not is_object_type(runtime_type):
             msg = (
                 f"Abstract type '{return_type}' was resolved"
                 f" to a non-object type '{runtime_type_name}'."
             )
-            raise GraphQLError(msg, to_nodes(field_details_list))
+            raise GraphQLError(msg, to_error_nodes(field_details_list))
 
         if not self.schema.is_sub_type(return_type, runtime_type):
             msg = (
                 f"Runtime Object type '{runtime_type}' is not a possible"
                 f" type for '{return_type}'."
             )
-            raise GraphQLError(msg, to_nodes(field_details_list))
+            raise GraphQLError(msg, to_error_nodes(field_details_list))
 
         return runtime_type
 
@@ -2060,7 +2844,13 @@ class Executor(Generic[TContext]):
             if self.is_awaitable(is_type_of):
 
                 async def execute_subfields_async() -> dict[str, Any]:
-                    if not await self.with_abort_signal(is_type_of):
+                    if self.collected_errors.aborted:
+                        self.discard_value(return_type, is_type_of)
+                        raise ExecutionEndedError
+                    is_valid_type = await self.with_abort_signal(is_type_of)
+                    if self.is_path_aborted(path):
+                        raise ExecutionEndedError
+                    if not is_valid_type:
                         raise invalid_return_type_error(
                             return_type, result, field_details_list
                         )
@@ -2109,6 +2899,7 @@ class Executor(Generic[TContext]):
             path,
             grouped_field_set,
             new_defer_usages,
+            field_details_list,
             position_context,
         )
 
@@ -2119,6 +2910,7 @@ class Executor(Generic[TContext]):
         path: Path,
         grouped_field_set: GroupedFieldSet,
         new_defer_usages: Sequence[DeferUsage],
+        field_details_list: FieldDetailsList,
         position_context: TContext | None,
     ) -> AwaitableOrValue[dict[str, Any]]:
         """Execute the collected subfields, ignoring incremental delivery.
@@ -2144,23 +2936,33 @@ class Executor(Generic[TContext]):
 
         :meta private:
         """
-        relevant_sub_fields = self._relevant_sub_fields
+        relevant_sub_fields = self._shared_state.relevant_sub_fields
         # Like GraphQL.js, we memoize on the identity of the field_details_list.
         # Since lists cannot be weakly referenced, we keep the list alive together
         # with the cached value, so that its id cannot be reused during execution.
         key = (return_type, id(field_details_list))
         cached = relevant_sub_fields.get(key)
         if cached is not None:
-            return cached[1]
-        collected_fields = collect_subfields(
-            self.schema,
-            self.fragments,
-            self.variable_values,
-            self.operation,
-            return_type,
-            field_details_list,
-            self.hide_suggestions,
-        )
+            collected_fields = cached[1]
+            if isinstance(collected_fields, GraphQLError):
+                raise copy_error(collected_fields)
+            return collected_fields
+        try:
+            collected_fields = collect_subfields(
+                self.schema,
+                self.fragments,
+                self.variable_values,
+                self.operation,
+                return_type,
+                field_details_list,
+                self.hide_suggestions,
+                self._shared_state.suggestion_budget,
+            )
+        except GraphQLError as error:
+            # Do not try this again for every item of a list. The stored error itself
+            # is never raised, so it does not keep any frames alive.
+            relevant_sub_fields[key] = (field_details_list, copy_error(error))
+            raise
         relevant_sub_fields[key] = (field_details_list, collected_fields)
         return collected_fields
 
@@ -2170,28 +2972,201 @@ def to_nodes(field_details_list: FieldDetailsList) -> list[FieldNode]:
     return [field_details.node for field_details in field_details_list]
 
 
+def to_error_nodes(field_details_list: FieldDetailsList) -> list[FieldNode]:
+    """Convert a field group to the limited list of field nodes used in errors."""
+    return to_nodes(field_details_list[:MAX_ERROR_NODES])
+
+
+def copy_error(error: GraphQLError) -> GraphQLError:
+    """Create a new error like the given one, without its traceback."""
+    return GraphQLError(
+        error.message,
+        error.nodes,
+        error.source,
+        error.positions,
+        error.path,
+        error.original_error,
+        error.extensions,
+    )
+
+
 def invalid_return_type_error(
     return_type: GraphQLObjectType, result: Any, field_details_list: FieldDetailsList
 ) -> GraphQLError:
     """Create a GraphQLError for an invalid return type."""
     return GraphQLError(
         f"Expected value of type '{return_type}' but got: {inspect(result)}.",
-        to_nodes(field_details_list),
+        to_error_nodes(field_details_list),
     )
 
 
-def collect_iterator_awaitables(
-    iterator: Iterator[Any], is_awaitable: Callable[[Any], bool]
-) -> list[Awaitable[Any]]:
-    """Drain a synchronous iterator after an abrupt completion.
+def cancel_aborted(future: Future[Any]) -> None:
+    """Cancel the future of an execution that is also aborted.
 
-    Collects any awaitable values the iterator still holds so that their errors
-    can be observed before they would otherwise be left orphaned.
+    If a task is cancelled before its first step, the coroutines and tasks held by it
+    are left behind. When it has been started, it notices that the execution has been
+    aborted and discards them. Nested tasks need one more iteration of the event loop
+    for this on every level, so a few iterations are granted before the cancellation.
+    """
+
+    def cancel_later(remaining_iterations: int) -> None:
+        if remaining_iterations and not future.done():
+            loop.call_soon(cancel_later, remaining_iterations - 1)
+        else:
+            cancel_task(future)
+
+    loop = future.get_loop()
+    cancel_later(10)
+
+
+def discard_awaitable(awaitable: Awaitable[Any]) -> None:
+    """Discard an awaitable that will not be awaited, without causing warnings.
+
+    Closes a coroutine that has not been started, and observes the outcome of a future.
+    """
+    if isfuture(awaitable):
+        awaitable.add_done_callback(observe_future)
+    elif is_unstarted_coroutine(awaitable):
+        awaitable.close()
+
+
+materialized_types: tuple[type, ...] = (
+    list,
+    tuple,
+    set,
+    frozenset,
+    deque,
+    dict,
+    type({}.keys()),
+    type({}.values()),
+    type({}.items()),
+)
+
+
+def is_materialized(items: Any) -> bool:
+    """Check whether all items of a list exist before they are pulled.
+
+    This holds for the builtin collections, but not for generators and other iterators,
+    which can create their items on demand and can even be endless. It is also not
+    assumed for custom collections, since these could load their items on demand. This
+    is decided by the type, so that nothing is evaluated.
+    """
+    return isinstance(items, materialized_types)
+
+
+def collect_iterator_awaitables(
+    iterator: Iterator[Any],
+    materialized: bool,
+    executor: Executor,
+    item_type: GraphQLOutputType,
+) -> list[Awaitable[Any]]:
+    """Discard a synchronous iterator after an abrupt completion.
+
+    If the remaining items already exist, collects any awaitable values among them so
+    that their errors can be observed before they would otherwise be left orphaned.
+    Items of list types are followed according to the given item type, without running
+    field resolvers. If pulling from the iterator fails, the iterator is closed without
+    pulling from it again.
+
+    Otherwise, the iterator is only closed. Unlike in GraphQL.js, it is not drained,
+    since no awaitable value exists before it is pulled, and it may never end.
     """
     awaitables: list[Awaitable[Any]] = []
-    with suppress_exceptions:
-        awaitables.extend(item for item in iterator if is_awaitable(item))
+    if not materialized:
+        close_iterator(iterator)
+        return awaitables
+    try:
+        for item in iterator:
+            collect_discarded_value(item, item_type, executor, awaitables)
+    except Exception:
+        close_iterator(iterator)
     return awaitables
+
+
+def collect_discarded_value(
+    value: Any,
+    type_: GraphQLOutputType,
+    executor: Executor,
+    awaitables: list[Awaitable[Any]],
+) -> None:
+    """Collect the awaitables of a discarded value following its declared type.
+
+    Asynchronous list sources held by the value are closed in the background.
+    """
+    try:
+        nullable_type = get_nullable_type(type_)
+        if executor.is_discarded_awaitable(value):
+            if not is_list_type(nullable_type):
+                awaitables.append(value)
+                return
+            discarded = discard_awaited_list(value, nullable_type.of_type, executor)
+            if isfuture(value):
+                # This must not be cancelled together with the other awaitables, since
+                # the future may also be used by somebody else.
+                executor.settle_in_background([discarded])
+            else:
+                awaitables.append(discarded)
+        elif is_list_type(nullable_type):
+            discard_list(value, nullable_type.of_type, executor, awaitables)
+    except Exception:  # noqa: S110
+        pass  # inspection must preserve the error reported by execution
+
+
+def discard_list(
+    items: Any,
+    item_type: GraphQLOutputType,
+    executor: Executor,
+    awaitables: list[Awaitable[Any]],
+) -> None:
+    """Close a discarded list value or collect the awaitables that it holds."""
+    if default_is_async_iterable(items):
+        executor.clean_up_in_background(close_async_iterator(items.__aiter__()))
+    elif is_materialized(items):
+        awaitables.extend(
+            collect_iterator_awaitables(iter(items), True, executor, item_type)
+        )
+    elif isinstance(items, Iterator):
+        close_iterator(items)
+    # Other values are not touched, since they could load their items on demand.
+
+
+async def discard_awaited_list(
+    value: Awaitable[Any],
+    item_type: GraphQLOutputType,
+    executor: Executor,
+) -> None:
+    """Await a discarded list value, then settle what it still holds."""
+    awaitables: list[Awaitable[Any]] = []
+    discard_list(await value, item_type, executor, awaitables)
+    await gather(*ensure_futures(awaitables), return_exceptions=True)
+
+
+def ensure_futures(awaitables: list[Awaitable[Any]]) -> list[Future[Any]]:
+    """Schedule all discarded awaitables that can be scheduled.
+
+    An awaitable that cannot be run in the current event loop must neither replace the
+    execution error nor prevent the other awaitables from being run.
+    """
+    loop = get_running_loop()
+    futures: list[Future[Any]] = []
+    for awaitable in awaitables:
+        with suppress_exceptions:
+            futures.append(ensure_future(awaitable, loop=loop))
+    return futures
+
+
+async def close_async_iterator(iterator: AsyncIterator[Any]) -> None:
+    """Close an asynchronous iterator if it can be closed, ignoring any errors."""
+    async with aclosing(iterator):
+        pass
+
+
+def close_iterator(iterator: Iterator[Any]) -> None:
+    """Close a synchronous iterator if it can be closed, ignoring any errors."""
+    close = getattr(iterator, "close", None)
+    if close is not None:
+        with suppress_exceptions:
+            close()
 
 
 def get_typename(value: Any) -> str | None:

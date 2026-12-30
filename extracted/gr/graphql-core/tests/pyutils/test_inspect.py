@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from graphql.pyutils import Undefined, inspect
+from graphql.pyutils import Undefined, inspect, truncate_string
 from graphql.type import (
     GraphQLDirective,
     GraphQLField,
@@ -103,6 +103,13 @@ def describe_inspect():
         with increased_str_size():
             assert inspect(n) == r
 
+    def inspect_int_with_too_many_digits_for_a_string_conversion():
+        for sign in (1, -1):
+            n = sign * 10**639
+            assert inspect(n) == repr(n)[:118] + "..." + repr(n)[-119:]
+            assert inspect(n * 10) == "<very large int>"
+            assert inspect([1, n**100, 2]) == "[1, <very large int>, 2]"
+
     def inspect_function():
         assert inspect(lambda: 0) == "<function>"  # pragma: no cover
 
@@ -110,6 +117,21 @@ def describe_inspect():
             pass
 
         assert inspect(test_func) == "<function test_func>"
+
+    def shortens_names_of_functions_classes_and_types():
+        prefix = "a" * 100
+        name = prefix + "b"
+        cls = type(name, (), {})
+        assert inspect(cls) == f"<class {prefix}...>"
+        assert inspect(cls()) == f"<{prefix}... instance>"
+
+        def test_func():
+            pass
+
+        test_func.__name__ = name
+        assert inspect(test_func) == f"<function {prefix}...>"
+        type_ = GraphQLObjectType("a" * 300, {})
+        assert inspect(type_) == "a" * 118 + "..." + "a" * 119
 
     def inspect_exception():
         assert inspect(ValueError) == "<exception class ValueError>"
@@ -187,6 +209,24 @@ def describe_inspect():
         s[1] = s
         assert inspect(s) == "[1, [...], 3]"
 
+    def inspect_mutually_recursive_lists():
+        a: list[Any] = []
+        b: list[Any] = [a]
+        a.append(b)
+        assert inspect(a) == "[[[...]]]"
+        with increased_recursive_depth():
+            assert inspect(a) == "[[[...]]]"
+
+    def inspect_nested_equal_recursive_list():
+        s: list[Any] = [1, 2, 3]
+        s[1] = s
+        assert inspect(list(s)) == "[1, [1, [...], 3], 3]"
+        a: list[Any] = []
+        a.append(a)
+        assert inspect([a]) == "[[[...]]]"
+        with increased_recursive_depth():
+            assert inspect([a]) == "[[[...]]]"
+
     def inspect_tuples():
         assert inspect(()) == "()"
         assert inspect((None,)) == "(None,)"
@@ -241,6 +281,59 @@ def describe_inspect():
         with increased_list_size():
             assert inspect(s) == repr(s)
 
+    def reads_only_the_shown_items_of_dicts():
+        class CountingItems:
+            def __init__(self, items: Any) -> None:
+                self.items = items
+
+            def __len__(self) -> int:
+                return len(self.items)
+
+            def __iter__(self):
+                return map(count, self.items)
+
+            def __reversed__(self):
+                return map(count, reversed(self.items))
+
+        class CountingDict(dict):
+            def items(self) -> Any:
+                return CountingItems(super().items())
+
+        reads = 0
+
+        def count(item):
+            nonlocal reads
+            reads += 1
+            return item
+
+        d = CountingDict.fromkeys(range(10))
+        assert inspect(d) == repr(dict(d))
+        assert reads == 10
+        reads = 0
+        d = CountingDict.fromkeys(range(100), 0)
+        assert (
+            inspect(d) == "{0: 0, 1: 0, 2: 0, 3: 0, 4: 0,"
+            " ..., 96: 0, 97: 0, 98: 0, 99: 0}"
+        )
+        assert reads == 9
+
+    def inspects_dicts_with_items_that_are_only_iterable():
+        class GeneratorDict(dict):
+            def items(self) -> Any:
+                yield from super().items()
+
+        assert inspect(GeneratorDict(a=1)) == "{'a': 1}"
+        assert (
+            inspect(GeneratorDict.fromkeys(range(20), 0))
+            == "{0: 0, 1: 0, 2: 0, 3: 0, 4: 0, ..., 16: 0, 17: 0, 18: 0, 19: 0}"
+        )
+
+    def shortens_keys_and_values_of_dicts():
+        long = "a" * 300
+        r = repr(long)
+        s = r[:118] + "..." + r[-119:]
+        assert inspect({long: long}) == f"{{{s}: {s}}}"
+
     def inspect_overly_nested_dict():
         s: dict[str, dict[str, dict]] = {"a": {"b": {}}}
         assert inspect(s) == "{'a': {'b': {}}}"
@@ -253,6 +346,14 @@ def describe_inspect():
         s: dict[int, Any] = {}
         s[1] = s
         assert inspect(s) == "{1: {...}}"
+
+    def inspect_mutually_recursive_dicts():
+        a: dict[str, Any] = {}
+        b: dict[str, Any] = {"a": a}
+        a["a"] = b
+        assert inspect(a) == "{'a': {'a': {...}}}"
+        with increased_recursive_depth():
+            assert inspect(a) == "{'a': {'a': {...}}}"
 
     def inspect_sets():
         assert inspect(set()) == "set()"
@@ -384,3 +485,61 @@ def describe_inspect():
                 return self
 
         assert inspect(TestClass()) == "<TestClass instance>"
+
+    def inspect_does_not_compare_with_eq():
+        class RaisingEq:
+            def __hash__(self) -> int:
+                return id(self)
+
+            def __eq__(self, _other: object) -> bool:  # pragma: no cover
+                raise ValueError("The truth value is ambiguous")
+
+        class AlwaysEqualWithInspect:
+            __hash__ = None  # type: ignore
+
+            def __init__(self, inner: Any = None) -> None:
+                self.inner = inner
+
+            def __eq__(self, _other: object) -> bool:  # pragma: no cover
+                return True
+
+            def __inspect__(self) -> Any:
+                return "<custom>" if self.inner is None else self.inner
+
+        item = RaisingEq()
+        assert inspect([item]) == "[<RaisingEq instance>]"
+        assert inspect((item,)) == "(<RaisingEq instance>,)"
+        assert inspect({"a": item}) == "{'a': <RaisingEq instance>}"
+        assert inspect({item: 1}) == "{<RaisingEq instance>: 1}"
+        assert inspect({item}) == "{<RaisingEq instance>}"
+        assert inspect(frozenset([item])) == "frozenset({<RaisingEq instance>})"
+        assert inspect([AlwaysEqualWithInspect()]) == "[<custom>]"
+        assert inspect(AlwaysEqualWithInspect(AlwaysEqualWithInspect())) == "<custom>"
+
+    def limits_custom_inspect_methods_that_keep_returning_new_objects():
+        calls = 0
+
+        class TestClass:
+            def __inspect__(self):
+                nonlocal calls
+                calls += 1
+                return TestClass()
+
+        assert inspect(TestClass()) == "<TestClass instance>"
+        assert calls == 2
+
+    def falls_back_when_a_custom_inspect_method_raises():
+        class TestClass:
+            def __inspect__(self):
+                raise RuntimeError("Cannot inspect")
+
+        assert inspect(TestClass()) == "<unavailable>"
+        assert inspect([TestClass()]) == "<unavailable>"
+
+
+def describe_truncate_string():
+    def truncates_strings_only_when_they_exceed_the_maximum_length():
+        assert truncate_string("a" * 100) == "a" * 100
+        assert truncate_string("a" * 101) == "a" * 100 + "..."
+        assert truncate_string("abc", 3) == "abc"
+        assert truncate_string("abcd", 3) == "abc..."

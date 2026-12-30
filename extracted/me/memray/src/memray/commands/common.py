@@ -1,18 +1,13 @@
 import argparse
 import os
 import pathlib
-import sys
 from pathlib import Path
 from typing import Any
 from typing import Iterable
 from typing import List
 from typing import Optional
+from typing import Protocol
 from typing import Tuple
-
-if sys.version_info >= (3, 8):
-    from typing import Protocol
-else:
-    from typing_extensions import Protocol
 
 from memray import AllocationRecord
 from memray import FileReader
@@ -158,7 +153,7 @@ class HighWatermarkCommand:
             output
             if output is not None
             else self.determine_output_filename(result_path)
-        )
+        ).expanduser()
         if not overwrite and output_file.exists():
             raise MemrayCommandError(
                 f"File already exists, will not overwrite without --force:"
@@ -254,7 +249,7 @@ class HighWatermarkCommand:
                 exit_code=1,
             )
 
-        with open(os.fspath(output_file.expanduser()), "w") as f:
+        with open(os.fspath(output_file.expanduser()), "w", encoding="utf-8") as f:
             reporter.render(
                 outfile=f,
                 metadata=reader.metadata,

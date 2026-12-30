@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from asyncio import CancelledError, Event, Future, sleep
+from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from graphql.execution.incremental import Computation
+
+from ...fixtures import no_leftovers
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -105,6 +108,21 @@ def describe_computation():
             computation.result()
         assert run_spy.call_count == 1
 
+    def runs_a_function_only_once_that_raises_a_cancelled_error():
+        calls = 0
+
+        def fn() -> int:
+            nonlocal calls
+            calls += 1
+            raise CancelledError
+
+        computation = Computation(fn)
+        computation.prime()
+        for _ in range(2):
+            with pytest.raises(CancelledError):
+                computation.result()
+        assert calls == 1
+
     def raises_a_sync_error_again_with_its_original_traceback():
         def run() -> None:
             raise RuntimeError("failure")
@@ -166,14 +184,15 @@ def describe_computation():
         assert on_abort_spy.call_count == 0
         assert run_spy.call_count == 0
 
-    def cannot_be_aborted_after_running_synchronously():
+    def runs_cleanup_once_and_keeps_a_completed_result():
         on_abort_spy = Spy(lambda _reason: None)
         computation = Computation(lambda: {"value": 123}, on_abort_spy)
 
         computation.prime()
         computation.abort()
+        computation.abort()
         assert computation.result() == {"value": 123}
-        assert on_abort_spy.call_count == 0
+        assert on_abort_spy.call_count == 1
 
     def cannot_be_aborted_after_erroring_synchronously():
         def run() -> None:
@@ -218,6 +237,76 @@ def describe_computation():
         cleanup_future.set_result(None)
         await cleanup_future
         await sleep(0)  # let the cancelled future settle
+
+    async def keeps_the_abort_reason_after_pending_work_settles():
+        async def run() -> int:
+            with suppress(CancelledError):
+                await Event().wait()
+            return 1
+
+        reason = RuntimeError("cancelled")
+        computation: Computation[int] = Computation(run)
+        computation.prime()
+        future = computation.pending_future
+        assert future is not None
+        await sleep(0)
+        computation.abort(reason)
+        assert computation.pending_future is future
+        assert await future == 1
+        assert computation.pending_future is None
+        with pytest.raises(RuntimeError) as exc_info:
+            computation.result()
+        assert exc_info.value is reason
+
+    @pytest.mark.parametrize("outcome", ["value", "error"])
+    def keeps_the_abort_reason_when_aborted_by_the_function_itself(outcome):
+        def run() -> int:
+            computation.abort(reason)
+            if outcome == "error":
+                raise RuntimeError("failure")
+            return 1
+
+        reason = RuntimeError("cancelled")
+        computation = Computation(run)
+        computation.prime()
+        assert computation.pending_future is None
+        with pytest.raises(RuntimeError) as exc_info:
+            computation.result()
+        assert exc_info.value is reason
+
+    def runs_the_abort_callback_when_aborted_by_the_function_itself():
+        def run() -> int:
+            computation.abort(reason)
+            computation.abort(RuntimeError("ignored"))
+            return 1
+
+        reason = RuntimeError("cancelled")
+        recorded_reasons: list[BaseException | None] = []
+        computation = Computation(run, recorded_reasons.append)
+        computation.prime()
+        assert recorded_reasons == [reason]
+
+    async def keeps_the_abort_reason_when_the_aborted_function_returns_an_awaitable():
+        async def finish() -> int:
+            raise RuntimeError("late failure")
+
+        def run() -> Any:
+            computation.abort(reason)
+            return finish()
+
+        reason = RuntimeError("cancelled")
+        computation = Computation(run)
+        with no_leftovers():
+            computation.prime()
+            future = computation.pending_future
+            assert future is not None
+            await sleep(0)
+            await sleep(0)
+            assert future.done()
+            assert computation.pending_future is None
+            with pytest.raises(RuntimeError) as exc_info:
+                computation.result()
+            assert exc_info.value is reason
 
     def can_be_aborted_with_a_provided_reason_before_running():
         abort_reason = RuntimeError("aborted")
@@ -272,7 +361,7 @@ def describe_computation():
             computation.result()
         await sleep(0)  # let the cancelled future settle
 
-    async def cannot_be_aborted_after_completing_asynchronously():
+    async def runs_cleanup_once_and_keeps_an_asynchronously_completed_result():
         async def run() -> dict[str, int]:
             return {"value": 123}
 
@@ -282,8 +371,9 @@ def describe_computation():
         computation.prime()
         assert await computation.result() == {"value": 123}
         computation.abort()
+        computation.abort()
         assert computation.result() == {"value": 123}
-        assert on_abort_spy.call_count == 0
+        assert on_abort_spy.call_count == 1
 
     async def rejects_when_the_pending_future_is_cancelled_externally():
         async def run() -> None:

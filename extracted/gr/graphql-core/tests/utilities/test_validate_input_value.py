@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib import import_module
 from math import nan
 from typing import TYPE_CHECKING, Any
 
@@ -10,9 +11,10 @@ from graphql.execution.values import (
     VariableValues,
     get_variable_values,
 )
-from graphql.language import TokenKind, parse_value
+from graphql.language import Node, TokenKind, parse_value
 from graphql.language.parser import Parser
-from graphql.pyutils import Undefined
+from graphql.language.printer import print_for_error
+from graphql.pyutils import SuggestionBudget, Undefined, inspect
 from graphql.type import (
     GraphQLDefaultInput,
     GraphQLEnumType,
@@ -93,11 +95,58 @@ def describe_validate_input_value():
         def returns_no_error_for_valid_input():
             _test({"value": 1}, TestScalar, [])
 
+        def does_not_pass_hide_suggestions_to_coerce_input_value():
+            calls: list[tuple] = []
+
+            def coerce_input_value(*args: Any) -> Any:
+                calls.append(args)
+                return args[0]
+
+            scalar = GraphQLScalarType(
+                "CustomScalar", coerce_input_value=coerce_input_value
+            )
+            _test(1, scalar, [], True)
+            assert calls == [(1,)]
+
         def returns_no_error_for_null_result():
             _test({"value": None}, TestScalar, [])
 
+        Choice = GraphQLInputObjectType(
+            "Choice",
+            {
+                "foo": GraphQLInputField(TestScalar),
+                "bar": GraphQLInputField(TestScalar),
+            },
+            is_one_of=True,
+        )
+        choice_message = (
+            "Within OneOf Input Object type 'Choice', exactly one field must be"
+            " specified, and the value for that field must be non-null."
+        )
+
+        def rejects_a_null_result_for_a_one_of_field():
+            _test(
+                {"foo": {"value": None}},
+                Choice,
+                [{"error": choice_message, "path": ["foo"]}],
+            )
+
+        def reports_only_the_field_count_error_when_both_fields_coerce_to_null():
+            _test(
+                {"foo": {"value": None}, "bar": {"value": None}},
+                Choice,
+                [{"error": choice_message, "path": []}],
+            )
+
         def returns_no_error_for_nan_result():
             _test({"value": nan}, TestScalar, [])
+
+        def omits_the_error_cause_when_coercion_returns_undefined():
+            causes: list[Any] = []
+            validate_input_value(
+                {}, TestScalar, lambda error, _path: causes.append(error.cause)
+            )
+            assert causes == [None]
 
         def returns_an_error_for_undefined_result():
             _test(
@@ -112,7 +161,29 @@ def describe_validate_input_value():
                 ],
             )
 
-        def returns_an_error_for_undefined_result_with_error_message():
+        def reports_an_exception_that_cannot_be_converted_to_a_string():
+            class FaultyError(Exception):
+                def __str__(self) -> str:
+                    raise RuntimeError("Cannot format")
+
+            def coerce_input_value(_value: Any) -> Any:
+                raise FaultyError
+
+            scalar = GraphQLScalarType(
+                "TestScalar", coerce_input_value=coerce_input_value
+            )
+            _test(
+                1,
+                scalar,
+                [
+                    {
+                        "error": "Expected value of type 'TestScalar', found: 1.",
+                        "path": [],
+                    }
+                ],
+            )
+
+        def reports_an_error_raised_by_a_scalar():
             input_value = {"error": "Some error message."}
             _test(
                 input_value,
@@ -220,6 +291,19 @@ def describe_validate_input_value():
                 ],
             )
 
+        def shares_the_suggestion_budget_within_and_across_values():
+            budget = SuggestionBudget(50)
+            messages: list[str] = []
+            for _ in range(3):
+                validate_input_value(
+                    ["FOOO", "FOOO"],
+                    GraphQLList(TestEnum),
+                    lambda error, _path: messages.append(error.message),
+                    suggestion_budget=budget,
+                )
+            hints = ["Did you mean" in message for message in messages]
+            assert hints == [True] + [False] * 5
+
     def describe_for_graphql_input_object():
         TestInputObject = GraphQLInputObjectType(
             "TestInputObject",
@@ -301,6 +385,34 @@ def describe_validate_input_value():
                 ],
             )
 
+        def limits_the_size_of_the_printed_object_in_each_error():
+            unknown = {f"field{i}": ["x" * 200] * 10 for i in range(10)}
+            messages: list[str] = []
+            validate_input_value(
+                unknown,
+                TestInputObject,
+                lambda error, _path: messages.append(error.message),
+            )
+            assert len(messages) == 11
+            preview = inspect(unknown)
+            assert len(preview) > 10_000
+            for message in messages:
+                assert message.endswith(f"found: {preview[:1000]}....")
+
+        def returns_error_for_an_unknown_field_that_is_not_a_string():
+            _test(
+                {"foo": 1, 2: 3},
+                TestInputObject,
+                [
+                    {
+                        "error": "Expected value of type 'TestInputObject'"
+                        " not to include unknown field '2',"
+                        " found: {'foo': 1, 2: 3}.",
+                        "path": [],
+                    }
+                ],
+            )
+
         def ignores_unknown_fields_with_undefined_values():
             _test({"foo": 123, "unknownField": Undefined}, TestInputObject, [])
 
@@ -362,6 +474,23 @@ def describe_validate_input_value():
                 True,
             )
 
+        def returns_error_for_a_misspelled_field_that_gets_longer_when_lower_cased():
+            # "\u0130" lower-cases to two code points, so the lower-cased name is
+            # longer than the name itself, and the field "nested" is longer still.
+            _test(
+                {"foo": 123, "bar\u0130": 123},
+                TestInputObject,
+                [
+                    {
+                        "error": "Expected value of type 'TestInputObject'"
+                        " not to include unknown field 'bar\u0130'."
+                        " Did you mean 'bar'?"
+                        " Found: {'foo': 123, 'bar\u0130': 123}.",
+                        "path": [],
+                    }
+                ],
+            )
+
     def describe_for_graphql_input_object_with_default_value():
         def _make_test_input_object(default_value):
             return GraphQLInputObjectType(
@@ -402,6 +531,21 @@ def describe_validate_input_value():
         def returns_error_if_more_than_one_field_is_specified():
             _test(
                 {"foo": 123, "bar": None},
+                TestInputObject,
+                [
+                    {
+                        "error": "Within OneOf Input Object type"
+                        " 'TestInputObject', exactly one field must be"
+                        " specified, and the value for that field"
+                        " must be non-null.",
+                        "path": [],
+                    }
+                ],
+            )
+
+        def reports_only_the_field_count_error_when_the_first_field_is_null():
+            _test(
+                {"foo": None, "bar": 123},
                 TestInputObject,
                 [
                     {
@@ -613,6 +757,35 @@ def describe_validate_input_value():
             _test([42, [None], None], TestNestedList, [])
 
 
+def describe_custom_enum_types_with_overridden_methods():
+    def supports_methods_without_a_suggestion_budget():
+        class CustomEnumType(GraphQLEnumType):
+            def coerce_input_value(  # type: ignore[override]
+                self, input_value, hide_suggestions=False
+            ):
+                return super().coerce_input_value(input_value, hide_suggestions)
+
+            def coerce_input_literal(  # type: ignore[override]
+                self, value_node, hide_suggestions=False
+            ):
+                return super().coerce_input_literal(value_node, hide_suggestions)
+
+        color = CustomEnumType("Color", {"RED": 1})
+        messages: list[str] = []
+
+        def on_error(error: GraphQLError, _path: list[str | int]) -> None:
+            messages.append(error.message)
+
+        for name in ("RED", "REDD"):
+            validate_input_value(name, color, on_error)
+            validate_input_literal(parse_value(name), color, on_error)
+        message = (
+            "Value 'REDD' does not exist in 'Color' enum."
+            " Did you mean the enum value 'RED'?"
+        )
+        assert messages == [message] * 2
+
+
 def describe_validate_input_literal():
     def _test(
         input_value: str,
@@ -681,6 +854,37 @@ def describe_validate_input_literal():
             }
         ]
 
+    def truncates_variable_names_in_runtime_non_null_errors():
+        prefix = "V" * 100
+        name = prefix + "X"
+        type_ = GraphQLNonNull(GraphQLInt)
+        _test_with_variables(
+            f"(${name}: Int)",
+            {name: None},
+            f"${name}",
+            type_,
+            [
+                {
+                    "error": f"Expected variable '${prefix}...' provided"
+                    " to non-null type 'Int!' not to be None.",
+                    "path": [],
+                }
+            ],
+        )
+        _test_with_variables(
+            f"(${name}: Int)",
+            {},
+            f"${name}",
+            type_,
+            [
+                {
+                    "error": f"Expected variable '${prefix}...' provided"
+                    " to type 'Int!' to provide a runtime value.",
+                    "path": [],
+                }
+            ],
+        )
+
     def returns_an_error_for_null_variables_for_non_nullable_types():
         TestNonNull = GraphQLNonNull(GraphQLInt)
         _test_with_variables(
@@ -731,11 +935,101 @@ def describe_validate_input_literal():
         def returns_no_error_for_valid_input():
             _test("{ value: 1 }", TestScalar, [])
 
+        def does_not_pass_hide_suggestions_to_coerce_input_literal():
+            calls: list[tuple] = []
+
+            def coerce_input_literal(*args: Any) -> Any:
+                calls.append(args)
+                return args[0]
+
+            scalar = GraphQLScalarType(
+                "CustomScalar",
+                coerce_input_value=lambda value: value,
+                coerce_input_literal=coerce_input_literal,
+            )
+            _test("1", scalar, [], None, True)
+            assert [len(args) for args in calls] == [1]
+
+        def passes_variable_values_to_parse_literal():
+            _test_with_variables(
+                "($var: Int)", {"var": 1}, "{ value: $var }", TestScalar, []
+            )
+
+        def does_not_pass_hide_suggestions_to_parse_literal():
+            calls: list[tuple] = []
+
+            def parse_literal(*args: Any) -> Any:
+                calls.append(args)
+                return args[0]
+
+            scalar = GraphQLScalarType(
+                "CustomScalar",
+                parse_value=lambda value: value,
+                parse_literal=parse_literal,
+            )
+            _test("1", scalar, [], None, True)
+            assert [len(args) for args in calls] == [2]
+
         def returns_no_error_for_null_result():
             _test("{ value: null }", TestScalar, [])
 
+        Choice = GraphQLInputObjectType(
+            "Choice",
+            {
+                "foo": GraphQLInputField(TestScalar),
+                "bar": GraphQLInputField(TestScalar),
+            },
+            is_one_of=True,
+        )
+        choice_message = (
+            "Within OneOf Input Object type 'Choice', exactly one field must be"
+            " specified, and the value for that field must be non-null."
+        )
+
+        def rejects_a_null_result_for_a_one_of_field():
+            _test(
+                "{ foo: { value: null } }",
+                Choice,
+                [{"error": choice_message, "path": ["foo"]}],
+            )
+
+        def reports_only_the_field_count_error_when_both_fields_coerce_to_null():
+            _test(
+                "{ foo: { value: null }, bar: { value: null } }",
+                Choice,
+                [{"error": choice_message, "path": []}],
+            )
+
+        def waits_for_variables_inside_a_one_of_scalar_literal():
+            def parse_value(value: Any) -> Any:
+                result = value["value"]
+                return None if result is Undefined else result
+
+            scalar = GraphQLScalarType("CustomScalar", parse_value=parse_value)
+            type_ = GraphQLInputObjectType(
+                "Choice", {"foo": GraphQLInputField(scalar)}, is_one_of=True
+            )
+
+            _test("{ foo: { value: $var } }", type_, [])
+            _test_with_variables(
+                "($var: Int)",
+                {"var": None},
+                "{ foo: { value: $var } }",
+                type_,
+                [{"error": choice_message, "path": ["foo"]}],
+            )
+
         def returns_no_error_for_nan_result():
             _test("{ value: NaN }", TestScalar, [])
+
+        def omits_the_error_cause_when_coercion_returns_undefined():
+            causes: list[Any] = []
+            validate_input_literal(
+                parse_value("{}"),
+                TestScalar,
+                lambda error, _path: causes.append(error.cause),
+            )
+            assert causes == [None]
 
         def returns_an_error_for_undefined_result():
             _test(
@@ -749,7 +1043,27 @@ def describe_validate_input_literal():
                 ],
             )
 
-        def returns_an_error_for_undefined_result_with_error_message():
+        def reports_an_exception_that_cannot_be_converted_to_a_string():
+            class FaultyError(Exception):
+                def __str__(self) -> str:
+                    raise RuntimeError("Cannot format")
+
+            def parse_value(_value: Any) -> Any:
+                raise FaultyError
+
+            scalar = GraphQLScalarType("TestScalar", parse_value=parse_value)
+            _test(
+                "1",
+                scalar,
+                [
+                    {
+                        "error": "Expected value of type 'TestScalar', found: 1.",
+                        "path": [],
+                    }
+                ],
+            )
+
+        def reports_an_error_raised_by_a_scalar():
             input_value = '{ error: "Some error message." }'
             _test(
                 input_value,
@@ -896,6 +1210,19 @@ def describe_validate_input_literal():
                 ],
             )
 
+        def shares_the_suggestion_budget_within_and_across_literals():
+            budget = SuggestionBudget(50)
+            messages: list[str] = []
+            for _ in range(3):
+                validate_input_literal(
+                    parse_value("[FOOO, FOOO]"),
+                    GraphQLList(TestEnum),
+                    lambda error, _path: messages.append(error.message),
+                    suggestion_budget=budget,
+                )
+            hints = ["Did you mean" in message for message in messages]
+            assert hints == [True] + [False] * 5
+
     def describe_for_graphql_input_object():
         TestInputObject = GraphQLInputObjectType(
             "TestInputObject",
@@ -965,6 +1292,17 @@ def describe_validate_input_literal():
                 ],
             )
 
+        def shortens_the_unknown_field_name_before_the_literal_preview():
+            prefix = "f" * 100
+            value = parse_value(f"{{ foo: 1, {prefix}X: 2 }}")
+            messages: list[str] = []
+            validate_input_literal(
+                value,
+                TestInputObject,
+                lambda error, _path: messages.append(error.message),
+            )
+            assert f"unknown field '{prefix}...'" in messages[0]
+
         def returns_error_for_an_unknown_field():
             _test(
                 "{ foo: 123, unknownField: 123 }",
@@ -992,6 +1330,32 @@ def describe_validate_input_literal():
                     }
                 ],
             )
+
+        def prints_an_object_literal_once_for_missing_and_unknown_field_errors(
+            monkeypatch,
+        ):
+            printed: list[Node] = []
+
+            def counting_print(node: Node) -> str:
+                printed.append(node)
+                return print_for_error(node)
+
+            module = import_module(validate_input_literal.__module__)
+            monkeypatch.setattr(module, "print_for_error", counting_print)
+            value = parse_value("{ unknownField: 123 }")
+            messages: list[str] = []
+            validate_input_literal(
+                value,
+                TestInputObject,
+                lambda error, _path: messages.append(error.message),
+            )
+            prefix = "Expected value of type 'TestInputObject'"
+            found = "found: { unknownField: 123 }."
+            assert messages == [
+                f"{prefix} to include required field 'foo', {found}",
+                f"{prefix} not to include unknown field 'unknownField', {found}",
+            ]
+            assert printed == [value]
 
         def allows_variables_in_an_object_statically():
             _test("{ foo: $var }", TestInputObject, [])
@@ -1184,6 +1548,38 @@ def describe_validate_input_literal():
                 "{ foo: $var }",
                 TestInputObject,
                 [],
+            )
+
+        def truncates_variable_names_in_runtime_one_of_errors():
+            prefix = "V" * 100
+            name = prefix + "X"
+            _test_with_variables(
+                f"(${name}: Int)",
+                {name: None},
+                f"{{ foo: ${name} }}",
+                TestInputObject,
+                [
+                    {
+                        "error": f"Expected variable '${prefix}...' provided"
+                        " to field 'foo' for OneOf Input Object type"
+                        " 'TestInputObject' not to be None.",
+                        "path": [],
+                    }
+                ],
+            )
+            _test_with_variables(
+                f"(${name}: Int)",
+                {},
+                f"{{ foo: ${name} }}",
+                TestInputObject,
+                [
+                    {
+                        "error": f"Expected variable '${prefix}...' provided"
+                        " to field 'foo' for OneOf Input Object type"
+                        " 'TestInputObject' to provide a runtime value.",
+                        "path": [],
+                    }
+                ],
             )
 
         def returns_error_with_variable_provided_a_value_of_null():

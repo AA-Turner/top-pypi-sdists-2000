@@ -10,6 +10,9 @@ from PIL.Image import Image as PILImage
 # A provider name, or a (name, options) pair, as onnxruntime takes them.
 Provider = Union[str, Tuple[str, Dict[str, Any]]]
 
+# Below this peak probability, the model found no subject in the image.
+MIN_SUBJECT_PROBABILITY = 0.1
+
 
 class BaseSession:
     """This is a base class for managing a session with a machine learning model."""
@@ -121,6 +124,28 @@ class BaseSession:
             lookup = ((levels - mean[c]) / std[c]).astype(np.float32)
             tensor[0, c] = lookup[pixels[:, :, c]]
         return {self.inner_session.get_inputs()[0].name: tensor}
+
+    @staticmethod
+    def stretch_probabilities(pred: np.ndarray) -> np.ndarray:
+        """Stretch a map of 0 to 1 probabilities to the full range.
+
+        A map that is close to 0 everywhere means that the model found no
+        subject. It is returned as it is: stretching it would turn noise into
+        an opaque mask. Negative values are not probabilities (a custom model
+        may return logits), so stretch them whenever the range is nonzero.
+        """
+        ma = np.max(pred)
+        mi = np.min(pred)
+
+        if mi >= 0 and ma < MIN_SUBJECT_PROBABILITY:
+            return pred
+
+        # A constant map has no range to stretch. Keep its probability and
+        # bound custom model outputs before converting to an 8-bit mask.
+        if ma == mi:
+            return pred.clip(0, 1)
+
+        return (pred - mi) / (ma - mi)
 
     def predict(self, img: PILImage, *args, **kwargs) -> List[PILImage]:
         raise NotImplementedError

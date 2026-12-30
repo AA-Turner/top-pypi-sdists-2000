@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from inspect import iscoroutine
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -22,7 +21,7 @@ from ..pyutils.is_awaitable import (
 from ..pyutils.is_awaitable import (
     is_awaitable as default_is_awaitable,
 )
-from .async_iterables import map_async_iterable
+from .async_iterables import aclosing, map_async_iterable
 from .collect_fields import collect_fields
 from .executor import (
     SELECTIONS_NESTED_TOO_DEEPLY,
@@ -33,6 +32,8 @@ from .executor import (
     Middleware,
     default_field_resolver,
     default_type_resolver,
+    discard_awaitable,
+    to_error_nodes,
 )
 from .executor_throwing_on_incremental import ExecutorThrowingOnIncremental
 from .incremental.incremental_executor import IncrementalExecutor
@@ -96,6 +97,8 @@ UNEXPECTED_EXPERIMENTAL_DIRECTIVES = (
     " if experimental execution features are explicitly enabled."
 )
 
+SYNC_EXECUTION_ERROR = "GraphQL execution failed to complete synchronously."
+
 
 def execute(  # noqa: PLR0913, PLR0917
     schema: GraphQLSchema,
@@ -116,15 +119,15 @@ def execute(  # noqa: PLR0913, PLR0917
     hide_suggestions: bool = False,
     abort_signal: AbortSignal | None = None,
     hooks: ExecutionHooks | None = None,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
     **custom_context_args: Any,
 ) -> AwaitableOrValue[ExecutionResult]:
     """Execute a GraphQL operation.
 
     Implements the "Executing requests" section of the GraphQL specification.
 
-    Returns either a synchronous ExecutionResult (if all encountered resolvers
-    are synchronous), or an awaitable of an ExecutionResult that will eventually
-    be resolved and never raise an exception.
+    Returns an ExecutionResult for synchronous execution, or an awaitable resolving
+    to one when the execution is asynchronous.
 
     If the schema is invalid, an error will be raised immediately. GraphQL request
     errors, including missing operations and variable coercion errors, are returned
@@ -134,6 +137,12 @@ def execute(  # noqa: PLR0913, PLR0917
     Only the field that produced the error and its descendants are omitted; sibling
     fields continue to execute. Errors from fields of non-null type may propagate to
     the nearest nullable parent, which can be the entire response data.
+
+    If a running operation is aborted via the ``abort_signal``, an
+    :exc:`~graphql.execution.AbortedGraphQLExecutionError` is raised, either
+    immediately or when the result is awaited. Its ``aborted_result`` attribute holds
+    the partial result, or an awaitable resolving to it. This also tells which fields
+    of an aborted mutation have been completed.
 
     This function does not support incremental delivery (``@defer`` and
     ``@stream``). Use :func:`~graphql.execution.experimental_execute_incrementally`
@@ -168,6 +177,9 @@ def execute(  # noqa: PLR0913, PLR0917
         errors.
     :param abort_signal: The abort signal used to cancel execution.
     :param hooks: Execution hooks invoked during this operation.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: A completed execution result, or an awaitable resolving to one when
         execution is asynchronous.
 
@@ -280,11 +292,28 @@ def execute(  # noqa: PLR0913, PLR0917
     2
     >>> result.errors[1].message
     'Too many errors processing variables, error limit reached. Execution aborted.'
-    """
-    if schema.get_directive("defer") or schema.get_directive("stream"):
-        raise GraphQLError(UNEXPECTED_EXPERIMENTAL_DIRECTIVES)
 
-    result = experimental_execute_incrementally(
+    This variant uses a custom ``dict`` for the results of the fields:
+
+    >>> class ResultMap(dict):
+    ...     pass
+    >>> result = execute(
+    ...     build_schema('type Query { greeting: String }'),
+    ...     parse('{ greeting }'),
+    ...     {'greeting': 'Hello'},
+    ...     create_result_map=ResultMap,
+    ... )
+    >>> type(result.data).__name__
+    'ResultMap'
+    """
+    assert_single_payload_schema(schema)
+
+    if executor_class is None:
+        executor_class = IncrementalExecutor
+
+    # If the request cannot produce a valid executor, return a "Response"
+    # with only errors.
+    executor = executor_class.build(
         schema,
         document,
         root_value,
@@ -297,26 +326,58 @@ def execute(  # noqa: PLR0913, PLR0917
         max_coercion_errors,
         enable_early_execution,
         middleware,
-        executor_class,
         is_awaitable,
         is_async_iterable,
         hide_suggestions=hide_suggestions,
         abort_signal=abort_signal,
         hooks=hooks,
+        create_result_map=create_result_map,
         **custom_context_args,
     )
+
+    # Return early errors if executor failed.
+    if isinstance(executor, list):
+        return ExecutionResult(None, errors=executor)
+
+    result = executor.execute_operation()
     if isinstance(result, ExecutionResult):
         return result
     if isinstance(result, ExperimentalIncrementalExecutionResults):
-        raise GraphQLError(UNEXPECTED_MULTIPLE_PAYLOADS)
+        raise discard_incremental_results(executor, result)
 
     async def await_result() -> Any:
         awaited_result = await result
         if isinstance(awaited_result, ExecutionResult):
             return awaited_result
-        raise GraphQLError(UNEXPECTED_MULTIPLE_PAYLOADS)
+        raise discard_incremental_results(executor, awaited_result)
 
     return await_result()
+
+
+def assert_single_payload_schema(schema: GraphQLSchema) -> None:
+    """Assert that the schema does not contain experimental directives.
+
+    :meta private:
+    """
+    if schema.get_directive("defer") or schema.get_directive("stream"):
+        raise GraphQLError(UNEXPECTED_EXPERIMENTAL_DIRECTIVES)
+
+
+def discard_incremental_results(
+    executor: Executor, result: ExperimentalIncrementalExecutionResults
+) -> GraphQLError:
+    """Discard incremental results that a single-payload execution cannot deliver.
+
+    Aborts the pending incremental work and finishes the incremental execution in
+    the background, returning the error to raise instead of the results.
+    """
+    error = GraphQLError(UNEXPECTED_MULTIPLE_PAYLOADS)
+    awaitables: list[Awaitable[Any]] = [result.subsequent_results.aclose()]
+    abort_result = executor.abort(error)
+    if executor.is_awaitable(abort_result):
+        awaitables.insert(0, abort_result)
+    executor.settle_in_background(awaitables)
+    return error
 
 
 def experimental_execute_incrementally(  # noqa: PLR0913, PLR0917
@@ -338,6 +399,7 @@ def experimental_execute_incrementally(  # noqa: PLR0913, PLR0917
     hide_suggestions: bool = False,
     abort_signal: AbortSignal | None = None,
     hooks: ExecutionHooks | None = None,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
     **custom_context_args: Any,
 ) -> AwaitableOrValue[ExecutionResult | ExperimentalIncrementalExecutionResults]:
     """Execute a GraphQL operation incrementally.
@@ -385,6 +447,9 @@ def experimental_execute_incrementally(  # noqa: PLR0913, PLR0917
         errors.
     :param abort_signal: The abort signal used to cancel execution.
     :param hooks: Execution hooks invoked during this operation.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: A single execution result or incremental execution results.
 
     >>> from graphql import build_schema, parse
@@ -448,6 +513,7 @@ def experimental_execute_incrementally(  # noqa: PLR0913, PLR0917
         hide_suggestions=hide_suggestions,
         abort_signal=abort_signal,
         hooks=hooks,
+        create_result_map=create_result_map,
         **custom_context_args,
     )
 
@@ -474,7 +540,7 @@ def assume_not_async_iterable(_value: Any) -> TypeGuard[AsyncIterable]:
     return False
 
 
-def execute_sync(
+def execute_sync(  # noqa: PLR0913, PLR0917
     schema: GraphQLSchema,
     document: DocumentNode,
     root_value: Any = None,
@@ -490,6 +556,8 @@ def execute_sync(
     hide_suggestions: bool = False,
     abort_signal: AbortSignal | None = None,
     hooks: ExecutionHooks | None = None,
+    single_payload_schema: bool = False,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
 ) -> ExecutionResult:
     """Execute a GraphQL operation synchronously.
 
@@ -518,6 +586,12 @@ def execute_sync(
         errors.
     :param abort_signal: The abort signal used to cancel execution.
     :param hooks: Execution hooks invoked during this operation.
+    :param single_payload_schema: Whether to reject schemas with directives for
+        incremental delivery, like :func:`~graphql.execution.execute`. This is used by
+        :func:`~graphql.graphql_sync`.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: The completed execution result for a synchronous operation.
 
     Execute an operation synchronously when all resolvers are synchronous:
@@ -533,34 +607,24 @@ def execute_sync(
     ExecutionResult(data={'greeting': 'Hello'}, errors=None)
 
     This variant shows ``execute_sync`` raising an error when ``check_sync`` is set
-    and a resolver returns an awaitable (the check requires a running event loop, and
-    warnings about the resulting unawaited coroutines are suppressed here):
+    and a resolver returns an awaitable. Coroutines returned by resolvers are closed in
+    this case, without having been run:
 
-    >>> import asyncio, gc, warnings
     >>> async def greeting(_info):
     ...     return 'Hello'
-    >>> async def main():
-    ...     try:
-    ...         execute_sync(
-    ...             schema, document, {'greeting': greeting}, check_sync=True
-    ...         )
-    ...     except RuntimeError as error:
-    ...         return str(error)
-    >>> with warnings.catch_warnings():
-    ...     warnings.simplefilter('ignore', RuntimeWarning)
-    ...     message = asyncio.run(main())
-    ...     _ = gc.collect()
-    >>> message
-    'GraphQL execution failed to complete synchronously.'
+    >>> try:
+    ...     execute_sync(schema, document, {'greeting': greeting}, check_sync=True)
+    ... except RuntimeError as error:
+    ...     print(error)
+    GraphQL execution failed to complete synchronously.
     """
-    is_awaitable = (
-        cast("Callable[[Any], TypeGuard[Awaitable]]", check_sync)
-        if callable(check_sync)
-        else (None if check_sync else assume_not_awaitable)
-    )
-    is_async_iterable = assume_not_async_iterable if not check_sync else None
+    if single_payload_schema:
+        assert_single_payload_schema(schema)
 
-    result = experimental_execute_incrementally(
+    if executor_class is None:
+        executor_class = IncrementalExecutor
+
+    executor = executor_class.build(
         schema,
         document,
         root_value,
@@ -573,23 +637,42 @@ def execute_sync(
         max_coercion_errors,
         False,
         middleware,
-        executor_class,
-        is_awaitable,
-        is_async_iterable,
+        cast("Callable[[Any], TypeGuard[Awaitable]]", check_sync)
+        if callable(check_sync)
+        else (None if check_sync else assume_not_awaitable),
+        None if check_sync else assume_not_async_iterable,
         hide_suggestions=hide_suggestions,
         abort_signal=abort_signal,
         hooks=hooks,
+        create_result_map=create_result_map,
     )
+
+    # Return early errors if executor failed.
+    if isinstance(executor, list):
+        return ExecutionResult(None, errors=executor)
+
+    if check_sync:
+        executor.track_awaitables()
+
+    result = executor.execute_operation()
 
     # Assert that the execution was synchronous.
     if default_is_awaitable(result) or isinstance(
         result, ExperimentalIncrementalExecutionResults
     ):
-        if iscoroutine(result):
-            # close the coroutine to avoid a "was never awaited" warning
-            result.close()
-        msg = "GraphQL execution failed to complete synchronously."
-        raise RuntimeError(msg)
+        error = (
+            GraphQLError(UNEXPECTED_MULTIPLE_PAYLOADS)
+            if single_payload_schema and not default_is_awaitable(result)
+            else RuntimeError(SYNC_EXECUTION_ERROR)
+        )
+        if default_is_awaitable(result):
+            discard_awaitable(result)
+        executor.discard_tracked_awaitables()
+        abort_result = executor.abort(error)
+        if default_is_awaitable(abort_result):
+            executor.settle_in_background([abort_result])
+        executor.run_async_work_finished_hook()
+        raise error
 
     return cast("ExecutionResult", result)
 
@@ -609,6 +692,7 @@ def subscribe(
     executor_class: type[Executor] | None = None,
     middleware: MiddlewareManager | None = None,
     hide_suggestions: bool = False,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
     **custom_context_args: Any,
 ) -> AwaitableOrValue[AsyncIterator[ExecutionResult] | ExecutionResult]:
     """Create a GraphQL subscription.
@@ -668,6 +752,9 @@ def subscribe(
     :param middleware: The middleware to wrap the resolvers with.
     :param hide_suggestions: Whether suggestion text should be omitted from request
         errors.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: A response stream for a valid subscription, or an execution result
         containing errors.
 
@@ -761,6 +848,7 @@ def subscribe(
         enable_early_execution,
         middleware=middleware,
         hide_suggestions=hide_suggestions,
+        create_result_map=create_result_map,
         **custom_context_args,
     )
 
@@ -1037,7 +1125,12 @@ def execute_subscription(
         root_type,
         executor.operation,
         executor.hide_suggestions,
+        suggestion_budget=executor._shared_state.suggestion_budget,  # noqa: SLF001
     ).grouped_field_set
+
+    if len(grouped_field_set) != 1:
+        msg = "Subscription must select exactly one top level field."
+        raise GraphQLError(msg, executor.operation.selection_set)
 
     first_root_field = next(iter(grouped_field_set.items()))
     response_name, field_details_list = first_root_field
@@ -1047,7 +1140,7 @@ def execute_subscription(
     field_nodes = [field_details.node for field_details in field_details_list]
     if not field_def:
         msg = f"The subscription field '{field_name}' is not defined."
-        raise GraphQLError(msg, field_nodes)
+        raise GraphQLError(msg, to_error_nodes(field_details_list))
 
     path = Path(None, response_name, root_type.name)
     info = executor.build_resolve_info(field_def, field_nodes, root_type, path)
@@ -1056,6 +1149,10 @@ def execute_subscription(
     # It differs from "ResolveFieldValue" due to providing a different `resolveFn`.
 
     try:
+        abort_signal = executor.abort_signal
+        if abort_signal is not None and abort_signal.aborted:
+            raise executor.abort_error()  # noqa: TRY301
+
         # Build a dictionary of arguments from the field.arguments AST, using the
         # variables scope to fulfill any variable references.
         args = get_argument_values(
@@ -1064,6 +1161,7 @@ def execute_subscription(
             executor.variable_values,
             field_details_list[0].fragment_variable_values,
             executor.hide_suggestions,
+            executor._shared_state.suggestion_budget,  # noqa: SLF001
         )
 
         # Call the `subscribe()` resolver or the default resolver to produce an
@@ -1073,18 +1171,35 @@ def execute_subscription(
         result = resolve_fn(executor.root_value, info, **args)
         if executor.is_awaitable(result):
 
+            async def close_iterator(iterator: AsyncIterator[Any]) -> None:
+                async with aclosing(iterator):
+                    pass
+
+            def close_event_stream(discarded: Any) -> None:
+                # close an event stream that arrived after the setup was aborted
+                if default_is_async_iterable(discarded):
+                    executor.settle_in_background(
+                        [close_iterator(discarded.__aiter__())]
+                    )
+
             async def await_result() -> AsyncIterable[Any]:
                 try:
-                    return assert_event_stream(await executor.with_abort_signal(result))
+                    return assert_event_stream(
+                        await executor.with_abort_signal(result, close_event_stream)
+                    )
                 except Exception as error:
-                    raise located_error(error, field_nodes, path.as_list()) from error
+                    raise located_error(
+                        error, to_error_nodes(field_details_list), path.as_list()
+                    ) from error
 
             return await_result()
 
         return assert_event_stream(result)
 
     except Exception as error:
-        raise located_error(error, field_nodes, path.as_list()) from error
+        raise located_error(
+            error, to_error_nodes(field_details_list), path.as_list()
+        ) from error
 
 
 def assert_event_stream(result: Any) -> AsyncIterable:

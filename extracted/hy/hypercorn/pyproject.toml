@@ -1,6 +1,6 @@
 [project]
 name = "Hypercorn"
-version = "0.18.0"
+version = "0.19.1"
 description = "A ASGI Server based on Hyper libraries and inspired by Gunicorn"
 authors = [
     { name = "pgjones", email = "philip.graham.jones@googlemail.com" },
@@ -13,11 +13,9 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -27,17 +25,13 @@ include = [
 readme = "README.rst"
 repository = "https://github.com/pgjones/hypercorn/"
 dependencies = [
-    "exceptiongroup >= 1.1.0; python_version < '3.11'",
-    "h11",
+    "h11 >= 0.16.0",
     "h2 >= 4.3.0",
     "priority",
-    "taskgroup; python_version < '3.11'",
-    "tomli; python_version < '3.11'",
-    "typing_extensions; python_version < '3.11'",
     "wsproto >= 0.14.0",
 ]
 documentation = "https://hypercorn.readthedocs.io"
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 
 [project.license]
 text = "MIT"
@@ -48,7 +42,7 @@ docs = [
     "sphinxcontrib_mermaid",
 ]
 h3 = [
-    "aioquic >= 0.9.0",
+    "aioquic >= 1.9.0, < 2",
 ]
 trio = [
     "trio",
@@ -64,9 +58,10 @@ hypercorn = "hypercorn.__main__:main"
 dev = [
     "httpx",
     "hypothesis",
-    "mock",
     "pytest",
     "pytest-asyncio",
+    "pytest-cov",
+    "pytest-sugar",
     "pytest-trio",
     "trio",
 ]
@@ -74,7 +69,7 @@ dev = [
 [tool.black]
 line-length = 100
 target-version = [
-    "py310",
+    "py313",
 ]
 
 [tool.isort]
@@ -108,7 +103,6 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = [
     "aioquic.*",
-    "cryptography.*",
     "h11.*",
     "h2.*",
     "priority.*",
@@ -130,6 +124,7 @@ warn_return_any = true
 [tool.pytest.ini_options]
 addopts = "--no-cov-on-fail --showlocals --strict-markers"
 asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "fixture-scope"
 testpaths = [
     "tests",
 ]

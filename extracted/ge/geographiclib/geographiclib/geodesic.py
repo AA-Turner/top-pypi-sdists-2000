@@ -72,7 +72,7 @@ The public attributes for this class are
 #    https://doi.org/10.1007/s00190-012-0578-z
 #    Addenda: https://geographiclib.sourceforge.io/geod-addenda.html
 #
-# Copyright (c) Charles Karney (2011-2022) <karney@alum.mit.edu> and licensed
+# Copyright (c) Charles Karney (2011-2026) <karney@alum.mit.edu> and licensed
 # under the MIT/X11 License.  For more information, see
 # https://geographiclib.sourceforge.io/
 ######################################################################
@@ -99,15 +99,15 @@ class Geodesic:
   nC3x_ = (nC3_ * (nC3_ - 1)) // 2
   nC4_ = GEOGRAPHICLIB_GEODESIC_ORDER
   nC4x_ = (nC4_ * (nC4_ + 1)) // 2
-  maxit1_ = 20
-  maxit2_ = maxit1_ + sys.float_info.mant_dig + 10
+  maxit1_ = 50
+  maxit2_ = maxit1_ + sys.float_info.mant_dig + 15
 
   tiny_ = math.sqrt(sys.float_info.min)
   tol0_ = sys.float_info.epsilon
-  tol1_ = 200 * tol0_
+  tol1_ = 100 * tol0_
   tol2_ = math.sqrt(tol0_)
   tolb_ = tol0_
-  xthresh_ = 1000 * tol2_
+  xthresh_ = 10 * tol0_
 
   CAP_NONE = GeodesicCapability.CAP_NONE
   CAP_C1   = GeodesicCapability.CAP_C1
@@ -755,7 +755,7 @@ class Geodesic:
     # |bet1| - |bet2|.  Alternatively (cbet1 >= -sbet1), abs(sbet2) + sbet1 is
     # a better measure.  This logic is used in assigning calp2 in Lambda12.
     # Sometimes these quantities vanish and in that case we force bet2 = +/-
-    # bet1 exactly.  An example where is is necessary is the inverse problem
+    # bet1 exactly.  An example where this is necessary is the inverse problem
     # 48.522876735459 0 -48.52287673545898293 179.599720456223079643
     # which failed with Visual Studio 10 (Release and Debug)
 

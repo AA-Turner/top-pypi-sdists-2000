@@ -97,8 +97,11 @@ def alpha_matting_cutout(
             (erode_structure_size, erode_structure_size), dtype=np.uint8
         )
 
-    is_foreground = binary_erosion(is_foreground, structure=structure)
-    is_background = binary_erosion(is_background, structure=structure, border_value=1)
+    if erode_structure_size != 0:
+        is_foreground = binary_erosion(is_foreground, structure=structure)
+        is_background = binary_erosion(
+            is_background, structure=structure, border_value=1
+        )
 
     trimap = np.full(mask_array.shape, dtype=np.uint8, fill_value=128)
     trimap[is_foreground] = 255
@@ -107,7 +110,10 @@ def alpha_matting_cutout(
     img_normalized = img_array / 255.0
     trimap_normalized = trimap / 255.0
 
-    alpha = estimate_alpha_cf(img_normalized, trimap_normalized)
+    if erode_structure_size == 0 and not np.any(trimap == 128):
+        alpha = trimap_normalized
+    else:
+        alpha = estimate_alpha_cf(img_normalized, trimap_normalized)
     foreground = estimate_foreground_ml(img_normalized, alpha)
     cutout = stack_images(foreground, alpha)
 
@@ -123,13 +129,19 @@ def naive_cutout(img: PILImage, mask: PILImage) -> PILImage:
 
     This function takes a PIL image `img` and a PIL image `mask` as input.
     It uses the mask to create a new image where the pixels from `img` are
-    cut out based on the mask.
+    cut out based on the mask. Partially transparent pixels keep their original
+    color, fully transparent ones are set to 0.
 
     The function returns a PIL image representing the cutout of the original
     image using the mask.
     """
     empty = Image.new("RGBA", (img.size), 0)
-    cutout = Image.composite(img, empty, mask)
+    # The alpha of this composite is right, including for transparent inputs, but
+    # its colors are blended with the black of the empty image. Take the colors
+    # from a second composite with a binary mask, which copies them unchanged.
+    alpha = Image.composite(img, empty, mask).getchannel("A")
+    cutout = Image.composite(img, empty, alpha.point([0] + [255] * 255))
+    cutout.putalpha(alpha)
     return cutout
 
 
@@ -270,11 +282,11 @@ def download_models(models: tuple[str, ...]) -> None:
     """
     Download models for image processing.
     """
-    if len(models) == 0:
+    if not models:
         print("No models specified, downloading all models")
-        models = tuple(sessions_names_downloadable)
 
-    for model in models:
+    failed = False
+    for model in models or sessions_names_downloadable:
         session = sessions.get(model)
         if session is None:
             print(f"Error: no model found: {model}")
@@ -287,6 +299,12 @@ def download_models(models: tuple[str, ...]) -> None:
                 session.download_models()
             except Exception as e:
                 print(f"Error downloading model: {e}")
+                failed = True
+
+    # Downloading all models is best effort. Some require a custom model path
+    # or optional dependencies, but an explicitly requested model must succeed.
+    if models and failed:
+        sys.exit(1)
 
 
 def remove(
@@ -316,7 +334,7 @@ def remove(
         alpha_matting (bool, optional): Flag indicating whether to use alpha matting. Defaults to False.
         alpha_matting_foreground_threshold (int, optional): Foreground threshold for alpha matting. Defaults to 240.
         alpha_matting_background_threshold (int, optional): Background threshold for alpha matting. Defaults to 10.
-        alpha_matting_erode_size (int, optional): Erosion size for alpha matting. Defaults to 10.
+        alpha_matting_erode_size (int, optional): Erosion size for alpha matting and ViTMatte. Set to 0 to skip erosion. Defaults to 10.
         session (Optional[BaseSession], optional): A session object for the 'bria-rmbg' model. Defaults to None.
         only_mask (bool, optional): Flag indicating whether to return only the binary masks. Defaults to False.
         post_process_mask (bool, optional): Flag indicating whether to post-process the masks. Defaults to False.
@@ -376,6 +394,11 @@ def remove(
         img.mode == "I" and source_format == "PPM"
     ):
         img = Image.fromarray((np.asarray(img) >> 8).astype(np.uint8))
+        # Match the PNG tRNS value at full precision because distinct gray
+        # levels can share the same high byte.
+        transparent = original.info.get("transparency")
+        if transparent is not None:
+            img.putalpha(Image.fromarray(np.asarray(original) != transparent))
     elif img.mode == "La":
         # Pillow cannot convert premultiplied grayscale directly to the RGB
         # input used by the session or the RGBA output used by the cutout.
@@ -442,7 +465,10 @@ def remove(
     if len(cutouts) > 0:
         cutout = get_concat_v_multi(cutouts)
 
-    if bgcolor is not None and not only_mask:
+    # The command line passes transparent black when no background is given. On a
+    # putalpha cutout that would erase the colors it keeps under the mask.
+    keep_colors = putalpha and bgcolor is not None and not any(bgcolor)
+    if bgcolor is not None and not only_mask and not keep_colors:
         cutout = apply_background_color(cutout, bgcolor)
 
     # Keep the color profile: without it, viewers read the pixels of a Display P3

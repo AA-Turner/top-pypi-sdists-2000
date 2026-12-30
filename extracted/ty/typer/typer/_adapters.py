@@ -24,10 +24,10 @@ from ._param_types import (
     coerce_cli_choice,
     coerce_cli_path,
     is_file_annotation,
+    is_variadic,
     lenient_issubclass,
     resolve_file_mode,
     routes_to_path,
-    validate_annotation_structure,
 )
 from ._typing import is_literal_type, is_number_type, literal_values
 from .models import ParameterInfo
@@ -83,12 +83,31 @@ def try_build_adapter(
 
 def build_adapter(annotation: Any, parameter_info: ParameterInfo) -> TypeAdapter[Any]:
     """Build a Pydantic TypeAdapter for a parameter annotation and metadata.
-    Check for list/tuple and call this function recursively.
+    For collections, call this function recursively for the items.
     Otherwise, delegate to build_leaf_adapter.
     """
-    origin = get_origin(annotation)
-    if origin is Annotated:
+    if get_origin(annotation) is Annotated:
         base, *metadata = get_args(annotation)
+    else:
+        base, metadata = annotation, []
+    origin = get_origin(base)
+    if is_variadic(base):
+        adapter = build_adapter(get_args(base)[0], parameter_info)
+
+        def parse_items(value: Any, info: ValidationInfo) -> list[Any]:
+            if not isinstance(value, (list, tuple, set, frozenset)):
+                value = [value]
+            return [
+                adapter.validate_python(item, context=info.context) for item in value
+            ]
+
+        # Replacing the collection schema drops length constraints on older Pydantic versions.
+        collection_type: Any = Annotated[
+            origin, BeforeValidator(parse_items), *metadata
+        ]
+        return TypeAdapter(collection_type)
+
+    if metadata:
         has_range = parameter_info.min is not None or parameter_info.max is not None
         if base is Decimal:
             # Replacing the Decimal schema drops constraints on older Pydantic versions.
@@ -103,20 +122,8 @@ def build_adapter(annotation: Any, parameter_info: ParameterInfo) -> TypeAdapter
         if has_range:
             # Keep Field(ge=..., le=...) from overwriting Typer's range on the same schema.
             metadata.insert(0, AfterValidator(lambda value: value))
-        return TypeAdapter(Annotated[base, schema, *metadata])
-
-    if origin is list:
-        validate_annotation_structure(annotation)
-        list_type = get_args(annotation)[0]
-        adapter = build_adapter(list_type, parameter_info)
-
-        def parse_list(value: Any, info: ValidationInfo) -> list[Any]:
-            if not isinstance(value, (list, tuple)):
-                value = [value]
-            context = info.context
-            return [adapter.validate_python(item, context=context) for item in value]
-
-        return TypeAdapter(Annotated[list[Any], BeforeValidator(parse_list)])
+        annotated_type: Any = Annotated[base, schema, *metadata]
+        return TypeAdapter(annotated_type)
 
     if origin is tuple:
         types = get_args(annotation)
@@ -125,6 +132,9 @@ def build_adapter(annotation: Any, parameter_info: ParameterInfo) -> TypeAdapter
         order = sorted(range(len(types)), key=lambda i: is_file_annotation(types[i]))
 
         def parse_tuple(value: Any, info: ValidationInfo) -> tuple[Any, ...]:
+            # The CLI parser returns a string for nargs=1.
+            if len(adapters) == 1 and isinstance(value, str):
+                value = (value,)
             if not isinstance(value, (list, tuple)):
                 raise ValueError("value is not a valid tuple")
             if len(value) != len(adapters):
@@ -155,7 +165,12 @@ def build_leaf_adapter(
         def parse(value: Any) -> Any:
             return parser(value)
 
-        return TypeAdapter(Annotated[Any, BeforeValidator(parse)])
+        parsed_type: Any = Any
+        if is_number_type(annotation) and (
+            parameter_info.min is not None or parameter_info.max is not None
+        ):
+            parsed_type = _number_type(annotation, parameter_info) | None
+        return TypeAdapter(Annotated[parsed_type, BeforeValidator(parse)])
 
     if lenient_issubclass(annotation, Enum):
         case_sensitive = parameter_info.case_sensitive
@@ -175,12 +190,7 @@ def build_leaf_adapter(
         return _build_datetime_adapter(parameter_info.formats)
 
     if is_number_type(annotation):
-        return _build_number_adapter(
-            annotation,
-            min=parameter_info.min,
-            max=parameter_info.max,
-            clamp=parameter_info.clamp,
-        )
+        return TypeAdapter(_number_type(annotation, parameter_info))
 
     if annotation is bool:
         return TypeAdapter(Annotated[bool, BeforeValidator(_parse_cli_bool)])
@@ -246,10 +256,19 @@ def _parse_cli_bool(value: Any) -> Any:
 
 
 # NUMBER #
-def _build_number_adapter(
-    number_class: type[Any], *, min: float | None, max: float | None, clamp: bool | None
-) -> TypeAdapter[Any]:
-    if clamp:
+def _number_type(number_class: type[Any], parameter_info: ParameterInfo) -> Any:
+    def bound(value: float | None) -> float | Decimal | None:
+        if number_class is Decimal and isinstance(value, float):
+            return Decimal(str(value))
+        return value
+
+    value_type: Any = number_class
+    # Preserve the parser's result. Decimal needs a finite check before comparisons.
+    if parameter_info.parser is not None and number_class is not Decimal:
+        value_type = Any
+    min = bound(parameter_info.min)
+    max = bound(parameter_info.max)
+    if parameter_info.clamp:
 
         def clamp_number(value: Any) -> Any:
             if min is not None and value < min:
@@ -258,19 +277,10 @@ def _build_number_adapter(
                 return number_class(max)
             return value
 
-        # Use AfterValidator so it runs after coercion
-        clamped_type: Any = Annotated[number_class, AfterValidator(clamp_number)]  # ty: ignore[invalid-type-form]
-        return TypeAdapter(clamped_type)
-    else:
-        field_kwargs: dict[str, Any] = {}
-        if min is not None:
-            field_kwargs["ge"] = min
-        if max is not None:
-            field_kwargs["le"] = max
-        if field_kwargs:
-            constrained_type: Any = Annotated[number_class, Field(**field_kwargs)]  # ty: ignore[invalid-type-form]
-            return TypeAdapter(constrained_type)
-        return TypeAdapter(number_class)
+        value_type = Annotated[value_type, AfterValidator(clamp_number)]
+    elif min is not None or max is not None:
+        value_type = Annotated[value_type, Field(ge=min, le=max)]
+    return value_type
 
 
 def _build_decimal_adapter(

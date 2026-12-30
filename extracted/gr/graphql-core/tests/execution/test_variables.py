@@ -11,10 +11,21 @@ import pytest
 from graphql import graphql_sync
 from graphql.error import GraphQLError
 from graphql.execution import ExecutionResult, execute_sync
-from graphql.execution.values import get_variable_values, input_is_nested_too_deeply
-from graphql.language import OperationDefinitionNode, StringValueNode, ValueNode, parse
+from graphql.execution.values import (
+    get_argument_values,
+    get_variable_values,
+    input_is_nested_too_deeply,
+)
+from graphql.language import (
+    FieldNode,
+    NameNode,
+    OperationDefinitionNode,
+    StringValueNode,
+    ValueNode,
+    parse,
+)
 from graphql.language.parser import MAX_NESTING_DEPTH
-from graphql.pyutils import Undefined
+from graphql.pyutils import Undefined, suggestion_budget
 from graphql.type import (
     GraphQLArgument,
     GraphQLDefaultInput,
@@ -35,23 +46,17 @@ from graphql.type import (
 from graphql.utilities import build_schema
 from graphql.utilities.value_from_ast_untyped import value_from_ast_untyped
 
-
-def make_faulty_scalar_error() -> GraphQLError:
-    # Note: unlike GraphQL.js, a fresh error is raised on each call. The runtime
-    # argument-coercion fallback now mutates the error message in place, so a
-    # shared singleton would otherwise leak the mutated message into other tests
-    # (test order is randomized).
-    return GraphQLError(
-        "FaultyScalarErrorMessage", extensions={"code": "FaultyScalarExtensionCode"}
-    )
+faulty_scalar_error = GraphQLError(
+    "FaultyScalarErrorMessage", extensions={"code": "FaultyScalarExtensionCode"}
+)
 
 
 def faulty_coerce_input_value(_value: str) -> str:
-    raise make_faulty_scalar_error()
+    raise faulty_scalar_error
 
 
 def faulty_coerce_input_literal(_ast: ValueNode) -> str:
-    raise make_faulty_scalar_error()
+    raise faulty_scalar_error
 
 
 TestFaultyScalar = GraphQLScalarType(
@@ -396,6 +401,7 @@ def describe_execute_handles_inputs():
                         }
                     ],
                 )
+                assert faulty_scalar_error.message == "FaultyScalarErrorMessage"
 
         def describe_using_variables():
             doc = """
@@ -480,6 +486,24 @@ def describe_execute_handles_inputs():
                             "message": "Variable '$input' has invalid default value:"
                             " String cannot represent a non string value: 123",
                             "locations": [(1, 8)],
+                        }
+                    ],
+                )
+
+            def preserves_scalar_error_extensions_on_a_variable_default():
+                result = execute_query(
+                    "query ($v: FaultyScalar = 1)"
+                    ' { fieldWithObjectInput(input: { c: "ok", e: $v }) }'
+                )
+
+                assert result == (
+                    None,
+                    [
+                        {
+                            "message": "Variable '$v' has invalid default value:"
+                            " FaultyScalarErrorMessage",
+                            "locations": [(1, 8)],
+                            "extensions": {"code": "FaultyScalarExtensionCode"},
                         }
                     ],
                 )
@@ -707,6 +731,64 @@ def describe_execute_handles_inputs():
                             " {'a': 'foo', 'b': 'bar', 'c': 'baz', 'extra': 'dog'}.",
                             "locations": [(2, 24)],
                         }
+                    ],
+                )
+
+            def reuses_the_input_preview_for_missing_and_unknown_fields():
+                reads = 0
+
+                class Extra:
+                    def __inspect__(self):
+                        nonlocal reads
+                        reads += 1
+                        return str(reads)
+
+                result = execute_query(doc, {"input": {"extra": Extra()}})
+
+                assert result.errors
+                assert len(result.errors) == 2
+                assert reads == 1
+
+            def shortens_the_variable_name_in_a_nested_coercion_error():
+                prefix = "v" * 100
+                name = prefix + "x"
+                result = execute_query(
+                    f"query (${name}: TestInputObject)"
+                    f" {{ fieldWithObjectInput(input: ${name}) }}",
+                    {name: {"a": 1, "c": "ok"}},
+                )
+
+                assert result.errors
+                assert len(result.errors) == 1
+                assert result.errors[0].message == (
+                    f"Variable '${prefix}...' has invalid value at .a:"
+                    " String cannot represent a non string value: 1"
+                )
+
+            def shortens_long_keys_and_values_in_each_input_object_error():
+                key_prefix = "k" * 100
+                key, value = key_prefix + "y" * 200, "v" * 300
+                result = execute_query(doc, {"input": {"a": value, key: 1}})
+
+                # Values are cut in the middle in GraphQL-core.
+                printed_key = f"'{key[:117]}...{'y' * 118}'"
+                printed_value = f"'{value[:117]}...{value[:118]}'"
+                preview = f"{{'a': {printed_value}, {printed_key}: 1}}"
+                assert result == (
+                    None,
+                    [
+                        {
+                            "message": "Variable '$input' has invalid value: Expected"
+                            " value of type 'TestInputObject' to include required"
+                            f" field 'c', found: {preview}.",
+                            "locations": [(2, 24)],
+                        },
+                        {
+                            "message": "Variable '$input' has invalid value: Expected"
+                            " value of type 'TestInputObject' not to include unknown"
+                            f" field '{key_prefix}...', found: {preview}.",
+                            "locations": [(2, 24)],
+                        },
                     ],
                 )
 
@@ -938,6 +1020,27 @@ def describe_execute_handles_inputs():
             assert errors
             assert errors[0].original_error
 
+        def reports_error_for_array_literal_passed_into_string_input():
+            result = execute_query(
+                """
+                {
+                  fieldWithNonNullableStringInput(input: [1, 2, 3])
+                }
+                """
+            )
+
+            assert result == (
+                {"fieldWithNonNullableStringInput": None},
+                [
+                    {
+                        "message": "Argument 'input' has invalid value:"
+                        " String cannot represent a non string value: [1, 2, 3]",
+                        "locations": [(3, 58)],
+                        "path": ["fieldWithNonNullableStringInput"],
+                    }
+                ],
+            )
+
         def reports_error_for_non_provided_variables_for_non_nullable_inputs():
             # Note: this test would typically fail validation before
             # encountering this execution error, however for queries which
@@ -1005,6 +1108,29 @@ def describe_execute_handles_inputs():
 
             assert result == ({"fieldWithJSONScalarInput": expected}, None)
 
+        def rejects_an_invalid_object_key_when_embedding_a_variable_in_a_literal():
+            result = execute_query(
+                """
+                query ($input: JSONScalar) {
+                  direct: fieldWithJSONScalarInput(input: $input)
+                  embedded: fieldWithJSONScalarInput(input: { headers: $input })
+                }
+                """,
+                {"input": {"content-type": "json"}},
+            )
+
+            assert result == (
+                {"direct": "{'content-type': 'json'}", "embedded": None},
+                [
+                    {
+                        "message": "Argument 'input' has invalid value: Cannot convert"
+                        " variable '$input' to a literal of type 'JSONScalar'.",
+                        "locations": [(4, 72)],
+                        "path": ["embedded"],
+                    }
+                ],
+            )
+
         def allows_custom_scalars_with_embedded_fragment_variables():
             result = execute_query_with_fragment_arguments(
                 """
@@ -1018,6 +1144,34 @@ def describe_execute_handles_inputs():
             )
 
             assert result == ({"fieldWithJSONScalarInput": expected}, None)
+
+        def uses_the_fragment_default_in_a_custom_scalar_when_a_variable_is_omitted():
+            result = execute_query_with_fragment_arguments(
+                """
+                query ($value: String) {
+                  ...JSONFragment(input: $value)
+                }
+                fragment JSONFragment($input: String = "foo") on TestType {
+                  fieldWithJSONScalarInput(input: { a: $input })
+                }
+                """
+            )
+
+            assert result == ({"fieldWithJSONScalarInput": "{'a': 'foo'}"}, None)
+
+        def omits_an_embedded_object_field_when_a_forwarded_variable_has_no_value():
+            result = execute_query_with_fragment_arguments(
+                """
+                query ($value: String) {
+                  ...JSONFragment(input: $value)
+                }
+                fragment JSONFragment($input: String) on TestType {
+                  fieldWithJSONScalarInput(input: { a: $input, b: [$input] })
+                }
+                """
+            )
+
+            assert result == ({"fieldWithJSONScalarInput": "{'b': [None]}"}, None)
 
         def allows_custom_scalars_with_embedded_nested_fragment_variables():
             result = execute_query_with_fragment_arguments(
@@ -1149,6 +1303,25 @@ def describe_execute_handles_inputs():
                         "message": "Variable '$input' has invalid value at [1]:"
                         " Expected value of non-null type 'String!'"
                         " not to be None.",
+                        "locations": [(2, 24)],
+                    }
+                ],
+            )
+
+        def reports_invalid_items_even_when_coercion_exhausts_the_iterator():
+            doc = """
+                query ($input: [String!]) {
+                  listNN(input: $input)
+                }
+                """
+            result = execute_query(doc, {"input": (item for item in ("A", None))})
+
+            assert result == (
+                None,
+                [
+                    {
+                        "message": "Variable '$input'"
+                        " has invalid value for type '[String!]'.",
                         "locations": [(2, 24)],
                     }
                 ],
@@ -1300,6 +1473,28 @@ def describe_execute_handles_inputs():
                 ],
             )
 
+        def truncates_the_names_of_the_fragment_and_its_required_variable():
+            prefix = "F" * 100
+            result = execute_query_with_fragment_arguments(
+                f"""
+                {{ ...{prefix}X }}
+                fragment {prefix}X(${prefix}Y: String!) on TestType {{
+                  fieldWithNullableStringInput(input: ${prefix}Y)
+                }}
+                """
+            )
+            assert result == (
+                None,
+                [
+                    {
+                        "message": f"Variable '${prefix}...'"
+                        f" defined by fragment '{prefix}...'"
+                        " of required type 'String!' was not provided.",
+                        "locations": [(2, 19)],
+                    }
+                ],
+            )
+
         def when_the_definition_has_a_default_and_is_provided():
             result = execute_query_with_fragment_arguments(
                 """
@@ -1346,6 +1541,24 @@ def describe_execute_handles_inputs():
                         " has invalid default value:"
                         " String cannot represent a non string value: 123",
                         "locations": [(1, 9)],
+                    }
+                ],
+            )
+
+        def preserves_scalar_error_extensions_on_a_fragment_variable_default():
+            result = execute_query_with_fragment_arguments(
+                "query { ...F } fragment F($v: FaultyScalar = 1) on TestType"
+                ' { fieldWithObjectInput(input: { c: "ok", e: $v }) }'
+            )
+
+            assert result == (
+                None,
+                [
+                    {
+                        "message": "Variable '$v' defined by fragment 'F'"
+                        " has invalid default value: FaultyScalarErrorMessage",
+                        "locations": [(1, 9)],
+                        "extensions": {"code": "FaultyScalarExtensionCode"},
                     }
                 ],
             )
@@ -1644,6 +1857,12 @@ def describe_execute_handles_inputs():
 
             assert result == ({"fieldWithDefaultArgumentValue": "'Hello World'"}, None)
 
+        def when_the_field_node_has_no_arguments():
+            field = TestType.fields["fieldWithDefaultArgumentValue"]
+            node = FieldNode(name=NameNode(value="fieldWithDefaultArgumentValue"))
+            assert not node.arguments
+            assert get_argument_values(field, node) == {"input": "Hello World"}
+
         def when_omitted_variable_provided():
             result = execute_query(
                 """
@@ -1934,6 +2153,12 @@ def describe_too_deeply_nested_variable_values():
             deep_type = GraphQLList(deep_type)
         assert input_is_nested_too_deeply(deep_value, deep_type)
         assert input_is_nested_too_deeply(1, deep_type)
+        # an empty list ends the nesting, every other value is nested too deeply
+        assert not input_is_nested_too_deeply([], list_type)
+        assert not input_is_nested_too_deeply([[], [[], []], []], deep_type)
+        assert input_is_nested_too_deeply([[], [[], []], 1], deep_type)
+        assert input_is_nested_too_deeply([1, [[], []], []], deep_type)
+        assert input_is_nested_too_deeply([[], [[], 1, []], []], deep_type)
 
     def ignores_values_that_are_no_objects_for_input_object_types():
         input_type = GraphQLInputObjectType(
@@ -1972,3 +2197,29 @@ def describe_too_deeply_nested_variable_values():
         assert all(ref() is None for ref in refs)
         assert isinstance(result, list)
         _assert_nested_too_deeply(result[0])
+
+
+def describe_suggestion_budget_for_variables():
+    schema = build_schema(
+        "enum Color { RED } type Query { colors(a: Color, b: Color): String }"
+    )
+
+    @pytest.mark.parametrize(
+        ("query", "variables"),
+        [
+            ("query ($a: Color, $b: Color) { __typename }", {"a": "REDD", "b": "REDD"}),
+            ("query ($a: Color = REDD, $b: Color = REDD) { __typename }", {}),
+        ],
+    )
+    def is_shared_by_all_variables(query, variables, monkeypatch):
+        # This is enough for one suggestion only.
+        monkeypatch.setattr(suggestion_budget, "DEFAULT_SUGGESTION_BUDGET", 40)
+        operation = parse(query).definitions[0]
+        assert isinstance(operation, OperationDefinitionNode)
+        for _ in range(2):
+            errors = get_variable_values(
+                schema, operation.variable_definitions or (), variables
+            )
+            assert isinstance(errors, list)
+            hints = ["Did you mean" in error.message for error in errors]
+            assert hints == [True, False]

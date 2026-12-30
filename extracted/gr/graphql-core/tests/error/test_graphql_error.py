@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import cast
+from collections import deque
+from typing import Any, cast
 
 import pytest
 
@@ -10,6 +11,7 @@ from graphql.language import (
     ObjectTypeDefinitionNode,
     OperationDefinitionNode,
     Source,
+    SourceLocation,
     parse,
 )
 
@@ -119,6 +121,19 @@ def describe_graphql_error():
         e = GraphQLError("msg", original_error=original)
         assert e.__context__ is context
 
+    def passes_the_suppressed_context_of_an_original_error():
+        context = ValueError("hidden")
+        try:
+            raise context
+        except ValueError:
+            try:
+                raise RuntimeError("effect") from None
+            except RuntimeError as runtime_error:
+                original = runtime_error
+        e = GraphQLError("msg", original_error=original)
+        assert e.__context__ is context
+        assert e.__suppress_context__ is True
+
     def passes_the_cause_of_an_original_error():
         cause = ValueError("cause")
         try:
@@ -218,6 +233,29 @@ def describe_graphql_error():
         assert e.positions == [4]
         assert e.locations == [(2, 3)]
 
+    def converts_tuple_of_nodes_to_positions_and_locations():
+        operation = parse("{ first second }").definitions[0]
+        nodes = cast("OperationDefinitionNode", operation).selection_set.selections
+        assert isinstance(nodes, tuple)
+        e = GraphQLError("msg", nodes)
+        assert e.nodes == list(nodes)
+        assert e.positions == [2, 8]
+        assert e.locations == [(1, 3), (1, 9)]
+
+    def converts_other_collection_of_nodes_to_positions_and_locations():
+        e = GraphQLError("msg", deque([field_node, operation_node]))
+        assert e.nodes == [field_node, operation_node]
+        assert e.source is source
+        assert e.positions == [4, 0]
+        assert e.locations == [(2, 3), (1, 1)]
+
+    def converts_empty_tuple_of_nodes_to_none():
+        e = GraphQLError("msg", ())
+        assert e.nodes is None
+        assert e.source is None
+        assert e.positions is None
+        assert e.locations is None
+
     def converts_node_with_loc_start_zero_to_positions_and_locations():
         e = GraphQLError("msg", operation_node)
         assert e.nodes == [operation_node]
@@ -240,6 +278,68 @@ def describe_graphql_error():
         assert e.source is source
         assert e.positions == [6]
         assert e.locations == [(2, 5)]
+
+    def uses_overridden_location_method_of_source_for_all_positions():
+        class MappedSource(Source):
+            def get_location(self, position: int) -> SourceLocation:
+                line, column = super().get_location(position)
+                return SourceLocation(line + 10, column)
+
+        shifted = MappedSource("a\nb")
+        assert GraphQLError("msg", None, shifted, [2]).locations == [(12, 1)]
+        assert GraphQLError("msg", None, shifted, [2, 0]).locations == [
+            (12, 1),
+            (11, 1),
+        ]
+
+    @pytest.mark.parametrize("count", [99, 100, 101, 250])
+    def limits_the_number_of_positions_and_locations(count):
+        limited = min(count, 100)
+        many_fields = Source("{" + " f" * count + " }")
+        document = parse(many_fields)
+        operation = cast("OperationDefinitionNode", document.definitions[0])
+        nodes = list(operation.selection_set.selections)
+        assert len(nodes) == count
+        positions = [2 + 2 * i for i in range(count)]
+        locations = [SourceLocation(1, 3 + 2 * i) for i in range(limited)]
+
+        e = GraphQLError("msg", nodes)
+        assert e.nodes is nodes  # all nodes are kept
+        assert e.source is many_fields
+        assert e.positions == positions[:limited]
+        assert e.locations == locations
+        assert len(e.formatted["locations"]) == limited
+        assert str(e).count("GraphQL request:1:") == limited
+        assert str(e).startswith("msg\n\nGraphQL request:1:3\n")
+        assert f"GraphQL request:1:{1 + 2 * limited}\n" in str(e)
+
+        e = GraphQLError("msg", source=many_fields, positions=positions)
+        assert e.nodes is None
+        assert e.positions == positions[:limited]
+        assert e.locations == locations
+        assert str(e).count("GraphQL request:1:") == limited
+
+        # Other collections are supported as well.
+        e = GraphQLError("msg", tuple(nodes), many_fields, dict.fromkeys(positions))
+        assert e.nodes == nodes
+        assert list(e.positions or []) == positions[:limited]
+        assert e.locations == locations
+
+    def limits_positions_given_as_an_iterator():
+        source = Source("f " * 101)
+        positions = list(range(0, 202, 2))
+        iterator: Any = iter(positions)
+        e = GraphQLError("msg", source=source, positions=iterator)
+        assert e.positions == positions[:100]
+        assert e.locations == [(1, 1 + 2 * i) for i in range(100)]
+        iterator = iter([])
+        e = GraphQLError("msg", source=source, positions=iterator)
+        assert e.positions is None
+        assert e.locations is None
+        nodes = parse("{ f }").definitions
+        e = GraphQLError("msg", nodes, positions=iter(iterator))
+        assert e.positions == [0]
+        assert e.locations == [(1, 1)]
 
     def defaults_to_original_error_extension_only_if_arg_is_not_passed():
         original_extensions = {"original": "extensions"}
@@ -439,6 +539,41 @@ def describe_to_string():
             3 | }
             """
         )
+
+    def locates_and_prints_many_errors_with_one_scan_of_the_source(monkeypatch):
+        from graphql import build_schema, graphql_sync
+        from graphql.language import source as source_module
+
+        pattern = source_module._re_newline  # noqa: SLF001
+        calls = []
+
+        class CountingPattern:
+            @staticmethod
+            def finditer(body):
+                calls.append(body)
+                return pattern.finditer(body)
+
+        monkeypatch.setattr(source_module, "_re_newline", CountingPattern)
+        schema = build_schema("type User { id: ID } type Query { user(id: ID!): User }")
+        query = (
+            'query ($v: ID = "1") {'
+            + "\n" * 100
+            + "\n".join(f"a{i}: user(id: $v) {{ id }}" for i in range(100))
+            + "}"
+        )
+
+        result = graphql_sync(schema, query, variable_values={"v": None})
+
+        errors = result.errors
+        assert errors
+        assert len(errors) == 100
+        lines = [101 + i for i in range(100)]
+        assert [loc.line for error in errors for loc in error.locations or ()] == lines
+        assert all(
+            f"GraphQL request:{line}:" in str(error)
+            for line, error in zip(lines, errors, strict=True)
+        )
+        assert len(calls) == 1
 
 
 def describe_formatted():

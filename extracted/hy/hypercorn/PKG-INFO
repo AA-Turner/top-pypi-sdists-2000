@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: Hypercorn
-Version: 0.18.0
+Version: 0.19.1
 Summary: A ASGI Server based on Hyper libraries and inspired by Gunicorn
 Author-Email: pgjones <philip.graham.jones@googlemail.com>
 License: MIT
@@ -11,27 +11,21 @@ Classifier: License :: OSI Approved :: MIT License
 Classifier: Operating System :: OS Independent
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
-Classifier: Programming Language :: Python :: 3.11
-Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Python :: 3.15
 Classifier: Topic :: Internet :: WWW/HTTP :: Dynamic Content
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
-Requires-Python: >=3.10
-Requires-Dist: exceptiongroup>=1.1.0; python_version < "3.11"
-Requires-Dist: h11
+Requires-Python: >=3.13
+Requires-Dist: h11>=0.16.0
 Requires-Dist: h2>=4.3.0
 Requires-Dist: priority
-Requires-Dist: taskgroup; python_version < "3.11"
-Requires-Dist: tomli; python_version < "3.11"
-Requires-Dist: typing_extensions; python_version < "3.11"
 Requires-Dist: wsproto>=0.14.0
 Provides-Extra: docs
 Requires-Dist: pydata_sphinx_theme; extra == "docs"
 Requires-Dist: sphinxcontrib_mermaid; extra == "docs"
 Provides-Extra: h3
-Requires-Dist: aioquic>=0.9.0; extra == "h3"
+Requires-Dist: aioquic<2,>=1.9.0; extra == "h3"
 Provides-Extra: trio
 Requires-Dist: trio; extra == "trio"
 Provides-Extra: uvloop
@@ -60,8 +54,7 @@ Hypercorn can optionally serve the current draft of the HTTP/3
 specification using the `aioquic
 <https://github.com/aiortc/aioquic/>`_ library. To enable this install
 the ``h3`` optional extra, ``pip install hypercorn[h3]`` and then
-choose a quic binding e.g. ``hypercorn --quic-bind localhost:4433
-...``.
+choose a quic binding e.g. ``hypercorn --quic-bind localhost:4433 ...``.
 
 Hypercorn was initially part of `Quart
 <https://github.com/pgjones/quart>`_ before being separated out into a

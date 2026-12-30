@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: memray
-Version: 1.21.0
+Version: 1.21.1
 Summary: A memory profiler for Python applications
 Author: Pablo Galindo Salgado, Matt Wozniski
 License: Apache 2.0
@@ -30,7 +30,7 @@ Requires-Dist: pytest-cov; extra == "test"
 Requires-Dist: ipython; extra == "test"
 Requires-Dist: scikit-build-core; extra == "test"
 Requires-Dist: setuptools; extra == "test"
-Requires-Dist: pytest-textual-snapshot; extra == "test"
+Requires-Dist: pytest-textual-snapshot>=1.1.0; extra == "test"
 Requires-Dist: textual!=0.65.2,!=0.66,>=0.43; extra == "test"
 Requires-Dist: packaging; extra == "test"
 Provides-Extra: docs
@@ -56,7 +56,7 @@ Requires-Dist: pytest-cov; extra == "dev"
 Requires-Dist: ipython; extra == "dev"
 Requires-Dist: scikit-build-core; extra == "dev"
 Requires-Dist: setuptools; extra == "dev"
-Requires-Dist: pytest-textual-snapshot; extra == "dev"
+Requires-Dist: pytest-textual-snapshot>=1.1.0; extra == "dev"
 Requires-Dist: textual!=0.65.2,!=0.66,>=0.43; extra == "dev"
 Requires-Dist: packaging; extra == "dev"
 Requires-Dist: black; extra == "dev"

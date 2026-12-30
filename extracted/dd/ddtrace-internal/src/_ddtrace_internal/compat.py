@@ -170,7 +170,7 @@ if hasattr(wrapt, "BaseObjectProxy"):
     # This must be used for wrapt version >= 2.0.0
     wrapt_class: type = wrapt.BaseObjectProxy
 else:
-    wrapt_class = wrapt.ObjectProxy
+    wrapt_class = wrapt.ObjectProxy  # ty: ignore[missing-attribute]  # port-deviation: wrapt's stubs declare nothing below Python 3.10
 
 
 def is_wrapted(o: object) -> bool:

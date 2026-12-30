@@ -3,10 +3,14 @@ from __future__ import annotations
 from math import isnan, nan
 from typing import Any
 
-from graphql.language import ValueNode, parse_value
+import pytest
+
+from graphql.error import GraphQLError
+from graphql.language import ValueNode, parse_const_value, parse_value
 from graphql.pyutils import Undefined
 from graphql.type import (
     GraphQLBoolean,
+    GraphQLDefaultInput,
     GraphQLEnumType,
     GraphQLFloat,
     GraphQLID,
@@ -18,6 +22,7 @@ from graphql.type import (
     GraphQLNonNull,
     GraphQLScalarType,
     GraphQLString,
+    definition,
 )
 from graphql.utilities import value_from_ast
 
@@ -90,6 +95,31 @@ def describe_value_from_ast():
         )
 
         assert _value_from("value", return_undefined_scalar) is Undefined
+
+    def skips_suggestions_for_an_invalid_enum_literal(monkeypatch):
+        calls: list[str] = []
+
+        def recording_suggestion_list(name, *_args):
+            calls.append(name)
+            return []
+
+        monkeypatch.setattr(definition, "suggestion_list", recording_suggestion_list)
+        color = GraphQLEnumType("Color", {"RED": 1})
+        assert _value_from("RADIO", color) is Undefined
+        assert calls == []
+        with pytest.raises(GraphQLError):
+            color.parse_literal(parse_value("RADIO"))
+        assert calls == ["RADIO"]
+
+    def supports_custom_enum_types_without_options_for_suggestions():
+        class CustomEnumType(GraphQLEnumType):
+            def parse_literal(self, value_node, _variables=None):  # type: ignore[override]
+                return super().parse_literal(value_node) + 1
+
+        color = CustomEnumType("Color", {"RED": 1})
+        assert _value_from("RED", color) == 2
+        assert _value_from("RED", color, {"var": 1}) == 2
+        assert _value_from("BLUE", color) is Undefined
 
     def converts_enum_values_according_to_input_coercion_rules():
         test_enum = GraphQLEnumType(
@@ -218,6 +248,35 @@ def describe_value_from_ast():
         assert _value_from('{ a: "abc", c: "def" }', test_one_of_input_obj) is Undefined
         assert _value_from("{}", test_one_of_input_obj) is Undefined
         assert _value_from('{ c: "abc" }', test_one_of_input_obj) is Undefined
+
+    def uses_default_values_provided_as_values_or_literals():
+        input_obj = GraphQLInputObjectType(
+            "TestInputWithDefaults",
+            {
+                "value": GraphQLInputField(
+                    GraphQLInt, default=GraphQLDefaultInput(value=42)
+                ),
+                "literal": GraphQLInputField(
+                    GraphQLNonNull(GraphQLInt),
+                    default=GraphQLDefaultInput(literal=parse_const_value("5")),
+                    out_name="external",
+                ),
+                "nullable": GraphQLInputField(
+                    GraphQLInt,
+                    default=GraphQLDefaultInput(literal=parse_const_value("null")),
+                ),
+            },
+        )
+
+        defaults = {"value": 42, "external": 5, "nullable": None}
+        assert _value_from("{}", input_obj) == defaults
+        assert _value_from("{ value: $foo, literal: $foo }", input_obj, {}) == defaults
+        assert _value_from("{ value: 1, literal: 2, nullable: 3 }", input_obj) == {
+            "value": 1,
+            "external": 2,
+            "nullable": 3,
+        }
+        assert _value_from("{ literal: null }", input_obj) is Undefined
 
     def accepts_variable_values_assuming_already_coerced():
         assert _value_from("$var", GraphQLBoolean, {}) is Undefined

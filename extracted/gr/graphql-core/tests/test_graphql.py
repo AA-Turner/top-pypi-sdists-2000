@@ -1,4 +1,4 @@
-from asyncio import sleep
+from asyncio import get_running_loop, sleep
 
 import pytest
 
@@ -13,12 +13,19 @@ from graphql.type import (
 )
 from graphql.validation import ValidationRule
 
-from .fixtures import cleanup
+from .fixtures import cleanup, no_leftovers
 
 pytestmark = [
     pytest.mark.anyio,
     pytest.mark.filterwarnings("ignore:coroutine .* was never awaited:RuntimeWarning"),
 ]
+
+
+NOT_SYNCHRONOUS = r"^GraphQL execution failed to complete synchronously\.$"
+
+
+def must_not_be_called(*_args, **_kwargs):
+    raise AssertionError("must not be called")  # pragma: no cover
 
 
 def _resolve_context_echo(_source, info):
@@ -118,6 +125,18 @@ def describe_graphql():
             == "Cannot query field 'contextEho' on type 'Query'."
         )
 
+    async def passes_fragment_reuse_limit_through_to_validate():
+        source = "{ ...A ...A } fragment A on Query { a }"
+        result = await graphql(schema, source, max_fragment_reuse_work=0)
+
+        assert result.data is None
+        assert result.errors
+        assert result.errors[0].message == "Maximum fragment reuse exceeded"
+
+        result = graphql_sync(schema, source, max_fragment_reuse_work=1)
+
+        assert result.errors is None
+
     async def passes_execution_args_through_to_execute():
         result = await graphql(
             schema,
@@ -216,6 +235,22 @@ def describe_graphql():
 
         assert result == (None, [parse_error])
 
+    async def works_with_a_custom_harness_that_does_not_know_the_reuse_limit():
+        def custom_validate(
+            schema, document, rules=None, max_errors=None, hide_suggestions=False
+        ):
+            return default_harness.validate(
+                schema, document, rules, max_errors, hide_suggestions
+            )
+
+        result = await graphql(
+            schema,
+            "{ a }",
+            harness=default_harness._replace(validate=custom_validate),
+        )
+
+        assert result.errors is None
+
     async def works_with_asynchronous_validation_from_a_custom_harness():
         async def custom_validate(schema, document, *args, **kwargs):
             return default_harness.validate(schema, document, *args, **kwargs)
@@ -256,6 +291,20 @@ def describe_graphql():
         )
 
         assert result == (None, [validation_error])
+
+    async def propagates_an_exception_from_a_custom_validator():
+        error = RuntimeError("validation failed")
+
+        async def custom_validate(*_args, **_kwargs):
+            raise error
+
+        with pytest.raises(RuntimeError) as exc_info:
+            await graphql(
+                schema,
+                "{ a }",
+                harness=default_harness._replace(validate=custom_validate),
+            )
+        assert exc_info.value is error
 
     async def works_with_asynchronous_parse_and_asynchronous_execution():
         # Unlike JS promises, Python coroutines do not auto-flatten, so the
@@ -322,9 +371,9 @@ def describe_too_deeply_nested_documents():
         # Far beyond the recursion limit on all interpreters.
         count = 10_000
         chain = " ".join(
-            f"fragment F{i} on Query {{ ...F{i + 1} }}" for i in range(count)
+            f"fragment F{i} on Query {{ a ...F{i + 1} }}" for i in range(count)
         )
-        return f"{{ ...F0 }} {chain} fragment F{count} on Query {{ a }}"
+        return f"{{ a ...F0 }} {chain} fragment F{count} on Query {{ a }}"
 
     def _assert_validation_aborted(result):
         assert result.data is None
@@ -350,6 +399,63 @@ def describe_graphql_sync():
         result = graphql_sync(schema, "{ syncField }", root_value="rootValue")
 
         assert result == ({"syncField": "rootValue"}, None)
+
+    async def stops_before_validation_when_the_parser_returns_an_awaitable():
+        async def custom_parse(source, **options):  # pragma: no cover
+            return default_harness.parse(source, **options)
+
+        harness = default_harness._replace(
+            parse=custom_parse,
+            validate=must_not_be_called,
+            execute=must_not_be_called,
+        )
+        with no_leftovers():
+            with pytest.raises(RuntimeError, match=NOT_SYNCHRONOUS):
+                graphql_sync(schema, "{ syncField }", harness=harness)
+            await sleep(0)
+
+    async def stops_before_execution_when_validation_returns_an_awaitable():
+        async def custom_validate(*_args, **_kwargs):  # pragma: no cover
+            return []
+
+        harness = default_harness._replace(
+            validate=custom_validate, execute=must_not_be_called
+        )
+        with no_leftovers():
+            with pytest.raises(RuntimeError, match=NOT_SYNCHRONOUS):
+                graphql_sync(schema, "{ syncField }", harness=harness)
+            await sleep(0)
+
+    def observes_an_asynchronous_custom_executor_result():
+        async def custom_execute(*_args, **_kwargs):  # pragma: no cover
+            raise RuntimeError("execution failed")
+
+        harness = default_harness._replace(execute=custom_execute)
+        with no_leftovers(), pytest.raises(RuntimeError, match=NOT_SYNCHRONOUS):
+            graphql_sync(schema, "{ syncField }", harness=harness)
+
+    async def observes_failed_futures_returned_by_a_custom_harness():
+        def fail(*_args, **_kwargs):
+            future = get_running_loop().create_future()
+            future.set_exception(RuntimeError("stage failed"))
+            return future
+
+        with no_leftovers():
+            for stage in ("parse", "validate", "execute"):
+                harness = default_harness._replace(**{stage: fail})
+                with pytest.raises(RuntimeError, match=NOT_SYNCHRONOUS):
+                    graphql_sync(schema, "{ syncField }", harness=harness)
+            await sleep(0)
+
+    def stops_when_a_custom_harness_returns_a_custom_awaitable():
+        class CustomAwaitable:
+            def __await__(self):  # pragma: no cover
+                raise AssertionError("must not be awaited")
+                yield
+
+        harness = default_harness._replace(parse=lambda *_a, **_k: CustomAwaitable())
+        with pytest.raises(RuntimeError, match=NOT_SYNCHRONOUS):
+            graphql_sync(schema, "{ syncField }", harness=harness)
 
     async def throws_for_asynchronous_execution():
         # Unlike graphql-js, graphql_sync only detects asynchronous execution when

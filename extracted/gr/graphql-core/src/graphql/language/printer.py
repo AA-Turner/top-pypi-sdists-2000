@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from operator import attrgetter
 from sys import maxsize
 from typing import TYPE_CHECKING, Any
 
+from ..pyutils import truncate_string
+from .ast import StringValueNode
 from .block_string import print_block_string
 from .print_string import print_string
 from .reducer import reduce
@@ -41,6 +44,9 @@ def print_ast(ast: Node, max_indent_depth: int | None = None) -> str:
     )
 
 
+MAX_ERROR_LENGTH = 1000
+
+
 def print_for_error(ast: Node) -> str:
     """Convert an AST into a string for an error message.
 
@@ -48,7 +54,13 @@ def print_for_error(ast: Node) -> str:
 
     :meta private:
     """
-    return print_ast(ast, 100)
+    buffer = reduce(
+        ast,
+        print_error_ast_reducer,
+        MAX_ERROR_LENGTH + MAX_LINE_LENGTH,
+        attrgetter("length"),
+    )
+    return render(buffer, 100, MAX_ERROR_LENGTH)
 
 
 # The wrapping limit applies to total string length, including newlines.
@@ -116,9 +128,12 @@ class PrintBuffer:
 EMPTY = PrintBuffer()
 
 
-def render(buffer: PrintBuffer | None, max_depth: int) -> str:
+def render(
+    buffer: PrintBuffer | None, max_depth: int, max_length: int | None = None
+) -> str:
     output: list[str] = []
     append = output.append
+    length = 0
     depth = 0
     indentation = ""
     part = buffer
@@ -128,16 +143,25 @@ def render(buffer: PrintBuffer | None, max_depth: int) -> str:
             if depth < max_depth:
                 indentation += "  "
                 append("  ")
+                length += 2
             depth += 1
         if isinstance(lines, str):
-            append(lines)
+            text = lines
         else:
             newline = (
                 " "
                 if not part.is_block_string and depth >= max_depth
                 else f"\n{indentation}"
             )
-            append(newline.join(lines))
+            if max_length is not None:
+                # Do not join lines that cannot appear in the output.
+                lines = lines[: max(0, max_length - length) // len(newline) + 2]
+            text = newline.join(lines)
+        append(text)
+        if max_length is not None:
+            length += len(text)
+            if length > max_length:
+                return truncate_string("".join(output), max_length)
         if part.dedent_after:
             depth -= 1
             indentation = indentation[: depth * 2]
@@ -214,6 +238,21 @@ def print_string_value(node: Any) -> PrintBuffer:
         if node.block
         else PrintBuffer(print_string(node.value))
     )
+
+
+def print_string_value_for_error(node: Any) -> PrintBuffer:
+    value = str(node.value)  # resolve lazy string proxy object
+    if len(value) <= MAX_ERROR_LENGTH:
+        return print_string_value(node)
+    # Escaping never shortens a string, so characters beyond this prefix
+    # cannot appear in the preview.
+    prefix = value[:MAX_ERROR_LENGTH]
+    if node.block and value[0] in " \t" and ("\n" in value or "\r" in value):
+        # With a leading space or tab, print_block_string() adds a newline after
+        # the opening quotes only for multi-line values. Preserve that choice
+        # even if the first newline falls outside the preview.
+        prefix += "\n"
+    return print_string_value(StringValueNode(value=prefix, block=node.block))
 
 
 def print_arguments_definition(args: Collection[PrintBuffer] | None) -> PrintBuffer:
@@ -461,6 +500,11 @@ print_doc_ast_reducer: dict[str, Callable[[Any], PrintBuffer]] = {
     "directive_argument_coordinate": lambda node: join(
         ("@", node.name, wrap("(", node.argument_name, ":)"))
     ),
+}
+
+print_error_ast_reducer: dict[str, Callable[[Any], PrintBuffer]] = {
+    **print_doc_ast_reducer,
+    "string_value": print_string_value_for_error,
 }
 
 

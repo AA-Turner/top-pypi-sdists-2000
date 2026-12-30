@@ -57,7 +57,13 @@ def _make_wheel(
 
 
 def _make_sdist_tarball(
-    directory: Path, version="1.0.0", *, metadata=None, filename=None, top_dir=None
+    directory: Path,
+    version="1.0.0",
+    *,
+    metadata=None,
+    filename=None,
+    top_dir=None,
+    directories=(),
 ):
     filename = filename or f"demo_pkg-{version}.tar.gz"
     top = top_dir or f"demo_pkg-{version}"
@@ -71,6 +77,10 @@ def _make_sdist_tarball(
         import io
 
         archive.addfile(info, io.BytesIO(meta))
+        for name in directories:
+            entry = tarfile.TarInfo(name)
+            entry.type = tarfile.DIRTYPE
+            archive.addfile(entry)
     return path
 
 
@@ -225,6 +235,76 @@ def test_wheel_with_nested_dist_info_allowed(tmp_path):
     assert inspect_distribution(wheel).normalized_name == "demo-pkg"
 
 
+@pytest.mark.parametrize(
+    "member",
+    [
+        "sub/../other-2.0.dist-info/METADATA",
+        "sub/../other-2.0.dist-info/WHEEL",
+        "sub/../other-2.0.dist-info/",
+        "other-2.0.DIST-INFO/METADATA",
+        "other-2.0.DIST-INFO/WHEEL",
+        "other-2.0.DIST-INFO/",
+        "DEMO_PKG-1.0.0.DIST-INFO/WHEEL",
+    ],
+)
+def test_wheel_with_obfuscated_extra_dist_info_rejected(tmp_path, member):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr(member, "")
+    with pytest.raises(DistributionError, match=r"multiple \.dist-info directories"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_with_slashless_unix_dir_extra_dist_info_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("other-2.0.dist-info")
+        entry.create_system = 3
+        entry.external_attr = 0o040755 << 16
+        archive.writestr(entry, "")
+    with pytest.raises(DistributionError, match=r"multiple \.dist-info directories"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_with_duplicate_normalized_metadata_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg-1.0.0.dist-info/sub/../METADATA", "")
+    with pytest.raises(DistributionError, match="multiple dist-info METADATA entries"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "demo_pkg-1.0.0.dist-info/sub/../METADATA",
+        "sub/../demo_pkg-1.0.0.dist-info/METADATA",
+    ],
+)
+def test_wheel_with_only_aliased_metadata_rejected(tmp_path, member):
+    wheel = tmp_path / "demo_pkg-1.0.0-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(member, WHEEL_METADATA.format(version="1.0.0"))
+        archive.writestr("demo_pkg-1.0.0.dist-info/RECORD", "")
+    with pytest.raises(
+        DistributionError, match=r"no literal 'demo_pkg-1\.0\.0\.dist-info/METADATA'"
+    ):
+        inspect_distribution(wheel)
+
+
+def test_wheel_with_only_uppercase_dist_info_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path, dist_info_name="demo_pkg-1.0.0.DIST-INFO")
+    with pytest.raises(DistributionError, match="METADATA"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_with_normalized_same_dist_info_allowed(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("sub/../demo_pkg-1.0.0.dist-info/entry_points.txt", "")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
 def test_sdist_without_pkg_info_rejected(tmp_path):
     sdist = tmp_path / "demo_pkg-1.0.0.tar.gz"
     import io
@@ -294,6 +374,354 @@ def test_wheel_dist_info_identity_mismatch_rejected(tmp_path, dist_info_name):
 def test_wheel_dist_info_escaped_name_accepted(tmp_path):
     wheel = _make_wheel(tmp_path, dist_info_name="Demo_Pkg-1.0.dist-info")
     assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize("top_dir", ["other_pkg-1.0.0", "demo_pkg-9.9", "demo_pkg"])
+def test_sdist_top_level_identity_mismatch_rejected(tmp_path, top_dir):
+    sdist = _make_sdist_tarball(tmp_path, top_dir=top_dir)
+    with pytest.raises(DistributionError, match="sdist top-level directory"):
+        inspect_distribution(sdist)
+
+
+def test_sdist_zip_top_level_identity_mismatch_rejected(tmp_path):
+    sdist = _make_sdist_zip(tmp_path, top_dir="other_pkg-1.0.0")
+    with pytest.raises(DistributionError, match="sdist top-level directory"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        ["demo-1.0/PKG-INFO", "other-9.0/pyproject.toml"],
+        ["PKG-INFO", "other-9.0/pyproject.toml"],
+    ],
+)
+def test_sdist_tarball_members_outside_top_level_rejected(tmp_path, members):
+    # PKG-INFO alone naming demo 1.0 must not bless project files that live
+    # under a different root (or any root, when PKG-INFO is at the root).
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        for name in members:
+            data = (
+                b"Name: demo\nVersion: 1.0\n"
+                if name.endswith("PKG-INFO")
+                else b"[project]\n"
+            )
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    with pytest.raises(DistributionError, match="outside"):
+        inspect_distribution(sdist)
+
+
+def test_sdist_tarball_dot_slash_and_directory_entry_accepted(tmp_path):
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        archive.addfile(tarfile.TarInfo("./demo-1.0/"))
+        for name, data in [
+            ("./demo-1.0/PKG-INFO", b"Name: demo\nVersion: 1.0\n"),
+            ("demo-1.0/pyproject.toml", b"[project]\n"),
+        ]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    assert inspect_distribution(sdist).normalized_name == "demo"
+
+
+def test_sdist_zip_root_pkg_info_legacy_accepted(tmp_path):
+    sdist = tmp_path / "demo-1.0.zip"
+    with zipfile.ZipFile(sdist, "w") as archive:
+        archive.writestr("PKG-INFO", "Name: demo\nVersion: 1.0\n")
+        archive.writestr("pyproject.toml", "[project]\n")
+    assert inspect_distribution(sdist).normalized_name == "demo"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # Legacy root PKG-INFO must not bless a second root in zip sdists
+        # either; the tarball path already rejected this layout.
+        ["PKG-INFO", "other-9.0/pyproject.toml"],
+        # ``..`` segments are judged by where the member lands, not by
+        # its first segment.
+        ["demo-1.0/PKG-INFO", "demo-1.0/../other-9.0/pyproject.toml"],
+        ["demo-1.0/PKG-INFO", "demo-1.0/sub/../../other-9.0/pyproject.toml"],
+        ["demo-1.0/PKG-INFO", "demo-1.0/../../evil.py"],
+    ],
+)
+def test_sdist_zip_members_outside_top_level_rejected(tmp_path, members):
+    sdist = tmp_path / "demo-1.0.zip"
+    with zipfile.ZipFile(sdist, "w") as archive:
+        for name in members:
+            data = (
+                "Name: demo\nVersion: 1.0\n"
+                if name.endswith("PKG-INFO")
+                else "[project]\n"
+            )
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="outside"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "demo-1.0/../other-9.0/pyproject.toml",
+        "demo-1.0/../../evil.py",
+    ],
+)
+def test_sdist_tarball_dotdot_members_rejected(tmp_path, member):
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        for name, data in [
+            ("demo-1.0/PKG-INFO", b"Name: demo\nVersion: 1.0\n"),
+            (member, b"[project]\n"),
+        ]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    with pytest.raises(DistributionError, match="outside"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "link_type,target",
+    [
+        (tarfile.SYMTYPE, "/etc"),
+        (tarfile.SYMTYPE, "../../etc"),
+        (tarfile.LNKTYPE, "other-9.0/pyproject.toml"),
+    ],
+)
+def test_sdist_tarball_escaping_link_rejected(tmp_path, link_type, target):
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        data = b"Name: demo\nVersion: 1.0\n"
+        info = tarfile.TarInfo("demo-1.0/PKG-INFO")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo("demo-1.0/link")
+        link.type = link_type
+        link.linkname = target
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="points outside"):
+        inspect_distribution(sdist)
+
+
+def test_sdist_tarball_internal_link_and_dotdot_accepted(tmp_path):
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        for name, data in [
+            ("demo-1.0/PKG-INFO", b"Name: demo\nVersion: 1.0\n"),
+            ("demo-1.0/sub/../pyproject.toml", b"[project]\n"),
+        ]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo("demo-1.0/link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "pyproject.toml"
+        archive.addfile(link)
+    assert inspect_distribution(sdist).normalized_name == "demo"
+
+
+def test_sdist_zip_escaping_symlink_rejected(tmp_path):
+    sdist = tmp_path / "demo-1.0.zip"
+    with zipfile.ZipFile(sdist, "w") as archive:
+        archive.writestr("demo-1.0/PKG-INFO", "Name: demo\nVersion: 1.0\n")
+        link = zipfile.ZipInfo("demo-1.0/link")
+        link.create_system = 3
+        link.external_attr = 0o120777 << 16
+        archive.writestr(link, "/etc")
+    with pytest.raises(DistributionError, match="points outside"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # A Windows extractor reads ``\`` as a separator, so these land
+        # outside the top-level directory even though POSIX parsing sees
+        # a single in-root segment.
+        ["demo-1.0/PKG-INFO", "demo-1.0/..\\other-9.0\\pyproject.toml"],
+        ["demo-1.0/PKG-INFO", "demo-1.0/sub\\..\\..\\evil.py"],
+        ["PKG-INFO", "other-9.0\\pyproject.toml"],
+    ],
+)
+def test_sdist_zip_windows_separator_members_rejected(tmp_path, members):
+    sdist = tmp_path / "demo-1.0.zip"
+    with zipfile.ZipFile(sdist, "w") as archive:
+        for name in members:
+            data = (
+                "Name: demo\nVersion: 1.0\n"
+                if name.endswith("PKG-INFO")
+                else "[project]\n"
+            )
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="outside"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "link_type,target",
+    [
+        (tarfile.SYMTYPE, "..\\..\\etc"),
+        (tarfile.LNKTYPE, "other-9.0\\pyproject.toml"),
+    ],
+)
+def test_sdist_tarball_windows_separator_link_rejected(tmp_path, link_type, target):
+    import io
+
+    sdist = tmp_path / "demo-1.0.tar.gz"
+    with tarfile.open(sdist, "w:gz") as archive:
+        data = b"Name: demo\nVersion: 1.0\n"
+        info = tarfile.TarInfo("demo-1.0/PKG-INFO")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo("demo-1.0/link")
+        link.type = link_type
+        link.linkname = target
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="points outside"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "../evil.py",
+        "demo_pkg/../../evil.py",
+        "demo_pkg-1.0.0.data/scripts/../../../evil.py",
+        "/tmp/evil.py",
+        # Exactly double-rooted: PurePosixPath parts start with "//".
+        "//evil.py",
+        "C:/evil.py",
+        # Drive-relative: first component continues past the colon.
+        "C:evil.py",
+        "C:demo_pkg/evil.py",
+        # A Windows extractor reads ``\\`` as a separator.
+        "demo_pkg\\..\\..\\evil.py",
+    ],
+)
+def test_wheel_escaping_member_rejected(tmp_path, member):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr(member, "x")
+    with pytest.raises(DistributionError, match="outside the archive root"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "../../etc",
+        "/etc/passwd",
+        "//etc/passwd",
+        "C:/Windows",
+        "C:Windows",
+        "..\\..\\etc",
+    ],
+)
+def test_wheel_escaping_symlink_rejected(tmp_path, target):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        link = zipfile.ZipInfo("demo_pkg/link")
+        link.create_system = 3
+        link.external_attr = 0o120777 << 16
+        archive.writestr(link, target)
+    with pytest.raises(DistributionError, match="points outside the archive root"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_internal_dotdot_and_symlink_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/sub/../__init__.py", "")
+        link = zipfile.ZipInfo("demo_pkg/link")
+        link.create_system = 3
+        link.external_attr = 0o120777 << 16
+        archive.writestr(link, "__init__.py")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "demo_pkg/__init__.py",
+        "demo_pkg/./__init__.py",
+        "demo_pkg/sub/../__init__.py",
+    ],
+)
+def test_wheel_duplicate_member_rejected(tmp_path, member):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/__init__.py", "A = 1\n")
+        archive.writestr(member, "A = 2\n")
+    with pytest.raises(DistributionError, match="duplicate wheel member"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "demo_pkg-1.0.0/demo.py",
+        "demo_pkg-1.0.0/./demo.py",
+        "demo_pkg-1.0.0/sub/../demo.py",
+    ],
+)
+def test_sdist_tarball_duplicate_member_rejected(tmp_path, member):
+    import io
+
+    sdist = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(sdist, "w:gz") as archive:
+        for name, data in [
+            ("demo_pkg-1.0.0/PKG-INFO", meta),
+            ("demo_pkg-1.0.0/demo.py", b"A = 1\n"),
+            (member, b"A = 2\n"),
+        ]:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    with pytest.raises(DistributionError, match="duplicate sdist member"):
+        inspect_distribution(sdist)
+
+
+def test_sdist_tarball_repeated_directory_accepted(tmp_path):
+    directory = "demo_pkg-1.0.0/sub"
+    sdist = _make_sdist_tarball(tmp_path, directories=(directory, directory))
+    assert inspect_distribution(sdist).normalized_name == "demo-pkg"
+
+
+def test_sdist_tarball_directory_outside_root_rejected(tmp_path):
+    sdist = _make_sdist_tarball(tmp_path, directories=("other/sub",))
+    with pytest.raises(DistributionError, match="outside the sdist top-level directory"):
+        inspect_distribution(sdist)
+
+
+def test_sdist_zip_duplicate_member_rejected(tmp_path):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        archive.writestr("demo_pkg-1.0.0/Demo.py", "A = 1\n")
+        archive.writestr("demo_pkg-1.0.0/./demo.py", "A = 2\n")
+    with pytest.raises(DistributionError, match="duplicate sdist member") as exc:
+        inspect_distribution(sdist)
+    for name in ("demo_pkg-1.0.0/Demo.py", "demo_pkg-1.0.0/./demo.py"):
+        assert repr(name) in str(exc.value)
+
+
+def test_sdist_top_level_escaped_name_accepted(tmp_path):
+    sdist = _make_sdist_tarball(tmp_path, top_dir="Demo_Pkg-1.0")
+    assert inspect_distribution(sdist).normalized_name == "demo-pkg"
 
 
 def test_sdist_filename_metadata_version_mismatch_rejected(tmp_path):
@@ -441,3 +869,637 @@ def test_validate_selection_case_variant_duplicate_basename_rejected(tmp_path):
     wheel_b = _make_wheel(dir_b, filename="DEMO_PKG-1.0.0-py3-none-any.whl")
     with pytest.raises(DistributionError, match="duplicate filename"):
         validate_selection([wheel_a, wheel_b])
+
+
+@pytest.mark.parametrize(
+    "member_type", [tarfile.FIFOTYPE, tarfile.CHRTYPE, tarfile.BLKTYPE]
+)
+def test_sdist_tarball_special_member_rejected(tmp_path, member_type):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        special = tarfile.TarInfo("demo_pkg-1.0.0/node")
+        special.type = member_type
+        special.devmajor = 1
+        special.devminor = 3
+        archive.addfile(special)
+    with pytest.raises(DistributionError, match="not a regular file"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize("mode", [0o010644, 0o020644, 0o060644, 0o140755])
+def test_wheel_special_member_rejected(tmp_path, mode):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg/node")
+        entry.create_system = 3
+        entry.external_attr = mode << 16
+        archive.writestr(entry, "")
+    with pytest.raises(DistributionError, match="not a regular file"):
+        inspect_distribution(wheel)
+
+
+def test_sdist_zip_special_member_rejected(tmp_path):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg-1.0.0/pipe")
+        entry.create_system = 3
+        entry.external_attr = 0o010644 << 16
+        archive.writestr(entry, "")
+    with pytest.raises(DistributionError, match="fifo, not a regular file"):
+        inspect_distribution(sdist)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        [("demo_pkg", "x"), ("demo_pkg/", "")],
+        [("demo_pkg/", ""), ("demo_pkg", "x")],
+        [("demo_pkg", "x"), ("demo_pkg/__init__.py", "")],
+        [("demo_pkg/__init__.py", ""), ("demo_pkg", "x")],
+        [("demo_pkg", "x"), ("demo_pkg/sub/", "")],
+        [("demo_pkg/sub/__init__.py", ""), ("demo_pkg/sub", "x")],
+    ],
+)
+def test_wheel_path_conflict_rejected(tmp_path, members):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="conflicting wheel member"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_directory_entries_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/__init__.py", "")
+        # Directory entries may repeat and may follow the files under
+        # them; neither is a path conflict.
+        archive.writestr("demo_pkg/", "")
+        archive.writestr("demo_pkg/", "")
+        archive.writestr("demo_pkg/sub/", "")
+        archive.writestr("demo_pkg/sub/module.py", "")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        [("demo_pkg-1.0.0/demo", b"x", False), ("demo_pkg-1.0.0/demo", b"", True)],
+        [("demo_pkg-1.0.0/demo", b"", True), ("demo_pkg-1.0.0/demo", b"x", False)],
+        [
+            ("demo_pkg-1.0.0/demo", b"x", False),
+            ("demo_pkg-1.0.0/demo/module.py", b"", False),
+        ],
+        [
+            ("demo_pkg-1.0.0/demo/module.py", b"", False),
+            ("demo_pkg-1.0.0/demo", b"x", False),
+        ],
+    ],
+)
+def test_sdist_tarball_path_conflict_rejected(tmp_path, members):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        for name, data, is_dir in members:
+            entry = tarfile.TarInfo(name)
+            if is_dir:
+                entry.type = tarfile.DIRTYPE
+                archive.addfile(entry)
+            else:
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+    with pytest.raises(DistributionError, match="conflicting sdist member"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        [("demo_pkg-1.0.0/demo", "x"), ("demo_pkg-1.0.0/demo/", "")],
+        [("demo_pkg-1.0.0/demo/", ""), ("demo_pkg-1.0.0/demo", "x")],
+        [("demo_pkg-1.0.0/demo", "x"), ("demo_pkg-1.0.0/demo/module.py", "")],
+    ],
+)
+def test_sdist_zip_path_conflict_rejected(tmp_path, members):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="conflicting sdist member"):
+        inspect_distribution(sdist)
+
+
+def test_wheel_repeated_unix_directory_without_trailing_slash(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name in ("demo_pkg", "./demo_pkg"):
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o040755 << 16
+            archive.writestr(entry, "")
+        archive.writestr("demo_pkg/module.py", "")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # Case-variant duplicates land on one path on a
+        # case-insensitive filesystem.
+        [("demo_pkg/Foo.py", "x"), ("demo_pkg/foo.py", "y")],
+        # Case-variant file/directory conflicts, both orders.
+        [("demo_pkg/Foo", "x"), ("demo_pkg/foo/", "")],
+        [("demo_pkg/foo/", ""), ("demo_pkg/Foo", "x")],
+        [("demo_pkg/Foo", "x"), ("demo_pkg/foo/module.py", "")],
+        [("demo_pkg/foo/module.py", ""), ("demo_pkg/Foo", "x")],
+    ],
+)
+def test_wheel_case_variant_member_collision_rejected(tmp_path, members):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="duplicate|conflicting") as exc:
+        inspect_distribution(wheel)
+    for name, _ in members:
+        assert repr(name) in str(exc.value)
+
+
+def test_wheel_case_variant_directory_entries_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/module.py", "")
+        # A case-variant spelling of a directory other members imply
+        # names the same directory; it is not a conflict.
+        archive.writestr("DEMO_PKG/", "")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_sdist_case_variant_member_collision_rejected(tmp_path):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        for name in ("demo_pkg-1.0.0/Foo.py", "demo_pkg-1.0.0/foo.py"):
+            entry = tarfile.TarInfo(name)
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b"x"))
+    with pytest.raises(DistributionError, match="duplicate sdist member") as exc:
+        inspect_distribution(path)
+    for name in ("demo_pkg-1.0.0/Foo.py", "demo_pkg-1.0.0/foo.py"):
+        assert repr(name) in str(exc.value)
+
+
+@pytest.mark.parametrize("mode", [0o104755, 0o102755, 0o106755, 0o042755])
+def test_wheel_privileged_member_rejected(tmp_path, mode):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg/tool")
+        entry.create_system = 3
+        entry.external_attr = mode << 16
+        archive.writestr(entry, "x")
+    with pytest.raises(DistributionError, match="permission bits"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize("mode", [0o4755, 0o2755])
+def test_sdist_tarball_privileged_member_rejected(tmp_path, mode):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        entry = tarfile.TarInfo("demo_pkg-1.0.0/tool")
+        entry.size = 1
+        entry.mode = mode
+        archive.addfile(entry, io.BytesIO(b"x"))
+    with pytest.raises(DistributionError, match="permission bits"):
+        inspect_distribution(path)
+
+
+def test_sdist_zip_privileged_member_rejected(tmp_path):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg-1.0.0/tool")
+        entry.create_system = 3
+        entry.external_attr = 0o104755 << 16
+        archive.writestr(entry, "x")
+    with pytest.raises(DistributionError, match="permission bits"):
+        inspect_distribution(sdist)
+
+
+def test_executable_and_sticky_members_accepted(tmp_path):
+    # Plain executable bits are legitimate (console scripts), and the
+    # sticky bit on a directory is not a privilege escalation.
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        tool = zipfile.ZipInfo("demo_pkg/tool")
+        tool.create_system = 3
+        tool.external_attr = 0o100755 << 16
+        archive.writestr(tool, "x")
+        shared = zipfile.ZipInfo("demo_pkg/shared/")
+        shared.create_system = 3
+        shared.external_attr = 0o041777 << 16
+        archive.writestr(shared, "")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # NFC and NFD spellings of one name land on one path on a
+        # normalization-insensitive filesystem.
+        [("demo_pkg/caf\u00e9.py", "x"), ("demo_pkg/cafe\u0301.py", "y")],
+        [("demo_pkg/caf\u00e9/module.py", "x"), ("demo_pkg/cafe\u0301", "y")],
+    ],
+)
+def test_wheel_unicode_normalization_collision_rejected(tmp_path, members):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    with pytest.raises(DistributionError, match="duplicate|conflicting") as exc:
+        inspect_distribution(wheel)
+    for name, _ in members:
+        assert repr(name) in str(exc.value)
+
+
+def test_sdist_unicode_normalization_collision_rejected(tmp_path):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        for name in ("demo_pkg-1.0.0/caf\u00e9.py", "demo_pkg-1.0.0/cafe\u0301.py"):
+            entry = tarfile.TarInfo(name)
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b"x"))
+    with pytest.raises(DistributionError, match="duplicate sdist member"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        "demo_pkg/CON",
+        "demo_pkg/con.py",
+        "demo_pkg/AUX.txt",
+        "demo_pkg/nul",
+        "demo_pkg/COM1",
+        "demo_pkg/lpt9.py",
+        "demo_pkg/COM\u00b9.txt",
+        "demo_pkg/LPT\u00b2",
+        "demo_pkg/CoM\u00b3.py",
+        "demo_pkg/lPt\u00b9.txt",
+        "demo_pkg/CONIN$",
+        "demo_pkg/CONOUT$",
+        "demo_pkg/ConIn$.txt",
+        "demo_pkg/cOnOuT$.log",
+        "demo_pkg/foo.",
+        "demo_pkg/foo ",
+        "demo_pkg/dir./module.py",
+        "demo_pkg/dir /module.py",
+        "demo_pkg/what?.py",
+        "demo_pkg/a|b.py",
+        "demo_pkg/a<b.py",
+        "demo_pkg/a>b.py",
+        'demo_pkg/a"b.py',
+        "demo_pkg/a:b.py",
+        "demo_pkg/file.txt:stream",
+        "demo_pkg/\x01bad.py",
+        "demo_pkg/\x1fbad.py",
+    ],
+)
+def test_wheel_windows_uncreatable_member_rejected(tmp_path, member):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr(member, "x")
+    with pytest.raises(DistributionError, match="path component"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    ("member", "match"),
+    [
+        ("demo_pkg-1.0.0/CON.py", "reserved Windows device name"),
+        ("demo_pkg-1.0.0/what?.py", "forbids in file names"),
+        ("demo_pkg-1.0.0/file.txt:stream", "forbids in file names"),
+    ],
+)
+def test_sdist_windows_uncreatable_member_rejected(tmp_path, member, match):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        archive.writestr(member, "x")
+    with pytest.raises(DistributionError, match=match):
+        inspect_distribution(sdist)
+
+
+def test_windows_lookalike_members_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/console.py", "x")
+        archive.writestr("demo_pkg/com10.py", "x")
+        archive.writestr("demo_pkg/.hidden", "x")
+        archive.writestr("demo_pkg/caf\u00e9.py", "x")
+        archive.writestr("demo_pkg/it's [ok] (v2)+=;,@#$%^&{}~`!.py", "x")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_wheel_empty_symlink_target_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg/link")
+        entry.create_system = 3
+        entry.external_attr = 0o120777 << 16
+        archive.writestr(entry, "")
+    with pytest.raises(DistributionError, match="empty target"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize("link_type", [tarfile.SYMTYPE, tarfile.LNKTYPE])
+def test_sdist_empty_link_target_rejected(tmp_path, link_type):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        link = tarfile.TarInfo("demo_pkg-1.0.0/link")
+        link.type = link_type
+        link.linkname = ""
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="empty target"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "../CON",
+        "../con.py",
+        "../file.txt:stream",
+        "../trailing.",
+        "../trailing ",
+        "../a<b.py",
+        # Judged on the resolved path, not the spelling.
+        "sub/../../CON",
+    ],
+)
+def test_wheel_windows_uncreatable_link_target_rejected(tmp_path, target):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg/link")
+        entry.create_system = 3
+        entry.external_attr = 0o120777 << 16
+        archive.writestr(entry, target)
+    with pytest.raises(DistributionError, match="path component"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    ("link_type", "target"),
+    [
+        (tarfile.SYMTYPE, "CON"),
+        (tarfile.SYMTYPE, "file.txt:stream"),
+        (tarfile.SYMTYPE, "trailing."),
+        (tarfile.LNKTYPE, "demo_pkg-1.0.0/CON"),
+        (tarfile.LNKTYPE, "demo_pkg-1.0.0/a|b.py"),
+    ],
+)
+def test_sdist_windows_uncreatable_link_target_rejected(tmp_path, link_type, target):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        link = tarfile.TarInfo("demo_pkg-1.0.0/link")
+        link.type = link_type
+        link.linkname = target
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="path component"):
+        inspect_distribution(path)
+
+
+def _wheel_symlink(archive, name, target):
+    entry = zipfile.ZipInfo(name)
+    entry.create_system = 3
+    entry.external_attr = 0o120777 << 16
+    archive.writestr(entry, target)
+
+
+def test_wheel_link_cycle_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        _wheel_symlink(archive, "demo_pkg/a", "b")
+        _wheel_symlink(archive, "demo_pkg/b", "a")
+    with pytest.raises(DistributionError, match="resolves in a cycle"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_link_chain_to_file_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/real.py", "x")
+        _wheel_symlink(archive, "demo_pkg/b", "real.py")
+        _wheel_symlink(archive, "demo_pkg/a", "b")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    ("link_type", "target"),
+    [
+        (tarfile.SYMTYPE, "link"),
+        (tarfile.LNKTYPE, "demo_pkg-1.0.0/link"),
+    ],
+)
+def test_sdist_self_link_rejected(tmp_path, link_type, target):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        link = tarfile.TarInfo("demo_pkg-1.0.0/link")
+        link.type = link_type
+        link.linkname = target
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="resolves in a cycle"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        # The cycle runs through a subpath: a -> b/c with b -> a expands
+        # to a/c, then a/c/c, never landing on a real member.
+        [("demo_pkg/a", "b/c"), ("demo_pkg/b", "a")],
+        [("demo_pkg/a", "a/x")],
+        [("demo_pkg/a", "alias/alias/a"), ("demo_pkg/alias", ".")],
+    ],
+)
+def test_wheel_link_subpath_cycle_rejected(tmp_path, links):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name, target in links:
+            _wheel_symlink(archive, name, target)
+    with pytest.raises(DistributionError, match="resolves in a cycle"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_link_through_directory_link_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/sub/real.py", "x")
+        _wheel_symlink(archive, "demo_pkg/dirlink", "sub")
+        _wheel_symlink(archive, "demo_pkg/a", "dirlink/real.py")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_wheel_repeated_directory_link_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/real.py", "x")
+        _wheel_symlink(archive, "demo_pkg/a", "alias/alias/real.py")
+        _wheel_symlink(archive, "demo_pkg/alias", ".")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def _make_sdist_with_members(tmp_path, members):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        for name, link_type, linkname, data in members:
+            info = tarfile.TarInfo(name)
+            info.type = link_type
+            info.linkname = linkname
+            if data is not None:
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+            else:
+                archive.addfile(info)
+    return path
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # The target must already exist when the hard link is created.
+        [
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/real.py", None),
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+        ],
+        # Exact spelling is required at every step of the lookup.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/REAL.py", None),
+        ],
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/sym", tarfile.SYMTYPE, "real.py", None),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/SYM", None),
+        ],
+        # An intermediate link cannot appear later either.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/sym", None),
+            ("demo_pkg-1.0.0/sym", tarfile.SYMTYPE, "real.py", None),
+        ],
+        # No member has the target name.
+        [("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/nope.py", None)],
+        # The target is a directory member.
+        [
+            ("demo_pkg-1.0.0/sub", tarfile.DIRTYPE, "", None),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/sub", None),
+        ],
+        # The target runs through a regular file member.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            (
+                "demo_pkg-1.0.0/link",
+                tarfile.LNKTYPE,
+                "demo_pkg-1.0.0/real.py/sub",
+                None,
+            ),
+        ],
+        # The target is a symlink to no member.
+        [
+            ("demo_pkg-1.0.0/sym", tarfile.SYMTYPE, "nope.py", None),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/sym", None),
+        ],
+    ],
+)
+def test_sdist_hardlink_without_file_member_rejected(tmp_path, members):
+    path = _make_sdist_with_members(tmp_path, members)
+    with pytest.raises(DistributionError, match="not a regular file member"):
+        inspect_distribution(path)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # A regular file followed by its hard link.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/real.py", None),
+        ],
+        # Through a symlink to a regular file member.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/sym", tarfile.SYMTYPE, "real.py", None),
+            ("demo_pkg-1.0.0/link", tarfile.LNKTYPE, "demo_pkg-1.0.0/sym", None),
+        ],
+        # Through another hard link to a regular file member.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            (
+                "demo_pkg-1.0.0/first",
+                tarfile.LNKTYPE,
+                "demo_pkg-1.0.0/real.py",
+                None,
+            ),
+            (
+                "demo_pkg-1.0.0/link",
+                tarfile.LNKTYPE,
+                "demo_pkg-1.0.0/first",
+                None,
+            ),
+        ],
+    ],
+)
+def test_sdist_hardlink_to_file_member_accepted(tmp_path, members):
+    path = _make_sdist_with_members(tmp_path, members)
+    assert inspect_distribution(path).normalized_name == "demo-pkg"

@@ -11,7 +11,7 @@ __all__ = (
 
 import sys
 from collections.abc import Awaitable, Callable, Coroutine, Generator
-from concurrent.futures import Future
+from concurrent.futures import Future, InvalidStateError
 from contextlib import (
     AbstractAsyncContextManager,
     AbstractContextManager,
@@ -26,7 +26,10 @@ from types import TracebackType
 from typing import (
     Any,
     Generic,
+    Self,
     TypeVar,
+    TypeVarTuple,
+    Unpack,
     cast,
     overload,
 )
@@ -41,11 +44,6 @@ from ._core._synchronization import Event
 from ._core._tasks import CancelScope, create_task_group
 from .abc._tasks import TaskStatus
 from .lowlevel import EventLoopToken, current_token
-
-if sys.version_info >= (3, 11):
-    from typing import Self, TypeVarTuple, Unpack
-else:
-    from typing_extensions import Self, TypeVarTuple, Unpack
 
 T_Retval = TypeVar("T_Retval")
 T_co = TypeVar("T_co", covariant=True)
@@ -67,7 +65,7 @@ def _token_or_error(token: EventLoopToken | None) -> EventLoopToken:
 
 def run(
     func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
-    *args: Unpack[PosArgsT],
+    *args: *PosArgsT,
     token: EventLoopToken | None = None,
 ) -> T_co:
     """
@@ -95,7 +93,7 @@ def run(
 
 def run_sync(
     func: Callable[[Unpack[PosArgsT]], T_Retval],
-    *args: Unpack[PosArgsT],
+    *args: *PosArgsT,
     token: EventLoopToken | None = None,
 ) -> T_Retval:
     """
@@ -181,7 +179,12 @@ class _BlockingPortalTaskStatus(TaskStatus):
         self._future = future
 
     def started(self, value: object = None) -> None:
-        self._future.set_result(value)
+        try:
+            self._future.set_result(value)
+        except InvalidStateError:
+            raise RuntimeError(
+                "called 'started' twice on the same task status"
+            ) from None
 
 
 class BlockingPortal:
@@ -242,7 +245,7 @@ class BlockingPortal:
     async def _call_func(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         kwargs: dict[str, Any],
         future: Future[T_Retval],
     ) -> None:
@@ -254,7 +257,7 @@ class BlockingPortal:
                     scope.cancel("the future was cancelled")
                 elif event_loop_thread_id is not None:
                     try:
-                        self._token.backend_class.run_sync_soon(
+                        self._token.backend_class.try_run_sync_soon(
                             scope.cancel,
                             ("the future was cancelled",),
                             self._token.native_token,
@@ -291,7 +294,7 @@ class BlockingPortal:
     def _spawn_task_from_thread(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         kwargs: dict[str, Any],
         name: object,
         future: Future[T_Retval],
@@ -321,18 +324,18 @@ class BlockingPortal:
     def call(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
     ) -> T_Retval: ...
 
     @overload
     def call(
-        self, func: Callable[[Unpack[PosArgsT]], T_Retval], *args: Unpack[PosArgsT]
+        self, func: Callable[[Unpack[PosArgsT]], T_Retval], *args: *PosArgsT
     ) -> T_Retval: ...
 
     def call(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
     ) -> T_Retval:
         """
         Call the given function in the event loop thread.
@@ -350,7 +353,7 @@ class BlockingPortal:
     async def call_async(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         abandon_on_cancel: bool = False,
     ) -> T_Retval: ...
 
@@ -358,14 +361,14 @@ class BlockingPortal:
     async def call_async(
         self,
         func: Callable[[Unpack[PosArgsT]], T_Retval],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         abandon_on_cancel: bool = False,
     ) -> T_Retval: ...
 
     async def call_async(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         abandon_on_cancel: bool = False,
     ) -> T_Retval:
         """
@@ -395,7 +398,7 @@ class BlockingPortal:
 
                 def cancel_target(_: Future[None]) -> None:
                     try:
-                        self._token.backend_class.run_sync_soon(
+                        self._token.backend_class.try_run_sync_soon(
                             scope.cancel,
                             ("the calling task was cancelled",),
                             self._token.native_token,
@@ -408,7 +411,7 @@ class BlockingPortal:
 
         def notify_source(_: Future[T_Retval]) -> None:
             try:
-                source_token.backend_class.run_sync_soon(
+                source_token.backend_class.try_run_sync_soon(
                     event.set, (), source_token.native_token
                 )
             except RunFinishedError:
@@ -422,7 +425,7 @@ class BlockingPortal:
                     future.set_exception(exc)
 
         future.add_done_callback(notify_source)
-        self._token.backend_class.run_sync_soon(
+        self._token.backend_class.try_run_sync_soon(
             spawn_task, (), self._token.native_token
         )
         try:
@@ -444,7 +447,7 @@ class BlockingPortal:
     def start_task_soon(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         name: object = None,
     ) -> Future[T_Retval]: ...
 
@@ -452,14 +455,14 @@ class BlockingPortal:
     def start_task_soon(
         self,
         func: Callable[[Unpack[PosArgsT]], T_Retval],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         name: object = None,
     ) -> Future[T_Retval]: ...
 
     def start_task_soon(
         self,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         name: object = None,
     ) -> Future[T_Retval]:
         """

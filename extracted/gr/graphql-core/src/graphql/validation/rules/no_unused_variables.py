@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ...error import GraphQLError
+from ...pyutils import truncate_string
 from . import ValidationRule
 
 if TYPE_CHECKING:
@@ -42,15 +43,19 @@ class NoUnusedVariablesRule(ValidationRule):
 
         :meta private:
         """
+        variable_definitions = fragment.variable_definitions
+        if not variable_definitions:
+            return
+
         usages = self.context.get_variable_usages(fragment)
         argument_name_used = {usage.node.name.value for usage in usages}
-        for var_def in fragment.variable_definitions or ():
+        for var_def in variable_definitions:
             arg_name = var_def.variable.name.value
             if arg_name not in argument_name_used:
                 self.report_error(
                     GraphQLError(
-                        f"Variable '${arg_name}' is never used"
-                        f" in fragment '{fragment.name.value}'.",
+                        f"Variable '${truncate_string(arg_name)}' is never used"
+                        f" in fragment '{truncate_string(fragment.name.value)}'.",
                         var_def,
                     )
                 )
@@ -62,22 +67,27 @@ class NoUnusedVariablesRule(ValidationRule):
 
         :meta private:
         """
-        operation_variable_name_used: set[str] = set()
+        variable_definitions = operation.variable_definitions
+        if not variable_definitions:
+            return
+
         usages = self.context.get_recursive_variable_usages(operation)
+        operation_variable_name_used = {
+            usage.node.name.value
+            for usage in usages
+            if not usage.fragment_variable_definition
+        }
 
-        for usage in usages:
-            if not usage.fragment_variable_definition:
-                operation_variable_name_used.add(usage.node.name.value)
-
-        for variable_def in operation.variable_definitions or ():
+        for variable_def in variable_definitions:
             variable_name = variable_def.variable.name.value
             if variable_name not in operation_variable_name_used:
+                printed_name = truncate_string(variable_name)
                 self.report_error(
                     GraphQLError(
-                        f"Variable '${variable_name}' is never used"
-                        f" in operation '{operation.name.value}'."
+                        f"Variable '${printed_name}' is never used"
+                        f" in operation '{truncate_string(operation.name.value)}'."
                         if operation.name
-                        else f"Variable '${variable_name}' is never used.",
+                        else f"Variable '${printed_name}' is never used.",
                         variable_def,
                     )
                 )

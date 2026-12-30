@@ -170,7 +170,7 @@ def _inject_invocation_nonrecursive(
     code = injection_context.original_code
     # if there is no place to inject code, we return the original code
     if len(injection_context.injection_offsets) == 0:
-        exception_table = code.co_exceptiontable if is_python_3_11 else b""  # type: ignore
+        exception_table = code.co_exceptiontable if is_python_3_11 else b""  # port-deviation: drop an unused type: ignore
 
         return (
             code.co_code,

@@ -13,7 +13,7 @@ from ...language import (
     FragmentArgumentNode,
     VisitorAction,
 )
-from ...pyutils import did_you_mean, suggestion_list
+from ...pyutils import did_you_mean, suggestion_list, truncate_string
 from ...type import specified_directives
 from . import ASTValidationRule, SDLValidationContext, ValidationContext
 
@@ -58,16 +58,20 @@ class KnownArgumentNamesOnDirectivesRule(ASTValidationRule):
             for arg_node in directive_node.arguments:
                 arg_name = arg_node.name.value
                 if arg_name not in known_args:
-                    suggestions = (
-                        []
+                    suggestion = (
+                        ""
                         if self.context.hide_suggestions
-                        else suggestion_list(arg_name, list(known_args))
+                        else did_you_mean(
+                            suggestion_list(
+                                arg_name, known_args, self.context.suggestion_budget
+                            )
+                        )
                     )
                     self.report_error(
                         GraphQLError(
-                            f"Unknown argument '{arg_name}'"
-                            f" on directive '@{directive_name}'."
-                            + did_you_mean(suggestions),
+                            f"Unknown argument '{truncate_string(arg_name)}'"
+                            f" on directive '@{truncate_string(directive_name)}'."
+                            + suggestion,
                             arg_node,
                         )
                     )
@@ -120,18 +124,15 @@ class KnownArgumentNamesRule(KnownArgumentNamesOnDirectivesRule):
                     if context.hide_suggestions
                     else suggestion_list(
                         arg_name,
-                        [
-                            var_signature.variable.name.value
-                            for var_signature in (
-                                fragment_signature.variable_definitions.values()
-                            )
-                        ],
+                        fragment_signature.variable_definitions,
+                        context.suggestion_budget,
                     )
                 )
+                fragment_name = fragment_signature.definition.name.value
                 context.report_error(
                     GraphQLError(
-                        f"Unknown argument '{arg_name}'"
-                        f" on fragment '{fragment_signature.definition.name.value}'."
+                        f"Unknown argument '{truncate_string(arg_name)}'"
+                        f" on fragment '{truncate_string(fragment_name)}'."
                         + did_you_mean(suggestions),
                         arg_node,
                     )
@@ -149,15 +150,16 @@ class KnownArgumentNamesRule(KnownArgumentNamesOnDirectivesRule):
         if not arg_def and field_def and parent_type:
             arg_name = arg_node.name.value
             field_name = args[3][-1].name.value
-            known_args_names = list(field_def.args)
             suggestions = (
                 []
                 if context.hide_suggestions
-                else suggestion_list(arg_name, known_args_names)
+                else suggestion_list(
+                    arg_name, field_def.args, context.suggestion_budget
+                )
             )
             context.report_error(
                 GraphQLError(
-                    f"Unknown argument '{arg_name}'"
+                    f"Unknown argument '{truncate_string(arg_name)}'"
                     f" on field '{parent_type}.{field_name}'."
                     + did_you_mean(suggestions),
                     arg_node,

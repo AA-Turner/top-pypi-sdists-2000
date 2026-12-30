@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from inspect import iscoroutine
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from .error import GraphQLError
-from .execution import ExecutionResult, Executor, Middleware
-from .execution.execute import assume_not_async_iterable, assume_not_awaitable
+from .execution import ExecutionResult, Executor, Middleware, execute_sync
+from .execution.execute import (
+    SYNC_EXECUTION_ERROR,
+    assume_not_async_iterable,
+    assume_not_awaitable,
+)
+from .execution.executor import discard_awaitable
 from .harness import GraphQLHarness, default_harness
 from .pyutils.is_awaitable import is_awaitable as default_is_awaitable
 from .type import (
@@ -26,6 +30,8 @@ if TYPE_CHECKING:
     from .validation import ASTValidationRule
 
 __all__ = ["graphql", "graphql_sync"]
+
+T = TypeVar("T")
 
 
 async def graphql(  # noqa: PLR0913, PLR0917
@@ -52,6 +58,8 @@ async def graphql(  # noqa: PLR0913, PLR0917
     max_lexical_tokens: int | None = None,
     max_comments: int | None = None,
     max_source_length: int | None = None,
+    max_fragment_reuse_work: float | None = None,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
 ) -> ExecutionResult:
     """Execute a GraphQL operation asynchronously.
 
@@ -111,6 +119,14 @@ async def graphql(  # noqa: PLR0913, PLR0917
         to limit the memory used by comments in the token linked list.
     :param max_source_length: The maximum length of the source text in code points,
         checked before lexing.
+    :param max_fragment_reuse_work: Limit per operation for
+        :class:`~graphql.validation.MaxFragmentReuseRule`. Defaults to 50,000 units.
+        Use ``math.inf`` to disable this rule. Document-wide limits still apply. The
+        default can be changed by assigning to
+        ``graphql.validation.validation_context.MAX_FRAGMENT_REUSE_WORK``.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: An execution result or validation errors.
 
     Execute a complete asynchronous request with variables:
@@ -200,7 +216,6 @@ async def graphql(  # noqa: PLR0913, PLR0917
     >>> stages
     ['parse', 'validate', 'execute']
     """
-    # Always return asynchronously for a consistent API.
     result = graphql_impl(
         schema,
         source,
@@ -225,11 +240,11 @@ async def graphql(  # noqa: PLR0913, PLR0917
         max_lexical_tokens,
         max_comments,
         max_source_length,
+        max_fragment_reuse_work,
+        create_result_map=create_result_map,
     )
-
     if default_is_awaitable(result):
         return await cast("Awaitable[ExecutionResult]", result)
-
     return cast("ExecutionResult", result)
 
 
@@ -256,6 +271,8 @@ def graphql_sync(  # noqa: PLR0913, PLR0917
     max_lexical_tokens: int | None = None,
     max_comments: int | None = None,
     max_source_length: int | None = None,
+    max_fragment_reuse_work: float | None = None,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
 ) -> ExecutionResult:
     """Execute a GraphQL operation synchronously.
 
@@ -307,6 +324,14 @@ def graphql_sync(  # noqa: PLR0913, PLR0917
         to limit the memory used by comments in the token linked list.
     :param max_source_length: The maximum length of the source text in code points,
         checked before lexing.
+    :param max_fragment_reuse_work: Limit per operation for
+        :class:`~graphql.validation.MaxFragmentReuseRule`. Defaults to 50,000 units.
+        Use ``math.inf`` to disable this rule. Document-wide limits still apply. The
+        default can be changed by assigning to
+        ``graphql.validation.validation_context.MAX_FRAGMENT_REUSE_WORK``.
+    :param create_result_map: Function creating the dict for the results of the
+        fields each time a set of fields is executed. It must return a new empty dict,
+        possibly of a subclass. Defaults to creating a plain ``dict``.
     :returns: Completed execution output, or request errors if parsing or
         validation fails.
 
@@ -352,6 +377,7 @@ def graphql_sync(  # noqa: PLR0913, PLR0917
         else (None if check_sync else assume_not_awaitable)
     )
     is_async_iterable = assume_not_async_iterable if not check_sync else None
+
     result = graphql_impl(
         schema,
         source,
@@ -376,19 +402,16 @@ def graphql_sync(  # noqa: PLR0913, PLR0917
         max_lexical_tokens,
         max_comments,
         max_source_length,
+        max_fragment_reuse_work,
+        check_sync or False,  # any value but None requires a synchronous request
+        create_result_map,
     )
-
-    # Assert that the execution was synchronous.
-    if default_is_awaitable(result):
-        if iscoroutine(result):  # pragma: no branch
-            # close the coroutine to avoid a "was never awaited" warning
-            result.close()
-        msg = "GraphQL execution failed to complete synchronously."
-        raise RuntimeError(msg)
-
     return cast("ExecutionResult", result)
 
 
+# Note: Tools that trace GraphQL requests wrap this function, although it is internal,
+# and the functions ``execute`` and ``execute_sync`` that it calls. So these should be
+# kept, and new parameters should only be added at the end.
 def graphql_impl(  # noqa: PLR0913, PLR0917
     schema: GraphQLSchema,
     source: str | Source,
@@ -413,23 +436,54 @@ def graphql_impl(  # noqa: PLR0913, PLR0917
     max_lexical_tokens: int | None = None,
     max_comments: int | None = None,
     max_source_length: int | None = None,
+    max_fragment_reuse_work: float | None = None,
+    check_sync: bool | Callable[[Any], TypeGuard[Awaitable]] | None = None,
+    create_result_map: Callable[[], dict[str, Any]] | None = None,
 ) -> AwaitableOrValue[ExecutionResult]:
     """Execute a query, return asynchronously only if necessary.
 
+    If ``check_sync`` is not ``None``, then the request must complete synchronously, and
+    an error is raised at the first stage that returns an awaitable.
+
     :meta private:
     """
-    # Validate Schema
-    if schema_validation_errors := validate_schema(schema):
-        return ExecutionResult(data=None, errors=schema_validation_errors)
+    sync = check_sync is not None
 
-    def check_validation_and_execute(
+    def execute_document(
         validation_errors: list[GraphQLError], document: DocumentNode
     ) -> AwaitableOrValue[ExecutionResult]:
         if validation_errors:
             return ExecutionResult(data=None, errors=validation_errors)
 
-        # Execute
-        return harness.execute(
+        if sync and harness.execute is default_harness.execute:
+            return execute_sync(
+                schema,
+                document,
+                root_value,
+                context_value,
+                variable_values,
+                operation_name,
+                field_resolver,
+                type_resolver,
+                50,
+                middleware,
+                executor_class,
+                cast("bool", check_sync),  # can also be a function
+                hide_suggestions,
+                abort_signal,
+                single_payload_schema=True,
+                create_result_map=create_result_map,
+            )
+
+        # Pass this option only when set, so that a custom harness
+        # with an execute function that does not know it keeps working.
+        options: dict[str, Any] = (
+            {}
+            if create_result_map is None
+            else {"create_result_map": create_result_map}
+        )
+
+        result = harness.execute(
             schema,
             document,
             root_value,
@@ -447,32 +501,101 @@ def graphql_impl(  # noqa: PLR0913, PLR0917
             is_async_iterable,
             hide_suggestions=hide_suggestions,
             abort_signal=abort_signal,
+            **options,
         )
+        return require_synchronous(result) if sync else result
 
     def validate_and_execute(
         document: DocumentNode,
     ) -> AwaitableOrValue[ExecutionResult]:
-        # Validate
-        validation_result = harness.validate(
-            schema, document, rules, max_errors, hide_suggestions=hide_suggestions
+        validation_errors = harness.validate(
+            schema,
+            document,
+            rules,
+            max_errors,
+            hide_suggestions=hide_suggestions,
+            **get_validation_limits(max_fragment_reuse_work),
         )
-
-        if default_is_awaitable(validation_result):
+        if sync:
+            validation_errors = require_synchronous(validation_errors)
+        elif default_is_awaitable(validation_errors):
+            awaitable_errors = cast("Awaitable[list[GraphQLError]]", validation_errors)
 
             async def await_validation() -> ExecutionResult:
-                validation_errors = await cast(
-                    "Awaitable[list[GraphQLError]]", validation_result
-                )
-                result = check_validation_and_execute(validation_errors, document)
+                result = execute_document(await awaitable_errors, document)
                 if default_is_awaitable(result):
                     return await cast("Awaitable[ExecutionResult]", result)
                 return cast("ExecutionResult", result)
 
             return await_validation()
 
-        return check_validation_and_execute(
-            cast("list[GraphQLError]", validation_result), document
-        )
+        return execute_document(cast("list[GraphQLError]", validation_errors), document)
+
+    document: Any = parse_request(
+        schema,
+        source,
+        harness,
+        no_location,
+        max_tokens,
+        experimental_fragment_arguments,
+        max_lexical_tokens,
+        max_comments,
+        max_source_length,
+    )
+    if sync:
+        document = require_synchronous(document)
+    elif default_is_awaitable(document):
+        awaitable_document: Awaitable[DocumentNode] = document
+
+        async def await_document() -> ExecutionResult:
+            try:
+                parsed_document = await awaitable_document
+            except GraphQLError as error:
+                return ExecutionResult(data=None, errors=[error])
+            if isinstance(parsed_document, ExecutionResult):
+                return parsed_document
+            result = validate_and_execute(parsed_document)
+            if default_is_awaitable(result):
+                return await cast("Awaitable[ExecutionResult]", result)
+            return cast("ExecutionResult", result)
+
+        return await_document()
+
+    if isinstance(document, ExecutionResult):
+        return document
+    return validate_and_execute(document)
+
+
+def require_synchronous(value: AwaitableOrValue[T]) -> T:
+    """Assert that the given result of a request stage is not awaitable.
+
+    :meta private:
+    """
+    if default_is_awaitable(value):
+        discard_awaitable(value)
+        raise RuntimeError(SYNC_EXECUTION_ERROR)
+    return cast("T", value)
+
+
+def parse_request(
+    schema: GraphQLSchema,
+    source: str | Source,
+    harness: GraphQLHarness,
+    no_location: bool,
+    max_tokens: int | None,
+    experimental_fragment_arguments: bool,
+    max_lexical_tokens: int | None,
+    max_comments: int | None,
+    max_source_length: int | None,
+) -> AwaitableOrValue[DocumentNode] | ExecutionResult:
+    """Validate the schema and parse the source of a request.
+
+    Returns an execution result with only errors if one of these steps fails.
+
+    :meta private:
+    """
+    if schema_validation_errors := validate_schema(schema):
+        return ExecutionResult(data=None, errors=schema_validation_errors)
 
     # Pass these limits only when set, so that a custom harness
     # with a parse function that does not know them keeps working.
@@ -486,9 +609,8 @@ def graphql_impl(  # noqa: PLR0913, PLR0917
         if limit is not None
     }
 
-    # Parse
     try:
-        document = harness.parse(
+        return harness.parse(
             source,
             no_location=no_location,
             max_tokens=max_tokens,
@@ -498,18 +620,15 @@ def graphql_impl(  # noqa: PLR0913, PLR0917
     except GraphQLError as error:
         return ExecutionResult(data=None, errors=[error])
 
-    if default_is_awaitable(document):
 
-        async def await_document() -> ExecutionResult:
-            try:
-                resolved_document = await cast("Awaitable[DocumentNode]", document)
-            except GraphQLError as error:
-                return ExecutionResult(data=None, errors=[error])
-            result = validate_and_execute(resolved_document)
-            if default_is_awaitable(result):
-                return await cast("Awaitable[ExecutionResult]", result)
-            return cast("ExecutionResult", result)
+def get_validation_limits(max_fragment_reuse_work: float | None) -> dict[str, Any]:
+    """Get the limits that must be passed to the validation function.
 
-        return await_document()
+    They are passed only when set, so that a custom harness with a validation function
+    that does not know them keeps working.
 
-    return validate_and_execute(cast("DocumentNode", document))
+    :meta private:
+    """
+    if max_fragment_reuse_work is None:
+        return {}
+    return {"max_fragment_reuse_work": max_fragment_reuse_work}

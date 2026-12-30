@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: granian
-Version: 2.8.10
+Version: 3.0.0
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Developers
 Classifier: License :: OSI Approved :: BSD License
@@ -9,13 +9,12 @@ Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: POSIX :: Linux
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
-Classifier: Programming Language :: Python :: Free Threading :: 2 - Beta
+Classifier: Programming Language :: Python :: Free Threading :: 3 - Stable
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy
 Classifier: Programming Language :: Rust
@@ -28,6 +27,7 @@ Requires-Dist: watchfiles~=1.0 ; extra == 'reload'
 Requires-Dist: rloop~=0.1 ; sys_platform != 'win32' and extra == 'rloop'
 Requires-Dist: uvloop>=0.18.0 ; platform_python_implementation == 'CPython' and sys_platform != 'win32' and extra == 'uvloop'
 Requires-Dist: winloop>=0.2.2 ; platform_python_implementation == 'CPython' and sys_platform == 'win32' and extra == 'winloop'
+Requires-Dist: zuvloop>=0.0.22 ; python_full_version >= '3.12' and platform_python_implementation == 'CPython' and extra == 'zuvloop'
 Provides-Extra: all
 Provides-Extra: dotenv
 Provides-Extra: pname
@@ -35,13 +35,13 @@ Provides-Extra: reload
 Provides-Extra: rloop
 Provides-Extra: uvloop
 Provides-Extra: winloop
+Provides-Extra: zuvloop
 License-File: LICENSE
 Summary: A Rust HTTP server for Python applications
 Keywords: web,asyncio
-Home-Page: https://github.com/emmett-framework/granian
 Author-email: Giovanni Barillari <g@baro.dev>
 License: BSD-3-Clause
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/markdown; charset=UTF-8; variant=GFM
 Project-URL: Funding, https://github.com/sponsors/gi0baro
 Project-URL: Homepage, https://github.com/emmett-framework/granian
@@ -64,22 +64,21 @@ Granian is a Rust HTTP server for Python applications built on top of [Hyper](ht
 The main reasons behind Granian design are:
 
 - Have a single, correct HTTP implementation, supporting versions 1, 2 (and eventually 3)
-- Provide a single package for several platforms
+- Provide a single package for several platforms, protocols and runtimes
 - Avoid the usual Gunicorn + uvicorn + http-tools dependency composition on unix systems
 - Provide stable [performance](https://github.com/emmett-framework/granian/blob/master/benchmarks/vs.md) when compared to existing alternatives
 
 Adopting Granian would thus be a good choice when:
 
 - wanting a modern, single dependency to serve both ASGI and WSGI applications
-- looking for the most performant way to serve your Python application under HTTP/2
-- you need great concurrency capabilities, especially with websockets
+- looking for [the most performant](https://github.com/emmett-framework/granian/blob/master/benchmarks/vs.md#http2) way to serve your Python application under HTTP/2
+- you need great concurrency capabilities, especially with [websockets](https://github.com/emmett-framework/granian/blob/master/benchmarks/vs.md#websockets)
 - you care about throughput more than everything else
 
 On the other hand, Granian won't be the ideal option if:
 
 - you want a *pure Python* solution
 - you need advanced debugging features
-- your application relies on `trio` or `gevent`
 - you're looking for ASGI extensions [not (yet) implemented](https://github.com/emmett-framework/granian/issues/93)
 
 ## Features
@@ -90,6 +89,7 @@ On the other hand, Granian won't be the ideal option if:
 - Websockets
 - Direct static files serving
 - ASGI [pathsend](https://asgi.readthedocs.io/en/latest/extensions.html#path-send) extension
+- Supports a variety of runtimes, like [TonIO](https://github.com/gi0baro/tonio), [trio](https://github.com/python-trio/trio) and [gevent](https://github.com/gevent/gevent)
 
 ## Quickstart
 
@@ -130,7 +130,7 @@ Create an application your `main.py`:
 async def app(scope, proto):
     assert scope.proto == 'http'
 
-    proto.response_str(
+    proto.write_str(
         status=200,
         headers=[
             ('content-type', 'text/plain')
@@ -157,6 +157,18 @@ and serve it using Granian CLI:
 
     $ granian --interface wsgi main:app
 
+## Python runtimes
+
+Granian supports running applications with a different Python runtime in addition to the defaults (`asyncio` for async protocols, threading for the sync ones), specifically:
+
+- [TonIO](https://github.com/gi0baro/tonio) on ASGI and RSGI protocols (on free-threaded Python only)
+- [trio](https://github.com/python-trio/trio) on ASGI and RSGI protocols
+- [gevent](https://github.com/gevent/gevent) on the WSGI protocol (GIL Python only)
+
+> **Note:** Granian won't run any runtime-specific monkey-patching. That responsibility is left to the application code.
+
+The specific runtime can be selected with the relevant option, see below.
+
 ## Extra dependencies
 
 Mind that Granian also provides several extra dependencies you might be interested into, in particular:
@@ -167,6 +179,9 @@ Mind that Granian also provides several extra dependencies you might be interest
 - [rloop](https://pypi.org/project/rloop/)
 - [uvloop](https://pypi.org/project/uvloop/)
 - [winloop](https://pypi.org/project/winloop/)
+- [zuvloop](https://pypi.org/project/zuvloop/)
+
+> **Note:** on async protocols, Granian generally [performs better](https://github.com/emmett-framework/granian/blob/master/benchmarks/asyncio.md) with 3rd party event loops.
 
 You can combine the above extras to suit your needs, eg:
 
@@ -223,18 +238,33 @@ Options:
   --runtime-mode [auto|mt|st]     Runtime mode to use (single/multi threaded)
                                   [env var: GRANIAN_RUNTIME_MODE; default:
                                   (auto)]
-  --loop [auto|asyncio|rloop|uvloop|winloop]
+  --py-runtime [asyncio|gevent|tonio|tonio-colored|tonio-gen|threading|trio]
+                                  Python runtime to use  [env var:
+                                  GRANIAN_PY_RUNTIME]
+  --py-runtime-threads INTEGER RANGE
+                                  Number of Python runtime threads  [env var:
+                                  GRANIAN_PY_RUNTIME_THREADS; default: 1;
+                                  x>=1]
+  --loop [auto|asyncio|rloop|uvloop|winloop|zuvloop]
                                   Event loop implementation  [env var:
                                   GRANIAN_LOOP; default: (auto)]
-  --task-impl [asyncio|rust]      Async task implementation to use  [env var:
-                                  GRANIAN_TASK_IMPL; default: (asyncio)]
   --backlog INTEGER RANGE         Maximum number of connections to hold in
                                   backlog  [env var: GRANIAN_BACKLOG; default:
                                   1024; x>=128]
-  --backpressure INTEGER RANGE    Maximum number of requests to process
-                                  concurrently (per worker)  [env var:
+  --backpressure INTEGER RANGE    Maximum number of requests queued for the
+                                  Python interpreter (per worker)  [env var:
                                   GRANIAN_BACKPRESSURE; default:
                                   (backlog/workers); x>=1]
+  --backpressure-timeout INTEGER RANGE
+                                  Sets a timeout (in milliseconds) for
+                                  requests waiting on backpressure  [env var:
+                                  GRANIAN_BACKPRESSURE_TIMEOUT; default: 1000;
+                                  100<=x<=10000]
+  --backpressure-response [429|503|524]
+                                  HTTP status code to respond with when the
+                                  backpressure timeout expires  [env var:
+                                  GRANIAN_BACKPRESSURE_RESPONSE; default:
+                                  (503)]
   --http1-buffer-size INTEGER RANGE
                                   Sets the maximum buffer size for HTTP/1
                                   connections  [env var:
@@ -322,6 +352,9 @@ Options:
                                   Set the minimum supported protocol for SSL
                                   connections.  [env var:
                                   GRANIAN_SSL_PROTOCOL_MIN; default: (tls1.3)]
+  --ssl-ciphers CIPHER            Set the supported SSL cipher suites (rustls
+                                  names), in preference order.  [env var:
+                                  GRANIAN_SSL_CIPHERS]
   --ssl-ca FILE                   Root SSL cerificate file for client
                                   verification  [env var: GRANIAN_SSL_CA]
   --ssl-crl FILE                  SSL CRL file(s)  [env var: GRANIAN_SSL_CRL]
@@ -502,13 +535,11 @@ On other platforms, and when binding to Unix Domain Sockets, workers share a sin
 
 Since Granian runs a separated Rust runtime aside of your application that will handle I/O and "send work" to the Python interpreter, a mechanism to avoid pushing more work that what the Python interpreter can actually do is provided: backpressure.
 
-Backpressure in Granian operates at the single worker's connections accept loop, practically interrupting the loop in case too many requests are waiting to be processed down the line. It is a per-worker concurrency limiter: connections exceeding the configured value will wait in the worker's socket queue – the network stack backlog provided by the OS kernel (and configured with the apposite parameter).
+Backpressure in Granian operates on the single worker's queue of requests waiting to be processed by the Python interpreter, practically holding new requests in the Rust runtime in case too many of them are already waiting down the line. It is a per-worker limiter: requests exceeding the configured value will wait for the queue to shrink up to a configurable timeout, after which Granian will respond to them directly with a configurable status code.
 
-While on asynchronous protocols, the default value for the backpressure should work fine for the vast majority of applications, as _work_ will be handled and suspended by the AsyncIO event loop, on synchronous protocols there's no way to predict the amount of interrupts (and thus GIL releases) your application would do on a single request, and thus you should configure a value that makes sense in your environment. For example, if your WSGI application never does I/O within a request-reponse flow, then you can't really go beyond serial, and thus any backpressure value above 2 wouldn't probably make any difference, as all the requests will just be waiting to acquire the GIL in order to be processed. On the other hand, if your application makes external network requests within the standard request-response flow, a large backpressure can help, as during the time spent on those code paths you can still process other requests. Another example would be if your application communicate with a database, and you have a limited amount of connections that can be opened to that database: in this case setting the backpressure to that value would definitely be the best option.
+While on asynchronous protocols, the default value for the backpressure should work fine for the vast majority of applications, as _work_ will be handled and suspended by the AsyncIO event loop, on synchronous protocols there's no way to predict the amount of interrupts (and thus GIL releases) your application would do on a single request, and thus you should configure a value that makes sense in your environment. For example, if your WSGI application never does I/O within a request-reponse flow, then you can't really go beyond serial, and thus a large backpressure value wouldn't probably make any difference, as all the requests will just be waiting to acquire the GIL in order to be processed. On the other hand, if your application makes external network requests within the standard request-response flow, a large backpressure can help, as during the time spent on those code paths you can still process other requests. Another example would be if your application communicate with a database, and you have a limited amount of connections that can be opened to that database: in this case setting the backpressure to that value would be a good option.
 
-In general, think of backpressure as the maximum amount of concurrency you want to handle (per worker) in your application, after which Granian will halt and wait before pushing more work.
-
-> **Warning**: since backpressure interacts with the accept loop, it will limit connections, not the single requests. Keep-alive connections will handle multiple requests within a single connection, but Granian won't count those requests in the *actual pressure*. This also means, if you typically have several long-running keep-alive connections to your service (for example, if you run behind a reverse proxy), a backpressure value can prevent Granian to accept new connections once the amount of keep-alive connections reaches that limit. Under this circumstances, you want to ensure the configured backpressure is higher than the expected amount of keep-alive connections, and if you're trying to limit the concurrency, it's probably better to configure the blocking threads number rather than the backpressure itself.
+In general, think of backpressure as the maximum amount of work you want to keep waiting (per worker) for your application, after which Granian will halt and wait before pushing more work.
 
 ### Runtime mode
 
@@ -534,15 +565,18 @@ Granian exposes the following runtime metrics in Prometheus format. All the metr
 | `worker_lifetime` | counter | seconds | worker | Current lifetime of the worker |
 | `connections_active` | gauge | absolute number | worker | Number of active connections |
 | `connections_handled` | counter | absolute number | worker | Number of accepted connections |
-| `connections_err` | gauge | absolute number | worker | Number of failed connections |
+| `connections_err` | counter | absolute number | worker | Number of failed connections |
 | `requests_handled` | counter | absolute number | worker | Number of processed requests |
 | `static_requests_handled` | counter | absolute number | worker | Number of processed requests for static files |
 | `static_requests_err` | counter | absolute number | worker | Number of requests for static files resulted in a non 200 response code |
 | `blocking_threads` | gauge | absolute number | worker | Current number of blocking threads in the pool (on async protocols this is always 1) |
-| `blocking_queue` | gauge | absolute number | worker | Number of pending tasks for the blocking threadpool |
+| `blocking_ops_enqueued` | counter | absolute number | worker | Number of operations submitted to the blocking threadpool |
+| `blocking_ops_dequeued` | counter | absolute number | worker | Number of operations picked up by the blocking threadpool |
 | `blocking_idle_cumulative` | counter | microseconds | worker | Cumulative idle time spent in the blocking threadpool |
 | `blocking_busy_cumulative` | counter | microseconds | worker | Cumulative busy time spent in the blocking threadpool |
 | `py_wait_cumulative` | counter | microseconds | worker | Cumulative time spent waiting on GIL (on the free-threaded build this is always 0) |
+| `backpressure_hits` | counter | absolute number | worker | Number of requests parked by backpressure |
+| `backpressure_drops` | counter | absolute number | worker | Number of parked requests answered with the backpressure status code after the timeout expired |
 
 ### Static files
 
@@ -605,8 +639,6 @@ The `trusted_hosts` argument accepts either a string or a list of strings, where
 
 ## Free-threaded Python
 
-> **Warning:** free-threaded Python support is still experimental and highly discouraged in *production environments*.
-
 Since version 2.0 Granian supports free-threaded Python. While the installation process remains the same, as wheels for the free-threaded version are published separately, here we list some key differences from the GIL version.
 
 - Workers are threads instead of separated processes, so there will always be a single Python interpreter running
@@ -661,16 +693,25 @@ server.on_reload(my_hook)
 
 ### Embedding Granian in your project
 
-For projects requiring advance lifecycle management, or implementing their own process management strategy, Granian provides an *embeddable* server implementation, which provides async interfaces and won't spawn workers as processes or threads, but will run them as AsyncIO tasks.
+For projects requiring advance lifecycle management, or implementing their own process management strategy, Granian provides an *embeddable* server implementation, which provides async interfaces and won't spawn workers as processes or threads, but will run them as tasks on the runtime your project is already running.
 
-> **Warning:** the embeddable server is still experimental.
+> **Warning:** the embeddable server is experimental.
 
-> **Note:** the embeddable server only supports async protocols, thus WSGI is not supported. It's also limited to a single worker, as it runs over an existing event loop.
+> **Note:** the embeddable server only supports async protocols, thus WSGI is not supported. It's also limited to a single worker, as it runs over an existing runtime.
+
+The embeddable server comes with a dedicated implementation for each supported runtime:
+
+| Runtime | Module | Protocols |
+| --- | --- | --- |
+| AsyncIO | `granian.server.embed.asyncio` | ASGI, RSGI |
+| trio | `granian.server.embed.trio` | ASGI, RSGI |
+| TonIO | `granian.server.embed.tonio` | RSGI |
+| TonIO (colored) | `granian.server.embed.tonio.colored` | ASGI, RSGI |
 
 To embed Granian in your project, you can import the server from the relevant module:
 
 ```python
-from granian.server.embed import Server
+from granian.server.embed.asyncio import Server
 
 server = Server(my_app, interface="asgi")
 
@@ -695,9 +736,17 @@ async def my_main():
     await server_task
 ```
 
+> **Note:** `stop` is the only supported way to terminate the server. Cancelling `serve`, or wrapping it in a timeout, won't shut the server down.
+
+If the worker fails, for example because the ASGI lifespan startup failed, the server shuts down and `serve` raises a `granian.errors.FatalError`. You can let Granian respawn the worker instead with the `respawn_failed_workers` option:
+
+```python
+server = Server(my_app, respawn_failed_workers=True)
+```
+
 ## Project status
 
-Granian is being actively maintained and is compatible with Python 3.10 and above versions.
+Granian is being actively maintained and is compatible with Python 3.11 and above versions.
 
 Granian follows a *semantic versioning* scheme for its releases, with a `{major}.{minor}.{patch}` scheme for versions numbers, where:
 

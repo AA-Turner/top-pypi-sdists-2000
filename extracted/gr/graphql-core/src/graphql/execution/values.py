@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from ..error import GraphQLError
 from ..language import (
@@ -23,12 +23,14 @@ from ..language import (
     VariableNode,
 )
 from ..language.parser import MAX_NESTING_DEPTH
-from ..pyutils import Undefined, print_path_list
+from ..pyutils import SuggestionBudget, Undefined, print_path_list, truncate_string
 from ..type import (
     GraphQLDirective,
     GraphQLField,
     GraphQLSchema,
+    get_nullable_type,
     is_input_object_type,
+    is_leaf_type,
     is_list_type,
     is_non_null_type,
     is_required_argument,
@@ -48,8 +50,10 @@ from .get_variable_signature import GraphQLVariableSignature, get_variable_signa
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
-    from ..language import ArgumentNode, FragmentArgumentNode
+    from ..language import ArgumentNode, FragmentArgumentNode, ValueNode
     from ..type import GraphQLArgument, GraphQLInputType
+
+TArg = TypeVar("TArg", "ArgumentNode", "FragmentArgumentNode")
 
 __all__ = [
     "FragmentVariableValueSource",
@@ -76,9 +80,8 @@ class VariableValues(NamedTuple):
     Coerced variable values prepared for execution.
 
     The ``coerced`` dict contains runtime values keyed by variable name. The
-    ``sources`` dict records whether each value came from request input, an
-    operation default, or a fragment-variable default so utilities can preserve
-    defaults when replacing variables in literals.
+    ``sources`` dict records each operation variable's signature and any supplied
+    input so utilities can preserve defaults when replacing variables in literals.
     """
 
     sources: dict[str, VariableValueSource]
@@ -89,18 +92,42 @@ class VariableValues(NamedTuple):
 
 
 class FragmentVariableValueSource(NamedTuple):
-    """A fragment variable signature with the source value from its spread."""
+    """A fragment variable signature with the source value from its spread.
+
+    The :func:`~graphql.utilities.replace_variables` function uses the original spread
+    argument to substitute a fragment variable inside a custom scalar literal.
+    """
 
     signature: GraphQLVariableSignature
+    """Supplies the default literal when ``value`` is ``Undefined``."""
     value: Any = Undefined
+    """The spread argument as written, including explicit ``null``.
+
+    This is ``Undefined`` when the argument was omitted or the variable it names
+    has no value.
+    """
     fragment_variable_values: FragmentVariableValues | None = None
+    """The variables of the caller.
+
+    If a fragment spreads ``...Inner(id: $outerId)``, the supplied arguments share this
+    reference to the caller's variables. To replace ``$id`` in
+    ``search(filter: { id: $id })`` inside ``Inner``,
+    :func:`~graphql.utilities.replace_variables` looks up ``$outerId`` in the caller's
+    scope.
+    """
 
 
 class FragmentVariableValues(NamedTuple):
-    """The coerced values of fragment variables and their original sources."""
+    """The variables bound by a single fragment spread."""
 
     sources: dict[str, FragmentVariableValueSource]
+    """One entry per declaration.
+
+    So even a fragment variable with no value shadows an operation variable of the
+    same name.
+    """
     coerced: dict[str, Any]
+    """Runtime values used to coerce arguments, including fragment defaults."""
 
 
 VariableValuesOrErrors: TypeAlias = list[GraphQLError] | VariableValues
@@ -223,7 +250,11 @@ def input_is_nested_too_deeply(value: Any, type_: GraphQLInputType) -> bool:
             type_ = type_.of_type
         if is_list_type(type_):
             items = value if isinstance(value, (list, tuple)) else [value]
-            stack.extend((item, type_.of_type, depth + 1) for item in items)
+            item_type = type_.of_type
+            if not is_leaf_type(get_nullable_type(item_type)):
+                stack.extend((item, item_type, depth + 1) for item in items)
+            elif items and depth >= MAX_NESTING_DEPTH:
+                return True  # the leaf items would be nested too deeply
         elif is_input_object_type(type_) and isinstance(value, dict):
             stack.extend(
                 (value[name], field.type, depth + 1)
@@ -244,6 +275,7 @@ def coerce_variable_values(
 
     :meta private:
     """
+    suggestion_budget = SuggestionBudget()
     sources: dict[str, VariableValueSource] = {}
     coerced: dict[str, Any] = {}
     for var_def_node in var_def_nodes:
@@ -267,9 +299,11 @@ def coerce_variable_values(
                 ) -> None:
                     on_error(
                         GraphQLError(
-                            f"Variable '${var_name}' has invalid default value"
+                            f"Variable '${truncate_string(var_name)}'"
+                            " has invalid default value"
                             f"{print_path_list(path)}: {error.message}",
                             var_def_node,
+                            original_error=error,
                         )
                     )
 
@@ -279,6 +313,7 @@ def coerce_variable_values(
                     var_signature,
                     on_default_value_error,
                     hide_suggestions,
+                    suggestion_budget,
                 )
                 continue
             if not is_non_null_type(var_type):
@@ -293,6 +328,7 @@ def coerce_variable_values(
         if coerced_value is not Undefined:
             coerced[var_name] = coerced_value
         else:
+            reported_validation_error = False
 
             def on_input_value_error(
                 error: GraphQLError,
@@ -300,9 +336,11 @@ def coerce_variable_values(
                 var_name: str = var_name,
                 var_def_node: VariableDefinitionNode = var_def_node,
             ) -> None:
+                nonlocal reported_validation_error
+                reported_validation_error = True
                 on_error(
                     GraphQLError(
-                        f"Variable '${var_name}' has invalid value"
+                        f"Variable '${truncate_string(var_name)}' has invalid value"
                         f"{print_path_list(path)}: {error.message}",
                         var_def_node,
                         original_error=error,
@@ -310,8 +348,23 @@ def coerce_variable_values(
                 )
 
             validate_input_value(
-                value, var_type, on_input_value_error, hide_suggestions
+                value,
+                var_type,
+                on_input_value_error,
+                hide_suggestions,
+                suggestion_budget,
             )
+
+            # Coercion may have consumed an iterator before validation can
+            # report which item was invalid.
+            if not reported_validation_error:
+                on_error(
+                    GraphQLError(
+                        f"Variable '${truncate_string(var_name)}'"
+                        f" has invalid value for type '{var_type}'.",
+                        var_def_node,
+                    )
+                )
 
     return VariableValues(sources, coerced)
 
@@ -322,6 +375,7 @@ def maybe_use_default_value(
     input_value: GraphQLArgument | GraphQLVariableSignature,
     on_error: Callable[[GraphQLError, list[str | int]], None],
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> None:
     """Use the default value of the given input value definition, if it exists."""
     try:
@@ -349,7 +403,11 @@ def maybe_use_default_value(
             on_error(default_error, path)
 
         validate_default_input(
-            default_input, input_value.type, on_default_input_error, hide_suggestions
+            default_input,
+            input_value.type,
+            on_default_input_error,
+            hide_suggestions,
+            suggestion_budget,
         )
 
         if not reported_validation_error:
@@ -364,6 +422,7 @@ def get_fragment_variable_values(
     variable_values: VariableValues,
     fragment_variable_values: FragmentVariableValues | None = None,
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> FragmentVariableValues:
     """Get coerced variable values for a fragment spread.
 
@@ -372,27 +431,27 @@ def get_fragment_variable_values(
 
     :meta private:
     """
-    arg_node_map = {arg.name.value: arg for arg in fragment_spread_node.arguments or []}
+    arg_node_map = get_argument_node_map(fragment_spread_node.arguments)
     sources: dict[str, FragmentVariableValueSource] = {}
     coerced: dict[str, Any] = {}
     for var_name, var_signature in fragment_signatures.items():
-        argument_node = arg_node_map.get(var_name)
-        if argument_node is None:
-            sources[var_name] = FragmentVariableValueSource(var_signature)
-        else:
-            sources[var_name] = FragmentVariableValueSource(
-                var_signature, argument_node.value, fragment_variable_values
-            )
-
-        coerce_argument(
+        value_node = coerce_argument(
             coerced,
             fragment_spread_node,
             var_name,
             var_signature,
-            argument_node,
+            arg_node_map.get(var_name),
             variable_values,
             fragment_variable_values,
             hide_suggestions,
+            suggestion_budget,
+        )
+        sources[var_name] = (
+            FragmentVariableValueSource(var_signature)
+            if value_node is None
+            else FragmentVariableValueSource(
+                var_signature, value_node, fragment_variable_values
+            )
         )
 
     return FragmentVariableValues(sources, coerced)
@@ -404,6 +463,7 @@ def get_argument_values(
     variable_values: VariableValues | None = None,
     fragment_variable_values: FragmentVariableValues | None = None,
     hide_suggestions: bool = False,
+    suggestion_budget: SuggestionBudget | None = None,
 ) -> dict[str, Any]:
     """Get coerced argument values based on provided definitions and nodes.
 
@@ -417,6 +477,7 @@ def get_argument_values(
     :param fragment_variable_values: Fragment variable values for the current
         fragment scope.
     :param hide_suggestions: Whether suggestion text should be omitted from errors.
+    :param suggestion_budget: Shared work allowance for computing error suggestions.
     :returns: A dict of coerced argument values.
 
     Read literal argument values and defaults:
@@ -460,7 +521,7 @@ def get_argument_values(
     if not type_def.args:
         return coerced_values
 
-    arg_node_map = {arg.name.value: arg for arg in node.arguments or []}
+    arg_node_map = get_argument_node_map(node.arguments)
 
     for name, arg_def in type_def.args.items():
         coerce_argument(
@@ -472,8 +533,14 @@ def get_argument_values(
             variable_values,
             fragment_variable_values,
             hide_suggestions,
+            suggestion_budget,
         )
     return coerced_values
+
+
+def get_argument_node_map(argument_nodes: Collection[TArg] | None) -> dict[str, TArg]:
+    """Get a mapping from argument names to argument nodes."""
+    return {arg.name.value: arg for arg in argument_nodes} if argument_nodes else {}
 
 
 def _default_value_error_handler(
@@ -488,7 +555,7 @@ def _default_value_error_handler(
             f"{print_argument_or_fragment_variable(arg_def, arg_name, node)}"
             f" has invalid default value{print_path_list(path)}: {error.message}"
         )
-        raise GraphQLError(msg, node)
+        raise GraphQLError(msg, node, original_error=error)
 
     return on_arg_default_value_error
 
@@ -502,8 +569,12 @@ def coerce_argument(
     variable_values: VariableValues | None,
     fragment_variable_values: FragmentVariableValues | None,
     hide_suggestions: bool = False,
-) -> None:
-    """Coerce a single argument value into the given coerced values mapping."""
+    suggestion_budget: SuggestionBudget | None = None,
+) -> ValueNode | None:
+    """Coerce a single argument value into the given coerced values mapping.
+
+    Returns the value node only if the value was supplied by the argument.
+    """
     arg_type = arg_def.type
     out_name = getattr(arg_def, "out_name", None) or arg_name
 
@@ -523,8 +594,9 @@ def coerce_argument(
             arg_def,
             _default_value_error_handler(arg_def, arg_name, node),
             hide_suggestions,
+            suggestion_budget,
         )
-        return
+        return None
 
     value_node = argument_node.value
 
@@ -548,8 +620,9 @@ def coerce_argument(
                 arg_def,
                 _default_value_error_handler(arg_def, arg_name, node),
                 hide_suggestions,
+                suggestion_budget,
             )
-            return
+            return None
 
     coerced_value = coerce_input_literal(
         value_node,
@@ -565,11 +638,18 @@ def coerce_argument(
             error: GraphQLError,
             path: list[str | int],
         ) -> None:
-            error.message = (
+            msg = (
                 f"{print_argument_or_fragment_variable(arg_def, arg_name, node)}"
                 f" has invalid value{print_path_list(path)}: {error.message}"
             )
-            raise error
+            raise GraphQLError(
+                msg,
+                error.nodes,
+                error.source,
+                error.positions,
+                error.path,
+                original_error=error,
+            )
 
         validate_input_literal(
             value_node,
@@ -578,11 +658,13 @@ def coerce_argument(
             variable_values,
             fragment_variable_values,
             hide_suggestions,
+            suggestion_budget,
         )
         # Unreachable: validate_input_literal always reports an error here.
         msg = "Invalid argument"  # pragma: no cover
         raise GraphQLError(msg, value_node)  # pragma: no cover
     coerced_values[out_name] = coerced_value
+    return value_node
 
 
 # TODO: clean up the naming of is_required_argument() and arg_def
@@ -594,7 +676,10 @@ def print_argument_or_fragment_variable(
 ) -> str:
     """Describe an argument or fragment variable for use in error messages."""
     if isinstance(arg_def, GraphQLVariableSignature):
-        return f"Variable '${arg_def.name}' defined by fragment '{node.name.value}'"
+        return (
+            f"Variable '${truncate_string(arg_def.name)}'"
+            f" defined by fragment '{truncate_string(node.name.value)}'"
+        )
     return f"Argument '{arg_name}'"
 
 

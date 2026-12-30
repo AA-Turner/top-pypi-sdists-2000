@@ -4,10 +4,10 @@
 
 [project]
 name = "types-boto3"
-version = "1.45.8"
+version = "1.45.10"
 license = "MIT"
 authors = [{ name = "Vlad Emelianov", email = "vlad.emelianov.nz@gmail.com" }]
-description = "Type annotations for boto3 1.45.8 generated with mypy-boto3-builder 8.12.0"
+description = "Type annotations for boto3 1.45.10 generated with mypy-boto3-builder 8.12.0"
 readme = "README.md"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -69,7 +69,7 @@ full = [
     "types-boto3-full>=1.45.0, <1.46.0",
 ]
 boto3 = [
-    "boto3==1.45.8",
+    "boto3==1.45.10",
 ]
 all = [
     "types-boto3-abuse-signal>=1.45.0, <1.46.0",
@@ -310,6 +310,7 @@ all = [
     "types-boto3-kinesisanalytics>=1.45.0, <1.46.0",
     "types-boto3-kinesisanalyticsv2>=1.45.0, <1.46.0",
     "types-boto3-kinesisvideo>=1.45.0, <1.46.0",
+    "types-boto3-kiro-admin>=1.45.0, <1.46.0",
     "types-boto3-kms>=1.45.0, <1.46.0",
     "types-boto3-lakeformation>=1.45.0, <1.46.0",
     "types-boto3-lambda>=1.45.0, <1.46.0",
@@ -327,7 +328,6 @@ all = [
     "types-boto3-lightsail>=1.45.0, <1.46.0",
     "types-boto3-location>=1.45.0, <1.46.0",
     "types-boto3-logs>=1.45.0, <1.46.0",
-    "types-boto3-lookoutequipment>=1.45.0, <1.46.0",
     "types-boto3-m2>=1.45.0, <1.46.0",
     "types-boto3-machinelearning>=1.45.0, <1.46.0",
     "types-boto3-macie2>=1.45.0, <1.46.0",
@@ -410,7 +410,6 @@ all = [
     "types-boto3-polly>=1.45.0, <1.46.0",
     "types-boto3-pricing>=1.45.0, <1.46.0",
     "types-boto3-pricing-plan-manager>=1.45.0, <1.46.0",
-    "types-boto3-proton>=1.45.0, <1.46.0",
     "types-boto3-qapps>=1.45.0, <1.46.0",
     "types-boto3-qbusiness>=1.45.0, <1.46.0",
     "types-boto3-qconnect>=1.45.0, <1.46.0",
@@ -1254,6 +1253,9 @@ kinesisanalyticsv2 = [
 kinesisvideo = [
     "types-boto3-kinesisvideo>=1.45.0, <1.46.0",
 ]
+kiro-admin = [
+    "types-boto3-kiro-admin>=1.45.0, <1.46.0",
+]
 kms = [
     "types-boto3-kms>=1.45.0, <1.46.0",
 ]
@@ -1304,9 +1306,6 @@ location = [
 ]
 logs = [
     "types-boto3-logs>=1.45.0, <1.46.0",
-]
-lookoutequipment = [
-    "types-boto3-lookoutequipment>=1.45.0, <1.46.0",
 ]
 m2 = [
     "types-boto3-m2>=1.45.0, <1.46.0",
@@ -1553,9 +1552,6 @@ pricing = [
 ]
 pricing-plan-manager = [
     "types-boto3-pricing-plan-manager>=1.45.0, <1.46.0",
-]
-proton = [
-    "types-boto3-proton>=1.45.0, <1.46.0",
 ]
 qapps = [
     "types-boto3-qapps>=1.45.0, <1.46.0",

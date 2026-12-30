@@ -7,7 +7,7 @@ from typing import Any, TypeVar
 
 import click
 
-from .constants import HTTPModes, Interfaces, Loops, RuntimeModes, SSLProtocols, TaskImpl
+from .constants import HTTPModes, Interfaces, Loops, PyRuntimes, RuntimeModes, SSLCipherSuites, SSLProtocols
 from .errors import FatalError
 from .http import HTTP1Settings, HTTP2Settings
 from .log import LogLevels
@@ -153,13 +153,18 @@ def option(*param_decls: str, cls: type[click.Option] | None = None, **attrs: An
     default=RuntimeModes.auto,
     help='Runtime mode to use (single/multi threaded)',
 )
-@option('--loop', type=EnumType(Loops), default=Loops.auto, help='Event loop implementation')
 @option(
-    '--task-impl',
-    type=EnumType(TaskImpl),
-    default=TaskImpl.asyncio,
-    help='Async task implementation to use',
+    '--py-runtime',
+    type=EnumType(PyRuntimes),
+    help='Python runtime to use',
 )
+@option(
+    '--py-runtime-threads',
+    type=click.IntRange(1),
+    default=1,
+    help='Number of Python runtime threads',
+)
+@option('--loop', type=EnumType(Loops), default=Loops.auto, help='Event loop implementation')
 @option(
     '--backlog',
     type=click.IntRange(128),
@@ -170,7 +175,19 @@ def option(*param_decls: str, cls: type[click.Option] | None = None, **attrs: An
     '--backpressure',
     type=click.IntRange(1),
     show_default='backlog/workers',
-    help='Maximum number of requests to process concurrently (per worker)',
+    help='Maximum number of requests queued for the Python interpreter (per worker)',
+)
+@option(
+    '--backpressure-timeout',
+    type=click.IntRange(100, 10_000),
+    default=1000,
+    help='Sets a timeout (in milliseconds) for requests waiting on backpressure',
+)
+@option(
+    '--backpressure-response',
+    type=click.Choice(['429', '503', '524']),
+    default='503',
+    help='HTTP status code to respond with when the backpressure timeout expires',
 )
 @option(
     '--http1-buffer-size',
@@ -272,6 +289,13 @@ def option(*param_decls: str, cls: type[click.Option] | None = None, **attrs: An
     type=EnumType(SSLProtocols),
     default=SSLProtocols.tls13,
     help='Set the minimum supported protocol for SSL connections.',
+)
+@option(
+    '--ssl-ciphers',
+    type=EnumType(SSLCipherSuites, case_sensitive=True),
+    multiple=True,
+    metavar='CIPHER',
+    help='Set the supported SSL cipher suites (rustls names), in preference order.',
 )
 @option(
     '--ssl-ca',
@@ -447,10 +471,13 @@ def cli(
     runtime_threads: int,
     runtime_blocking_threads: int | None,
     runtime_mode: RuntimeModes,
+    py_runtime: PyRuntimes | None,
+    py_runtime_threads: int,
     loop: Loops,
-    task_impl: TaskImpl,
     backlog: int,
     backpressure: int | None,
+    backpressure_timeout: int,
+    backpressure_response: str,
     http1_buffer_size: int,
     http1_header_read_timeout: int,
     http1_keep_alive: bool,
@@ -473,6 +500,7 @@ def cli(
     ssl_keyfile: pathlib.Path | None,
     ssl_keyfile_password: str | None,
     ssl_protocol_min: SSLProtocols,
+    ssl_ciphers: tuple[SSLCipherSuites, ...],
     ssl_ca: pathlib.Path | None,
     ssl_crl: list[pathlib.Path] | None,
     ssl_client_verify: bool,
@@ -531,12 +559,15 @@ def cli(
         runtime_threads=runtime_threads,
         runtime_blocking_threads=runtime_blocking_threads,
         runtime_mode=runtime_mode,
+        py_runtime=py_runtime,
+        py_runtime_threads=py_runtime_threads,
         loop=loop,
-        task_impl=task_impl,
         http=http,
         websockets=websockets,
         backlog=backlog,
         backpressure=backpressure,
+        backpressure_timeout=backpressure_timeout,
+        backpressure_response=int(backpressure_response),
         http1_settings=HTTP1Settings(
             header_read_timeout=http1_header_read_timeout,
             keep_alive=http1_keep_alive,
@@ -563,6 +594,7 @@ def cli(
         ssl_key=ssl_keyfile,
         ssl_key_password=ssl_keyfile_password,
         ssl_protocol_min=ssl_protocol_min,
+        ssl_ciphers=[cipher.value for cipher in ssl_ciphers] or None,
         ssl_ca=ssl_ca,
         ssl_crl=ssl_crl,
         ssl_client_verify=ssl_client_verify,

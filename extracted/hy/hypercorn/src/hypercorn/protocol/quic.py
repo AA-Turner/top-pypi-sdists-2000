@@ -14,11 +14,7 @@ from aioquic.quic.events import (
     ConnectionTerminated,
     ProtocolNegotiated,
 )
-from aioquic.quic.packet import (
-    encode_quic_version_negotiation,
-    PACKET_TYPE_INITIAL,
-    pull_quic_header,
-)
+from aioquic.quic.packet import encode_quic_version_negotiation, pull_quic_header, QuicPacketType
 
 from .h3 import H3Protocol
 from ..config import Config
@@ -55,7 +51,9 @@ class QuicProtocol:
         self.state = state
 
         self.quic_config = QuicConfiguration(alpn_protocols=H3_ALPN, is_client=False)
-        self.quic_config.load_cert_chain(certfile=config.certfile, keyfile=config.keyfile)
+        self.quic_config.load_cert_chain(
+            certfile=config.certfile, keyfile=config.keyfile, password=config.keyfile_password
+        )
 
     @property
     def idle(self) -> bool:
@@ -64,11 +62,17 @@ class QuicProtocol:
     async def handle(self, event: Event) -> None:
         if isinstance(event, RawData):
             try:
-                header = pull_quic_header(Buffer(data=event.data), host_cid_length=8)
+                header = pull_quic_header(
+                    Buffer(data=event.data),
+                    host_cid_length=self.quic_config.connection_id_length,
+                )
             except ValueError:
                 return
+            # A Version Negotiation packet has version 0, which is never
+            # supported, so it must not be answered with another one.
             if (
-                header.version is not None
+                header.packet_type != QuicPacketType.VERSION_NEGOTIATION
+                and header.version is not None
                 and header.version not in self.quic_config.supported_versions
             ):
                 data = encode_quic_version_negotiation(
@@ -83,7 +87,7 @@ class QuicProtocol:
             if (
                 connection is None
                 and len(event.data) >= 1200
-                and header.packet_type == PACKET_TYPE_INITIAL
+                and header.packet_type == QuicPacketType.INITIAL
                 and not self.context.terminated.is_set()
             ):
                 quic_connection = QuicConnection(
@@ -102,7 +106,9 @@ class QuicProtocol:
                 connection.quic.receive_datagram(event.data, event.address, now=self.context.time())
                 await self._handle_events(connection, event.address)
         elif isinstance(event, Closed):
-            pass
+            for connection in self.connections.values():
+                if connection.h3 is not None:
+                    await connection.h3.close()
 
     async def send_all(self, connection: _Connection) -> None:
         for data, address in connection.quic.datagrams_to_send(now=self.context.time()):
@@ -124,6 +130,8 @@ class QuicProtocol:
                 for cid in connection.cids:
                     del self.connections[cid]
                 connection.cids = set()
+                if connection.h3 is not None:
+                    await connection.h3.close()
             elif isinstance(event, ProtocolNegotiated):
                 connection.h3 = H3Protocol(
                     self.app,

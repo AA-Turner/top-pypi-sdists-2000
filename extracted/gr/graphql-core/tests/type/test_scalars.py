@@ -3,6 +3,7 @@ from decimal import Decimal
 from fractions import Fraction
 from ipaddress import IPv4Address
 from math import inf, nan, pi
+from sys import float_info
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from graphql.type import (
     GraphQLInt,
     GraphQLScalarType,
     GraphQLString,
+    scalars,
 )
 
 
@@ -86,6 +88,18 @@ def describe_type_system_specified_scalar_types():
                 -9876504321,
                 "Int cannot represent non 32-bit signed integer value: -9876504321",
             )
+            n = int("1" * 300)
+            r = repr(n)
+            _coerce_input_value_raises(
+                n,
+                "Int cannot represent non 32-bit signed integer value:"
+                f" {r[:118]}...{r[-119:]}",
+            )
+            _coerce_input_value_raises(
+                10**5000,
+                "Int cannot represent non 32-bit signed integer value:"
+                " <very large int>",
+            )
             _coerce_input_value_raises(
                 0.1, "Int cannot represent non-integer value: 0.1"
             )
@@ -142,6 +156,20 @@ def describe_type_system_specified_scalar_types():
                 "-9876504321",
                 "Int cannot represent non 32-bit signed integer value: -9876504321",
             )
+            prefix = "9" * 1000
+            for suffix in ("9", "9" * 4000):
+                _parse_literal_raises(
+                    prefix + suffix,
+                    "Int cannot represent non 32-bit signed integer value:"
+                    f" {prefix}...",
+                )
+            assert _parse_literal("2147483647") == 2147483647
+            assert _parse_literal("-2147483648") == -2147483648
+            _parse_literal_raises(
+                "-2147483649",
+                "Int cannot represent non 32-bit signed integer value: -2147483649",
+            )
+
             _parse_literal_raises("1.0", "Int cannot represent non-integer value: 1.0")
             _parse_literal_raises(
                 "null", "Int cannot represent non-integer value: null"
@@ -373,6 +401,11 @@ def describe_type_system_specified_scalar_types():
                 " 9007199254740993 (value would lose precision)",
             )
             _coerce_input_value_raises(
+                10**5000,
+                "Float cannot represent non numeric value:"
+                " <very large int> (value is too large)",
+            )
+            _coerce_input_value_raises(
                 2**1024,
                 "Float cannot represent non numeric value: "
                 + inspect(2**1024)
@@ -418,6 +451,17 @@ def describe_type_system_specified_scalar_types():
             assert _parse_literal("-1") == -1
             assert _parse_literal("0.1") == 0.1
             assert _parse_literal(str(pi)) == pi
+            assert _parse_literal("1.7976931348623157e308") == float_info.max
+            _parse_literal_raises(
+                "1e400", "Float cannot represent non-finite value: 1e400"
+            )
+            _parse_literal_raises(
+                "-1e400", "Float cannot represent non-finite value: -1e400"
+            )
+            prefix = "1e" + "9" * 998
+            _parse_literal_raises(
+                prefix + "9", f"Float cannot represent non-finite value: {prefix}..."
+            )
 
             _parse_literal_raises(
                 "null", "Float cannot represent non numeric value: null"
@@ -952,6 +996,25 @@ def describe_type_system_specified_scalar_types():
             _coerce_input_value_raises(
                 {"value": "1"}, "ID cannot represent value: {'value': '1'}"
             )
+
+        def rejects_integers_with_too_many_digits_for_a_string_conversion(
+            monkeypatch,
+        ):
+            class LimitedStr(str):
+                def __new__(cls, _value: Any):
+                    raise ValueError("Exceeds the limit for string conversion")
+
+            # The limit does not exist in Python 3.10 and can be changed or disabled.
+            monkeypatch.setattr(scalars, "str", LimitedStr, raising=False)
+            for coerce in (
+                GraphQLID.coerce_input_value,
+                GraphQLID.coerce_output_value,
+            ):
+                with pytest.raises(GraphQLError) as exc_info:
+                    coerce(10**5000)
+                assert exc_info.value.message == (
+                    "ID cannot represent value: <very large int>"
+                )
 
         def coerce_input_literal():
             def _parse_literal(s: str):

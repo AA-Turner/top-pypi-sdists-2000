@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..error import GraphQLSyntaxError
 from .ast import Token
 from .block_string import dedent_block_string_lines
-from .character_classes import is_digit, is_name_continue, is_name_start
+from .character_classes import is_digit, is_name_start
 from .token_kind import TokenKind
 
 if TYPE_CHECKING:
     from .source import Source
 
 __all__ = ["Lexer", "is_punctuator_token_kind"]
+
+# NameContinue is ASCII letters, digits and underscore only
+_re_name_continue = re.compile("[0-9A-Z_a-z]*")
 
 
 class EscapeSequence(NamedTuple):
@@ -492,8 +496,7 @@ class Lexer:
         body = self.source.body
         point = 0
         size = 3
-        max_size = min(12, len(body) - position)
-        # Cannot be larger than 12 chars (\u{00000000}).
+        max_size = len(body) - position
         while size < max_size:
             char = body[position + size]
             size += 1
@@ -504,15 +507,18 @@ class Lexer:
                 ):
                     break
                 return EscapeSequence(chr(point), size)
-            # Append this hex digit to the code point.
-            point = (point << 4) | read_hex_digit(char)
-            if point < 0:
+            digit = read_hex_digit(char)
+            if digit < 0:
                 break
+            # Python integers are unbounded, so stop growing once out of range.
+            if point <= 0x10FFFF:
+                point = (point << 4) | digit
 
+        excerpt = body[position : position + min(size, 12)]
         raise GraphQLSyntaxError(
             self.source,
             position,
-            f"Invalid Unicode escape sequence: '{body[position : position + size]}'.",
+            f"Invalid Unicode escape sequence: '{excerpt}'.",
         )
 
     def read_escaped_unicode_fixed_width(self, position: int) -> EscapeSequence:
@@ -663,14 +669,8 @@ class Lexer:
         :meta private:
         """
         body = self.source.body
-        body_length = len(body)
-        position = start + 1
-
-        while position < body_length:
-            char = body[position]
-            if not is_name_continue(char):
-                break
-            position += 1
+        # NameContinue* can match the empty string, so the match is never None
+        position = _re_name_continue.match(body, start + 1).end()  # type: ignore[union-attr]
 
         return self.create_token(TokenKind.NAME, start, position, body[start:position])
 

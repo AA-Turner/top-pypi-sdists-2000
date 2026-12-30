@@ -88,9 +88,11 @@ def is_trusted_entry_point(entry_point: "EntryPoint", dist: "Distribution") -> b
     the stronger guard: a distribution name is self-declared metadata and can be spoofed, while code outside
     the family's namespaces cannot be part of its distributions. Use this before entry_point.load().
     """
-    return distribution_name(dist) in FIRST_PARTY_DISTRIBUTIONS and is_first_party_module(
-        entry_point_module_path(entry_point)
-    )
+    return _is_trusted(entry_point, distribution_name(dist))  # port-deviation: read the metadata once per distribution
+
+
+def _is_trusted(entry_point: "EntryPoint", dist_name: str) -> bool:  # port-deviation: read the metadata once per distribution
+    return dist_name in FIRST_PARTY_DISTRIBUTIONS and is_first_party_module(entry_point_module_path(entry_point))  # port-deviation: read the metadata once per distribution
 
 
 def entry_points_with_distributions(group: str) -> list[tuple["EntryPoint", "Distribution"]]:
@@ -130,8 +132,12 @@ def first_party_entry_points(group: str) -> list[tuple["EntryPoint", "Distributi
         try:
             dist = importlib_metadata.distribution(name)
             candidates = [ep for ep in dist.entry_points if ep.group == group]
+            if not candidates:  # port-deviation: read the metadata once per distribution
+                continue  # port-deviation: read the metadata once per distribution
+            # Read once: each dist.metadata access re-reads and parses the METADATA file.  # port-deviation: read the metadata once per distribution
+            dist_name = distribution_name(dist)  # port-deviation: read the metadata once per distribution
             for entry_point in candidates:
-                if is_trusted_entry_point(entry_point, dist):
+                if _is_trusted(entry_point, dist_name):  # port-deviation: read the metadata once per distribution
                     trusted.append((entry_point, dist))
                 else:
                     log.warning("Refusing to load %s entry point '%s' from '%s'", group, entry_point.value, name)

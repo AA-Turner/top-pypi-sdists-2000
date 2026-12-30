@@ -2,24 +2,38 @@ import gc
 import sys
 import weakref
 from functools import cache
+from math import inf
+from typing import cast
 
 import pytest
 
 from graphql.error import GraphQLError
-from graphql.language import parse
+from graphql.language import OperationDefinitionNode, Source, parse
 from graphql.language.parser import MAX_NESTING_DEPTH
-from graphql.utilities import build_schema
+from graphql.pyutils.suggestion_budget import DEFAULT_SUGGESTION_BUDGET
+from graphql.type import GraphQLEnumType
+from graphql.utilities import build_schema, concat_ast
 from graphql.validation import (
+    ASTValidationContext,
+    ASTValidationRule,
     FieldsOnCorrectTypeRule,
+    KnownTypeNamesRule,
     NoFragmentCyclesRule,
+    NoUndefinedVariablesRule,
+    NoUnusedFragmentsRule,
+    NoUnusedVariablesRule,
     OverlappingFieldsCanBeMergedRule,
     ValidationRule,
+    VariablesInAllowedPositionRule,
+    specified_rules,
     validate,
 )
 from graphql.validation import validation_context as validation_context_module
-from graphql.validation.validate import ValidationAbortedError
+from graphql.validation.get_fragment_graph import get_fragment_graph
+from graphql.validation.rules.possible_type_extensions import PossibleTypeExtensionsRule
+from graphql.validation.validate import ValidationAbortedError, validate_sdl
 
-from .harness import test_schema
+from .harness import test_schema, with_remaining_fragment_work
 
 
 def describe_validate_supports_full_validation():
@@ -34,6 +48,23 @@ def describe_validate_supports_full_validation():
         assert [error.message for error in errors] == [
             "Earlier error.",
             "Validation aborted.",
+        ]
+
+    def keeps_previous_errors_when_the_fragment_work_limit_is_exceeded():
+        class ReportingRule(ASTValidationRule):
+            def enter_document(self, node, *_args):
+                self.context.spend_fragment_work(node.definitions)
+                self.report_error(GraphQLError("Earlier error."))
+                self.context.spend_fragment_work(node.definitions)
+
+        errors = validate(
+            test_schema,
+            parse("{ human { name } }"),
+            [with_remaining_fragment_work(0), ReportingRule],
+        )
+        assert errors == [
+            {"message": "Earlier error."},
+            {"message": "Validation aborted."},
         ]
 
     def validates_queries():
@@ -242,8 +273,242 @@ def describe_validate_limit_maximum_number_of_validation_errors():
             validate(test_schema, doc, [CustomRule], max_errors=1)
 
 
+def describe_validate_suggestion_budget():
+    schema = build_schema("type Query { color: String }")
+    doc = parse("{ colors colors }", no_location=True)
+    message = "Cannot query field 'colors' on type 'Query'."
+    with_hint = message + " Did you mean 'color'?"
+
+    def _spending_rule(units: int) -> type[ValidationRule]:
+        class SpendingRule(ASTValidationRule):
+            def enter_document(self, *_args):
+                self.context.suggestion_budget.spend(units)
+
+        return SpendingRule  # type: ignore[return-value]
+
+    def shares_the_budget_across_validation_errors():
+        # Leave enough work to suggest "color" once.
+        errors = validate(
+            schema,
+            doc,
+            [_spending_rule(DEFAULT_SUGGESTION_BUDGET - 55), FieldsOnCorrectTypeRule],
+        )
+
+        assert errors == [{"message": with_hint}, {"message": message}]
+
+    def gives_a_nested_validation_its_own_budget():
+        class NestedValidationRule(ValidationRule):
+            def enter_document(self, *_args):
+                self.context.suggestion_budget.spend(DEFAULT_SUGGESTION_BUDGET)
+                nested = validate(schema, doc, [FieldsOnCorrectTypeRule])
+                assert nested == [{"message": with_hint}, {"message": with_hint}]
+
+        errors = validate(schema, doc, [NestedValidationRule, FieldsOnCorrectTypeRule])
+
+        assert errors == [{"message": message}, {"message": message}]
+
+    def preserves_standalone_enum_suggestions_when_validation_hides_suggestions():
+        color = GraphQLEnumType("Color", {"RED": None})
+
+        class CoercingRule(ValidationRule):
+            def enter_document(self, *_args):
+                color.coerce_input_value("REDD")
+
+        with pytest.raises(GraphQLError, match="Did you mean the enum value 'RED'"):
+            validate(schema, doc, [CoercingRule], hide_suggestions=True)
+
+    def starts_each_sdl_validation_with_a_fresh_budget():
+        sdl = parse("type Color { value: Colors }", no_location=True)
+        errors = validate_sdl(
+            sdl, None, [_spending_rule(DEFAULT_SUGGESTION_BUDGET), KnownTypeNamesRule]
+        )
+
+        assert errors == [{"message": "Unknown type 'Colors'."}]
+        assert validate_sdl(sdl) == [
+            {"message": "Unknown type 'Colors'. Did you mean 'Color'?"}
+        ]
+
+    def ranks_suggestions_with_very_long_numbers():
+        digits = "1" * 5000
+        sdl = parse(f"type AB{digits} type Ab{digits} type Query {{ b: ab{digits} }}")
+        (error,) = validate_sdl(sdl, None, [KnownTypeNamesRule])
+        assert error.message.endswith(f" Did you mean 'AB{digits}' or 'Ab{digits}'?")
+
+    def is_used_when_extending_unknown_types():
+        sdl = parse("type Color extend type Colour @a", no_location=True)
+        rules = [PossibleTypeExtensionsRule]
+        message = "Cannot extend type 'Colour' because it is not defined."
+        assert validate_sdl(sdl, None, rules) == [
+            {"message": message + " Did you mean 'Color'?"}
+        ]
+        spending_rule = _spending_rule(DEFAULT_SUGGESTION_BUDGET)
+        assert validate_sdl(sdl, None, [spending_rule, *rules]) == [
+            {"message": message}
+        ]
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "{ find(name: 1) }",
+            "{ found @tag(name: 1) }",
+            "{ found(nane: 1) }",
+            "{ ...F(nane: 1) } fragment F($name: Int) on Query { found(name: $name) }",
+            "query ($var: Querz) { found }",
+            "{ found(color: REDD) }",
+            "{ found(input: {nane: 1}) }",
+        ],
+    )
+    def is_used_by_all_rules_with_suggestions(query):
+        schema = build_schema(
+            """
+            directive @tag(nane: Int) on FIELD
+            enum Color { RED }
+            input Input { name: Int }
+            type Query { found(name: Int, color: Color, input: Input): String }
+            """
+        )
+        doc = parse(query, experimental_fragment_arguments=True)
+        rules = [
+            rule for rule in specified_rules if rule is not NoUndefinedVariablesRule
+        ]
+
+        def has_hint(units: int) -> bool:
+            errors = validate(schema, doc, [_spending_rule(units), *rules])
+            assert errors
+            return any("Did you mean" in error.message for error in errors)
+
+        assert has_hint(0)
+        assert not has_hint(DEFAULT_SUGGESTION_BUDGET)
+
+
 def describe_validate_limits_fragment_work():
     schema = build_schema("type Query { name(arg: String): String }")
+
+    def checks_repeated_operation_spreads_without_spending_fragment_work():
+        doc = parse(
+            """
+            query First { ...Card ...Card }
+            query Second { ...Card }
+            fragment Card on QueryRoot { __typename }
+            """
+        )
+        rules = [with_remaining_fragment_work(0), *specified_rules]
+        assert validate(test_schema, doc, rules, max_fragment_reuse_work=inf) == []
+
+    def skips_a_second_walk_when_one_operation_reaches_every_fragment():
+        doc = parse(
+            """
+            query Q($v: Boolean!) { ...Card @include(if: $v) }
+            fragment Card on QueryRoot { ...Name }
+            fragment Name on QueryRoot { __typename }
+            """
+        )
+
+        class UnusedFragmentsRule(NoUnusedFragmentsRule):
+            def leave_document(self, *args):
+                def get_fragment(name):  # pragma: no cover
+                    msg = f"Already looked up fragment '{name}'."
+                    raise RuntimeError(msg)
+
+                self.context.get_fragment = get_fragment  # type: ignore
+                super().leave_document(*args)
+
+        rules = [NoUnusedVariablesRule, UnusedFragmentsRule]
+        assert validate(test_schema, doc, rules) == []
+
+    def finds_unused_fragments_across_disjoint_operations():
+        doc = parse(
+            """
+            query First { ...A }
+            query Plain { __typename }
+            query Second { ...B }
+            fragment A on QueryRoot { ...Name }
+            fragment B on QueryRoot { ...Age }
+            fragment Name on QueryRoot { __typename }
+            fragment Age on QueryRoot { __typename }
+            fragment Unused on QueryRoot { __typename }
+            """
+        )
+        rules = [with_remaining_fragment_work(0), *specified_rules]
+        assert validate(test_schema, doc, rules) == [
+            {"message": "Fragment 'Unused' is never used.", "locations": [(9, 13)]}
+        ]
+
+    def checks_unused_fragments_independently_of_variable_checks():
+        doc = parse(
+            """
+            query First { ...Card }
+            query Second($v: Boolean!) { ...Name @include(if: $v) }
+            fragment Card on QueryRoot { ...Name ...Age }
+            fragment Name on QueryRoot { ...Details }
+            fragment Details on QueryRoot { __typename }
+            fragment Age on QueryRoot { __typename }
+            """
+        )
+        rules = [
+            with_remaining_fragment_work(0),
+            NoUnusedVariablesRule,
+            NoUnusedFragmentsRule,
+        ]
+        assert validate(test_schema, doc, rules) == []
+
+    def charges_once_per_distinct_name_when_revisiting_a_fragment():
+        doc = parse(
+            """
+            query First { ...Card }
+            query Second { ...Card ...Other }
+            fragment Card on QueryRoot { ...Name ...Name ...Age }
+            fragment Age on QueryRoot { __typename }
+            fragment Name on QueryRoot { __typename }
+            fragment Other on QueryRoot { __typename }
+            """
+        )
+
+        def check(units):
+            rules = [with_remaining_fragment_work(units), *specified_rules]
+            return validate(test_schema, doc, rules)
+
+        assert check(2) == []
+        assert check(1) == [{"message": "Validation aborted."}]
+
+    def skips_variable_usage_checks_that_require_a_definition():
+        doc = parse(
+            """
+            query First { ...Card }
+            query Second { ...Card ...Name }
+            fragment Card on QueryRoot { ...Name }
+            fragment Name on QueryRoot { __typename }
+            """
+        )
+        rules = [
+            with_remaining_fragment_work(0),
+            NoUnusedVariablesRule,
+            VariablesInAllowedPositionRule,
+        ]
+        assert validate(test_schema, doc, rules) == []
+
+    def charges_shared_variable_usages_across_different_fragment_groups():
+        doc = parse(
+            """
+            query First($v: Boolean!) { ...A }
+            query Second($v: Boolean!) { ...A ...B }
+            query Third($v: Boolean!) { ...A }
+            fragment A on QueryRoot { __typename @include(if: $v) }
+            fragment B on QueryRoot { __typename }
+            """
+        )
+
+        class UsagesRule(ValidationRule):
+            def enter_operation_definition(self, operation, *_args):
+                self.context.get_recursive_variable_usages(operation)
+
+        def check(units):
+            rules = [with_remaining_fragment_work(units), UsagesRule]
+            return validate(test_schema, doc, rules)
+
+        # Second scans A's usages again. Third reuses First's group.
+        assert check(2) == []
+        assert check(1) == [{"message": "Validation aborted."}]
 
     def _document(num_operations: int, num_fragments: int):
         # operations with distinct entry fragments sharing one chain of fragments
@@ -262,7 +527,7 @@ def describe_validate_limits_fragment_work():
         assert validate(schema, _document(10, 10)) == []
 
     def aborts_validation_when_the_fragment_work_is_exhausted(monkeypatch):
-        monkeypatch.setattr(validation_context_module, "MAX_FRAGMENT_WORK", 100)
+        monkeypatch.setattr(validation_context_module, "MAX_FRAGMENT_WORK", 50)
         errors = validate(schema, _document(10, 10))
         assert len(errors) == 1
         error = errors[0]
@@ -274,7 +539,7 @@ def describe_validate_limits_fragment_work():
 
     def reads_the_budget_when_the_validation_starts(monkeypatch):
         document = _document(10, 10)
-        monkeypatch.setattr(validation_context_module, "MAX_FRAGMENT_WORK", 100)
+        monkeypatch.setattr(validation_context_module, "MAX_FRAGMENT_WORK", 50)
         assert len(validate(schema, document)) == 1
         monkeypatch.setattr(validation_context_module, "MAX_FRAGMENT_WORK", 10_000)
         assert validate(schema, document) == []
@@ -312,40 +577,44 @@ def describe_validate_aborts_on_too_deeply_nested_fragments():
         assert error.__context__ is None
         assert error.__cause__ is None
 
-    @pytest.mark.parametrize("shape", selections)
     @pytest.mark.usefixtures("without_nesting_limit")
-    def keeps_previous_errors_with_the_default_rules(shape: str):
-        errors = validate(schema, _document(shape))
+    def keeps_previous_errors_with_the_default_rules():
+        errors = validate(schema, _document("chain with fields"))
         assert len(errors) > 1
         assert errors[0].message == "Cannot query field 'missing' on type 'Query'."
         _assert_aborted(errors[-1])
 
-    @pytest.mark.parametrize(
-        ("shape", "rule"),
-        [
-            ("fragment chain", NoFragmentCyclesRule),
-            ("chain with fields", NoFragmentCyclesRule),
-            ("chain with fields", OverlappingFieldsCanBeMergedRule),
-            ("chain through fields", NoFragmentCyclesRule),
-        ],
-    )
     @pytest.mark.usefixtures("without_nesting_limit")
-    def aborts_with_the_failing_rule_alone(shape: str, rule):
-        errors = validate(schema, _document(shape), [rule])
+    def aborts_with_the_failing_rule_alone():
+        errors = validate(
+            schema, _document("chain with fields"), [OverlappingFieldsCanBeMergedRule]
+        )
         assert len(errors) == 1
         _assert_aborted(errors[0])
 
-    @pytest.mark.parametrize("shape", selections)
     @pytest.mark.usefixtures("without_nesting_limit")
-    def keeps_previous_errors_with_the_failing_rule(shape: str):
+    def keeps_previous_errors_with_the_failing_rule():
         errors = validate(
-            schema, _document(shape), [FieldsOnCorrectTypeRule, NoFragmentCyclesRule]
+            schema,
+            _document("chain with fields"),
+            [FieldsOnCorrectTypeRule, OverlappingFieldsCanBeMergedRule],
         )
         assert [error.message for error in errors] == [
             "Cannot query field 'missing' on type 'Query'.",
             "Validation aborted.",
         ]
         _assert_aborted(errors[-1])
+
+    @pytest.mark.parametrize("shape", selections)
+    def looks_for_fragment_cycles_without_recursion(shape: str):
+        errors: list[GraphQLError] = []
+        context = ASTValidationContext(_document(shape), errors.append)
+        graph = get_fragment_graph(context)
+        assert not errors
+        assert not graph.cycles_by_root
+        assert [fragment.name.value for fragment in graph.dependency_order] == [
+            f"F{i}" for i in range(depth, -1, -1)
+        ]
 
     def _chain(length: int, selection: str = "...F{next}", head: str = "{ ...F0 }"):
         chain = " ".join(
@@ -441,32 +710,21 @@ def describe_validate_aborts_on_too_deeply_nested_fragments():
         )
         assert validate(schema, document) == []
 
-    def aborts_on_a_fragment_spreading_itself_with_an_argument():
-        document = parse(
-            "{ name ...A(x: 1) } fragment A($x: Int) on Query { name ...A(x: $x) }",
-            experimental_fragment_arguments=True,
-        )
-        for rules in (None, [OverlappingFieldsCanBeMergedRule]):
-            errors = validate(schema, document, rules)
-            assert len(errors) == 1
-            _assert_aborted(errors[0])
-
-    def keeps_previous_errors_on_a_fragment_spreading_itself_with_an_argument():
+    def does_not_abort_on_a_fragment_spreading_itself_with_an_argument():
         document = parse(
             "query First { missing } query Second { name ...A(x: 1) }"
             " fragment A($x: Int) on Query { name ...A(x: $x) }",
             experimental_fragment_arguments=True,
         )
-        errors = validate(
-            schema,
-            document,
-            [FieldsOnCorrectTypeRule, OverlappingFieldsCanBeMergedRule],
-        )
-        assert [error.message for error in errors] == [
-            "Cannot query field 'missing' on type 'Query'.",
-            "Validation aborted.",
+        rules = [
+            FieldsOnCorrectTypeRule,
+            NoFragmentCyclesRule,
+            OverlappingFieldsCanBeMergedRule,
         ]
-        _assert_aborted(errors[-1])
+        assert [error.message for error in validate(schema, document, rules)] == [
+            "Cannot query field 'missing' on type 'Query'.",
+            "Cannot spread fragment 'A' within itself.",
+        ]
 
     def does_not_keep_the_frames_of_the_recursion_alive():
         refs: list[weakref.ref] = []
@@ -497,15 +755,15 @@ def describe_validate_aborts_on_too_deeply_nested_fragments():
     @pytest.mark.usefixtures("without_nesting_limit")
     def does_not_keep_the_document_alive():
         document = parse(
-            "{ ...F0 } "
+            "{ name ...F0 } "
             + " ".join(
-                f"fragment F{i} on Query {{ ...F{i + 1} }}" for i in range(depth)
+                f"fragment F{i} on Query {{ name ...F{i + 1} }}" for i in range(depth)
             )
             + f" fragment F{depth} on Query {{ name }}",
             no_location=True,
         )
         ref = weakref.ref(document)
-        errors = validate(schema, document, [NoFragmentCyclesRule])
+        errors = validate(schema, document, [OverlappingFieldsCanBeMergedRule])
         del document
         gc.collect()
         assert ref() is None
@@ -529,3 +787,22 @@ def describe_operation_and_variable_definition_descriptions():
         ast = parse(query)
         errors = validate(schema, ast)
         assert errors == []
+
+
+def describe_ast_validation_context():
+    def gets_own_fragment_spreads_for_equal_selection_sets():
+        document = parse("query A { ...F } query B { ...F }", no_location=True)
+        context = ASTValidationContext(document, lambda _error: None)
+        operations = cast("tuple[OperationDefinitionNode, ...]", document.definitions)
+        first, second = (operation.selection_set for operation in operations)
+        assert first == second
+        assert context.get_fragment_spreads(first)[0] is first.selections[0]
+        assert context.get_fragment_spreads(second)[0] is second.selections[0]
+
+    def gets_own_variable_usages_for_equal_operations():
+        schema = build_schema("type Query { a(x: Int): Int }")
+        documents = [
+            parse(Source("query Q { a(x: $v) }", name)) for name in ("one", "two")
+        ]
+        errors = validate(schema, concat_ast(documents), [NoUndefinedVariablesRule])
+        assert [error.source.name for error in errors if error.source] == ["one", "two"]

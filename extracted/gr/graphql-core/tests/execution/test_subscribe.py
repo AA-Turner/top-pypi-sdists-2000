@@ -262,7 +262,9 @@ def describe_subscription_initialization_phase():
             yield {"foo": "FooValue"}
 
         subscription = subscribe(
-            schema, parse("subscription { foo }"), {"foo": foo_generator}
+            schema,
+            parse("subscription { foo ... on Subscription { foo } }"),
+            {"foo": foo_generator},
         )
         assert isinstance(subscription, AsyncIterator)
 
@@ -356,39 +358,42 @@ def describe_subscription_initialization_phase():
 
         assert count == 1
 
-    async def should_only_resolve_the_first_field_of_invalid_multi_field():
-        did_resolve = {"foo": False, "bar": False}
-
-        async def subscribe_foo(_obj, _info):
-            did_resolve["foo"] = True
-            yield {"foo": "FooValue"}
-
-        async def subscribe_bar(_obj, _info):  # pragma: no cover
-            did_resolve["bar"] = True
-            yield {"bar": "BarValue"}
-
+    def requires_exactly_one_collected_root_field_before_subscribing():
         schema = GraphQLSchema(
             query=DummyQueryType,
             subscription=GraphQLObjectType(
                 "Subscription",
                 {
-                    "foo": GraphQLField(GraphQLString, subscribe=subscribe_foo),
-                    "bar": GraphQLField(GraphQLString, subscribe=subscribe_bar),
+                    "foo": GraphQLField(GraphQLString),
+                    "bar": GraphQLField(GraphQLString),
                 },
             ),
         )
+        subscribed = []
 
-        subscription = subscribe(schema, parse("subscription { foo bar }"))
-        assert isinstance(subscription, AsyncIterator)
+        for selection in (
+            "{}",
+            "{ foo bar }",
+            "{ foo other: foo }",
+            "{ foo @skip(if: true) }",
+        ):
+            result = subscribe(
+                schema,
+                parse(f"subscription {selection}"),
+                subscribe_field_resolver=lambda *_args: subscribed.append(1),
+            )
+            assert result == (
+                None,
+                [
+                    {
+                        "message": "Subscription must select"
+                        " exactly one top level field.",
+                        "locations": [(1, 14)],
+                    }
+                ],
+            )
 
-        assert await anext(subscription) == (
-            {"foo": "FooValue", "bar": None},
-            None,
-        )
-
-        assert did_resolve == {"foo": True, "bar": False}
-
-        await subscription.aclose()  # type: ignore
+        assert subscribed == []
 
     async def resolves_to_an_error_if_schema_does_not_support_subscriptions():
         schema = GraphQLSchema(query=DummyQueryType)
@@ -583,6 +588,49 @@ def describe_subscription_publish_phase():
 
         assert await payload1 == (expected_payload, None)
         assert await payload2 == (expected_payload, None)
+
+    async def does_not_keep_collected_subfields_of_past_events():
+        async def important_emails():
+            for number in range(3):
+                yield {
+                    "importantEmail": {
+                        "email": {"from": "yuzhi@graphql.org", "subject": str(number)},
+                        "inbox": {"emails": []},
+                    }
+                }
+
+        document = parse(
+            "subscription { importantEmail { email { from subject } inbox { total } } }"
+        )
+        executor = Executor.build(email_schema, document)
+        assert isinstance(executor, Executor)
+        event_executors: list[Executor] = []
+
+        def execute_event(
+            event_executor: Executor,
+        ) -> AwaitableOrValue[ExecutionResult]:
+            event_executors.append(event_executor)
+            return execute_subscription_event(event_executor)
+
+        results = [
+            result
+            async for result in map_source_to_response_event(
+                executor, important_emails(), execute_event
+            )
+        ]
+
+        assert [result.errors for result in results] == [None] * 3
+        assert [
+            result.data["importantEmail"]["email"]["subject"]
+            for result in results
+            if result.data
+        ] == ["0", "1", "2"]
+        # Each event uses its own cache, with one entry per object type.
+        assert not executor._shared_state.relevant_sub_fields  # noqa: SLF001
+        assert [
+            len(event_executor._shared_state.relevant_sub_fields)  # noqa: SLF001
+            for event_executor in event_executors
+        ] == [3] * 3
 
     async def produces_a_payload_when_queried_fields_are_async():
         pubsub = SimplePubSub()

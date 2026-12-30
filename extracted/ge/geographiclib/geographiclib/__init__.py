@@ -1,12 +1,12 @@
 """geographiclib: geodesic routines from GeographicLib"""
 
 __version_info__ = (2,
-                    1,
+                    2,
                     0)
 """GeographicLib version as a tuple"""
 
-__version__ = "2.1"
+__version__ = "2.2"
 """GeographicLib version as a string"""
 
-__release_date__ = "2025-08-21"
+__release_date__ = "2026-12-29"
 """GeographicLib release date"""

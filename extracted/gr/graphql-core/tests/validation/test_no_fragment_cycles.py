@@ -71,6 +71,53 @@ def describe_validate_no_circular_fragment_spreads():
             ],
         )
 
+    def truncates_long_fragment_names_in_the_cycle():
+        a = "A" * 100
+        b = "B" * 100
+        assert_errors(
+            f"""
+            fragment {a}X on Dog {{
+              ...{b}X
+            }}
+            fragment {b}X on Dog {{
+              ...{a}X
+            }}
+            """,
+            [
+                {
+                    "message": f"Cannot spread fragment '{a}...' within itself"
+                    f" via '{b}...'.",
+                    "locations": [(3, 15), (6, 15)],
+                }
+            ],
+        )
+
+    def limits_the_cycle_path_and_keeps_the_closing_spread_location():
+        assert_errors(
+            """
+            fragment A on Dog { ...B }
+            fragment B on Dog { ...C }
+            fragment C on Dog { ...D }
+            fragment D on Dog { ...E }
+            fragment E on Dog { ...F }
+            fragment F on Dog { ...G }
+            fragment G on Dog { ...H }
+            fragment H on Dog { ...I }
+            fragment I on Dog { ...J }
+            fragment J on Dog { ...K }
+            fragment K on Dog { ...A }
+            """,
+            [
+                {
+                    "message": "Cannot spread fragment 'A' within itself"
+                    " via 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', ...",
+                    "locations": [
+                        (line, 33) for line in (2, 3, 4, 5, 6, 7, 8, 9, 10, 12)
+                    ],
+                }
+            ],
+        )
+
     def no_spreading_itself_directly():
         assert_errors(
             """
@@ -80,6 +127,22 @@ def describe_validate_no_circular_fragment_spreads():
                 {
                     "message": "Cannot spread fragment 'fragA' within itself.",
                     "locations": [(2, 37)],
+                }
+            ],
+        )
+
+    def checks_the_definition_a_spread_resolves_to_when_names_are_duplicated():
+        # checks the fragment definition a spread resolves to when names are
+        # duplicated
+        assert_errors(
+            """
+            fragment PetFields on Pet { name }
+            fragment PetFields on Pet { ...PetFields }
+            """,
+            [
+                {
+                    "message": "Cannot spread fragment 'PetFields' within itself.",
+                    "locations": [(3, 41)],
                 }
             ],
         )

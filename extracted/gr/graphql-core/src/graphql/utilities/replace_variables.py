@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from ..error import GraphQLError
 from ..language import (
     ConstValueNode,
     ListValueNode,
@@ -13,7 +14,7 @@ from ..language import (
     ValueNode,
     VariableNode,
 )
-from ..pyutils import Undefined
+from ..pyutils import Undefined, truncate_string
 from .value_to_literal import value_to_literal
 
 if TYPE_CHECKING:
@@ -99,12 +100,15 @@ def replace_variables(
             if default is not None:
                 return cast("ConstValueNode", default.literal)
 
-        return cast(
-            "ConstValueNode",
-            value_to_literal(
-                variable_value_source.value, variable_value_source.signature.type
-            ),
-        )
+        type_ = variable_value_source.signature.type
+        literal = value_to_literal(variable_value_source.value, type_)
+        if literal is None:
+            msg = (
+                f"Cannot convert variable '${truncate_string(var_name)}'"
+                f" to a literal of type '{type_}'."
+            )
+            raise GraphQLError(msg, value_node)
+        return literal
 
     if isinstance(value_node, ObjectValueNode):
         new_fields: list[ObjectFieldNode] = []
@@ -133,9 +137,14 @@ def replace_variables(
                 field.value, variable_values, fragment_variable_values
             )
             new_fields.append(
-                ObjectFieldNode(name=field.name, value=new_field_node_value)
+                ObjectFieldNode(
+                    name=field.name, value=new_field_node_value, loc=field.loc
+                )
             )
-        return cast("ConstValueNode", ObjectValueNode(fields=tuple(new_fields)))
+        return cast(
+            "ConstValueNode",
+            ObjectValueNode(fields=tuple(new_fields), loc=value_node.loc),
+        )
 
     if isinstance(value_node, ListValueNode):
         new_values: list[ConstValueNode] = []
@@ -144,6 +153,9 @@ def replace_variables(
                 value, variable_values, fragment_variable_values
             )
             new_values.append(new_item_node_value)
-        return cast("ConstValueNode", ListValueNode(values=tuple(new_values)))
+        return cast(
+            "ConstValueNode",
+            ListValueNode(values=tuple(new_values), loc=value_node.loc),
+        )
 
-    return cast("ConstValueNode", value_node)
+    return value_node  # type: ignore[return-value]

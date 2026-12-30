@@ -39,14 +39,6 @@ use crate::{
 use subfeature::Subfeature;
 use yamlpatch::{Op, Patch};
 
-pub(crate) struct TemplateInjection;
-
-audit_meta!(
-    TemplateInjection,
-    "template-injection",
-    "code injection via template expansion"
-);
-
 #[allow(clippy::unwrap_used)]
 static ACTION_INJECTION_SINKS: LazyLock<Vec<(RepositoryUsesPattern, Vec<&str>)>> =
     LazyLock::new(|| {
@@ -90,6 +82,8 @@ impl Capability {
         }
     }
 }
+
+pub(crate) struct TemplateInjection;
 
 impl TemplateInjection {
     fn action_injection_sinks(uses: &RepositoryUses) -> &[&'static str] {
@@ -612,6 +606,12 @@ impl TemplateInjection {
     }
 }
 
+audit_meta!(
+    TemplateInjection,
+    "template-injection",
+    "code injection via template expansion"
+);
+
 #[async_trait::async_trait]
 impl Audit for TemplateInjection {
     fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
@@ -655,7 +655,19 @@ mod tests {
             Some(Capability::Structured)
         ));
         assert!(matches!(
+            Capability::from_context("github.event.forkee.archive_url"),
+            Some(Capability::Structured)
+        ));
+        assert!(matches!(
             Capability::from_context("github.event.type.is_enabled"),
+            Some(Capability::Fixed)
+        ));
+        assert!(matches!(
+            Capability::from_context("github.event.forkee.created_at"),
+            Some(Capability::Fixed)
+        ));
+        assert!(matches!(
+            Capability::from_context("github.event.sender.starred_at"),
             Some(Capability::Fixed)
         ));
         assert!(matches!(

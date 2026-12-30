@@ -35,7 +35,7 @@ def cached(maxsize: int = 256) -> Callable[[Callable], Callable]:
 
 class CachedMethodDescriptor:
     def __init__(self, method: M, maxsize: int) -> None:
-        self._method = method
+        self._method: Any = method  # port-deviation: a method is a descriptor, which Callable does not express
         self._maxsize = maxsize
 
     def __get__(self, obj: Any, objtype: Optional[type] = None) -> F:
@@ -158,7 +158,7 @@ def callonce(f: Callable[[], Any]) -> Callable[[], Any]:
     @wraps(f)
     def _() -> Any:
         try:
-            retval, exc = f.__callonce_result__  # type: ignore[attr-defined]
+            retval, exc = f.__callonce_result__  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # port-deviation: an attribute added to the function
         except AttributeError:
             try:
                 retval = f()
@@ -166,7 +166,7 @@ def callonce(f: Callable[[], Any]) -> Callable[[], Any]:
             except Exception as e:
                 retval = None
                 exc = e
-            f.__callonce_result__ = retval, exc  # type: ignore[attr-defined]
+            f.__callonce_result__ = retval, exc  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # port-deviation: an attribute added to the function
 
         if exc is not None:
             raise exc

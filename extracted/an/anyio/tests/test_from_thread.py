@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import math
-import sys
 import threading
-import time
 from collections.abc import AsyncGenerator, Callable, Coroutine
 from concurrent import futures
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
@@ -45,8 +43,6 @@ from .conftest import asyncio_params, return_non_coro_awaitable
 if TYPE_CHECKING:
     from anyio.abc import TaskStatus
 
-if sys.version_info < (3, 11):
-    from exceptiongroup import ExceptionGroup
 
 T = TypeVar("T")
 
@@ -199,27 +195,17 @@ class TestRunAsyncFromThread:
         assert result == 7
 
     def test_run_sync_from_thread_pooling(self) -> None:
-        async def main() -> None:
-            thread_ids = set()
-            for _ in range(5):
-                thread_ids.add(await to_thread.run_sync(threading.get_ident))
+        async def main() -> threading.Thread:
+            threads = [
+                await to_thread.run_sync(threading.current_thread) for _ in range(5)
+            ]
+            assert all(thread is threads[0] for thread in threads)
+            assert threads[0] is not threading.current_thread()
+            return threads[0]
 
-            # Expects that all the work has been done in the same worker thread
-            assert len(thread_ids) == 1
-            assert thread_ids.pop() != threading.get_ident()
-            assert threading.active_count() == initial_count + 1
-
-        # The thread should not exist after the event loop has been closed
-        initial_count = threading.active_count()
-        run(main, backend="asyncio")
-
-        for _ in range(10):
-            if threading.active_count() == initial_count:
-                return
-
-            time.sleep(0.1)
-
-        pytest.fail("Worker thread did not exit within 1 second")
+        # The global pool reuses workers across independent event loops.
+        worker = run(main, backend="asyncio")
+        assert run(main, backend="asyncio") is worker
 
     async def test_run_async_from_thread_exception(self) -> None:
         with pytest.raises(TypeError) as exc:
@@ -356,16 +342,16 @@ class TestRunSyncFromThread:
 
 
 @pytest.mark.parametrize("close_during_schedule", [False, True])
-def test_run_sync_soon_closed_event_loop(close_during_schedule: bool) -> None:
+def test_try_run_sync_soon_closed_event_loop(close_during_schedule: bool) -> None:
     from anyio._backends._asyncio import AsyncIOBackend
 
     loop = asyncio.new_event_loop()
     callback = Mock()
     original_call_soon_threadsafe = loop.call_soon_threadsafe
 
-    def call_soon_threadsafe(*args: Any) -> None:
+    def call_soon_threadsafe(*args: Any, **kwargs: Any) -> None:
         loop.close()
-        original_call_soon_threadsafe(*args)
+        original_call_soon_threadsafe(*args, **kwargs)
 
     if close_during_schedule:
         loop.call_soon_threadsafe = Mock(  # type: ignore[method-assign]
@@ -376,7 +362,7 @@ def test_run_sync_soon_closed_event_loop(close_during_schedule: bool) -> None:
 
     try:
         with pytest.raises(RunFinishedError):
-            AsyncIOBackend.run_sync_soon(callback, (), loop)
+            AsyncIOBackend.try_run_sync_soon(callback, (), loop)
     finally:
         loop.close()
 
@@ -968,6 +954,21 @@ class TestBlockingPortal:
         with start_blocking_portal(anyio_backend_name, anyio_backend_options) as portal:
             with pytest.raises(RuntimeError, match="Task exited"):
                 portal.start_task(taskfunc)
+
+    def test_start_started_twice(
+        self, anyio_backend_name: str, anyio_backend_options: dict[str, Any]
+    ) -> None:
+        async def taskfunc(*, task_status: TaskStatus[int]) -> None:
+            task_status.started(1)
+            task_status.started(2)
+
+        with start_blocking_portal(anyio_backend_name, anyio_backend_options) as portal:
+            future, value = portal.start_task(taskfunc)
+            assert value == 1
+            with pytest.raises(
+                RuntimeError, match="called 'started' twice on the same task status"
+            ):
+                future.result()
 
     def test_start_with_name(
         self, anyio_backend_name: str, anyio_backend_options: dict[str, Any]

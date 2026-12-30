@@ -17,23 +17,29 @@ from ..pyutils import (
     inspect,
     is_iterable,
 )
+from ..pyutils.suggestion_budget import NO_SUGGESTIONS
 from ..type import (
     GraphQLArgument,
+    GraphQLEnumType,
     GraphQLInputField,
     GraphQLInputType,
     assert_leaf_type,
     is_input_object_type,
+    is_leaf_type,
     is_list_type,
     is_non_null_type,
     is_required_input_field,
 )
+from ..type.definition import coerce_enum_input
 from .replace_variables import replace_variables
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..execution.get_variable_signature import GraphQLVariableSignature
     from ..execution.values import FragmentVariableValues, VariableValues
     from ..language import ConstValueNode
-    from ..type import GraphQLDefaultInput
+    from ..type import GraphQLDefaultInput, GraphQLLeafType
 
 __all__ = ["coerce_default_value", "coerce_input_literal", "coerce_input_value"]
 
@@ -90,6 +96,23 @@ def coerce_input_value(input_value: Any, type_: GraphQLInputType) -> Any:
             return [coerced_item]
         coerced_list: list[Any] = []
         append_item = coerced_list.append
+        nullable_type = item_type.of_type if is_non_null_type(item_type) else item_type
+        if is_leaf_type(nullable_type):
+            # Look up the method for leaf values only once per list.
+            coerce_item = get_leaf_coercer(nullable_type)
+            null_item = None if nullable_type is item_type else Undefined
+            for item_value in input_value:
+                if item_value is None or item_value is Undefined:
+                    coerced_item = null_item
+                else:
+                    try:
+                        coerced_item = coerce_item(item_value)
+                    except Exception:  # noqa: BLE001
+                        return Undefined  # Invalid: intentionally return no value.
+                if coerced_item is Undefined:
+                    return Undefined  # Invalid: intentionally return no value.
+                append_item(coerced_item)
+            return coerced_list
         for item_value in input_value:
             coerced_item = coerce_input_value(item_value, item_type)
             if coerced_item is Undefined:
@@ -103,12 +126,9 @@ def coerce_input_value(input_value: Any, type_: GraphQLInputType) -> Any:
 
         coerced_dict: dict[str, Any] = {}
         fields = type_.fields
-        defined_field_count = 0
+        provided_field_count = 0
         for field_name, field_value in input_value.items():
-            if field_value is Undefined:
-                continue
-            defined_field_count += 1
-            if field_name not in fields:
+            if field_name not in fields and field_value is not Undefined:
                 return Undefined  # Invalid: intentionally return no value.
         for field_name, field in fields.items():
             field_value = input_value.get(field_name, Undefined)
@@ -120,6 +140,7 @@ def coerce_input_value(input_value: Any, type_: GraphQLInputType) -> Any:
                     # Use out name as name if it exists (extension of GraphQL.js).
                     coerced_dict[field.out_name or field_name] = coerced_default_value
             else:
+                provided_field_count += 1
                 coerced_field = coerce_input_value(field_value, field.type)
                 if coerced_field is Undefined:
                     return Undefined  # Invalid: intentionally return no value.
@@ -127,7 +148,7 @@ def coerce_input_value(input_value: Any, type_: GraphQLInputType) -> Any:
 
         if type_.is_one_of:
             keys = list(coerced_dict)
-            if defined_field_count != 1 or len(keys) != 1:
+            if provided_field_count != 1 or len(keys) != 1:
                 # Invalid: intentionally return no value.
                 return Undefined
             if coerced_dict[keys[0]] is None:
@@ -138,10 +159,25 @@ def coerce_input_value(input_value: Any, type_: GraphQLInputType) -> Any:
 
     leaf_type = assert_leaf_type(type_)
     try:
+        # This helper discards coercion errors, so skip their enum suggestions.
+        if isinstance(leaf_type, GraphQLEnumType):
+            return coerce_enum_input(
+                leaf_type.coerce_input_value, input_value, False, NO_SUGGESTIONS
+            )
         return leaf_type.coerce_input_value(input_value)
     except Exception:  # noqa: BLE001
         # Invalid: ignore error and intentionally return no value.
         return Undefined
+
+
+def get_leaf_coercer(leaf_type: GraphQLLeafType) -> Callable[[Any], Any]:
+    """Get a function coercing values of a leaf type when errors are discarded."""
+    coercer: Callable[..., Any] = leaf_type.coerce_input_value
+    if not isinstance(leaf_type, GraphQLEnumType):
+        return coercer
+    if getattr(coercer, "__func__", None) is GraphQLEnumType.coerce_input_value:
+        return lambda value: coercer(value, True)
+    return lambda value: coerce_enum_input(coercer, value, False, NO_SUGGESTIONS)
 
 
 def coerce_input_literal(
@@ -224,14 +260,10 @@ def coerce_input_literal(
     if is_non_null_type(type_):
         if isinstance(value_node, NullValueNode):
             return Undefined  # Invalid: intentionally return no value.
-        return coerce_input_literal(
-            value_node,
-            type_.of_type,
-            variable_values,
-            fragment_variable_values,
-        )
-
-    if isinstance(value_node, NullValueNode):
+        # Unlike GraphQL.js, we unwrap the type in place instead of recursing,
+        # because function calls are costly in Python.
+        type_ = type_.of_type
+    elif isinstance(value_node, NullValueNode):
         return None  # Explicitly return the value null.
 
     if is_list_type(type_):
@@ -321,8 +353,9 @@ def coerce_input_literal(
         return type_.out_type(coerced_dict)
 
     leaf_type = assert_leaf_type(type_)
+    coerce: Any = leaf_type.coerce_input_literal
     try:
-        if leaf_type.coerce_input_literal is not None:
+        if coerce is not None:
             # A bare variable was handled above, so only list and object literals
             # can still contain variables; other literals are already constant.
             const_node = (
@@ -330,7 +363,9 @@ def coerce_input_literal(
                 if isinstance(value_node, (ListValueNode, ObjectValueNode))
                 else cast("ConstValueNode", value_node)
             )
-            return leaf_type.coerce_input_literal(const_node)
+            if isinstance(leaf_type, GraphQLEnumType):
+                return coerce_enum_input(coerce, const_node, False, NO_SUGGESTIONS)
+            return coerce(const_node)
         return leaf_type.parse_literal(
             value_node, variable_values.coerced if variable_values else None
         )

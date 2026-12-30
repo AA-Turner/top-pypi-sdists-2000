@@ -25,7 +25,7 @@ from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.routing import Route
 
-from sse_starlette.sse import AppStatus, EventSourceResponse
+from sse_starlette.sse import AppStatus, EventSourceResponse, SendTimeoutError
 
 FINAL = {"type": "http.response.body", "body": b"", "more_body": False}
 SCOPE = {"type": "http", "method": "GET", "headers": []}
@@ -89,6 +89,40 @@ async def test_normalCompletion_whenStreamEnds_thenClosingBodySentOnce():
 
     assert sent[-1] == FINAL
     assert _closing_messages(sent) == [FINAL]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("items", [[], [{"data": "last"}]])
+async def test_normalCompletion_whenClosingSendStalls_thenRaisesSendTimeoutErrorAndSkipsBackground(
+    items,
+):
+    sent = []
+    background_ran = False
+
+    async def send(message):
+        sent.append(message)
+        if message == FINAL:
+            await anyio.sleep_forever()
+
+    async def events():
+        for item in items:
+            yield item
+
+    async def background():
+        nonlocal background_ran
+        background_ran = True
+
+    response = EventSourceResponse(
+        events(), ping=0, send_timeout=0.1, background=BackgroundTask(background)
+    )
+    with anyio.fail_after(2):
+        with pytest.raises(SendTimeoutError):
+            await response(SCOPE, _blocking_receive, send)
+
+    assert sent[0]["type"] == "http.response.start"
+    assert len(sent) == len(items) + 2
+    assert _closing_messages(sent) == [FINAL]
+    assert not background_ran, "the response did not complete"
 
 
 @pytest.mark.anyio

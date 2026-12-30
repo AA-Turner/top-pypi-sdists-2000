@@ -4,17 +4,19 @@ from typing import TYPE_CHECKING, Any
 
 from graphql.language import parse
 from graphql.utilities import build_schema
+from graphql.validation import ASTValidationContext, ASTValidationRule
 from graphql.validation.validate import validate, validate_sdl
+from graphql.validation.validation_context import MAX_FRAGMENT_WORK
 
 if TYPE_CHECKING:
     from graphql.error import GraphQLError
     from graphql.type import GraphQLSchema
-    from graphql.validation import ASTValidationRule
 
 __all__ = [
     "assert_sdl_validation_errors",
     "assert_validation_errors",
     "test_schema",
+    "with_remaining_fragment_work",
 ]
 
 test_schema = build_schema(
@@ -109,6 +111,9 @@ test_schema = build_schema(
       stringListNonNullArgField(stringListNonNullArg: [String!]): String
       complexArgField(complexArg: ComplexInput): String
       oneOfArgField(oneOfArg: OneOfInput): String
+      nonNullOneOfArgField(nonNullOneOfArg: OneOfInput!): String
+      oneOfListArgField(oneOfListArg: [OneOfInput]): String
+      oneOfListNonNullArgField(oneOfListNonNullArg: [OneOfInput!]): String
       multipleReqs(req1: Int!, req2: Int!): String
       nonNullFieldWithDefault(arg: Int! = 0): String
       multipleOpts(opt1: Int = 0, opt2: Int = 0): String
@@ -133,6 +138,20 @@ test_schema = build_schema(
 )
 
 
+def with_remaining_fragment_work(units: int) -> type[ASTValidationRule]:
+    """Get a rule that leaves only the given units of the fragment work budget."""
+
+    class SpendingRule(ASTValidationRule):
+        def __init__(self, context: ASTValidationContext) -> None:
+            super().__init__(context)
+            items = range(MAX_FRAGMENT_WORK - units)
+            # The first scan is free.
+            context.spend_fragment_work(items)
+            context.spend_fragment_work(items)
+
+    return SpendingRule
+
+
 def assert_validation_errors(
     rule: type[ASTValidationRule],
     query_str: str,
@@ -151,8 +170,9 @@ def assert_sdl_validation_errors(
     sdl_str: str,
     errors: list[GraphQLError | dict[str, Any]],
     schema: GraphQLSchema | None = None,
+    hide_suggestions: bool = False,
 ) -> list[GraphQLError]:
     doc = parse(sdl_str)
-    returned_errors = validate_sdl(doc, schema, [rule])
+    returned_errors = validate_sdl(doc, schema, [rule], hide_suggestions)
     assert returned_errors == errors
     return returned_errors

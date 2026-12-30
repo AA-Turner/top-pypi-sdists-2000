@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-jsonschema
-Version: 4.26.0.20261224
+Version: 4.26.0.20261230
 Summary: Typing stubs for jsonschema
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -35,7 +35,7 @@ This package was tested with the following type checkers:
 * [mypy](https://www.mypy-lang.org/) 2.5.0
 * [pyrefly](https://pyrefly.org/) 1.5.3
 * [pyright](https://microsoft.github.io/pyright/) 1.1.414
-* [ty](https://docs.astral.sh/ty/) 1.4.0
+* [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`a911d262bac0e220658253a12a74e4a6712b1d82`](https://github.com/python/typeshed/commit/a911d262bac0e220658253a12a74e4a6712b1d82).
+[`0beb824c9ed3f62ff2305207ab9c15cf9cb47af7`](https://github.com/python/typeshed/commit/0beb824c9ed3f62ff2305207ab9c15cf9cb47af7).

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import warnings
-from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, cast
+from operator import attrgetter
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from ...error import GraphQLError
 from ...language import (
@@ -35,17 +36,18 @@ from ...type import (
     GraphQLNamedType,
     GraphQLOutputType,
     get_named_type,
-    is_interface_type,
+    is_composite_type,
     is_leaf_type,
     is_list_type,
     is_non_null_type,
     is_object_type,
 )
 from ...utilities import type_from_ast
+from ..get_fragment_graph import get_fragment_graph
 from . import ValidationContext, ValidationRule
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from ...utilities.type_info import FragmentSignature
 
@@ -113,7 +115,11 @@ class OverlappingFieldsCanBeMergedRule(ValidationRule):
         fragment_signature = self.context.get_fragment_signature_by_name()(
             fragment_name
         )
-        self.fragment_scope = get_variable_scope(fragment_signature)
+        self.fragment_scope = (
+            get_fragment_scope(self.rule_context, fragment_signature)
+            if fragment_signature and fragment_signature.variable_definitions
+            else None
+        )
 
     def leave_fragment_definition(self, *_args: Any) -> None:
         """Called when leaving a fragment definition node.
@@ -173,6 +179,7 @@ class FieldDetails:
         "definition",
         "info",
         "is_simple_leaf",
+        "name",
         "node",
         "parent_type",
         "stream_directive",
@@ -184,12 +191,14 @@ class FieldDetails:
         self,
         parent_type: GraphQLNamedType | None,
         node: FieldNode,
+        name: str,
         definition: GraphQLField | None,
         is_simple_leaf: bool,
         stream_directive: DirectiveNode | None,
     ) -> None:
         self.parent_type = parent_type
         self.node = node
+        self.name = name
         self.definition = definition
         self.info = None
         self.is_simple_leaf = is_simple_leaf
@@ -204,128 +213,152 @@ class FieldInfo:
         "comparisons",
         "named_type",
         "stream_arguments",
+        "stream_comparisons",
         "type_string",
     )
 
     def __init__(
         self,
         named_type: GraphQLNamedType | None,
-        arguments: ArgumentInfo | None,
-        stream_arguments: ArgumentInfo | None,
+        arguments: ArgumentNodes | None,
+        stream_arguments: ArgumentNodes | None,
     ) -> None:
-        self.comparisons: dict[FieldInfo, FieldComparison] = {}
+        # The source comparisons with other fields, made when they are needed first.
+        self.comparisons: dict[FieldInfo, ArgumentComparison] = {}
+        self.stream_comparisons: dict[FieldInfo, ArgumentComparison] = {}
         self.named_type = named_type
         self.arguments = arguments
         self.stream_arguments = stream_arguments
         self.type_string: str | None = None
 
 
-class FieldComparison:
-    """The source comparisons of a field pair, made when they are needed first."""
-
-    __slots__ = "arguments", "same_name", "stream_arguments"
-
-    same_name: bool | None
-    arguments: ArgumentComparison | None
-    stream_arguments: ArgumentComparison | None
-
-    def __init__(self) -> None:
-        self.same_name = None
-        self.arguments = None
-        self.stream_arguments = None
-
-
 class ArgumentComparison(NamedTuple):
     """The result of comparing the source arguments of a field pair."""
 
     same_structure: bool
-    values_with_variables: list[ValueInfo]
+    values_with_variables: Sequence[ValueInfo] = ()
 
 
-FieldDetailsList: TypeAlias = list[FieldDetails]
-GroupedFieldSet: TypeAlias = dict[str, FieldDetailsList]
+# Most comparisons find no variables, so they can share the same results.
+SAME_ARGUMENTS = ArgumentComparison(True)
+DIFFERENT_ARGUMENTS = ArgumentComparison(False)
 
 
-class OverlappingFields(NamedTuple):
-    """The fields of two collections that have the same response name."""
+T = TypeVar("T")
 
-    response_name: str
-    field_details_list1: FieldDetailsList
-    field_details_list2: FieldDetailsList
+
+class SelectionGroups(dict[str, list[T]]):
+    """Selections of the same kind, grouped by name in the order of their occurrence.
+
+    The groups with the same name in other selection groups are cached here by the id of
+    the other selection groups, which are kept alive for the duration of the validation.
+    If there is only one group here, only the fact that the cost has been charged is
+    stored, since looking up the matching group again is cheaper than storing it.
+    """
+
+    __slots__ = ("overlaps",)
+
+    overlaps: dict[int, Sequence[OverlappingGroup[T]] | None]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.overlaps = {}
+
+    def add(self, name: str, selection: T) -> None:
+        """Add a selection to the group with the given name."""
+        group = self.get(name)
+        if group is None:
+            self[name] = [selection]
+        else:
+            group.append(selection)
+
+
+# The selections with the same name in two selection groups.
+OverlappingGroup: TypeAlias = tuple[str, list[T], list[T]]
 
 
 class VariableScope:
-    """The variable scope of a fragment use.
+    """A fragment in the variable scope of its use.
 
-    Equivalent spreads share a scope. The signature identifies declarations;
+    Equivalent spreads share a scope. The definitions identify declarations;
     object identity distinguishes scopes with different fragment arguments.
+    All spreads of a fragment without parameters share the same object.
     """
 
-    __slots__ = ("signature",)
+    __slots__ = "definition", "variable_definitions"
 
     def __init__(self, signature: FragmentSignature) -> None:
-        self.signature = signature
+        self.definition, self.variable_definitions = signature
 
 
 class FragmentSpread:
-    """A fragment spread with its fragment definition and variable scope."""
+    """One written spread, with the same argument representation used for a field."""
 
-    __slots__ = "definition", "node", "scope"
+    __slots__ = "arguments", "comparisons", "info", "node", "signature"
+
+    info: FragmentSpreadInfo | None
 
     def __init__(
         self,
         node: FragmentSpreadNode,
-        scope: VariableScope | None,
-        definition: FragmentDefinitionNode | None,
+        signature: FragmentSignature,
+        arguments: ArgumentNodes | None,
     ) -> None:
         self.node = node
+        self.signature = signature
+        self.arguments = arguments
+        self.comparisons: dict[FragmentSpread, ArgumentComparison] = {}
+        self.info = None
+
+
+class ScopedSelections:
+    """The fields and fragments of a selection set in a variable scope."""
+
+    __slots__ = "fields", "scope", "scoped_fragments", "spreads_by_name"
+
+    def __init__(
+        self,
+        scope: VariableScope | None,
+        fields: SelectionGroups[FieldDetails],
+        scoped_fragments: list[VariableScope],
+        spreads_by_name: SelectionGroups[FragmentSpread],
+    ) -> None:
         self.scope = scope
-        self.definition = definition
+        self.fields = fields
+        self.scoped_fragments = scoped_fragments
+        self.spreads_by_name = spreads_by_name
 
 
 class CollectFieldsResult:
     """The fields and fragment spreads collected from a selection set."""
 
-    __slots__ = "by_scope", "grouped_field_set", "overlapping_fields", "spreads"
+    __slots__ = "by_scope", "grouped_field_set", "spreads", "spreads_by_name"
 
-    by_scope: dict[VariableScope | None, list[FragmentSpread]] | None
-    overlapping_fields: dict[CollectFieldsResult, list[OverlappingFields]] | None
+    grouped_field_set: SelectionGroups[FieldDetails]
+    spreads: list[FragmentSpread]
+    spreads_by_name: SelectionGroups[FragmentSpread]
+    by_scope: dict[VariableScope | None, ScopedSelections]
 
-    def __init__(
-        self,
-        grouped_field_set: GroupedFieldSet,
-        spreads: list[FragmentSpreadNode],
-    ) -> None:
-        self.grouped_field_set = grouped_field_set
-        self.spreads = spreads
-        self.by_scope = None
-        self.overlapping_fields = None
+    def __init__(self) -> None:
+        self.grouped_field_set = SelectionGroups()
+        self.spreads = []
+        self.spreads_by_name = SelectionGroups()
+        self.by_scope = {}
 
 
-ArgumentNodes: TypeAlias = "Sequence[ArgumentNode] | Sequence[FragmentArgumentNode]"
-
-
-class ArgumentInfo(NamedTuple):
-    """Argument nodes together with their values by name."""
-
-    nodes: ArgumentNodes
-    values: dict[str, ValueNode]
+ArgumentNodes: TypeAlias = "Sequence[ArgumentNode | FragmentArgumentNode]"
 
 
 class FragmentSpreadInfo:
     """The prepared source of equivalent fragment spreads."""
 
-    __slots__ = "by_scope", "signature", "values"
+    __slots__ = "by_scope", "values"
 
-    def __init__(
-        self, signature: FragmentSignature | None, values: list[ValueInfo]
-    ) -> None:
-        self.signature = signature
+    def __init__(self, values: list[ValueInfo]) -> None:
         self.values = values
         # Cache the resulting fragment scope by the arguments' enclosing scope.
-        # A None key means no local references; a None value means the target fragment
-        # declares no variables.
-        self.by_scope: dict[VariableScope | None, VariableScope | None] = {}
+        # The None key represents arguments without local references.
+        self.by_scope: dict[VariableScope | None, VariableScope] = {}
 
 
 class RuleContext:
@@ -333,93 +366,77 @@ class RuleContext:
 
     __slots__ = (
         "cached_collect_fields_results",
-        "compared_fields_and_fragment_pairs",
         "compared_fragment_pairs",
+        "compared_selections_and_fragment_pairs",
         "fragment_spread_info_by_key",
-        "fragment_spread_info_by_node",
+        "is_group_of_compatible_simple_fields",
+        "is_group_of_simple_spreads",
+        "names",
         "remaining_complexity_budget",
+        "reported_spread_pairs",
+        "scope_by_fragment_name",
         "value_info_by_node",
     )
 
     def __init__(self) -> None:
-        # A memoization for when fields and a fragment or two fragments are compared
-        # "between" each other for conflicts. Comparisons may be made many times, so
-        # memoizing this can dramatically improve the performance of this validator.
-        self.compared_fields_and_fragment_pairs: dict[
-            VariableScope | None, dict[VariableScope | None, OrderedPairSet]
-        ] = {}
-        self.compared_fragment_pairs: dict[
-            VariableScope | None, dict[VariableScope | None, PairSet]
-        ] = {}
+        # Record which selection sets have been compared with which fragments in their
+        # respective scopes.
+        self.compared_selections_and_fragment_pairs = OrderedPairSet()
+        # Record pairs of scoped fragments already compared, in either order.
+        self.compared_fragment_pairs = PairSet()
+        # Record pairs of written spreads that have already been reported.
+        self.reported_spread_pairs = PairSet()
 
-        # A cache for the "field map" and list of fragment spreads found in any given
-        # selection set.
+        # Reuse the fields and spreads collected for a selection set under a given
+        # parent type. The parent type determines the field definitions.
         self.cached_collect_fields_results: dict[
             GraphQLNamedType | None,
             RefMap[SelectionSetNode, CollectFieldsResult],
         ] = {}
 
+        # Reuse each value node's structural comparison key and the names of the
+        # variables it references across argument comparisons.
         self.value_info_by_node: RefMap[ValueNode, ValueInfo] = RefMap()
 
-        self.fragment_spread_info_by_node: RefMap[
-            FragmentSpreadNode, FragmentSpreadInfo
-        ] = RefMap()
+        # For spreads of the same fragment, reuse the variable references and scope
+        # cache when all supplied arguments match.
         self.fragment_spread_info_by_key: dict[str, FragmentSpreadInfo] = {}
+
+        # Check each group once, even when several groups overlap it.
+        self.is_group_of_compatible_simple_fields: RefMap[list[FieldDetails], bool] = (
+            RefMap()
+        )
+        self.is_group_of_simple_spreads: RefMap[list[FragmentSpread], bool] = RefMap()
+
+        # One scope per fragment for the definition of a fragment with parameters,
+        # or for all spreads of a fragment without parameters.
+        self.scope_by_fragment_name: dict[str, VariableScope] = {}
+
+        # Use the same object for equal names, so that comparing them again and again
+        # does not depend on their length.
+        self.names: dict[str, str] = {}
 
         self.remaining_complexity_budget = get_complexity_budget()
 
 
-# Algorithm:
+# This rule's "collect_fields" groups fields by response name, including fields from
+# inline fragments. The executor's "collect_fields" expands named fragments too. Here we
+# record their spreads separately so we can check each fragment for internal conflicts
+# just once.
 #
-# Conflicts occur when two fields exist in a query which will produce the same
-# response name, but represent differing values, thus creating a conflict.
-# The algorithm below finds all conflicts via making a series of comparisons
-# between fields. In order to compare as few fields as possible, this makes
-# a series of comparisons "within" sets of fields and "between" sets of fields.
+# Within one selection set, there are three kinds of pairs to compare.
 #
-# Given any selection set, a collection produces both a set of fields by
-# also including all inline fragments, as well as a list of fragments
-# referenced by fragment spreads.
+# - Two collected fields ("collect_conflicts_within").
+# - A collected field and a named fragment
+#   ("collect_conflicts_between_selections_and_fragment").
+# - Two named fragments ("collect_conflicts_between_fragments").
 #
-# A) Each selection set represented in the document first compares "within" its
-# collected set of fields, finding any conflicts between every pair of
-# overlapping fields.
-# Note: This is the *only time* that the fields "within" a set are compared
-# to each other. After this only fields "between" sets are compared.
+# Each spread's arguments determine the fragment's variable scope. We also compare the
+# arguments of spreads of the same fragment where they occur so we can report each
+# conflicting pair.
 #
-# B) Also, if any fragment is referenced in a selection set, then a
-# comparison is made "between" the original set of fields and the
-# referenced fragment.
-#
-# C) Also, if multiple fragments are referenced, then comparisons
-# are made "between" each referenced fragment.
-#
-# D) When comparing "between" a set of fields and a referenced fragment, first
-# a comparison is made between each field in the original set of fields and
-# each field in the referenced set of fields.
-#
-# E) Also, if any fragment is referenced in the referenced selection set,
-# then a comparison is made "between" the original set of fields and the
-# referenced fragment (recursively referring to step D).
-#
-# F) When comparing "between" two fragments, first a comparison is made between
-# each field in the first referenced set of fields and each field in the the
-# second referenced set of fields.
-#
-# G) Also, any fragments referenced by the first must be compared to the
-# second, and any fragments referenced by the second must be compared to the
-# first (recursively referring to step F).
-#
-# H) When comparing two fields, if both have selection sets, then a comparison
-# is made "between" both selection sets, first comparing the set of fields in
-# the first selection set with the set of fields in the second.
-#
-# I) Also, if any fragment is referenced in either selection set, then a
-# comparison is made "between" the other set of fields and the
-# referenced fragment.
-#
-# J) Also, if two fragments are referenced in both selection sets, then a
-# comparison is made "between" the two fragments.
+# If two fields with the same response name both have selection sets, "find_conflict"
+# calls "find_conflicts_between_sub_selection_sets".
 
 
 def find_conflicts_within_selection_set(
@@ -429,11 +446,9 @@ def find_conflicts_within_selection_set(
     selection_set: SelectionSetNode,
     scope: VariableScope | None,
 ) -> list[Conflict]:
-    """Find conflicts within selection set.
+    """Find all conflicts within one selection set.
 
-    Find all conflicts found "within" a selection set, including those found via
-    spreading in fragments. Inline-fragment selection sets are included in their
-    enclosing collection.
+    This includes the conflicts found via spreading in fragments.
     """
     conflicts: list[Conflict] = []
 
@@ -441,8 +456,6 @@ def find_conflicts_within_selection_set(
         validation_context, rule_context, parent_type, selection_set
     )
 
-    # (A) Find all conflicts "within" the fields of this selection set.
-    # Note: this is the *only place* `collect_conflicts_within` is called.
     collect_conflicts_within(
         validation_context,
         rule_context,
@@ -454,123 +467,88 @@ def find_conflicts_within_selection_set(
     # Prepare fragment uses only for comparisons with fields or another spread.
     spreads = collect_fields_result.spreads
     if spreads and (collect_fields_result.grouped_field_set or len(spreads) > 1):
-        fragment_spreads = get_fragment_spreads(
-            validation_context, rule_context, collect_fields_result, scope
-        )
-        # (B) Then collect conflicts between these fields and those represented by each
-        # spread found.
-        for i, fragment_spread in enumerate(fragment_spreads):
-            collect_conflicts_between_fields_and_fragment(
+        selections = get_scoped_selections(rule_context, collect_fields_result, scope)
+        for _name, first, second in pairs_within(
+            rule_context, selections.spreads_by_name, has_only_simple_spreads
+        ):
+            collect_spread_conflict(
+                validation_context, rule_context, first, scope, second, scope
+            )
+        scoped_fragments = selections.scoped_fragments
+        for i, fragment in enumerate(scoped_fragments, 1):
+            collect_conflicts_between_selections_and_fragment(
                 validation_context,
                 rule_context,
                 conflicts,
                 False,
-                collect_fields_result,
-                scope,
-                fragment_spread,
+                selections,
+                fragment,
             )
-            # (C) Then compare this fragment with all other fragments found in this
-            # selection set to collect conflicts within fragments spread together.
-            # This compares each item in the list of fragment spreads to every other
-            # item in that same list (except for itself).
-            for other_fragment_spread in fragment_spreads[i + 1 :]:
+            # Each pair of fragments only needs to be compared once.
+            for other_fragment in scoped_fragments[i:]:
                 collect_conflicts_between_fragments(
                     validation_context,
                     rule_context,
                     conflicts,
                     False,
-                    fragment_spread,
-                    other_fragment_spread,
+                    fragment,
+                    other_fragment,
                 )
 
     return conflicts
 
 
-def collect_conflicts_between_fields_and_fragment(
+def collect_conflicts_between_selections_and_fragment(
     validation_context: ValidationContext,
     rule_context: RuleContext,
     conflicts: list[Conflict],
     are_mutually_exclusive: bool,
-    collect_fields_result: CollectFieldsResult,
-    scope: VariableScope | None,
-    fragment_spread: FragmentSpread,
+    selections: ScopedSelections,
+    fragment: VariableScope,
 ) -> None:
-    """Collect conflicts between fields and fragment.
+    """Compare the original selections with those collected from this fragment.
 
-    Collect all conflicts found between a set of fields and a fragment reference
-    including via spreading in any nested fragments.
+    As we follow nested spreads, keep the original selections fixed.
     """
-    # Callers can enumerate more field-map/fragment pairs than document nodes.
+    # There can be more pairs of selection sets and fragments than document nodes.
     # Count attempts even when an empty collection or the pair cache skips them.
     spend_complexity_budget(rule_context, 1)
 
-    if not collect_fields_result.grouped_field_set:
-        return
-
-    # Fields and fragments can each be compared in different variable scopes.
-    # Keep a separate pair history for each pair of scopes.
-    fragment = fragment_spread.definition
-    by_fragment_scope = rule_context.compared_fields_and_fragment_pairs.get(scope)
-    if by_fragment_scope is None:
-        by_fragment_scope = {}
-        rule_context.compared_fields_and_fragment_pairs[scope] = by_fragment_scope
-    compared_pairs = by_fragment_scope.get(fragment_spread.scope)
-    if compared_pairs is None:
-        compared_pairs = OrderedPairSet()
-        by_fragment_scope[fragment_spread.scope] = compared_pairs
-
-    # Memoize so the fields and fragments are not compared for conflicts more
-    # than once.
-    if compared_pairs.has(collect_fields_result, fragment, are_mutually_exclusive):
-        return
-    compared_pairs.add(collect_fields_result, fragment, are_mutually_exclusive)
-
-    if not fragment:
-        return
-
-    collect_fields_result2 = collect_fragment_fields(
-        validation_context,
-        rule_context,
-        fragment,
-    )
-    referenced_fragment_spreads = get_fragment_spreads(
-        validation_context,
-        rule_context,
-        collect_fields_result2,
-        fragment_spread.scope,
-    )
-
-    # Do not compare a selection set to itself in the same variable scope.
-    if (
-        collect_fields_result is collect_fields_result2
-        and scope is fragment_spread.scope
+    if not selections.fields and (
+        are_mutually_exclusive or not selections.spreads_by_name
     ):
         return
 
-    # (D) First collect any conflicts between the provided collection of fields and the
-    # collection of fields represented by the given fragment.
+    compared_pairs = rule_context.compared_selections_and_fragment_pairs
+    if compared_pairs.has(selections, fragment, are_mutually_exclusive):
+        return
+    compared_pairs.add(selections, fragment, are_mutually_exclusive)
+
+    fragment_selections = collect_fragment_selections(
+        validation_context, rule_context, fragment
+    )
+
+    # Do not compare a selection set to itself in the same variable scope.
+    if selections is fragment_selections:
+        return
+
     collect_conflicts_between(
         validation_context,
         rule_context,
         conflicts,
         are_mutually_exclusive,
-        collect_fields_result,
-        scope,
-        collect_fields_result2,
-        fragment_spread.scope,
+        selections,
+        fragment_selections,
     )
 
-    # (E) Then collect any conflicts between the provided collection of fields and any
-    # fragment spreads found in the given fragment.
-    for referenced_fragment_spread in referenced_fragment_spreads:
-        collect_conflicts_between_fields_and_fragment(
+    for referenced_fragment in fragment_selections.scoped_fragments:
+        collect_conflicts_between_selections_and_fragment(
             validation_context,
             rule_context,
             conflicts,
             are_mutually_exclusive,
-            collect_fields_result,
-            scope,
-            referenced_fragment_spread,
+            selections,
+            referenced_fragment,
         )
 
 
@@ -579,124 +557,62 @@ def collect_conflicts_between_fragments(
     rule_context: RuleContext,
     conflicts: list[Conflict],
     are_mutually_exclusive: bool,
-    fragment_spread1: FragmentSpread,
-    fragment_spread2: FragmentSpread,
+    first_fragment: VariableScope,
+    second_fragment: VariableScope,
 ) -> None:
-    """Collect conflicts between fragments.
+    """Compare the selections collected from two fragments.
 
-    Collect all conflicts found between two fragments, including via spreading in any
-    nested fragments.
+    Then follow any nested spreads in either fragment.
     """
-    fragment1 = fragment_spread1.definition
-    fragment2 = fragment_spread2.definition
-    scope1 = fragment_spread1.scope
-    scope2 = fragment_spread2.scope
     # Count attempted fragment pairs, including identity and cache hits.
     spend_complexity_budget(rule_context, 2)
 
-    # No need to compare a fragment to itself.
-    if fragment1 is fragment2 and scope1 is scope2:
+    # We already compared the arguments where these spreads occur.
+    if first_fragment.definition is second_fragment.definition:
         return
-
-    # Scope pairs share a comparison history indexed by fragment definitions.
-    all_compared_pairs = rule_context.compared_fragment_pairs
-    by_scope = all_compared_pairs.get(scope1)
-    compared_fragment_pairs = None if by_scope is None else by_scope.get(scope2)
-    if compared_fragment_pairs is None:
-        other_by_scope = all_compared_pairs.get(scope2)
-        if other_by_scope is not None:
-            compared_fragment_pairs = other_by_scope.get(scope1)
-    if compared_fragment_pairs is None:
-        if by_scope is None:
-            by_scope = all_compared_pairs[scope1] = {}
-        compared_fragment_pairs = by_scope[scope2] = PairSet()
-
-    if fragment1 is fragment2:
-        if compared_fragment_pairs.has(fragment1, fragment2, False):
-            return
-        compared_fragment_pairs.add(fragment1, fragment2, False)
-        description1 = get_fragment_spread_description(
-            rule_context, fragment_spread1.node
-        )
-        description2 = get_fragment_spread_description(
-            rule_context, fragment_spread2.node
-        )
-        validation_context.report_error(
-            GraphQLError(
-                f"Spreads '{maybe_abbreviate(fragment_spread1.node.name.value)}'"
-                f" conflict because {description1} and {description2}"
-                " have different fragment arguments.",
-                [fragment_spread1.node, fragment_spread2.node],
-            )
-        )
-        return
-
+    compared_fragment_pairs = rule_context.compared_fragment_pairs
     # Memoize so two fragments are not compared for conflicts more than once.
-    if compared_fragment_pairs.has(fragment1, fragment2, are_mutually_exclusive):
+    if compared_fragment_pairs.has(
+        first_fragment, second_fragment, are_mutually_exclusive
+    ):
         return
-    compared_fragment_pairs.add(fragment1, fragment2, are_mutually_exclusive)
+    compared_fragment_pairs.add(first_fragment, second_fragment, are_mutually_exclusive)
 
-    if not fragment1 or not fragment2:
-        return
-
-    collect_fields_result1 = collect_fragment_fields(
-        validation_context,
-        rule_context,
-        fragment1,
+    selections1 = collect_fragment_selections(
+        validation_context, rule_context, first_fragment
     )
-    referenced_fragment_spreads1 = get_fragment_spreads(
-        validation_context,
-        rule_context,
-        collect_fields_result1,
-        fragment_spread1.scope,
-    )
-    collect_fields_result2 = collect_fragment_fields(
-        validation_context,
-        rule_context,
-        fragment2,
-    )
-    referenced_fragment_spreads2 = get_fragment_spreads(
-        validation_context,
-        rule_context,
-        collect_fields_result2,
-        fragment_spread2.scope,
+    selections2 = collect_fragment_selections(
+        validation_context, rule_context, second_fragment
     )
 
-    # (F) First, collect all conflicts between these two collections of fields
-    # (not including any nested fragments)
     collect_conflicts_between(
         validation_context,
         rule_context,
         conflicts,
         are_mutually_exclusive,
-        collect_fields_result1,
-        fragment_spread1.scope,
-        collect_fields_result2,
-        fragment_spread2.scope,
+        selections1,
+        selections2,
     )
 
-    # (G) Then collect conflicts between the first fragment and any nested fragments
-    # spread in the second fragment.
-    for referenced_fragment_spread2 in referenced_fragment_spreads2:
+    # Follow spreads on both sides, keeping the other fragment fixed.
+    for referenced_fragment2 in selections2.scoped_fragments:
         collect_conflicts_between_fragments(
             validation_context,
             rule_context,
             conflicts,
             are_mutually_exclusive,
-            fragment_spread1,
-            referenced_fragment_spread2,
+            first_fragment,
+            referenced_fragment2,
         )
 
-    # (G) Then collect conflicts between the second fragment and any nested fragments
-    # spread in the first fragment.
-    for referenced_fragment_spread1 in referenced_fragment_spreads1:
+    for referenced_fragment1 in selections1.scoped_fragments:
         collect_conflicts_between_fragments(
             validation_context,
             rule_context,
             conflicts,
             are_mutually_exclusive,
-            referenced_fragment_spread1,
-            fragment_spread2,
+            referenced_fragment1,
+            second_fragment,
         )
 
 
@@ -711,91 +627,75 @@ def find_conflicts_between_sub_selection_sets(
     selection_set2: SelectionSetNode,
     scope2: VariableScope | None,
 ) -> list[Conflict]:
-    """Find conflicts between sub selection sets.
+    """Find conflicts between the selection sets of two overlapping fields.
 
-    Find all conflicts found between two selection sets, including those found via
-    spreading in fragments. Called when determining if conflicts exist between the
-    sub-fields of two overlapping fields.
+    The visitor checks for conflicts within each selection set::
+
+        user { name ...A }  # Compare name with fields in A.
+        user { name ...B }  # Compare name with fields in B.
+
+    To merge the two selections of user, this function checks for conflicts between
+    the sets. Each comparison takes one side from each set::
+
+        First set     Second set
+        name          name
+        name          fields in B
+        fields in A   name
+        fields in A   fields in B
     """
     conflicts: list[Conflict] = []
 
     collect_fields_result1 = collect_fields(
-        validation_context,
-        rule_context,
-        parent_type1,
-        selection_set1,
+        validation_context, rule_context, parent_type1, selection_set1
     )
-    fragment_spreads1 = get_fragment_spreads(
-        validation_context,
-        rule_context,
-        collect_fields_result1,
-        scope1,
-    )
+    selections1 = get_scoped_selections(rule_context, collect_fields_result1, scope1)
     collect_fields_result2 = collect_fields(
-        validation_context,
-        rule_context,
-        parent_type2,
-        selection_set2,
+        validation_context, rule_context, parent_type2, selection_set2
     )
-    fragment_spreads2 = get_fragment_spreads(
-        validation_context,
-        rule_context,
-        collect_fields_result2,
-        scope2,
-    )
+    selections2 = get_scoped_selections(rule_context, collect_fields_result2, scope2)
 
-    # (H) First, collect all conflicts between these two collections of field.
+    # Compare the selections collected from the two sets.
     collect_conflicts_between(
         validation_context,
         rule_context,
         conflicts,
         are_mutually_exclusive,
-        collect_fields_result1,
-        scope1,
-        collect_fields_result2,
-        scope2,
+        selections1,
+        selections2,
     )
 
-    # (I) Then collect conflicts between the first collection of fields and those
-    # referenced by each fragment spread associated with the second.
-    if fragment_spreads2:
-        for fragment_spread2 in fragment_spreads2:
-            collect_conflicts_between_fields_and_fragment(
-                validation_context,
-                rule_context,
-                conflicts,
-                are_mutually_exclusive,
-                collect_fields_result1,
-                scope1,
-                fragment_spread2,
-            )
+    # Compare the first set's selections with the second set's named fragments.
+    for fragment2 in selections2.scoped_fragments:
+        collect_conflicts_between_selections_and_fragment(
+            validation_context,
+            rule_context,
+            conflicts,
+            are_mutually_exclusive,
+            selections1,
+            fragment2,
+        )
 
-    # (I) Then collect conflicts between the second collection of fields and those
-    # referenced by each fragment spread associated with the first.
-    if fragment_spreads1:
-        for fragment_spread1 in fragment_spreads1:
-            collect_conflicts_between_fields_and_fragment(
-                validation_context,
-                rule_context,
-                conflicts,
-                are_mutually_exclusive,
-                collect_fields_result2,
-                scope2,
-                fragment_spread1,
-            )
+    # Compare the second set's selections with the first set's named fragments.
+    for fragment1 in selections1.scoped_fragments:
+        collect_conflicts_between_selections_and_fragment(
+            validation_context,
+            rule_context,
+            conflicts,
+            are_mutually_exclusive,
+            selections2,
+            fragment1,
+        )
 
-    # (J) Also collect conflicts between any fragment spreads by the first and fragment
-    # spreads by the second. This compares each item in the first set of spreads to each
-    # item in the second set of spreads.
-    for fragment_spread1 in fragment_spreads1:
-        for fragment_spread2 in fragment_spreads2:
+    # Compare the named fragments from one set with those from the other.
+    for fragment1 in selections1.scoped_fragments:
+        for fragment2 in selections2.scoped_fragments:
             collect_conflicts_between_fragments(
                 validation_context,
                 rule_context,
                 conflicts,
                 are_mutually_exclusive,
-                fragment_spread1,
-                fragment_spread2,
+                fragment1,
+                fragment2,
             )
 
     return conflicts
@@ -808,32 +708,42 @@ def collect_conflicts_within(
     collect_fields_result: CollectFieldsResult,
     scope: VariableScope | None,
 ) -> None:
-    """Collect all Conflicts "within" one collection of fields."""
-    # A field map is a keyed collection, where each key represents a response name and
-    # the value at that key is a list of all fields which provide that response name.
-    # For every response name, if there are multiple fields, they must be compared to
-    # find a potential conflict.
-    grouped_field_set = collect_fields_result.grouped_field_set
-    for response_name, field_details_list in grouped_field_set.items():
-        # This compares every field in the list to every other field in this list
-        # (except to itself). If the list only has one item, nothing needs to be
-        # compared.
-        if len(field_details_list) > 1:
-            for i, field_details in enumerate(field_details_list):
-                for other_field_details in field_details_list[i + 1 :]:
-                    conflict = find_conflict(
-                        validation_context,
-                        rule_context,
-                        # within one collection is never mutually exclusive
-                        False,
-                        response_name,
-                        field_details,
-                        scope,
-                        other_field_details,
-                        scope,
-                    )
-                    if conflict:
-                        conflicts.append(conflict)
+    """Compare each pair of fields with the same response name once."""
+    for response_name, field1, field2 in pairs_within(
+        rule_context,
+        collect_fields_result.grouped_field_set,
+        has_only_compatible_simple_fields,
+    ):
+        conflict = find_conflict(
+            validation_context,
+            rule_context,
+            False,
+            response_name,
+            field1,
+            scope,
+            field2,
+            scope,
+        )
+        if conflict:
+            conflicts.append(conflict)
+
+
+def pairs_within(
+    rule_context: RuleContext,
+    groups: SelectionGroups[T],
+    can_skip_group: Callable[[RuleContext, list[T]], bool],
+) -> Iterator[tuple[str, T, T]]:
+    """Iterate over each pair of selections with the same name once.
+
+    This is a generator instead of a function with a callback, because it adds no frames
+    to the call stack while the pairs are checked.
+    """
+    for name, selections in groups.items():
+        if len(selections) < 2 or can_skip_group(rule_context, selections):
+            continue
+        for i, first in enumerate(selections, 1):
+            for second in selections[i:]:
+                yield name, first, second
 
 
 def collect_conflicts_between(
@@ -841,84 +751,227 @@ def collect_conflicts_between(
     rule_context: RuleContext,
     conflicts: list[Conflict],
     parent_fields_are_mutually_exclusive: bool,
-    collect_fields_result1: CollectFieldsResult,
-    scope1: VariableScope | None,
-    collect_fields_result2: CollectFieldsResult,
-    scope2: VariableScope | None,
+    first: ScopedSelections,
+    second: ScopedSelections,
 ) -> None:
-    """Collect all Conflicts between two collections of fields.
+    """Compare the fields of two collections.
 
-    This is similar to, but different from the :func:`~.collect_conflicts_within`
-    function above. This check assumes that :func:`~.collect_conflicts_within` has
-    already been called on each provided collection of fields. This is true because
-    this validator traverses each individual selection set.
+    For each response name present in both collections, compare each field in the first
+    collection with every matching field in the second. Also compare spreads of the
+    same fragment unless the parent fields are mutually exclusive.
     """
+    # These loops are written out for fields and spreads, since a generator would cost
+    # time and callback functions would add frames to the call stack for every level of
+    # nested fields.
+    scope1 = first.scope
+    scope2 = second.scope
+    if first.fields and second.fields:
+        for response_name, fields1, fields2 in get_overlapping_groups(
+            rule_context, first.fields, second.fields
+        ):
+            if have_only_compatible_simple_fields(rule_context, fields1, fields2):
+                # The same overlap can be visited in multiple scopes.
+                spend_complexity_budget(rule_context, 1)
+                continue
+            for field1 in fields1:
+                for field2 in fields2:
+                    conflict = find_conflict(
+                        validation_context,
+                        rule_context,
+                        parent_fields_are_mutually_exclusive,
+                        response_name,
+                        field1,
+                        scope1,
+                        field2,
+                        scope2,
+                    )
+                    if conflict:
+                        conflicts.append(conflict)
+
     if (
-        not collect_fields_result1.grouped_field_set
-        or not collect_fields_result2.grouped_field_set
+        not parent_fields_are_mutually_exclusive
+        and first.spreads_by_name
+        and second.spreads_by_name
     ):
-        return
-    # A field map is a keyed collection, where each key represents a response name and
-    # the value at that key is a list of all fields which provide that response name.
-    # For any response name which appears in both provided field maps, each field from
-    # the first field map must be compared to every field in the second field map to
-    # find potential conflicts.
-    for (
-        response_name,
-        field_details_list1,
-        field_details_list2,
-    ) in get_overlapping_fields(
-        rule_context, collect_fields_result1, collect_fields_result2
-    ):
-        for field_details1 in field_details_list1:
-            for field_details2 in field_details_list2:
-                conflict = find_conflict(
-                    validation_context,
-                    rule_context,
-                    parent_fields_are_mutually_exclusive,
-                    response_name,
-                    field_details1,
-                    scope1,
-                    field_details2,
-                    scope2,
-                )
-                if conflict:
-                    conflicts.append(conflict)
+        for _name, spreads1, spreads2 in get_overlapping_groups(
+            rule_context, first.spreads_by_name, second.spreads_by_name
+        ):
+            if have_only_simple_spreads(rule_context, spreads1, spreads2):
+                spend_complexity_budget(rule_context, 1)
+                continue
+            for spread1 in spreads1:
+                for spread2 in spreads2:
+                    collect_spread_conflict(
+                        validation_context,
+                        rule_context,
+                        spread1,
+                        scope1,
+                        spread2,
+                        scope2,
+                    )
 
 
-def get_overlapping_fields(
-    rule_context: RuleContext,
-    collect_fields_result1: CollectFieldsResult,
-    collect_fields_result2: CollectFieldsResult,
-) -> list[OverlappingFields]:
-    """Get the fields of two collections that have the same response name.
+def get_overlapping_groups(
+    rule_context: RuleContext, first: SelectionGroups[T], second: SelectionGroups[T]
+) -> Sequence[OverlappingGroup[T]]:
+    """Get the groups of selections that have the same name.
 
-    Matching response names is independent of variable scopes. Reuse that matching
-    across scopes, while still comparing fields in their own scope.
+    The groups belong to this validation. Matching their names is charged only once, so
+    different scopes can reuse them while comparing their own arguments.
     """
-    by_collect_fields_result = collect_fields_result1.overlapping_fields
-    if by_collect_fields_result is None:
-        by_collect_fields_result = collect_fields_result1.overlapping_fields = {}
-    cached = by_collect_fields_result.get(collect_fields_result2)
+    cache = first.overlaps
+    key = id(second)
+    if len(first) == 1:
+        if key not in cache:
+            spend_complexity_budget(rule_context, 1)
+            cache[key] = None
+        ((name, selections),) = first.items()
+        other = second.get(name)
+        return () if other is None else ((name, selections, other),)
+    cached = cache.get(key)
     if cached is not None:
         return cached
-    overlapping_fields: list[OverlappingFields] = []
-    grouped_field_set2 = collect_fields_result2.grouped_field_set
-    for (
-        response_name,
-        field_details_list1,
-    ) in collect_fields_result1.grouped_field_set.items():
-        # A field map can participate in many distinct comparisons.
+    overlaps: list[OverlappingGroup[T]] = []
+    for name, selections in first.items():
         spend_complexity_budget(rule_context, 1)
-        field_details_list2 = grouped_field_set2.get(response_name)
-        if field_details_list2:
-            overlapping_fields.append(
-                OverlappingFields(
-                    response_name, field_details_list1, field_details_list2
-                )
-            )
-    by_collect_fields_result[collect_fields_result2] = overlapping_fields
-    return overlapping_fields
+        other = second.get(name)
+        if other is not None:
+            overlaps.append((name, selections, other))
+    cache[key] = overlaps
+    return overlaps
+
+
+def has_only_simple_spreads(
+    rule_context: RuleContext, spreads: list[FragmentSpread]
+) -> bool:
+    """Check whether all spreads in a group omit arguments.
+
+    Such spreads cannot disagree on their arguments.
+    """
+    is_group_of_simple_spreads = rule_context.is_group_of_simple_spreads
+    result = is_group_of_simple_spreads.get(spreads)
+    if result is None:
+        result = is_group_of_simple_spreads[spreads] = all(
+            spread.arguments is None for spread in spreads
+        )
+    return result
+
+
+def have_only_simple_spreads(
+    rule_context: RuleContext,
+    first: list[FragmentSpread],
+    second: list[FragmentSpread],
+) -> bool:
+    """Check whether all spreads in two groups omit arguments."""
+    return has_only_simple_spreads(rule_context, first) and has_only_simple_spreads(
+        rule_context, second
+    )
+
+
+def collect_spread_conflict(
+    validation_context: ValidationContext,
+    rule_context: RuleContext,
+    first: FragmentSpread,
+    first_scope: VariableScope | None,
+    second: FragmentSpread,
+    second_scope: VariableScope | None,
+) -> None:
+    """Report an error if two spreads of the same fragment have different arguments."""
+    spend_complexity_budget(rule_context, 1)
+    comparison = compare_spread_arguments(rule_context, first, second)
+    if not same_arguments(rule_context, comparison, first_scope, second_scope):
+        reason = (
+            "reference variables from different scopes"
+            if comparison.same_structure
+            else "have different fragment arguments"
+        )
+        report_spread_conflict(
+            validation_context, rule_context, first.node, second.node, reason
+        )
+
+
+def compare_spread_arguments(
+    rule_context: RuleContext, first: FragmentSpread, second: FragmentSpread
+) -> ArgumentComparison:
+    """Compare the arguments of two written spreads.
+
+    Reuse the structural comparison when the same two spread calls are visited in the
+    same order under different caller scopes.
+    """
+    comparison = first.comparisons.get(second)
+    if comparison is None:
+        comparison = first.comparisons[second] = compare_arguments(
+            rule_context, first.arguments, second.arguments
+        )
+    return comparison
+
+
+def report_spread_conflict(
+    validation_context: ValidationContext,
+    rule_context: RuleContext,
+    node1: FragmentSpreadNode,
+    node2: FragmentSpreadNode,
+    reason: str,
+) -> None:
+    # Different caller scopes can lead to the same two written spreads.
+    reported = rule_context.reported_spread_pairs
+    if reported.has(node1, node2):
+        return
+    reported.add(node1, node2)
+
+    description1 = get_fragment_spread_description(rule_context, node1)
+    description2 = get_fragment_spread_description(rule_context, node2)
+    validation_context.report_error(
+        GraphQLError(
+            f"Spreads '{maybe_abbreviate(node1.name.value)}'"
+            f" conflict because {description1} and {description2} {reason}.",
+            [node1, node2],
+        )
+    )
+
+
+def are_compatible_simple_fields(
+    rule_context: RuleContext, first: FieldDetails, second: FieldDetails
+) -> bool:
+    """Check whether two fields can be merged without comparing anything else."""
+    if (
+        not first.is_simple_leaf
+        or not second.is_simple_leaf
+        or first.name != second.name
+    ):
+        return False
+    type1 = first.definition.type if first.definition else None
+    type2 = second.definition.type if second.definition else None
+    if type1 is None or type2 is None:
+        return type1 is type2
+    return not do_types_conflict(rule_context, type1, type2)
+
+
+def has_only_compatible_simple_fields(
+    rule_context: RuleContext, fields: list[FieldDetails]
+) -> bool:
+    """Check whether all fields in a group are simple and can be merged."""
+    is_group_of_compatible_fields = rule_context.is_group_of_compatible_simple_fields
+    result = is_group_of_compatible_fields.get(fields)
+    if result is None:
+        first = fields[0]
+        result = is_group_of_compatible_fields[fields] = all(
+            are_compatible_simple_fields(rule_context, first, field) for field in fields
+        )
+    return result
+
+
+def have_only_compatible_simple_fields(
+    rule_context: RuleContext, first: list[FieldDetails], second: list[FieldDetails]
+) -> bool:
+    """Check whether all fields in two groups are simple and can be merged."""
+    return (
+        are_compatible_simple_fields(rule_context, first[0], second[0])
+        and (len(first) == 1 or has_only_compatible_simple_fields(rule_context, first))
+        and (
+            len(second) == 1 or has_only_compatible_simple_fields(rule_context, second)
+        )
+    )
 
 
 def find_conflict(
@@ -958,33 +1011,22 @@ def find_conflict(
     )
 
     # The return type for each field.
-    type1 = cast("GraphQLOutputType | None", def1 and def1.type)
-    type2 = cast("GraphQLOutputType | None", def2 and def2.type)
+    type1: GraphQLOutputType | None = def1.type if def1 else None
+    type2: GraphQLOutputType | None = def2.type if def2 else None
 
     # Count attempted field pairs, including pairs skipped by type exclusivity.
     spend_complexity_budget(rule_context, 2)
-    if (
-        field_details1.is_simple_leaf
-        and field_details2.is_simple_leaf
-        and type1 is type2
-        and node1.name.value == node2.name.value
-    ):
+
+    if are_compatible_simple_fields(rule_context, field_details1, field_details2):
         return None
     field_info1 = get_field_info(field_details1)
     field_info2 = get_field_info(field_details2)
-    comparison = field_info1.comparisons.get(field_info2)
-    if comparison is None:
-        comparison = field_info1.comparisons[field_info2] = FieldComparison()
 
     if not are_mutually_exclusive:
         # Two aliases must refer to the same field.
-        name1 = node1.name.value
-        name2 = node2.name.value
-        # Field names do not depend on the fragment scope.
-        same_name = comparison.same_name
-        if same_name is None:
-            same_name = comparison.same_name = name1 == name2
-        if not same_name:
+        name1 = field_details1.name
+        name2 = field_details2.name
+        if name1 != name2:
             return Conflict(
                 response_name,
                 f"'{maybe_abbreviate(name1)}' and '{maybe_abbreviate(name2)}'"
@@ -994,25 +1036,38 @@ def find_conflict(
             )
 
         # Two field calls must have the same arguments.
-        compared_arguments = comparison.arguments
-        if compared_arguments is None:
-            compared_arguments = comparison.arguments = compare_arguments(
-                rule_context, field_info1.arguments, field_info2.arguments
-            )
-        if not same_arguments(rule_context, compared_arguments, scope1, scope2):
-            return Conflict(
-                response_name, "they have differing arguments", [node1], [node2]
-            )
+        # If both have none, there is nothing to compare or to remember.
+        arguments1 = field_info1.arguments
+        arguments2 = field_info2.arguments
+        if arguments1 is not None or arguments2 is not None:
+            compared_arguments = field_info1.comparisons.get(field_info2)
+            if compared_arguments is None:
+                compared_arguments = field_info1.comparisons[field_info2] = (
+                    compare_arguments(rule_context, arguments1, arguments2)
+                )
+            if not same_arguments(rule_context, compared_arguments, scope1, scope2):
+                reason = "they have differing arguments"
+                if compared_arguments.same_structure:
+                    reason = (
+                        "their arguments use a variable from spreads of"
+                        f" '{maybe_abbreviate(scope1.definition.name.value)}'"
+                        " with different fragment arguments"
+                        if scope1 and scope2 and scope1.definition is scope2.definition
+                        else "their arguments reference variables from different scopes"
+                    )
+                return Conflict(response_name, reason, [node1], [node2])
 
     if stream_directive1 or stream_directive2:
         reason = "they have overlapping stream directives"
         if stream_directive1 and stream_directive2:
-            compared_arguments = comparison.stream_arguments
+            compared_arguments = field_info1.stream_comparisons.get(field_info2)
             if compared_arguments is None:
-                compared_arguments = comparison.stream_arguments = compare_arguments(
-                    rule_context,
-                    field_info1.stream_arguments,
-                    field_info2.stream_arguments,
+                compared_arguments = field_info1.stream_comparisons[field_info2] = (
+                    compare_arguments(
+                        rule_context,
+                        field_info1.stream_arguments,
+                        field_info2.stream_arguments,
+                    )
                 )
             if same_arguments(rule_context, compared_arguments, scope1, scope2):
                 # This was allowed in previous alpha versions of GraphQL.js.
@@ -1031,9 +1086,8 @@ def find_conflict(
             [node2],
         )
 
-    # Collect and compare sub-fields. Use the same "visited fragment spreads" list for
-    # both collections so fields in a fragment reference are never compared to
-    # themselves.
+    # Collect and compare sub-fields. If the parent fields are mutually exclusive,
+    # then their sub-fields are also mutually exclusive.
     selection_set1 = node1.selection_set
     selection_set2 = node2.selection_set
     if selection_set1 and selection_set2:
@@ -1054,56 +1108,65 @@ def find_conflict(
 
 
 def get_field_info(field_details: FieldDetails) -> FieldInfo:
-    """Prepare argument and directive lookups only when a field overlaps."""
+    """Prepare field and directive arguments only when a field overlaps."""
     info = field_details.info
     if info is None:
         definition = field_details.definition
         stream_directive = field_details.stream_directive
         info = field_details.info = FieldInfo(
             get_named_type(definition.type if definition else None),
-            get_argument_info(field_details.node.arguments),
-            get_argument_info(stream_directive.arguments) if stream_directive else None,
+            get_sorted_arguments(field_details.node.arguments),
+            get_sorted_arguments(stream_directive.arguments)
+            if stream_directive
+            else None,
         )
     return info
 
 
-def get_argument_info(args: ArgumentNodes | None) -> ArgumentInfo | None:
+get_name = attrgetter("name.value")
+
+
+def get_sorted_arguments(args: ArgumentNodes | None) -> ArgumentNodes | None:
+    """Sort arguments by name.
+
+    Keep repeated arguments in source order so each occurrence is compared.
+    """
     if not args:
         return None
-    return ArgumentInfo(args, {arg.name.value: arg.value for arg in args})
+    return args if len(args) == 1 else sorted(args, key=get_name)
 
 
 def compare_arguments(
     rule_context: RuleContext,
-    argument_info1: ArgumentInfo | None,
-    argument_info2: ArgumentInfo | None,
+    args1: ArgumentNodes | None,
+    args2: ArgumentNodes | None,
 ) -> ArgumentComparison:
-    """Compare names and source values once per field pair.
+    """Compare argument names and source values.
 
     Retain only values containing variables, whose meaning can differ between fragment
     scopes.
     """
+    if args1 is None:
+        return SAME_ARGUMENTS if args2 is None else DIFFERENT_ARGUMENTS
+    if args2 is None or len(args1) != len(args2):
+        return DIFFERENT_ARGUMENTS
     values_with_variables: list[ValueInfo] = []
-    if argument_info1 is None:
-        return ArgumentComparison(argument_info2 is None, values_with_variables)
-    if argument_info2 is None or len(argument_info1.nodes) != len(argument_info2.nodes):
-        return ArgumentComparison(False, values_with_variables)
-    values2 = argument_info2.values
-    for arg1 in argument_info1.nodes:
-        # A prepared argument list can participate in many field-pair comparisons.
+    for arg1, arg2 in zip(args1, args2, strict=True):
+        # A prepared argument list can participate in many selection-pair comparisons.
         spend_complexity_budget(rule_context, 1)
-        value2 = values2.get(arg1.name.value)
-        if value2 is None:
-            return ArgumentComparison(False, values_with_variables)
+        if arg1.name.value != arg2.name.value:
+            return DIFFERENT_ARGUMENTS
         value_info1 = get_value_info(rule_context, arg1.value)
         if (
             value_info1.comparison_key
-            != get_value_info(rule_context, value2).comparison_key
+            != get_value_info(rule_context, arg2.value).comparison_key
         ):
-            return ArgumentComparison(False, values_with_variables)
+            return DIFFERENT_ARGUMENTS
         if value_info1.variables:
             values_with_variables.append(value_info1)
-    return ArgumentComparison(True, values_with_variables)
+    if values_with_variables:
+        return ArgumentComparison(True, values_with_variables)
+    return SAME_ARGUMENTS
 
 
 def same_arguments(
@@ -1132,7 +1195,7 @@ class ValueInfo:
 
     __slots__ = "comparison_key", "scope_dependencies", "variables"
 
-    scope_dependencies: RefMap[FragmentSignature, bool] | None
+    scope_dependencies: RefMap[FragmentDefinitionNode, bool] | None
 
     def __init__(self, comparison_key: str, variables: list[str]) -> None:
         self.comparison_key = comparison_key
@@ -1149,11 +1212,10 @@ def uses_local_variables(
     dependencies = value.scope_dependencies
     if dependencies is None:
         dependencies = value.scope_dependencies = RefMap()
-    signature = scope.signature
-    cached = dependencies.get(signature)
+    cached = dependencies.get(scope.definition)
     if cached is not None:
         return cached
-    variable_definitions = signature.variable_definitions
+    variable_definitions = scope.variable_definitions
     depends_on_scope = False
     for variable in value.variables:
         # A source value can be checked in several declaration contexts.
@@ -1161,7 +1223,7 @@ def uses_local_variables(
         if variable in variable_definitions:
             depends_on_scope = True
             break
-    dependencies[signature] = depends_on_scope
+    dependencies[scope.definition] = depends_on_scope
     return depends_on_scope
 
 
@@ -1199,7 +1261,7 @@ def get_value_structure(node: ValueNode, variables: list[str]) -> list[Any]:
         variables.append(node.name.value)
         return ["Variable", node.name.value]
     if isinstance(node, ObjectValueNode):
-        fields = sorted(node.fields, key=lambda field: field.name.value)
+        fields = sorted(node.fields, key=get_name)
         return [
             "ObjectValue",
             [
@@ -1275,58 +1337,57 @@ def collect_fields(
         by_selection_set = cached_collect_fields_results[parent_type] = RefMap()
     collect_fields_result = by_selection_set.get(selection_set)
     if collect_fields_result is None:
-        grouped_field_set: GroupedFieldSet = {}
-        spreads: list[FragmentSpreadNode] = []
+        collect_fields_result = CollectFieldsResult()
         collect_fields_impl(
             validation_context,
+            rule_context,
             parent_type,
             selection_set,
-            grouped_field_set,
-            spreads,
+            collect_fields_result,
         )
-        collect_fields_result = CollectFieldsResult(grouped_field_set, spreads)
         by_selection_set[selection_set] = collect_fields_result
     return collect_fields_result
 
 
-def collect_fragment_fields(
+def collect_fragment_selections(
     validation_context: ValidationContext,
     rule_context: RuleContext,
-    fragment: FragmentDefinitionNode,
-) -> CollectFieldsResult:
-    """Get referenced fields and nested fragment spreads
-
-    Given a reference to a fragment, return the represented collection of fields as well
-    as a list of nested fragment spreads referenced via fragment spreads.
-    """
+    scoped_fragment: VariableScope,
+) -> ScopedSelections:
+    """Get the selections of a fragment in its variable scope."""
+    fragment = scoped_fragment.definition
     fragment_type = type_from_ast(validation_context.schema, fragment.type_condition)
-    return collect_fields(
-        validation_context,
+    fields = collect_fields(
+        validation_context, rule_context, fragment_type, fragment.selection_set
+    )
+    return get_scoped_selections(
         rule_context,
-        fragment_type,
-        fragment.selection_set,
+        fields,
+        scoped_fragment if scoped_fragment.variable_definitions else None,
     )
 
 
 def collect_fields_impl(
     validation_context: ValidationContext,
+    rule_context: RuleContext,
     parent_type: GraphQLNamedType | None,
     selection_set: SelectionSetNode,
-    grouped_field_set: GroupedFieldSet,
-    fragment_spreads: list[FragmentSpreadNode],
+    result: CollectFieldsResult,
 ) -> None:
+    names = rule_context.names
     for selection in selection_set.selections:
         if isinstance(selection, FieldNode):
             field_name = selection.name.value
+            field_name = names.setdefault(field_name, field_name)
             field_def = (
-                parent_type.fields.get(field_name)
-                if is_object_type(parent_type) or is_interface_type(parent_type)
+                validation_context.schema.get_field(parent_type, field_name)
+                if is_composite_type(parent_type)
                 else None
             )
-            response_name = selection.alias.value if selection.alias else field_name
-            field_details_list = grouped_field_set.get(response_name)
-            if not field_details_list:
-                field_details_list = grouped_field_set[response_name] = []
+            response_name = field_name
+            if selection.alias:
+                response_name = selection.alias.value
+                response_name = names.setdefault(response_name, response_name)
             directives = selection.directives
             stream_directive = (
                 next(
@@ -1340,19 +1401,35 @@ def collect_fields_impl(
                 if directives
                 else None
             )
-            field_details_list.append(
+            result.grouped_field_set.add(
+                response_name,
                 FieldDetails(
                     parent_type,
                     selection,
+                    field_name,
                     field_def,
                     not selection.arguments
                     and not selection.selection_set
                     and stream_directive is None,
                     stream_directive,
-                )
+                ),
             )
         elif isinstance(selection, FragmentSpreadNode):
-            fragment_spreads.append(selection)
+            # Leave cycles with fragment arguments to NoFragmentCyclesRule.
+            if (
+                selection.arguments
+                and selection in get_fragment_graph(validation_context).closing_spreads
+            ):
+                continue
+            name = selection.name.value
+            name = names.setdefault(name, name)
+            signature = validation_context.get_fragment_signature_by_name()(name)
+            if signature:
+                spread = FragmentSpread(
+                    selection, signature, get_sorted_arguments(selection.arguments)
+                )
+                result.spreads.append(spread)
+                result.spreads_by_name.add(name, spread)
         elif isinstance(selection, InlineFragmentNode):  # pragma: no branch
             type_condition = selection.type_condition
             inline_fragment_type = (
@@ -1362,81 +1439,60 @@ def collect_fields_impl(
             )
             collect_fields_impl(
                 validation_context,
+                rule_context,
                 inline_fragment_type,
                 selection.selection_set,
-                grouped_field_set,
-                fragment_spreads,
+                result,
             )
 
 
-def get_fragment_spreads(
-    validation_context: ValidationContext,
+def get_scoped_selections(
     rule_context: RuleContext,
     collect_fields_result: CollectFieldsResult,
     scope: VariableScope | None,
-) -> list[FragmentSpread]:
+) -> ScopedSelections:
     """Resolve the spreads of a source collection in the enclosing variable scope."""
     by_scope = collect_fields_result.by_scope
-    if by_scope is None:
-        by_scope = collect_fields_result.by_scope = {}
     cached = by_scope.get(scope)
     if cached is not None:
         return cached
 
-    spreads_by_scope: dict[
-        VariableScope | None, RefMap[FragmentDefinitionNode | None, FragmentSpread]
-    ] = {}
-    result: list[FragmentSpread] = []
-    for spread_node in collect_fields_result.spreads:
-        spread = get_fragment_spread(
-            validation_context, rule_context, spread_node, scope
-        )
-        by_definition = spreads_by_scope.get(spread.scope)
-        if by_definition is None:
-            by_definition = spreads_by_scope[spread.scope] = RefMap()
-        previous = by_definition.get(spread.definition)
-        if previous is None:
-            by_definition[spread.definition] = spread
-            result.append(spread)
-        else:
-            # Keep first-occurrence order and the last occurrence's error location.
-            previous.node = spread.node
+    # The order in which the fragments are encountered first is preserved.
+    distinct_fragments: dict[VariableScope, None] = {}
+    for spread in collect_fields_result.spreads:
+        # New enclosing scopes can repeat spread resolution, including cache hits.
+        spend_complexity_budget(rule_context, 1)
+        distinct_fragments[get_scoped_fragment(rule_context, spread, scope)] = None
+    result = ScopedSelections(
+        scope,
+        collect_fields_result.grouped_field_set,
+        list(distinct_fragments),
+        collect_fields_result.spreads_by_name,
+    )
     by_scope[scope] = result
     return result
 
 
-def get_fragment_spread(
-    validation_context: ValidationContext,
-    rule_context: RuleContext,
-    fragment_spread_node: FragmentSpreadNode,
-    scope: VariableScope | None,
-) -> FragmentSpread:
-    """Build a fragment spread with its fragment definition and variable scope."""
-    # New enclosing scopes can repeat spread resolution, including cache hits.
-    spend_complexity_budget(rule_context, 1)
-    fragment_spread_info = rule_context.fragment_spread_info_by_node.get(
-        fragment_spread_node
-    )
+def get_scoped_fragment(
+    rule_context: RuleContext, spread: FragmentSpread, scope: VariableScope | None
+) -> VariableScope:
+    """Resolve the fragment of a spread in the enclosing variable scope."""
+    signature = spread.signature
+    # All spreads of a fragment without parameters share one scope.
+    if not signature.variable_definitions:
+        return get_fragment_scope(rule_context, signature)
+    fragment_spread_info = spread.info
     if fragment_spread_info is None:
-        signature = validation_context.get_fragment_signature_by_name()(
-            fragment_spread_node.name.value
-        )
-        argument_info = get_argument_info(fragment_spread_node.arguments)
         parts: list[str] = []
         values: list[ValueInfo] = []
-        if signature and argument_info is not None:
-            arg_map = argument_info.values
-            variable_definitions = signature.variable_definitions
-            # Order only supplied, declared arguments, once per source spread.
-            for name in sorted(
-                name for name in arg_map if name in variable_definitions
-            ):
-                argument = get_value_info(rule_context, arg_map[name])
-                parts += (name, argument.comparison_key)
+        if spread.arguments is not None:
+            for arg in spread.arguments:
+                argument = get_value_info(rule_context, arg.value)
+                parts += (arg.name.value, argument.comparison_key)
                 if argument.variables:
                     values.append(argument)
         fragment_spread_info_key = json.dumps(
-            [signature.definition.name.value if signature else None, parts],
+            [spread.node.name.value, parts],
             separators=(",", ":"),
             ensure_ascii=False,
         )
@@ -1444,13 +1500,11 @@ def get_fragment_spread(
             fragment_spread_info_key
         )
         if fragment_spread_info is None:
-            fragment_spread_info = FragmentSpreadInfo(signature, values)
+            fragment_spread_info = FragmentSpreadInfo(values)
             rule_context.fragment_spread_info_by_key[fragment_spread_info_key] = (
                 fragment_spread_info
             )
-        rule_context.fragment_spread_info_by_node[fragment_spread_node] = (
-            fragment_spread_info
-        )
+        spread.info = fragment_spread_info
 
     # The source key fixes the variable names. Any local reference identifies
     # the enclosing scope; otherwise all references are operation variables.
@@ -1462,24 +1516,22 @@ def get_fragment_spread(
             variable_scope = scope
             break
     by_scope = fragment_spread_info.by_scope
-    signature = fragment_spread_info.signature
-    if variable_scope in by_scope:
-        fragment_scope = by_scope[variable_scope]
-    else:
-        fragment_scope = by_scope[variable_scope] = get_variable_scope(signature)
-    return FragmentSpread(
-        fragment_spread_node,
-        fragment_scope,
-        signature.definition if signature else None,
-    )
+    fragment_scope = by_scope.get(variable_scope)
+    if fragment_scope is None:
+        fragment_scope = by_scope[variable_scope] = VariableScope(signature)
+    return fragment_scope
 
 
-def get_variable_scope(
-    fragment_signature: FragmentSignature | None,
-) -> VariableScope | None:
-    if not fragment_signature or not fragment_signature.variable_definitions:
-        return None
-    return VariableScope(fragment_signature)
+def get_fragment_scope(
+    rule_context: RuleContext, signature: FragmentSignature
+) -> VariableScope:
+    """Get the scope of a fragment that does not depend on a particular spread."""
+    scopes = rule_context.scope_by_fragment_name
+    fragment_name = signature.definition.name.value
+    scope = scopes.get(fragment_name)
+    if scope is None:
+        scope = scopes[fragment_name] = VariableScope(signature)
+    return scope
 
 
 def get_fragment_spread_description(
@@ -1621,7 +1673,7 @@ class PairSet:
     def __init__(self) -> None:
         self._ordered_pair_set = OrderedPairSet()
 
-    def has(self, a: object, b: object, weakly_present: bool) -> bool:
+    def has(self, a: object, b: object, weakly_present: bool = False) -> bool:
         # weakly_present being False is a superset of being True, hence if we want to
         # know if this PairSet "has" these two with no exclusivity, we have to ensure
         # it was added as such.
@@ -1629,5 +1681,5 @@ class PairSet:
             a, b, weakly_present
         ) or self._ordered_pair_set.has(b, a, weakly_present)
 
-    def add(self, a: object, b: object, weakly_present: bool) -> None:
+    def add(self, a: object, b: object, weakly_present: bool = False) -> None:
         self._ordered_pair_set.add(a, b, weakly_present)

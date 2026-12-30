@@ -16,9 +16,9 @@ from ...language import (
     TypeNode,
     VariableDefinitionNode,
     VisitorAction,
-    print_ast,
 )
-from ...pyutils import RefMap, inspect
+from ...language.printer import print_for_error
+from ...pyutils import RefMap, truncate_string
 from ...type import (
     GraphQLArgument,
     get_named_type,
@@ -27,7 +27,6 @@ from ...type import (
     is_type,
     specified_directives,
 )
-from ...utilities import type_from_ast
 from . import ASTValidationRule, SDLValidationContext, ValidationContext
 
 if TYPE_CHECKING:
@@ -86,11 +85,12 @@ class ProvidedRequiredArgumentsOnDirectivesRule(ASTValidationRule):
                     arg_type_str = (
                         str(arg_type)
                         if is_type(arg_type)
-                        else print_ast(cast("TypeNode", arg_type))
+                        else print_for_error(cast("TypeNode", arg_type))
                     )
                     self.report_error(
                         GraphQLError(
-                            f"Argument '@{directive_name}({arg_name}:)'"
+                            f"Argument '@{truncate_string(directive_name)}"
+                            f"({truncate_string(arg_name)}:)'"
                             f" of type '{arg_type_str}' is required,"
                             " but it was not provided.",
                             directive_node,
@@ -186,12 +186,12 @@ class ProvidedRequiredArgumentsRule(ProvidedRequiredArgumentsOnDirectivesRule):
         provided_args = {arg.name.value for arg in spread_node.arguments or ()}
         for var_name, variable_definition in required_args:
             if var_name not in provided_args:
-                arg_type = type_from_ast(self.context.schema, variable_definition.type)
+                arg_type_str = print_for_error(variable_definition.type)
                 self.report_error(
                     GraphQLError(
-                        f"Fragment '{spread_node.name.value}' argument"
-                        f" '{var_name}' of type '{inspect(arg_type)}' is required,"
-                        " but it was not provided.",
+                        f"Fragment '{truncate_string(spread_node.name.value)}' argument"
+                        f" '{truncate_string(var_name)}' of type '{arg_type_str}'"
+                        " is required, but it was not provided.",
                         spread_node,
                     )
                 )

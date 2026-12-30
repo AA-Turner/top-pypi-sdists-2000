@@ -308,6 +308,10 @@ USE_CHARS_PER_COST = 100
 # refers to the next. A link past the limit is ignored with a warning. The chain is
 # built with a call per link and is copied for every element that refers to it.
 MAX_CLIP_PATH_CHAIN = 32
+# Max number of links followed in a chain of gradients, each with an href to the
+# next. A link past the limit is ignored with a warning. A gradient is resolved once
+# per id, but the chain is walked for each id, so its length bounds the work.
+MAX_GRADIENT_CHAIN = 32
 
 logger = logging.getLogger(__name__)
 
@@ -417,9 +421,18 @@ class ClippingPath(Path):
         if copy_from:
             # The clipping path of the clip-path attribute is never changed, so it
             # is shared: copying a chain of them for every element is costly.
-            state = {k: v for k, v in copy_from.__dict__.items() if k != "outer"}
+            # The points and the operators are shared too: they are never changed
+            # after the clipping path is built, and copying them for every element
+            # that refers to it made a large clipping path cost memory and time
+            # in proportion to the number of elements.
+            shared = ("outer", "points", "operators")
+            state = {k: v for k, v in copy_from.__dict__.items() if k not in shared}
             self.__dict__.update(copy.deepcopy(state))
             self.outer = getattr(copy_from, "outer", None)
+            # (set in the dict: setting them checks every number in the list)
+            for name in ("points", "operators"):
+                if name in copy_from.__dict__:
+                    self.__dict__[name] = copy_from.__dict__[name]
         self.isClipPath = 1
 
     def getProperties(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -452,7 +465,19 @@ def _transform_points(points: list[float], matrix: tuple[float, ...]) -> list[fl
     return result
 
 
-def _clip_to_bounds(clipping: Any, bounds: tuple[float, ...]) -> Any:
+def _bounds_of(shape: Any) -> Optional[tuple[float, ...]]:
+    """Return the bounds (x0, y0, x1, y1) of a shape, or None if it has none.
+
+    A group without content, or with content that is not drawn, has no bounds, and
+    nor has a clip path without points.
+    """
+    try:
+        return cast(Optional[tuple[float, ...]], shape.getBounds())
+    except ValueError:
+        return None
+
+
+def _clip_to_bounds(clipping: Any, bounds: Optional[tuple[float, ...]]) -> Any:
     """Return the clipping path in user units, in the bounding box of its element.
 
     A clipping path in the units of the bounding box is stretched with the box:
@@ -461,8 +486,11 @@ def _clip_to_bounds(clipping: Any, bounds: tuple[float, ...]) -> Any:
     """
     if not isinstance(clipping, _BoundingBoxClippingPath):
         return clipping
-    x0, y0, x1, y1 = bounds
-    width, height = x1 - x0, y1 - y0
+    if bounds is None:
+        width = height = x0 = y0 = 0.0
+    else:
+        x0, y0, x1, y1 = bounds
+        width, height = x1 - x0, y1 - y0
     if not width or not height:
         # an element without area has no bounding box and is not drawn
         nothing = ClippingPath()
@@ -480,7 +508,8 @@ def _clip_to_bounds(clipping: Any, bounds: tuple[float, ...]) -> Any:
 
 
 def _clip_items(
-    clipping: Any, get_bounds: Optional[Callable[[], tuple[float, ...]]] = None
+    clipping: Any,
+    get_bounds: Optional[Callable[[], Optional[tuple[float, ...]]]] = None,
 ) -> list[Any]:
     """Return the clipping paths to apply to an element, the outer one first.
 
@@ -1005,6 +1034,7 @@ class Svg2RlgAttributeConverter(AttributeConverter):
         super().__init__()
         self.color_converter = color_converter or self.identity_color_converter
         self._font_map = font_map or get_global_font_map()
+        self._dash_arrays: dict[Any, list[float]] = {}
 
     @staticmethod
     def identity_color_converter(c: Any) -> Any:
@@ -1441,15 +1471,23 @@ class Svg2RlgAttributeConverter(AttributeConverter):
         """
         if not svgAttr or svgAttr.strip() in ("none", ""):
             return []
+        # A group sets the same list for each of its children, which is the same
+        # list for all of them, as it is never changed: a long one is parsed and
+        # kept once, not for every shape.
+        key = (svgAttr, self.main_box, self.root_font_size)
+        cached = self._dash_arrays.get(key)
+        if cached is not None:
+            return cached
         values = self.convertLengthList(svgAttr)
         # convertLengthList can nest a list when a value itself held a list.
         flat: list[float] = []
         for v in values:
             flat.extend(v if isinstance(v, list) else [v])
         if any(v < 0 for v in flat) or sum(flat) == 0:
-            return []
-        if len(flat) % 2 == 1:
+            flat = []
+        elif len(flat) % 2 == 1:
             flat = flat * 2
+        self._dash_arrays[key] = flat
         return flat
 
     def convertStrokeWidth(self, svgAttr: str) -> Union[float, list[float]]:
@@ -1582,7 +1620,8 @@ def _clone_cost(element: Any) -> int:
     """Return the cost of cloning an element and its descendants."""
     cost = 0
     for item in element.iter():
-        size = len(item.text or "")
+        # Text after a child element is the tail of that child, copied with it
+        size = len(item.text or "") + len(item.tail or "")
         for name, value in item.attrib.items():
             size += len(name) + len(value)
         cost += 1 + size // USE_CHARS_PER_COST
@@ -1680,7 +1719,16 @@ _URL_FALLBACK_RE = re.compile(
 )
 
 # Match values: url(#name), url('#name'), url("#name"), url( "#name" )
-_GRADIENT_URL_RE = re.compile(r"""url\(\s*(['"]?)#([^'"]+?)\1\s*\)""")
+# The unquoted name ends with a character that is not a space, so that the space
+# before the parenthesis is not matched twice, which took quadratic time.
+_GRADIENT_URL_RE = re.compile(
+    r"""url\(\s*(?:(['"])#([^'"]+)\1|#([^'"]*[^'"\s]))\s*\)"""
+)
+
+
+def _url_fragment(match: "re.Match[str]") -> str:
+    """Return the id that a match of _GRADIENT_URL_RE refers to."""
+    return cast(str, match.group(2) or match.group(3))
 
 
 def _shape_to_pdf_path(canvas: Any, shape: Any) -> Any:
@@ -1946,10 +1994,14 @@ class SvgRenderer:
         # Shapes such as <textPath> refer to other nodes by their ID.
         self.shape_converter.definitions = self.definitions
         self.gradient_defs: dict[str, _GradientDef] = {}
+        # the gradients with the values of the gradients they refer to, by id
+        self._merged_gradients: dict[str, Optional[_GradientDef]] = {}
         self.waiting_use_nodes: dict[str, list[tuple[NodeTracker, Optional[Group]]]] = (
             defaultdict(list)
         )
         self._external_svgs: dict[str, ExternalSVG] = {}
+        # whether the image file at a path can be read, by path
+        self._checked_images: dict[str, bool] = {}
         self._use_expansions = _UseExpansionCounter()
         self._clip_paths: dict[tuple[str, int], Optional[Any]] = {}
         # the ids of the <clipPath> being built, and how many links deep the build is
@@ -2149,7 +2201,7 @@ class SvgRenderer:
                     m = _GRADIENT_URL_RE.fullmatch(reference)
                 self._apply_solid_stroke(node, item)
                 if m:
-                    grad_id = m.group(2)
+                    grad_id = _url_fragment(m)
                     grad_def = self._resolve_gradient(grad_id)
                     if grad_def is not None:
                         # the gradient replaces a fallback color
@@ -2301,6 +2353,7 @@ class SvgRenderer:
         grad_def["percents"] = percents
 
         self.gradient_defs[grad_id] = grad_def
+        self._merged_gradients.clear()
 
     def _apply_solid_stroke(self, node: NodeTracker, item: Any) -> None:
         """Paint the stroke of a shape that refers to a gradient with one stop.
@@ -2313,7 +2366,7 @@ class SvgRenderer:
         match = _GRADIENT_URL_RE.fullmatch(fallback.group(1) if fallback else value)
         if not match:
             return
-        grad_def = self._resolve_gradient(match.group(2))
+        grad_def = self._resolve_gradient(_url_fragment(match))
         if grad_def is None:
             return
         stops = grad_def.get("stops", [])
@@ -2322,11 +2375,28 @@ class SvgRenderer:
 
     def _resolve_gradient(self, grad_id: str) -> Optional[_GradientDef]:
         """Return a fully resolved gradient dict, following xlink:href chains."""
+        if grad_id not in self._merged_gradients:
+            self._merged_gradients[grad_id] = self._merge_gradient(grad_id)
+        result = self._merged_gradients[grad_id]
+        if result is not None and result.get("gradientUnits") == "userSpaceOnUse":
+            result = self._percents_of_viewport(result)
+        return result
+
+    def _merge_gradient(self, grad_id: str) -> Optional[_GradientDef]:
+        """Return a gradient with the values of the gradients it refers to."""
         visited: set[str] = set()
         result = self.gradient_defs.get(grad_id)
         while result is not None:
             href = result.get("href")
             if not href or href in visited:
+                break
+            if len(visited) >= MAX_GRADIENT_CHAIN:
+                logger.warning(
+                    "Ignoring the links of the gradient with id %s past %d: a chain "
+                    "of gradients is followed up to that many links",
+                    grad_id,
+                    MAX_GRADIENT_CHAIN,
+                )
                 break
             parent = self.gradient_defs.get(href)
             if parent is None:
@@ -2351,8 +2421,6 @@ class SvgRenderer:
             # The gradient that refers to the next one is the parent now
             merged["href"] = parent.get("href")
             result = cast(_GradientDef, merged)
-        if result is not None and result.get("gradientUnits") == "userSpaceOnUse":
-            result = self._percents_of_viewport(result)
         return result
 
     def _percents_of_viewport(self, grad_def: _GradientDef) -> _GradientDef:
@@ -2691,7 +2759,7 @@ class SvgRenderer:
         m = _GRADIENT_URL_RE.fullmatch(clip_path.strip())
         if not m:
             return None
-        ref = m.group(2)
+        ref = _url_fragment(m)
         if ref not in self.definitions:
             logger.warning("Unable to find a clipping path with id %s", ref)
             return None
@@ -2965,16 +3033,23 @@ class SvgRenderer:
                             ext_svg.root_node
                         )
             else:
-                # A raster image path
-                try:
-                    # Refuse the formats that are not raster images, such as EPS,
-                    # before ReportLab opens the file with any decoder
-                    with PILImage.open(path, formats=_file_image_formats()):
-                        pass
-                    # This will catch invalid images
-                    PDFImage(path, 0, 0)
-                except (OSError, PILImage.DecompressionBombError):
-                    logger.error("Unable to read the image %s. Skipping...", path)
+                # A raster image path. The file is read and decoded to check it,
+                # which takes long for a large image, so it is checked once: an
+                # image that many <use> elements bring in is not decoded for each.
+                if path not in self._checked_images:
+                    try:
+                        # Refuse the formats that are not raster images, such as
+                        # EPS, before ReportLab opens the file with any decoder
+                        with PILImage.open(path, formats=_file_image_formats()):
+                            pass
+                        # This will catch invalid images
+                        PDFImage(path, 0, 0)
+                        self._checked_images[path] = True
+                    except (OSError, PILImage.DecompressionBombError):
+                        self._checked_images[path] = False
+                        logger.error("Unable to read the image %s. Skipping...", path)
+                        return None
+                elif not self._checked_images[path]:
                     return None
                 return path
 
@@ -3181,7 +3256,7 @@ class SvgRenderer:
                 not outermost
                 and group.contents
                 and self._clips_overflow(node)
-                and self._overflows(group.getBounds(), (x or 0, y or 0, width, height))
+                and self._overflows_viewport(group, (x or 0, y or 0, width, height))
             ):
                 # What is outside of the viewport is not drawn, as in browsers; a
                 # drawing that fits in it is left as it is
@@ -3197,6 +3272,16 @@ class SvgRenderer:
                 return clipped
 
         return group
+
+    @classmethod
+    def _overflows_viewport(
+        cls, group: Group, viewport: tuple[float, float, float, float]
+    ) -> bool:
+        """Tell whether a group goes out of a viewport; with no bounds, it does not."""
+        bounds = _bounds_of(group)
+        return bounds is not None and cls._overflows(
+            cast(tuple[float, float, float, float], bounds), viewport
+        )
 
     @staticmethod
     def _overflows(
@@ -3239,7 +3324,7 @@ class SvgRenderer:
             self.renderNode(child, parent=gr)
         if clipping:
             if gr.contents:
-                gr.contents[0:0] = _clip_items(clipping, gr.getBounds)
+                gr.contents[0:0] = _clip_items(clipping, lambda: _bounds_of(gr))
             else:
                 gr.contents.insert(0, clipping)
 

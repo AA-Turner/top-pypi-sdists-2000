@@ -152,6 +152,7 @@ def validate(
     max_errors: int | None = None,
     hide_suggestions: bool = False,
     allow_empty_selection_sets: bool = True,
+    max_fragment_reuse_work: float | None = None,
 ) -> list[GraphQLError]:
     """Implements the "Validation" section of the spec.
 
@@ -186,6 +187,11 @@ def validate(
         than to be non-empty. Pair this with the ``allow_empty_selection_sets``
         parse option. See https://github.com/graphql/graphql-spec/pull/1227.
         Deprecated, since empty selection sets are now always allowed.
+    :param max_fragment_reuse_work: Limit per operation for
+        :class:`~graphql.validation.MaxFragmentReuseRule`. The first use of each
+        fragment is free. Defaults to 50,000 units. Use ``math.inf`` to disable this
+        rule. Document-wide limits still apply. The default can be changed by assigning
+        to ``graphql.validation.validation_context.MAX_FRAGMENT_REUSE_WORK``.
     :returns: Validation errors, or an empty list when the document is valid.
 
     Validate with the default specified rules:
@@ -238,6 +244,7 @@ def validate(
         on_error,
         hide_suggestions,
         allow_empty_selection_sets,
+        max_fragment_reuse_work,
     )
 
     # This uses a specialized visitor which runs multiple visitors in parallel,
@@ -274,13 +281,16 @@ def validate_sdl(
     document_ast: DocumentNode,
     schema_to_extend: GraphQLSchema | None = None,
     rules: Collection[type[ASTValidationRule]] | None = None,
+    hide_suggestions: bool = False,
 ) -> list[GraphQLError]:
     """Validate an SDL document.
 
     For internal use only.
     """
     errors: list[GraphQLError] = []
-    context = SDLValidationContext(document_ast, schema_to_extend, errors.append)
+    context = SDLValidationContext(
+        document_ast, schema_to_extend, errors.append, hide_suggestions
+    )
     if rules is None:
         rules = specified_sdl_rules
     visitors = [rule(context) for rule in rules]
@@ -288,25 +298,27 @@ def validate_sdl(
     return errors
 
 
-def assert_valid_sdl(document_ast: DocumentNode) -> None:
+def assert_valid_sdl(
+    document_ast: DocumentNode, hide_suggestions: bool = False
+) -> None:
     """Assert document is valid SDL.
 
     Utility function which asserts a SDL document is valid by throwing an error if it
     is invalid.
     """
-    errors = validate_sdl(document_ast)
+    errors = validate_sdl(document_ast, hide_suggestions=hide_suggestions)
     if errors:
         raise TypeError("\n\n".join(error.message for error in errors))
 
 
 def assert_valid_sdl_extension(
-    document_ast: DocumentNode, schema: GraphQLSchema
+    document_ast: DocumentNode, schema: GraphQLSchema, hide_suggestions: bool = False
 ) -> None:
     """Assert document is a valid SDL extension.
 
     Utility function which asserts a SDL document is valid by throwing an error if it
     is invalid.
     """
-    errors = validate_sdl(document_ast, schema)
+    errors = validate_sdl(document_ast, schema, hide_suggestions=hide_suggestions)
     if errors:
         raise TypeError("\n\n".join(error.message for error in errors))

@@ -16,7 +16,7 @@ from types import CodeType
 from types import ModuleType
 import typing as t
 
-from wrapt import importer as wrapt_importer
+from wrapt import importer as wrapt_importer  # ty: ignore[missing-module-member]  # port-deviation: wrapt's stubs declare nothing below Python 3.10
 
 from _ddtrace_internal.logger import get_logger
 from _ddtrace_internal.utils import get_argument_value
@@ -107,8 +107,8 @@ def _patch_run_code() -> None:
     global _run_code
 
     if _run_code is None:
-        _run_code = runpy._run_code  # type: ignore[attr-defined]
-        runpy._run_code = _wrapped_run_code  # type: ignore[attr-defined]
+        _run_code = runpy._run_code  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # port-deviation: a private attribute
+        runpy._run_code = _wrapped_run_code  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # port-deviation: a private attribute
 
 
 def register_post_run_module_hook(hook: ModuleHookType) -> None:
@@ -161,7 +161,7 @@ def origin(module: ModuleType) -> t.Optional[Path]:
             # If we failed to find a valid origin we don't cache the value and
             # try again the next time.
             try:
-                module.__dd_origin__ = orig  # type: ignore[attr-defined]
+                module.__dd_origin__ = orig  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # port-deviation: an attribute added to the module
             except AttributeError:
                 pass
 
@@ -225,7 +225,7 @@ class _ImportHookChainedLoader:
 
         # Chain the loaders
         self.loader = spec.loader
-        module.__loader__ = spec.loader = self  # type: ignore[assignment]
+        module.__loader__ = spec.loader = self  # type: ignore[assignment]  # ty: ignore[invalid-assignment]  # port-deviation: load_module can return None
 
         return module
 
@@ -242,11 +242,14 @@ class _ImportHookChainedLoader:
         # Restore the original loader, if possible. Some specs might be native
         # and won't support attribute assignment.
         try:
-            module.__loader__ = self.loader
+            if object.__getattribute__(module, "__loader__") is self:  # port-deviation: the wrapped loader may have replaced it during execution (e.g. LazyLoader)
+                module.__loader__ = self.loader  # port-deviation: only restored when still chained
         except (AttributeError, TypeError):
             pass
         try:
-            object.__getattribute__(module, "spec").loader = self.loader
+            spec = object.__getattribute__(module, "__spec__")  # port-deviation: the original read "spec", so __spec__.loader was never restored
+            if spec.loader is self:  # port-deviation: the wrapped loader may have replaced it during execution (e.g. LazyLoader)
+                spec.loader = self.loader  # port-deviation: only restored when still chained
         except (AttributeError, TypeError):
             pass
 
@@ -417,7 +420,7 @@ class _UniversalModuleWatchdog:
         return None
 
     def find_spec(
-        self, fullname: str, path: t.Optional[str] = None, target: t.Optional[ModuleType] = None
+        self, fullname: str, path: t.Optional[t.Sequence[str]] = None, target: t.Optional[ModuleType] = None  # port-deviation: the MetaPathFinder signature
     ) -> t.Optional[ModuleSpec]:
         if fullname in self._finding:
             return None

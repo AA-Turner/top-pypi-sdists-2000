@@ -42,7 +42,7 @@ from inspect import (
 )
 from io import IOBase
 from os import PathLike
-from queue import Queue
+from queue import Empty, Queue
 from signal import Signals
 from socket import AddressFamily, SocketKind
 from threading import Thread
@@ -110,194 +110,8 @@ if TYPE_CHECKING:
 else:
     FileDescriptorLike = object
 
-if sys.version_info >= (3, 11):
-    from asyncio import Runner
-    from typing import Self, TypeVarTuple, Unpack
-else:
-    import contextvars
-    import enum
-    import signal
-    from asyncio import coroutines, events, exceptions, tasks
-
-    from exceptiongroup import BaseExceptionGroup
-    from typing_extensions import Self, TypeVarTuple, Unpack
-
-    class _State(enum.Enum):
-        CREATED = "created"
-        INITIALIZED = "initialized"
-        CLOSED = "closed"
-
-    class Runner:
-        # Copied from CPython 3.11
-        def __init__(
-            self,
-            *,
-            debug: bool | None = None,
-            loop_factory: Callable[[], AbstractEventLoop] | None = None,
-        ):
-            self._state = _State.CREATED
-            self._debug = debug
-            self._loop_factory = loop_factory
-            self._loop: AbstractEventLoop | None = None
-            self._context = None
-            self._interrupt_count = 0
-            self._set_event_loop = False
-
-        def __enter__(self) -> Self:
-            self._lazy_init()
-            return self
-
-        def __exit__(
-            self,
-            exc_type: type[BaseException] | None,
-            exc_val: BaseException | None,
-            exc_tb: TracebackType | None,
-        ) -> None:
-            self.close()
-
-        def close(self) -> None:
-            """Shutdown and close event loop."""
-            loop = self._loop
-            if self._state is not _State.INITIALIZED or loop is None:
-                return
-            try:
-                _cancel_all_tasks(loop)
-                loop.run_until_complete(loop.shutdown_asyncgens())
-                if hasattr(loop, "shutdown_default_executor"):
-                    loop.run_until_complete(loop.shutdown_default_executor())
-                else:
-                    loop.run_until_complete(_shutdown_default_executor(loop))
-            finally:
-                if self._set_event_loop:
-                    events.set_event_loop(None)
-                loop.close()
-                self._loop = None
-                self._state = _State.CLOSED
-
-        def get_loop(self) -> AbstractEventLoop:
-            """Return embedded event loop."""
-            self._lazy_init()
-            return self._loop
-
-        def run(self, coro: Coroutine[T_Retval], *, context=None) -> T_Retval:
-            """Run a coroutine inside the embedded event loop."""
-            if not coroutines.iscoroutine(coro):
-                raise ValueError(f"a coroutine was expected, got {coro!r}")
-
-            if events._get_running_loop() is not None:
-                # fail fast with short traceback
-                raise RuntimeError(
-                    "Runner.run() cannot be called from a running event loop"
-                )
-
-            self._lazy_init()
-
-            if context is None:
-                context = self._context
-            task = context.run(self._loop.create_task, coro)
-
-            if (
-                threading.current_thread() is threading.main_thread()
-                and signal.getsignal(signal.SIGINT) is signal.default_int_handler
-            ):
-                sigint_handler = partial(self._on_sigint, main_task=task)
-                try:
-                    signal.signal(signal.SIGINT, sigint_handler)
-                except ValueError:
-                    # `signal.signal` may throw if `threading.main_thread` does
-                    # not support signals (e.g. embedded interpreter with signals
-                    # not registered - see gh-91880)
-                    sigint_handler = None
-            else:
-                sigint_handler = None
-
-            self._interrupt_count = 0
-            try:
-                return self._loop.run_until_complete(task)
-            except exceptions.CancelledError:
-                if self._interrupt_count > 0:
-                    uncancel = getattr(task, "uncancel", None)
-                    if uncancel is not None and uncancel() == 0:
-                        raise KeyboardInterrupt  # noqa: B904
-                raise  # CancelledError
-            finally:
-                if (
-                    sigint_handler is not None
-                    and signal.getsignal(signal.SIGINT) is sigint_handler
-                ):
-                    signal.signal(signal.SIGINT, signal.default_int_handler)
-
-        def _lazy_init(self) -> None:
-            if self._state is _State.CLOSED:
-                raise RuntimeError("Runner is closed")
-            if self._state is _State.INITIALIZED:
-                return
-            if self._loop_factory is None:
-                self._loop = events.new_event_loop()
-                if not self._set_event_loop:
-                    # Call set_event_loop only once to avoid calling
-                    # attach_loop multiple times on child watchers
-                    events.set_event_loop(self._loop)
-                    self._set_event_loop = True
-            else:
-                self._loop = self._loop_factory()
-            if self._debug is not None:
-                self._loop.set_debug(self._debug)
-            self._context = contextvars.copy_context()
-            self._state = _State.INITIALIZED
-
-        def _on_sigint(self, signum, frame, main_task: asyncio.Task) -> None:
-            self._interrupt_count += 1
-            if self._interrupt_count == 1 and not main_task.done():
-                main_task.cancel()
-                # wakeup loop if it is blocked by select() with long timeout
-                self._loop.call_soon_threadsafe(lambda: None)
-                return
-            raise KeyboardInterrupt()
-
-    def _cancel_all_tasks(loop: AbstractEventLoop) -> None:
-        to_cancel = tasks.all_tasks(loop)
-        if not to_cancel:
-            return
-
-        for task in to_cancel:
-            task.cancel()
-
-        loop.run_until_complete(tasks.gather(*to_cancel, return_exceptions=True))
-
-        for task in to_cancel:
-            if task.cancelled():
-                continue
-            if task.exception() is not None:
-                loop.call_exception_handler(
-                    {
-                        "message": "unhandled exception during asyncio.run() shutdown",
-                        "exception": task.exception(),
-                        "task": task,
-                    }
-                )
-
-    async def _shutdown_default_executor(loop: AbstractEventLoop) -> None:
-        """Schedule the shutdown of the default executor."""
-
-        def _do_shutdown(future: asyncio.futures.Future) -> None:
-            try:
-                loop._default_executor.shutdown(wait=True)  # type: ignore[attr-defined]
-                loop.call_soon_threadsafe(future.set_result, None)
-            except Exception as ex:
-                loop.call_soon_threadsafe(future.set_exception, ex)
-
-        loop._executor_shutdown_called = True
-        if loop._default_executor is None:
-            return
-        future = loop.create_future()
-        thread = threading.Thread(target=_do_shutdown, args=(future,))
-        thread.start()
-        try:
-            await future
-        finally:
-            thread.join()
-
+from asyncio import Runner
+from typing import Self, TypeVarTuple, Unpack
 
 T_Retval = TypeVar("T_Retval")
 T_co = TypeVar("T_co", covariant=True)
@@ -420,10 +234,7 @@ class CancelScope(BaseCancelScope):
         self._host_task: asyncio.Task | None = None
         # Value of Task.cancelling() on the host task when the scope was entered
         self._cancelling_at_enter = 0
-        if sys.version_info >= (3, 11):
-            self._pending_uncancellations: int | None = 0
-        else:
-            self._pending_uncancellations = None
+        self._pending_uncancellations: int | None = 0
 
     def __enter__(self) -> Self:
         if self._active:
@@ -1011,7 +822,7 @@ class TaskGroup(abc.TaskGroup):
     async def start(
         self,
         func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
-        *args: Unpack[PosArgsT],
+        *args: *PosArgsT,
         name: object = None,
         return_handle: Literal[False, True] = False,
     ) -> Any:
@@ -1065,37 +876,76 @@ class TaskGroup(abc.TaskGroup):
 _Retval_Queue_Type = tuple[T_Retval | None, BaseException | None]
 
 
-class WorkerThread(Thread):
-    MAX_IDLE_TIME = 10  # seconds
+class WorkerThreadPool:
+    def __init__(self, max_idle_time: float = 10) -> None:
+        self.max_idle_time = max_idle_time
+        self.lock = threading.Lock()
+        self.workers: set[WorkerThread] = set()
+        self.idle_workers: dict[WorkerThread, None] = {}
+        self.stopping = False
 
-    def __init__(
+    def submit(
         self,
-        root_task: asyncio.Task,
-        workers: set[WorkerThread],
-        idle_workers: deque[WorkerThread],
-    ):
+        context: Context,
+        func: Callable[[Unpack[PosArgsT]], T_Retval],
+        args: tuple[*PosArgsT],
+        cancel_scope: CancelScope,
+    ) -> asyncio.Future[T_Retval]:
+        future = asyncio.Future[T_Retval]()
+        with self.lock:
+            if self.stopping:
+                raise RuntimeError("The worker thread pool is shutting down")
+
+            if self.idle_workers:
+                worker, _ = self.idle_workers.popitem()
+            else:
+                worker = WorkerThread(self)
+                self.workers.add(worker)
+                try:
+                    worker.start()
+                except BaseException:
+                    self.workers.remove(worker)
+                    raise
+
+            worker.queue.put_nowait((context, func, args, future, cancel_scope))
+
+        return future
+
+    def shutdown(self) -> None:
+        with self.lock:
+            if threading.current_thread() in self.workers:
+                raise RuntimeError("Cannot shut down the pool from a worker thread")
+
+            workers = list(self.workers)
+            if not self.stopping:
+                self.stopping = True
+                self.idle_workers.clear()
+                for worker in workers:
+                    # A job may still be queued. Leave room for the shutdown command
+                    # behind it so submitted work can finish before the worker exits.
+                    worker.queue.put_nowait(None)
+
+        # Workers acquire the pool lock when removing themselves on exit.
+        for worker in workers:
+            worker.join()
+
+
+class WorkerThread(Thread):
+    def __init__(self, pool: WorkerThreadPool):
         kwargs: dict[str, Any] = {}
         if sys.version_info >= (3, 14):
             kwargs["context"] = Context()
 
-        super().__init__(name="AnyIO worker thread", **kwargs)
-        self.root_task = root_task
-        self.workers = workers
-        self.idle_workers = idle_workers
-        self.loop = root_task._loop
+        super().__init__(name="AnyIO worker thread", daemon=True, **kwargs)
+        self.pool = pool
         self.queue: Queue[
             tuple[Context, Callable, tuple, asyncio.Future, CancelScope] | None
         ] = Queue(2)
-        self.idle_since = AsyncIOBackend.current_time()
-        self.stopping = False
 
+    @staticmethod
     def _report_result(
-        self, future: asyncio.Future, result: Any, exc: BaseException | None
+        future: asyncio.Future, result: Any, exc: BaseException | None
     ) -> None:
-        self.idle_since = AsyncIOBackend.current_time()
-        if not self.stopping:
-            self.idle_workers.append(self)
-
         if not future.cancelled():
             if exc is not None:
                 if isinstance(exc, StopIteration):
@@ -1107,54 +957,77 @@ class WorkerThread(Thread):
             else:
                 future.set_result(result)
 
-    def run(self) -> None:
-        with claim_worker_thread(AsyncIOBackend, self.loop):
-            while True:
-                item = self.queue.get()
-                if item is None:
-                    # Shutdown command received
-                    return
-
-                context, func, args, future, cancel_scope = item
-                result = None
-                exception: BaseException | None = None
-                if not future.cancelled():
-                    threadlocals.current_cancel_scope = cancel_scope
-                    try:
-                        result = context.run(func, *args)
-                    except BaseException as exc:
-                        exception = exc
-                    finally:
-                        del threadlocals.current_cancel_scope
-
-                # Report the result even if the future was cancelled before the call
-                # was started, so that the worker is put back on the idle list
+    def _run_job(
+        self, item: tuple[Context, Callable, tuple, asyncio.Future, CancelScope]
+    ) -> None:
+        context, func, args, future, cancel_scope = item
+        loop = future.get_loop()
+        result = None
+        exception: BaseException | None = None
+        with claim_worker_thread(AsyncIOBackend, loop):
+            if not future.cancelled():
+                threadlocals.current_cancel_scope = cancel_scope
                 try:
-                    self.loop.call_soon_threadsafe(
-                        self._report_result, future, result, exception
-                    )
-                except RuntimeError:
-                    if not self.loop.is_closed():
-                        raise
+                    result = context.run(func, *args)
+                except BaseException as exc:
+                    exception = exc
+                finally:
+                    del threadlocals.current_cancel_scope
 
-                del result, exception
-                self.queue.task_done()
-                del item, context, func, args, future, cancel_scope
+        # Make the worker available before delivering the result, so sequential
+        # calls can reuse it even if the event loop receives the result immediately.
+        with self.pool.lock:
+            if not self.pool.stopping:
+                self.pool.idle_workers[self] = None
 
-    def stop(self, f: asyncio.Task | None = None) -> None:
-        self.stopping = True
-        self.queue.put_nowait(None)
-        self.workers.discard(self)
         try:
-            self.idle_workers.remove(self)
-        except ValueError:
-            pass
+            loop.call_soon_threadsafe(self._report_result, future, result, exception)
+        except RuntimeError:
+            if not loop.is_closed():
+                raise
+        finally:
+            # Prevent reference cycles
+            del item, future, exception
+
+    def run(self) -> None:
+        try:
+            while True:
+                try:
+                    item = self.queue.get(timeout=self.pool.max_idle_time)
+                except Empty:
+                    # Assignment and retirement use the same lock: if a submitter
+                    # already selected us, its queued job must still be processed.
+                    with self.pool.lock:
+                        if self in self.pool.idle_workers:
+                            del self.pool.idle_workers[self]
+                            return
+
+                    continue
+
+                try:
+                    if item is None:
+                        return
+
+                    self._run_job(item)
+                finally:
+                    del item
+                    self.queue.task_done()
+        finally:
+            with self.pool.lock:
+                self.pool.idle_workers.pop(self, None)
+                self.pool.workers.discard(self)
 
 
-_threadpool_idle_workers: RunVar[deque[WorkerThread]] = RunVar(
-    "_threadpool_idle_workers"
-)
-_threadpool_workers: RunVar[set[WorkerThread]] = RunVar("_threadpool_workers")
+_threadpool = WorkerThreadPool()
+
+
+def _reset_threadpool_after_fork() -> None:
+    global _threadpool
+    _threadpool = WorkerThreadPool()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_threadpool_after_fork)
 
 
 #
@@ -1303,7 +1176,11 @@ def _forcibly_shutdown_process_pool_on_exit(
         process._stdin._stream._transport.close()  # type: ignore[union-attr]
         process._stdout._stream._transport.close()  # type: ignore[union-attr]
         process._stderr._stream._transport.close()  # type: ignore[union-attr]
-        process.kill()
+
+        # The process may have already exited without the event loop knowing about it yet
+        with suppress(ProcessLookupError):
+            process.kill()
+
         if child_watcher:
             child_watcher.remove_child_handler(process.pid)
 
@@ -1323,7 +1200,8 @@ async def _shutdown_process_pool_on_exit(workers: set[abc.Process]) -> None:
         workers = workers.copy()
         for process in workers:
             if process.returncode is None:
-                process.kill()
+                with suppress(ProcessLookupError):
+                    process.kill()
 
         for process in workers:
             await process.aclose()
@@ -1496,6 +1374,7 @@ class SocketStream(abc.SocketStream):
 
     async def aclose(self) -> None:
         self._closed = True
+        self._protocol.read_queue.clear()
         self._transport.abort()
         await AsyncIOBackend.checkpoint()
 
@@ -1519,8 +1398,9 @@ class _RawSocketMixin:
             del self._receive_future
             loop.remove_reader(self.__raw_socket)
 
+        f: asyncio.Future[None]
         f = self._receive_future = asyncio.Future()
-        loop.add_reader(self.__raw_socket, f.set_result, None)
+        loop.add_reader(self.__raw_socket, _set_result_unless_done, f)
         f.add_done_callback(callback)
         return f
 
@@ -1529,8 +1409,9 @@ class _RawSocketMixin:
             del self._send_future
             loop.remove_writer(self.__raw_socket)
 
+        f: asyncio.Future[None]
         f = self._send_future = asyncio.Future()
-        loop.add_writer(self.__raw_socket, f.set_result, None)
+        loop.add_writer(self.__raw_socket, _set_result_unless_done, f)
         f.add_done_callback(callback)
         return f
 
@@ -1545,6 +1426,12 @@ class _RawSocketMixin:
                 self._send_future.set_result(None)
 
         await AsyncIOBackend.checkpoint()
+
+
+def _set_result_unless_done(future: asyncio.Future) -> None:
+    # The future can be cancelled before the reader or writer has been removed
+    if not future.done():
+        future.set_result(None)
 
 
 class UNIXSocketStream(_RawSocketMixin, abc.UNIXSocketStream):
@@ -1632,7 +1519,9 @@ class UNIXSocketStream(_RawSocketMixin, abc.UNIXSocketStream):
 
         return message, list(fds)
 
-    async def send_fds(self, message: bytes, fds: Collection[int | IOBase]) -> None:
+    async def send_fds(
+        self, message: bytes, fds: Collection[int | IOBase | socket.socket]
+    ) -> None:
         if not message:
             raise ValueError("message must not be empty")
         if not fds:
@@ -1643,7 +1532,7 @@ class UNIXSocketStream(_RawSocketMixin, abc.UNIXSocketStream):
         for fd in fds:
             if isinstance(fd, int):
                 filenos.append(fd)
-            elif isinstance(fd, IOBase):
+            elif isinstance(fd, (IOBase, socket.socket)):
                 filenos.append(fd.fileno())
 
         fdarray = array.array("i", filenos)
@@ -1746,7 +1635,7 @@ class UNIXSocketListener(abc.SocketListener):
                     return UNIXSocketStream(client_sock)
                 except BlockingIOError:
                     f = self._accept_future = self._loop.create_future()
-                    self._loop.add_reader(self.__raw_socket, f.set_result, None)
+                    self._loop.add_reader(self.__raw_socket, _set_result_unless_done, f)
                     try:
                         await f
                     finally:
@@ -2425,7 +2314,16 @@ class TestRunner(abc.TestRunner):
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        loop = self.get_loop()
         self._runner.__exit__(exc_type, exc_val, exc_tb)
+
+        # Exceptions reported after this point can no longer be raised, so let the
+        # default exception handler log them
+        loop.set_exception_handler(None)
+
+        # Don't mask the exception already being raised, if there is one
+        if exc_val is None:
+            self._raise_async_exceptions()
 
     def get_loop(self) -> AbstractEventLoop:
         return self._runner.get_loop()
@@ -2441,7 +2339,11 @@ class TestRunner(abc.TestRunner):
         self, loop: asyncio.AbstractEventLoop, context: dict[str, Any]
     ) -> None:
         if isinstance(context.get("exception"), Exception):
-            self._exceptions.append(context["exception"])
+            exception = context["exception"]
+            if message := context.get("message"):
+                exception.add_note(message)
+
+            self._exceptions.append(exception)
         else:
             loop.default_exception_handler(context)
 
@@ -2590,7 +2492,7 @@ class AsyncIOBackend(AsyncBackend):
     def run(
         cls,
         func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         kwargs: dict[str, Any],
         options: dict[str, Any],
     ) -> T_Retval:
@@ -2720,63 +2622,61 @@ class AsyncIOBackend(AsyncBackend):
         return CapacityLimiter(total_tokens)
 
     @classmethod
-    async def run_sync_in_worker_thread(  # type: ignore[return]
+    async def run_sync_in_worker_thread(  # type: ignore[return-value]
         cls,
         func: Callable[[Unpack[PosArgsT]], T_Retval],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         abandon_on_cancel: bool = False,
         limiter: BaseCapacityLimiter | None = None,
     ) -> T_Retval:
         await cls.checkpoint()
 
-        # If this is the first run in this event loop thread, set up the necessary
-        # variables
-        try:
-            idle_workers = _threadpool_idle_workers.get()
-            workers = _threadpool_workers.get()
-        except LookupError:
-            idle_workers = deque()
-            workers = set()
-            _threadpool_idle_workers.set(idle_workers)
-            _threadpool_workers.set(workers)
+        limiter = limiter or cls.current_default_thread_limiter()
 
-        async with limiter or cls.current_default_thread_limiter():
-            with CancelScope(shield=not abandon_on_cancel) as scope:
-                future = asyncio.Future[T_Retval]()
-                root_task = find_root_task()
-                if not idle_workers:
-                    worker = WorkerThread(root_task, workers, idle_workers)
-                    worker.start()
-                    workers.add(worker)
-                    root_task.add_done_callback(worker.stop, context=Context())
-                else:
-                    worker = idle_workers.pop()
+        # The token may outlive this call, so it can't be borrowed by the current task,
+        # or the task couldn't use the limiter again until the worker finishes
+        borrower = object()
 
-                    # Prune any other workers that have been idle for MAX_IDLE_TIME
-                    # seconds or longer
-                    now = cls.current_time()
-                    while idle_workers:
-                        if (
-                            now - idle_workers[0].idle_since
-                            < WorkerThread.MAX_IDLE_TIME
-                        ):
-                            break
+        def release_limiter(future: asyncio.Future[T_Retval]) -> None:
+            if not future.cancelled():
+                # Prevent the "exception was never retrieved" message
+                future.exception()
 
-                        expired_worker = idle_workers.popleft()
-                        expired_worker.root_task.remove_done_callback(
-                            expired_worker.stop
-                        )
-                        expired_worker.stop()
+            limiter.release_on_behalf_of(borrower)
 
-                context = copy_context()
-                context.run(set_current_async_library, None)
-                if abandon_on_cancel or scope._parent_scope is None:
-                    worker_scope = scope
-                else:
-                    worker_scope = scope._parent_scope
+        await limiter.acquire_on_behalf_of(borrower)
+        with CancelScope(shield=not abandon_on_cancel) as scope:
+            context = copy_context()
+            context.run(set_current_async_library, None)
+            if abandon_on_cancel or scope._parent_scope is None:
+                worker_scope = scope
+            else:
+                worker_scope = scope._parent_scope
 
-                worker.queue.put_nowait((context, func, args, future, worker_scope))
-                return await future
+            try:
+                future = _threadpool.submit(context, func, args, worker_scope)
+            except BaseException:
+                limiter.release_on_behalf_of(borrower)
+                raise
+
+            future.add_done_callback(release_limiter)
+            try:
+                # Unlike awaiting on the future directly, this doesn't cancel the future
+                # when the task is cancelled
+                await asyncio.wait([future])
+                return future.result()
+            except CancelledError:
+                # Native task cancellation bypasses the shielded cancel scope
+                while not abandon_on_cancel and not future.done():
+                    try:
+                        await asyncio.wait([future])
+                    except CancelledError:
+                        continue
+
+                raise
+            finally:
+                # Prevent a reference cycle via the traceback of the worker's exception
+                del future
 
     @classmethod
     def check_cancelled(cls) -> None:
@@ -2794,7 +2694,7 @@ class AsyncIOBackend(AsyncBackend):
     def run_async_from_thread(
         cls,
         func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         token: object,
     ) -> T_co:
         async def task_wrapper() -> T_co:
@@ -2829,7 +2729,7 @@ class AsyncIOBackend(AsyncBackend):
     def run_sync_from_thread(
         cls,
         func: Callable[[Unpack[PosArgsT]], T_Retval],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         token: object,
     ) -> T_Retval:
         @wraps(func)
@@ -2853,17 +2753,17 @@ class AsyncIOBackend(AsyncBackend):
         return f.result()
 
     @classmethod
-    def run_sync_soon(
+    def try_run_sync_soon(
         cls,
         func: Callable[[Unpack[PosArgsT]], object],
-        args: tuple[Unpack[PosArgsT]],
+        args: tuple[*PosArgsT],
         token: object,
     ) -> None:
         loop = cast("AbstractEventLoop", token)
         context = copy_context()
         context.run(set_current_async_library, "asyncio")
         try:
-            loop.call_soon_threadsafe(context.run, func, *args)
+            loop.call_soon_threadsafe(func, *args, context=context)
         except RuntimeError:
             if loop.is_closed():
                 raise RunFinishedError from None
@@ -2882,7 +2782,7 @@ class AsyncIOBackend(AsyncBackend):
     ) -> Process:
         await cls.checkpoint()
         if isinstance(command, PathLike):
-            command = os.fspath(command)
+            command = [os.fspath(command)]
 
         # Use loop.subprocess_shell()/subprocess_exec() rather than their
         # asyncio.create_subprocess_*() counterparts to get access to
@@ -2934,11 +2834,8 @@ class AsyncIOBackend(AsyncBackend):
     async def connect_tcp(
         cls, host: str, port: int, local_address: IPSockAddrType | None = None
     ) -> abc.SocketStream:
-        transport, protocol = cast(
-            tuple[asyncio.Transport, StreamProtocol],
-            await get_running_loop().create_connection(
-                StreamProtocol, host, port, local_addr=local_address
-            ),
+        transport, protocol = await get_running_loop().create_connection(
+            StreamProtocol, host, port, local_addr=local_address
         )
         transport.pause_reading()
         return SocketStream(transport, protocol)
@@ -2958,7 +2855,7 @@ class AsyncIOBackend(AsyncBackend):
                 raw_socket.connect(path)
             except BlockingIOError:
                 f: asyncio.Future = asyncio.Future()
-                loop.add_writer(raw_socket, f.set_result, None)
+                loop.add_writer(raw_socket, _set_result_unless_done, f)
                 f.add_done_callback(lambda _: loop.remove_writer(raw_socket))
                 await f
             except BaseException:
@@ -3012,7 +2909,7 @@ class AsyncIOBackend(AsyncBackend):
                     raw_socket.connect(remote_path)
                 except BlockingIOError:
                     f: asyncio.Future = asyncio.Future()
-                    loop.add_writer(raw_socket, f.set_result, None)
+                    loop.add_writer(raw_socket, _set_result_unless_done, f)
                     f.add_done_callback(lambda _: loop.remove_writer(raw_socket))
                     await f
                 except BaseException:

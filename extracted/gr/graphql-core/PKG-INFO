@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: graphql-core
-Version: 3.3.2
+Version: 3.3.3
 Summary: GraphQL-core is a Python port of GraphQL.js, the JavaScript reference implementation for GraphQL.
 Keywords: graphql
 Author: Christoph Zwerschke
@@ -40,11 +40,11 @@ An extensive test suite with over 3000 unit tests and 100% coverage replicates t
 complete test suite of GraphQL.js, ensuring that this port is reliable and compatible
 with GraphQL.js.
 
-The current stable version 3.3.2 of GraphQL-core is up-to-date with GraphQL.js
-version 17.1.0 and supports Python versions 3.10 to 3.15.
+The current stable version 3.3.3 of GraphQL-core is up-to-date with GraphQL.js
+version 17.2.0 and supports Python versions 3.10 to 3.15.
 
 If you need compatibility with GraphQL.js 16 or support for Python 3.7 to 3.9,
-you can use the latest version 3.2.14 from the 3.2 branch.
+you can use the latest version 3.2.15 from the 3.2 branch.
 
 Note that for various reasons, GraphQL-core does not use SemVer like GraphQL.js.
 Changes in the major version of GraphQL.js are reflected in the minor version of
@@ -241,7 +241,7 @@ in addition to using [mypy](https://mypy-lang.org/) as type checker.
 
 ## Integration with other libraries and roadmap
 
-* [Graphene](http://graphene-python.org/) is a more high-level framework for building
+* [Graphene](https://graphene-python.org/) is a more high-level framework for building
   GraphQL APIs in Python, and there is already a whole ecosystem of libraries, server
   integrations and tools built on top of Graphene. Most of this Graphene ecosystem has
   also been created by Syrus Akbary, who meanwhile has handed over the maintenance
@@ -289,3 +289,26 @@ and ported to many different programming languages.
 GraphQL-core 3 is
 [MIT-licensed](./LICENSE),
 just like GraphQL.js.
+
+
+## Development
+
+From the root of a checkout, use [uv](https://docs.astral.sh/uv/) to install the
+project and its test dependencies, then run pytest:
+
+```sh
+uv sync --group test
+uv run --group test pytest
+```
+
+To run just one test module, pass its path:
+
+```sh
+uv run --group test pytest tests/language/test_source.py
+```
+
+The test group includes `pytest-describe`, which collects tests nested in
+`describe_*` functions. The nested functions do not need a `test_` prefix.
+If your IDE misses these tests, select the interpreter in the project’s `.venv`,
+choose pytest as the test runner, and run a file or directory from the repository
+root rather than using a built-in unittest runner.

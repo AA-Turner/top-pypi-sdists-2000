@@ -24,7 +24,7 @@ from .definition import GraphQLNamedType, GraphQLScalarType
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-_re_integer_string = re.compile("^-?(?:0|[1-9][0-9]*)$")
+_re_integer_string = re.compile("-?(?:0|[1-9][0-9]*)")
 
 __all__ = [
     "GRAPHQL_MAX_INT",
@@ -50,6 +50,8 @@ GRAPHQL_MAX_INT = 2_147_483_647
 
 GRAPHQL_MIN_INT = -2_147_483_648
 """Minimum possible Int value as per GraphQL Spec (32-bit signed integer)"""
+
+MAX_INT_LITERAL_LENGTH = len(str(GRAPHQL_MIN_INT))
 
 
 def serialize_int(output_value: Any) -> int:
@@ -79,8 +81,10 @@ def parse_int_literal(value_node: ValueNode, _variables: Any = None) -> int:
     if not isinstance(value_node, IntValueNode):
         msg = "Int cannot represent non-integer value: " + print_for_error(value_node)
         raise GraphQLError(msg, value_node)
-    num = int(value_node.value)
-    if not GRAPHQL_MIN_INT <= num <= GRAPHQL_MAX_INT:
+    value = value_node.value
+    # Longer literals are always out of range. Conversion of very long ones can fail.
+    num = int(value) if len(value) <= MAX_INT_LITERAL_LENGTH else None
+    if num is None or not GRAPHQL_MIN_INT <= num <= GRAPHQL_MAX_INT:
         msg = (
             "Int cannot represent non 32-bit signed integer value: "
             + print_for_error(value_node)
@@ -155,7 +159,11 @@ def parse_float_literal(value_node: ValueNode, _variables: Any = None) -> float:
             "Float cannot represent non numeric value: " + print_for_error(value_node),
             value_node,
         )
-    return float(value_node.value)
+    num = float(value_node.value)
+    if not isfinite(num):
+        msg = "Float cannot represent non-finite value: " + print_for_error(value_node)
+        raise GraphQLError(msg, value_node)
+    return num
 
 
 def float_value_to_literal(value: Any) -> ConstValueNode | None:
@@ -344,7 +352,7 @@ def id_value_to_literal(value: Any) -> ConstValueNode | None:
         # Will parse as an IntValue if it consists only of integer digits.
         return (
             IntValueNode(value=value)
-            if _re_integer_string.match(value)
+            if _re_integer_string.fullmatch(value)
             else StringValueNode(value=value, block=False)
         )
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -454,7 +462,11 @@ def coerce_id_from_number(value: float) -> str:
     if isinstance(value, float) and (not isfinite(value) or int(value) != value):
         msg = "ID cannot represent value: " + inspect(value)
         raise GraphQLError(msg)
-    return str(int(value))
+    try:
+        return str(int(value))
+    except ValueError as error:  # too many digits for the Python interpreter
+        msg = "ID cannot represent value: " + inspect(value)
+        raise GraphQLError(msg) from error
 
 
 def is_numeric_object(value: Any) -> bool:

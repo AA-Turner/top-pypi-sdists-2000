@@ -125,7 +125,7 @@ class _TyperParameter(_click.core.Parameter):
     def value_is_missing(self, value: Any) -> bool:
         if value is None:
             return True
-        if (self.nargs != 1 or self.multiple) and value in ((), []):
+        if (self.nargs != 1 or self.multiple) and not value:
             return True
         return False
 
@@ -197,19 +197,19 @@ class _TyperParameter(_click.core.Parameter):
         """Formatted type string for help, e.g. ``<int>``"""
         desc = self.type_descriptor
         choices = desc.choices
-        if choices is not None:
-            label = self._choice_label(choices, ctx)
-            if desc.is_list:
-                label = f"list[{label}]"
-        elif desc.is_list:
-            label = self.bare_type()
-        elif desc.is_tuple:
+        is_variadic = desc.is_variadic
+        tuple_types = desc.tuple_types
+        if tuple_types:
             label = ",".join(
                 self._choice_label(get_args(arg), ctx)
                 if get_origin(arg) is Literal
                 else self._bare_type(arg)
-                for arg in get_args(desc.annotation)
+                for arg in tuple_types
             )
+        elif choices is not None:
+            label = self._choice_label(choices, ctx)
+        elif is_variadic:
+            label = self._bare_type(desc.item_type)
         elif desc.is_datetime:
             formats = desc.parameter_info.formats
             if formats is not None:
@@ -222,6 +222,13 @@ class _TyperParameter(_click.core.Parameter):
             label = desc.path_type
         else:
             label = self.bare_type()
+        if is_variadic:
+            if tuple_types:
+                label = f"tuple[{label}]"
+            origin: Any = get_origin(desc.annotation)
+            if origin is tuple:
+                label = f"{label}, ..."
+            label = f"{origin.__name__}[{label}]"
         return f"<{label}>"
 
     def display_type_rich(self, ctx: _click.Context) -> str | None:
@@ -232,16 +239,7 @@ class _TyperParameter(_click.core.Parameter):
         return self._bare_type(annotation)
 
     def _bare_type(self, annotation: type) -> str:
-        display_type = str(annotation)
-        origin = get_origin(annotation)
-        if origin is list:
-            args = get_args(annotation)
-            assert len(args) == 1
-            element_label = self._bare_type(args[0])
-            display_type = f"list[{element_label}]"
-        elif isinstance(annotation, type):
-            display_type = annotation.__name__
-        return display_type
+        return annotation.__name__ if isinstance(annotation, type) else str(annotation)
 
 
 def _get_default_string(
@@ -255,7 +253,7 @@ def _get_default_string(
     # rich_utils avoiding RegEx hacks
     if show_default_is_str:
         default_string = f"({obj.show_default})"
-    elif isinstance(default_value, (list, tuple)):
+    elif isinstance(default_value, (list, tuple, set, frozenset)):
         parts = [
             _get_default_string(
                 obj, ctx=ctx, show_default_is_str=show_default_is_str, default_value=d
@@ -265,6 +263,8 @@ def _get_default_string(
         if all(not part for part in parts):
             default_string = ""
         else:
+            if isinstance(default_value, (set, frozenset)):
+                parts.sort()
             default_string = ", ".join(parts)
     elif isinstance(default_value, Enum):
         default_string = str(default_value.value)
@@ -849,6 +849,15 @@ class TyperOption(_TyperParameter):
         value, in which case the `flag_value` is returned.
         """
         value, source = super().consume_value(ctx, opts)
+
+        if (
+            source is _click.core.ParameterSource.ENVIRONMENT
+            and self.multiple
+            and self.nargs > 1
+        ):
+            value = [
+                value[i : i + self.nargs] for i in range(0, len(value), self.nargs)
+            ]
 
         # The value wasn't set, or used the param's default, prompt for one to the user
         # if prompting is enabled.

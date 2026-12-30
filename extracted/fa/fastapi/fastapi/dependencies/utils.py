@@ -105,6 +105,7 @@ from starlette.datastructures import (
 from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
 from starlette.websockets import WebSocket
+from typing_inspection.introspection import AnnotationSource, inspect_annotation
 from typing_inspection.typing_objects import is_typealiastype
 
 _FASTAPI_SCOPE_KEY = "fastapi"
@@ -151,15 +152,38 @@ def ensure_multipart_is_installed() -> None:
             raise RuntimeError(multipart_not_installed_error) from None
 
 
+def _get_fastapi_marker(metadata: list[Any]) -> FieldInfo | params.Depends | None:
+    for item in reversed(metadata):
+        if isinstance(item, (params.Param, params.Body, params.Depends)):
+            return item
+    return None
+
+
 def _get_annotated_info(
     annotation: Any,
 ) -> tuple[Any, FieldInfo | params.Depends | None]:
     if get_origin(annotation) is Annotated:
         annotation, *metadata = get_args(annotation)
-        for item in reversed(metadata):
-            if isinstance(item, (params.Param, params.Body, params.Depends)):
-                return annotation, item
+        return annotation, _get_fastapi_marker(metadata)
     return annotation, None
+
+
+def _get_param_info(
+    annotation: Any,
+) -> tuple[Any, FieldInfo | params.Depends | None]:
+    annotation, marker = _get_annotated_info(annotation)
+    if marker is None and is_typealiastype(annotation):
+        # Annotated doesn't flatten metadata across a type alias. Look for a
+        # dependency inside it, but keep other aliases intact for Pydantic.
+        alias = inspect_annotation(
+            annotation,
+            annotation_source=AnnotationSource.FUNCTION,
+            unpack_type_aliases="lenient",
+        )
+        inner_marker = _get_fastapi_marker(alias.metadata)
+        if isinstance(inner_marker, params.Depends):
+            return alias.type, inner_marker
+    return annotation, marker
 
 
 def _resolve_depends(depends: params.Depends, annotation: Any) -> params.Depends:
@@ -172,8 +196,7 @@ def get_parameterless_sub_dependant(
     *, depends: params.Dependency, path: str
 ) -> Dependant:
     if not isinstance(depends, params.Depends):
-        annotation = depends.__value__ if is_typealiastype(depends) else depends
-        type_annotation, marker = _get_annotated_info(annotation)
+        type_annotation, marker = _get_param_info(depends)
         if not isinstance(marker, params.Depends):
             raise TypeError(
                 "Items in `dependencies` must be Depends() or Annotated types with Depends()."
@@ -327,6 +350,18 @@ _STREAM_ORIGINS = (
 
 
 def get_stream_item_type(annotation: Any) -> Any | None:
+    if is_typealiastype(annotation):
+        try:
+            value = annotation.__value__
+        except NameError:
+            # A lazy alias can refer to a type defined after the route.
+            return None
+        inner, _ = _get_annotated_info(value)
+        # Iterable and Generator aliases already use jsonable_encoder.
+        # Switching to the item serializer could change their output.
+        if (get_origin(inner) or inner) in (Iterable, Generator):
+            return None
+        return get_stream_item_type(inner)
     origin = get_origin(annotation) or annotation
     if origin not in _STREAM_ORIGINS:
         return None
@@ -523,7 +558,7 @@ def analyze_param(
         annotation = annotation.__value__
     if annotation is not inspect.Signature.empty:
         use_annotation = annotation
-    type_annotation, fastapi_annotation = _get_annotated_info(use_annotation)
+    type_annotation, fastapi_annotation = _get_param_info(use_annotation)
     # Set default for Annotated FieldInfo
     if isinstance(fastapi_annotation, FieldInfo):
         # Copy `field_info` because we mutate `field_info.default` below.
@@ -939,6 +974,24 @@ def _is_json_field(field: ModelField) -> bool:
     return any(type(item) is Json for item in field.field_info.metadata)
 
 
+def _is_sequence_only(annotation: Any) -> bool:
+    origin = get_origin(annotation) or annotation
+    if is_typealiastype(origin):
+        return _is_sequence_only(origin.__value__)
+    if origin is Annotated:
+        inner, *metadata = get_args(annotation)
+        if any(type(item) is Json for item in metadata):
+            return False
+        return _is_sequence_only(inner)
+    if origin is Union or origin is UnionType:
+        return all(
+            _is_sequence_only(arg)
+            for arg in get_args(annotation)
+            if arg is not type(None)
+        )
+    return field_annotation_is_sequence(annotation)
+
+
 def _is_empty_file_input(value: Any) -> bool:
     # Browsers send an empty filename and content when no file is selected.
     return isinstance(value, UploadFile) and value.filename == "" and value.size == 0
@@ -947,16 +1000,20 @@ def _is_empty_file_input(value: Any) -> bool:
 def _get_multidict_value(
     field: ModelField, values: Mapping[str, Any], alias: str
 ) -> Any:
+    annotation = field.field_info.annotation
+    is_sequence = field_annotation_is_sequence(annotation)
     if (
-        (not _is_json_field(field))
-        and field_annotation_is_sequence(field.field_info.annotation)
-        and isinstance(values, (ImmutableMultiDict, Headers))
+        isinstance(values, (ImmutableMultiDict, Headers))
+        and not _is_json_field(field)
+        # Preserve existing union behavior. Only expand aliases when every
+        # non-None alternative requires a sequence.
+        and (is_sequence or _is_sequence_only(annotation))
     ):
         value = values.getlist(alias)
         if isinstance(values, FormData):
             value = [item for item in value if not _is_empty_file_input(item)]
-    else:
-        value = values.get(alias, None)
+        return value or Undefined
+    value = values.get(alias, None)
     if (
         value is None
         or (
@@ -965,10 +1022,7 @@ def _get_multidict_value(
                 (isinstance(value, str) and value == "") or _is_empty_file_input(value)
             )
         )
-        or (
-            field_annotation_is_sequence(field.field_info.annotation)
-            and len(value) == 0
-        )
+        or (is_sequence and len(value) == 0)
     ):
         # Apply defaults during validation, not while extracting request data.
         return Undefined

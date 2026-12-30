@@ -1,28 +1,12 @@
 use std::sync::{Arc, Mutex, atomic};
 
 use pyo3::prelude::*;
-use serde::{Deserialize, Serialize};
 
 #[cfg(not(Py_GIL_DISABLED))]
 use crate::ipc;
 use crate::runtime;
 
-pub(crate) type MetricsData = Vec<MetricValue>;
-
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) enum MetricValue {
-    Abs(usize),
-    Int(isize),
-}
-
-impl std::fmt::Display for MetricValue {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Abs(v) => v.fmt(f),
-            Self::Int(v) => v.fmt(f),
-        }
-    }
-}
+pub(crate) type MetricsData = Vec<usize>;
 
 struct MainMetrics {
     spawn: atomic::AtomicUsize,
@@ -39,10 +23,13 @@ pub(crate) struct WorkerMetrics {
     pub req_static_handled: atomic::AtomicUsize,
     pub req_static_err: atomic::AtomicUsize,
     pub blocking_threads: atomic::AtomicUsize,
-    pub blocking_queue: atomic::AtomicIsize,
+    pub blocking_ops_enqueued: atomic::AtomicUsize,
+    pub blocking_ops_dequeued: atomic::AtomicUsize,
     pub blocking_idle_cumul: atomic::AtomicUsize,
     pub blocking_busy_cumul: atomic::AtomicUsize,
     pub py_wait_cumul: atomic::AtomicUsize,
+    pub backpressure_hits: atomic::AtomicUsize,
+    pub backpressure_drops: atomic::AtomicUsize,
 }
 
 impl MainMetrics {
@@ -66,10 +53,13 @@ impl WorkerMetrics {
             req_static_handled: 0.into(),
             req_static_err: 0.into(),
             blocking_threads: 0.into(),
-            blocking_queue: 0.into(),
+            blocking_ops_enqueued: 0.into(),
+            blocking_ops_dequeued: 0.into(),
             blocking_idle_cumul: 0.into(),
             blocking_busy_cumul: 0.into(),
             py_wait_cumul: 0.into(),
+            backpressure_hits: 0.into(),
+            backpressure_drops: 0.into(),
         }
     }
 }
@@ -80,12 +70,17 @@ pub(crate) type ArcWorkerMetrics = Arc<WorkerMetrics>;
 pub(crate) struct MetricsAggregator {
     data_m: MainMetrics,
     data_w: Arc<Mutex<Vec<MetricsData>>>,
+    handoffs: Vec<tokio::sync::watch::Sender<()>>,
 }
 
 impl MetricsAggregator {
     pub fn collect(&self, id: usize, data: MetricsData) {
         let mut aggr = self.data_w.lock().unwrap();
         aggr[id] = data;
+    }
+
+    pub fn handoff_signal(&self, id: usize) -> tokio::sync::watch::Receiver<()> {
+        self.handoffs[id].subscribe()
     }
 
     fn format_metrics(&self) -> String {
@@ -121,10 +116,13 @@ impl MetricsAggregator {
             (format!("{prefix}static_requests_handled"), "counter"),
             (format!("{prefix}static_requests_err"), "counter"),
             (format!("{prefix}blocking_threads"), "gauge"),
-            (format!("{prefix}blocking_queue"), "gauge"),
+            (format!("{prefix}blocking_ops_enqueued"), "counter"),
+            (format!("{prefix}blocking_ops_dequeued"), "counter"),
             (format!("{prefix}blocking_idle_cumulative"), "counter"),
             (format!("{prefix}blocking_busy_cumulative"), "counter"),
             (format!("{prefix}py_wait_cumulative"), "counter"),
+            (format!("{prefix}backpressure_hits"), "counter"),
+            (format!("{prefix}backpressure_drops"), "counter"),
         ];
         let mut wrk: Vec<Vec<String>> = vec![vec![]; wrk_metrics.len()];
         {
@@ -156,7 +154,12 @@ impl MetricsAggregator {
         Self {
             data_m: MainMetrics::new(),
             data_w: Arc::new(Mutex::new(data)),
+            handoffs: (0..w_size).map(|_| tokio::sync::watch::channel(()).0).collect(),
         }
+    }
+
+    fn handoff(&self, id: usize) {
+        self.handoffs[id].send_replace(());
     }
 
     fn incr_spawn(&self, val: usize) {
@@ -206,7 +209,7 @@ impl MetricsExporter {
         let exp = pyself.clone_ref(py);
 
         std::thread::spawn(move || {
-            let rt = crate::runtime::init_runtime_st(1, 0, 0, pynone, None);
+            let rt = crate::runtime::init_runtime_st(1, 0, 0, pynone, false, None);
             let local = tokio::task::LocalSet::new();
 
             crate::runtime::block_on_local(&rt, local, spawn_exporter(rt.handler(), exp, sock, sig));
@@ -234,18 +237,21 @@ struct IPCMetricsCollector {
 #[inline(always)]
 fn collect_metrics(birth: &std::time::Instant, data: &Arc<WorkerMetrics>) -> MetricsData {
     vec![
-        MetricValue::Abs(birth.elapsed().as_secs() as usize),
-        MetricValue::Abs(data.conn_active.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.conn_handled.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.conn_err.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.req_handled.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.req_static_handled.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.req_static_err.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.blocking_threads.load(atomic::Ordering::Relaxed)),
-        MetricValue::Int(data.blocking_queue.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.blocking_idle_cumul.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.blocking_busy_cumul.load(atomic::Ordering::Relaxed)),
-        MetricValue::Abs(data.py_wait_cumul.load(atomic::Ordering::Relaxed)),
+        birth.elapsed().as_secs() as usize,
+        data.conn_active.load(atomic::Ordering::Relaxed),
+        data.conn_handled.load(atomic::Ordering::Relaxed),
+        data.conn_err.load(atomic::Ordering::Relaxed),
+        data.req_handled.load(atomic::Ordering::Relaxed),
+        data.req_static_handled.load(atomic::Ordering::Relaxed),
+        data.req_static_err.load(atomic::Ordering::Relaxed),
+        data.blocking_threads.load(atomic::Ordering::Relaxed),
+        data.blocking_ops_enqueued.load(atomic::Ordering::Relaxed),
+        data.blocking_ops_dequeued.load(atomic::Ordering::Relaxed),
+        data.blocking_idle_cumul.load(atomic::Ordering::Relaxed),
+        data.blocking_busy_cumul.load(atomic::Ordering::Relaxed),
+        data.py_wait_cumul.load(atomic::Ordering::Relaxed),
+        data.backpressure_hits.load(atomic::Ordering::Relaxed),
+        data.backpressure_drops.load(atomic::Ordering::Relaxed),
     ]
 }
 
@@ -328,6 +334,7 @@ pub(crate) fn spawn_local_collector(
         data: metrics,
         interval,
     };
+    let mut handoff = aggregator.get().handoff_signal(idx);
     runtime.spawn(async move {
         loop {
             tokio::select! {
@@ -336,6 +343,7 @@ pub(crate) fn spawn_local_collector(
                     collector.poll(&aggregator);
                 },
                 _ = sig.changed() => break,
+                _ = handoff.changed() => break,
             }
         }
         Python::attach(|_| drop(aggregator));

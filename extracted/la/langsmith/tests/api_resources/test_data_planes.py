@@ -137,6 +137,8 @@ class TestDataPlanes:
             custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
+            sandboxes_enabled=True,
+            tier="PROD",
         )
         assert_matches_type(DataPlane, data_plane, path=["response"])
 
@@ -569,6 +571,8 @@ class TestAsyncDataPlanes:
             custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
+            sandboxes_enabled=True,
+            tier="PROD",
         )
         assert_matches_type(DataPlane, data_plane, path=["response"])
 

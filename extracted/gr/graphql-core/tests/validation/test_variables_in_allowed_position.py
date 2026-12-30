@@ -179,6 +179,25 @@ def describe_validate_variables_are_in_allowed_positions():
             ],
         )
 
+    def shortens_the_variable_name_in_a_position_error():
+        prefix = "v" * 100
+        assert_errors(
+            f"""
+            query Query(${prefix}X: Int) {{
+              complicatedArgs {{
+                nonNullIntArgField(nonNullIntArg: ${prefix}X)
+              }}
+            }}
+            """,
+            [
+                {
+                    "message": f"Variable '${prefix}...' of type 'Int'"
+                    " used in position expecting type 'Int!'.",
+                    "locations": [(2, 25), (4, 51)],
+                }
+            ],
+        )
+
     def int_to_non_null_int_within_fragment():
         assert_errors(
             """
@@ -354,6 +373,53 @@ def describe_validate_variables_are_in_allowed_positions():
                 """
             )
 
+        def allows_a_nullable_one_of_variable_as_a_list_item():
+            assert_valid(
+                """
+                query ($oneOf: OneOfInput) {
+                  complicatedArgs {
+                    oneOfListArgField(oneOfListArg: [$oneOf])
+                  }
+                }
+                """
+            )
+
+        def allows_a_nullable_one_of_list_item_after_a_one_of_field_variable():
+            assert_valid(
+                """
+                query ($string: String!, $oneOf: OneOfInput) {
+                  complicatedArgs {
+                    oneOfArgField(oneOfArg: { stringField: $string })
+                    oneOfListArgField(oneOfListArg: [$oneOf])
+                  }
+                }
+                """
+            )
+
+        def undefined_variable_in_one_of_input_object():
+            assert_errors(
+                """
+                {
+                  complicatedArgs {
+                    oneOfArgField(oneOfArg: { stringField: $undefinedVariable })
+                  }
+                }
+                """,
+                [],
+            )
+
+        def allows_a_nullable_one_of_list_item_after_a_non_variable_object_field():
+            assert_valid(
+                """
+                query ($oneOf: OneOfInput) {
+                  complicatedArgs {
+                    complexArgField(complexArg: { requiredField: true })
+                    oneOfListArgField(oneOfListArg: [$oneOf])
+                  }
+                }
+                """
+            )
+
         def forbids_one_nullable_variable():
             assert_errors(
                 """
@@ -373,6 +439,63 @@ def describe_validate_variables_are_in_allowed_positions():
                 ],
             )
 
+        def forbids_a_nullable_variable_in_a_non_null_one_of_argument():
+            assert_errors(
+                """
+                query ($string: String) {
+                  complicatedArgs {
+                    nonNullOneOfArgField(nonNullOneOfArg: { stringField: $string })
+                  }
+                }
+                """,
+                [
+                    {
+                        "message": "Variable '$string' is of type 'String'"
+                        " but must be non-nullable to be used for OneOf"
+                        " Input Object 'OneOfInput'.",
+                        "locations": [(2, 24), (4, 74)],
+                    },
+                ],
+            )
+
+        def forbids_a_nullable_variable_in_a_non_null_one_of_list_item():
+            assert_errors(
+                """
+                query ($string: String) {
+                  complicatedArgs {
+                    oneOfListNonNullArgField(oneOfListNonNullArg: [{ stringField: $string }])
+                  }
+                }
+                """,  # noqa: E501
+                [
+                    {
+                        "message": "Variable '$string' is of type 'String'"
+                        " but must be non-nullable to be used for OneOf"
+                        " Input Object 'OneOfInput'.",
+                        "locations": [(2, 24), (4, 83)],
+                    },
+                ],
+            )
+
+        def forbids_a_nullable_variable_in_an_implicitly_coerced_one_of_list_item():
+            assert_errors(
+                """
+                query ($string: String) {
+                  complicatedArgs {
+                    oneOfListNonNullArgField(oneOfListNonNullArg: { stringField: $string })
+                  }
+                }
+                """,  # noqa: E501
+                [
+                    {
+                        "message": "Variable '$string' is of type 'String'"
+                        " but must be non-nullable to be used for OneOf"
+                        " Input Object 'OneOfInput'.",
+                        "locations": [(2, 24), (4, 82)],
+                    },
+                ],
+            )
+
     def describe_fragment_arguments_are_validated():
         def int_to_non_null_int_when_field_argument_provides_default_value():
             assert_valid(
@@ -386,6 +509,27 @@ def describe_validate_variables_are_in_allowed_positions():
                   nonNullFieldWithDefault(arg: $intVar)
                 }
                 """
+            )
+
+        def checks_fragment_variables_when_the_operation_declares_none():
+            assert_errors(
+                """
+                query Query {
+                  complicatedArgs {
+                    ...A
+                  }
+                }
+                fragment A($intVar: Int) on ComplicatedArgs {
+                  nonNullIntArgField(nonNullIntArg: $intVar)
+                }
+                """,
+                [
+                    {
+                        "message": "Variable '$intVar' of type 'Int'"
+                        " used in position expecting type 'Int!'.",
+                        "locations": [(7, 28), (8, 53)],
+                    }
+                ],
             )
 
         def validates_fragment_variables_defined_before_the_operation():
@@ -459,6 +603,21 @@ def describe_validate_variables_are_in_allowed_positions():
                         "locations": [(2, 29), (5, 29)],
                     },
                 ],
+            )
+
+        def boolean_to_boolean_non_null_when_fragment_arg_has_a_default_value():
+            assert_valid(
+                """
+                query Query($ab: Boolean)
+                {
+                  complicatedArgs {
+                    ...A(b: $ab)
+                  }
+                }
+                fragment A($b: Boolean! = true) on ComplicatedArgs {
+                  booleanArgField(booleanArg: $b)
+                }
+                """
             )
 
         def int_to_non_null_int_fails_when_variable_provides_null_default_value():

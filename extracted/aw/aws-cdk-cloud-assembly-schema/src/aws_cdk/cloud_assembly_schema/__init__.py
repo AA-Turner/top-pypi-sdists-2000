@@ -9004,6 +9004,7 @@ class UnconfiguredBehavesLike:
         "construct_fqn": "constructFqn",
         "library_version": "libraryVersion",
         "stack_traces": "stackTraces",
+        "violation_metadata": "violationMetadata",
     },
 )
 class ViolatingConstructJson:
@@ -9015,6 +9016,7 @@ class ViolatingConstructJson:
         construct_fqn: typing.Optional[builtins.str] = None,
         library_version: typing.Optional[builtins.str] = None,
         stack_traces: typing.Optional[typing.Sequence[builtins.str]] = None,
+        violation_metadata: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
     ) -> None:
         '''A construct that violated a policy rule.
 
@@ -9023,6 +9025,7 @@ class ViolatingConstructJson:
         :param construct_fqn: The fully qualified name of the construct class (includes the library name). Default: - no construct info
         :param library_version: The version of the library that contains this construct. The library name is the first component of the construct FQN. Default: - no version info
         :param stack_traces: Stack traces associated with this violation. This can be all the stack traces where a violating property got its value, or just the construct creation stack trace. Every element of the array is a stack trace, where each stack trace is a ``\\n``-delimited string. Default: - No stack traces
+        :param violation_metadata: Additional violation-specific metadata. Default: - no metadata
 
         :exampleMetadata: fixture=_generated
 
@@ -9045,7 +9048,10 @@ class ViolatingConstructJson:
                 ),
                 construct_fqn="constructFqn",
                 library_version="libraryVersion",
-                stack_traces=["stackTraces"]
+                stack_traces=["stackTraces"],
+                violation_metadata={
+                    "violation_metadata_key": "violationMetadata"
+                }
             )
         '''
         if isinstance(cloud_formation_resource, dict):
@@ -9057,6 +9063,7 @@ class ViolatingConstructJson:
             check_type(argname="argument construct_fqn", value=construct_fqn, expected_type=type_hints["construct_fqn"])
             check_type(argname="argument library_version", value=library_version, expected_type=type_hints["library_version"])
             check_type(argname="argument stack_traces", value=stack_traces, expected_type=type_hints["stack_traces"])
+            check_type(argname="argument violation_metadata", value=violation_metadata, expected_type=type_hints["violation_metadata"])
         self._values: typing.Dict[builtins.str, typing.Any] = {
             "construct_path": construct_path,
         }
@@ -9068,6 +9075,8 @@ class ViolatingConstructJson:
             self._values["library_version"] = library_version
         if stack_traces is not None:
             self._values["stack_traces"] = stack_traces
+        if violation_metadata is not None:
+            self._values["violation_metadata"] = violation_metadata
 
     @builtins.property
     def construct_path(self) -> builtins.str:
@@ -9118,6 +9127,17 @@ class ViolatingConstructJson:
         '''
         result = self._values.get("stack_traces")
         return typing.cast(typing.Optional[typing.List[builtins.str]], result)
+
+    @builtins.property
+    def violation_metadata(
+        self,
+    ) -> typing.Optional[typing.Mapping[builtins.str, builtins.str]]:
+        '''Additional violation-specific metadata.
+
+        :default: - no metadata
+        '''
+        result = self._values.get("violation_metadata")
+        return typing.cast(typing.Optional[typing.Mapping[builtins.str, builtins.str]], result)
 
     def __eq__(self, rhs: typing.Any) -> builtins.bool:
         return isinstance(rhs, self.__class__) and rhs._values == self._values
@@ -11226,6 +11246,7 @@ def _typecheckingstub__ea3cc2fdbd7a3b30805176d2b25feae7fa77bcaa4cb28f0be77e73de5
     construct_fqn: typing.Optional[builtins.str] = None,
     library_version: typing.Optional[builtins.str] = None,
     stack_traces: typing.Optional[typing.Sequence[builtins.str]] = None,
+    violation_metadata: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None,
 ) -> None:
     """Type checking stubs"""
     pass

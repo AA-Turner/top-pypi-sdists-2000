@@ -80,6 +80,9 @@ def is_printable_as_block_string(value: str) -> bool:
     if not value:
         return True  # emtpy string is printable
 
+    if value.isprintable():  # single line without control characters or tabs
+        return not value.isspace()  # only spaces would be a trailing empty line
+
     is_empty_line = True
     has_indent = False
     has_common_indent = True
@@ -94,7 +97,8 @@ def is_printable_as_block_string(value: str) -> bool:
             has_indent = False
         elif c in " \t":
             has_indent = has_indent or is_empty_line
-        elif c <= "\x0f":
+        elif c < "\x20" or "\x7f" <= c <= "\x9f":
+            # non-printable character; GraphQL.js only checks up to U+000F
             return False
         else:
             has_common_indent = has_common_indent and has_indent

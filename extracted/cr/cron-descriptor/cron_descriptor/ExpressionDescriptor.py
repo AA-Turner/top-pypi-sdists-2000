@@ -50,7 +50,10 @@ _UNSET = _Unset()
 
 
 class ExpressionDescriptor:
-    """Converts a Cron Expression into a human readable string
+    """Convert a cron expression into a human-readable string.
+
+    For user-supplied expressions, call ExpressionValidator().validate(expression)
+    before constructing the descriptor. Validation is optional and runs separately.
     """
 
     _special_characters = ("/", "-", ",", "*")
@@ -1094,7 +1097,8 @@ class ExpressionDescriptor:
         if case_type == CasingTypeEnum.Sentence:
             description = f"{description[0].upper()}{description[1:]}"
         elif case_type == CasingTypeEnum.Title:
-            description = description.title()
+            # Unlike str.title(), keep the case of the other letters, as in PM
+            description = re.sub(r"(?<![\w'\u2019])[^\W\d_]", lambda match: match.group().upper(), description)
         else:
             description = description.lower()
         return description
@@ -1122,7 +1126,15 @@ class ExpressionDescriptor:
 
 
 def get_description(expression: str, options: Options | None=None) -> str:
-    """Generates a human readable string for the Cron Expression
+    """Describe a cron expression without automatically validating it.
+
+    >>> from cron_descriptor import Options, get_description
+    >>> from cron_descriptor.ExpressionValidator import ExpressionValidator
+    >>> expression = "*/15 * * * *"
+    >>> ExpressionValidator().validate(expression)
+    >>> get_description(expression, Options(locale_code="en_US"))
+    'Every 15 minutes'
+
     Args:
         expression: The cron expression string
         options: Options to control the output description

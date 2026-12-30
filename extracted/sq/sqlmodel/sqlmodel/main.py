@@ -5,7 +5,7 @@ import ipaddress
 import re
 import uuid
 import warnings
-from collections.abc import Callable, Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -27,7 +27,16 @@ from typing import (
     overload,
 )
 
-from pydantic import AwareDatetime, BaseModel, Discriminator, EmailStr, NaiveDatetime
+import annotated_types
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    AwareDatetime,
+    BaseModel,
+    Discriminator,
+    EmailStr,
+    NaiveDatetime,
+)
 from pydantic.fields import FieldInfo as PydanticFieldInfo
 from sqlalchemy import (
     Boolean,
@@ -101,11 +110,18 @@ UNIQUE_ITEMS_ERROR_MSG = (
     "`unique_items` is no longer supported. "
     "Use `set` to remove duplicates or a validator to reject them."
 )
+INCLUDE_DEPRECATION_MSG = (
+    "`include` is deprecated and has no effect. Use `model_dump(include=...)` instead."
+)
 MIN_ITEMS_DEPRECATION_MSG = (
     "`min_items` is deprecated and will be removed, use `min_length` instead"
 )
 MAX_ITEMS_DEPRECATION_MSG = (
     "`max_items` is deprecated and will be removed, use `max_length` instead"
+)
+ALLOW_MUTATION_DEPRECATION_MSG = (
+    "`allow_mutation` is deprecated and will be removed. "
+    "Use `frozen` with the opposite value instead."
 )
 REGEX_DEPRECATION_MSG = (
     "`regex` is deprecated and will be removed. Use `pattern` instead."
@@ -256,17 +272,18 @@ def Field(
     *,
     default_factory: NoArgAnyCallable | None = None,
     alias: str | None = None,
-    validation_alias: str | None = None,
+    alias_priority: int | None = None,
+    validation_alias: str | AliasPath | AliasChoices | None = None,
     serialization_alias: str | None = None,
     title: str | None = None,
     description: str | None = None,
-    exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    include: Set[int | str] | Mapping[int | str, Any] | Any = None,
+    exclude: bool | None = None,
+    include: Annotated[Any, deprecated(INCLUDE_DEPRECATION_MSG)] = None,
     const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
-    gt: float | None = None,
-    ge: float | None = None,
-    lt: float | None = None,
-    le: float | None = None,
+    gt: annotated_types.SupportsGt | None = None,
+    ge: annotated_types.SupportsGe | None = None,
+    lt: annotated_types.SupportsLt | None = None,
+    le: annotated_types.SupportsLe | None = None,
     multiple_of: float | None = None,
     max_digits: int | None = None,
     decimal_places: int | None = None,
@@ -281,7 +298,10 @@ def Field(
     unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
-    allow_mutation: bool = True,
+    frozen: bool | None = None,
+    allow_mutation: Annotated[
+        bool | None, deprecated(ALLOW_MUTATION_DEPRECATION_MSG)
+    ] = None,
     pattern: str | re.Pattern[str] | None = None,
     regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
@@ -306,17 +326,18 @@ def Field(
     *,
     default_factory: NoArgAnyCallable | None = None,
     alias: str | None = None,
-    validation_alias: str | None = None,
+    alias_priority: int | None = None,
+    validation_alias: str | AliasPath | AliasChoices | None = None,
     serialization_alias: str | None = None,
     title: str | None = None,
     description: str | None = None,
-    exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    include: Set[int | str] | Mapping[int | str, Any] | Any = None,
+    exclude: bool | None = None,
+    include: Annotated[Any, deprecated(INCLUDE_DEPRECATION_MSG)] = None,
     const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
-    gt: float | None = None,
-    ge: float | None = None,
-    lt: float | None = None,
-    le: float | None = None,
+    gt: annotated_types.SupportsGt | None = None,
+    ge: annotated_types.SupportsGe | None = None,
+    lt: annotated_types.SupportsLt | None = None,
+    le: annotated_types.SupportsLe | None = None,
     multiple_of: float | None = None,
     max_digits: int | None = None,
     decimal_places: int | None = None,
@@ -331,7 +352,10 @@ def Field(
     unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
-    allow_mutation: bool = True,
+    frozen: bool | None = None,
+    allow_mutation: Annotated[
+        bool | None, deprecated(ALLOW_MUTATION_DEPRECATION_MSG)
+    ] = None,
     pattern: str | re.Pattern[str] | None = None,
     regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
@@ -365,17 +389,18 @@ def Field(
     *,
     default_factory: NoArgAnyCallable | None = None,
     alias: str | None = None,
-    validation_alias: str | None = None,
+    alias_priority: int | None = None,
+    validation_alias: str | AliasPath | AliasChoices | None = None,
     serialization_alias: str | None = None,
     title: str | None = None,
     description: str | None = None,
-    exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    include: Set[int | str] | Mapping[int | str, Any] | Any = None,
+    exclude: bool | None = None,
+    include: Annotated[Any, deprecated(INCLUDE_DEPRECATION_MSG)] = None,
     const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
-    gt: float | None = None,
-    ge: float | None = None,
-    lt: float | None = None,
-    le: float | None = None,
+    gt: annotated_types.SupportsGt | None = None,
+    ge: annotated_types.SupportsGe | None = None,
+    lt: annotated_types.SupportsLt | None = None,
+    le: annotated_types.SupportsLe | None = None,
     multiple_of: float | None = None,
     max_digits: int | None = None,
     decimal_places: int | None = None,
@@ -390,7 +415,10 @@ def Field(
     unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
-    allow_mutation: bool = True,
+    frozen: bool | None = None,
+    allow_mutation: Annotated[
+        bool | None, deprecated(ALLOW_MUTATION_DEPRECATION_MSG)
+    ] = None,
     pattern: str | re.Pattern[str] | None = None,
     regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
@@ -405,17 +433,18 @@ def Field(
     *,
     default_factory: NoArgAnyCallable | None = None,
     alias: str | None = None,
-    validation_alias: str | None = None,
+    alias_priority: int | None = None,
+    validation_alias: str | AliasPath | AliasChoices | None = None,
     serialization_alias: str | None = None,
     title: str | None = None,
     description: str | None = None,
-    exclude: Set[int | str] | Mapping[int | str, Any] | Any = None,
-    include: Set[int | str] | Mapping[int | str, Any] | Any = None,
+    exclude: bool | None = None,
+    include: Annotated[Any, deprecated(INCLUDE_DEPRECATION_MSG)] = None,
     const: Annotated[bool | None, deprecated(CONST_ERROR_MSG)] = None,
-    gt: float | None = None,
-    ge: float | None = None,
-    lt: float | None = None,
-    le: float | None = None,
+    gt: annotated_types.SupportsGt | None = None,
+    ge: annotated_types.SupportsGe | None = None,
+    lt: annotated_types.SupportsLt | None = None,
+    le: annotated_types.SupportsLe | None = None,
     multiple_of: float | None = None,
     max_digits: int | None = None,
     decimal_places: int | None = None,
@@ -430,7 +459,10 @@ def Field(
     unique_items: Annotated[bool | None, deprecated(UNIQUE_ITEMS_ERROR_MSG)] = None,
     min_length: int | None = None,
     max_length: int | None = None,
-    allow_mutation: bool = True,
+    frozen: bool | None = None,
+    allow_mutation: Annotated[
+        bool | None, deprecated(ALLOW_MUTATION_DEPRECATION_MSG)
+    ] = None,
     pattern: str | re.Pattern[str] | None = None,
     regex: Annotated[str | None, deprecated(REGEX_DEPRECATION_MSG)] = None,
     discriminator: str | Discriminator | None = None,
@@ -451,6 +483,8 @@ def Field(
         raise SQLModelError(CONST_ERROR_MSG)
     if unique_items is not None:
         raise SQLModelError(UNIQUE_ITEMS_ERROR_MSG)
+    if include is not None:
+        warnings.warn(INCLUDE_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2)
     if min_items is not None:
         warnings.warn(
             MIN_ITEMS_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2
@@ -469,7 +503,6 @@ def Field(
         "title": title,
         "description": description,
         "exclude": exclude,
-        "include": include,
         "gt": gt,
         "ge": ge,
         "lt": lt,
@@ -479,7 +512,6 @@ def Field(
         "decimal_places": decimal_places,
         "min_length": min_length,
         "max_length": max_length,
-        "allow_mutation": allow_mutation,
         "discriminator": discriminator,
         "repr": repr,
         "primary_key": primary_key,
@@ -496,12 +528,22 @@ def Field(
     }
 
     # explicit params > schema_extra > alias propagation
+    if alias_priority is not None:
+        field_info_kwargs["alias_priority"] = alias_priority
     field_info_kwargs["validation_alias"] = (
         validation_alias or field_info_kwargs.get("validation_alias") or alias
     )
     field_info_kwargs["serialization_alias"] = (
         serialization_alias or field_info_kwargs.get("serialization_alias") or alias
     )
+    if frozen is not None:
+        field_info_kwargs["frozen"] = frozen
+    if allow_mutation is not None:
+        warnings.warn(
+            ALLOW_MUTATION_DEPRECATION_MSG, SQLModelDeprecationWarning, stacklevel=2
+        )
+        if allow_mutation is False and field_info_kwargs.get("frozen") is None:
+            field_info_kwargs["frozen"] = True
     if pattern is not None:
         field_info_kwargs["pattern"] = pattern
     if regex is not None:
