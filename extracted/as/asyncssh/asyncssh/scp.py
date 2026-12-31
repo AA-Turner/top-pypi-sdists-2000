@@ -33,8 +33,8 @@ import shlex
 import string
 import sys
 from types import TracebackType
-from typing import TYPE_CHECKING, AsyncIterator, List, NoReturn, Optional
-from typing import Protocol, Sequence, Tuple, Type, Union, cast
+from typing import TYPE_CHECKING, Any, AsyncIterator, List, NoReturn
+from typing import Optional, Protocol, Sequence, Tuple, Type, Union, cast
 from typing_extensions import Self
 
 from .constants import DEFAULT_LANG
@@ -44,7 +44,8 @@ from .misc import BytesOrStr, FilePath, HostPort, MaybeAwait
 from .misc import async_context_manager, plural
 from .sftp import SFTPAttrs, SFTPGlob, SFTPName, SFTPServer, SFTPServerFS
 from .sftp import SFTPError, SFTPFailure, SFTPBadMessage, SFTPConnectionLost
-from .sftp import SFTPErrorHandler, SFTPProgressHandler, local_fs
+from .sftp import SFTPErrorHandler, SFTPProgressHandler
+from .sftp import LocalFS, check_local_destination, local_fs
 
 
 if TYPE_CHECKING:
@@ -116,6 +117,11 @@ class _SCPFileProtocol(Protocol):
 
 class _SCPFSProtocol(Protocol):
     """Protocol for accessing a filesystem during an SCP copy"""
+
+    @property
+    def path_encoding(self) -> Optional[str]:
+        """Encoding of file names, or `None` to treat them as bytes"""
+        ...
 
     @staticmethod
     def basename(path: bytes) -> bytes:
@@ -342,8 +348,13 @@ def _get_name_patterns(path: _SCPPath) -> List[bytes]:
 def _check_name(name: bytes, patterns: Optional[Sequence[bytes]]) -> None:
     """Confirm a top-level name from a remote source was requested"""
 
+    # The remote shell may expand wildcards by byte or by character,
+    # depending on its locale, so accept names which match either way
     if patterns is not None and \
-            not any(fnmatchcase(name, pattern) for pattern in patterns):
+            not any(fnmatchcase(name, pattern) or
+                    fnmatchcase(name.decode('utf-8', 'surrogateescape'),
+                                pattern.decode('utf-8', 'surrogateescape'))
+                    for pattern in patterns):
         raise _scp_error(SFTPBadMessage, 'Unexpected filename', name,
                          fatal=True)
 
@@ -369,7 +380,7 @@ def _is_remote_path(path: Union[bytes, str]) -> bool:
     return colon > 0 and '/' not in path[:colon]
 
 
-async def _parse_path(path: _SCPConnPath, **kwargs) -> \
+async def _parse_path(path: _SCPConnPath, **kwargs: Any) -> \
         Tuple[Optional['SSHClientConnection'], _SCPPath, bool]:
     """Convert an SCP path into an SSHClientConnection and path"""
 
@@ -822,9 +833,18 @@ class _SCPSink(_SCPHandler):
         self._block_size = block_size
         self._progress_handler = progress_handler
 
-    async def _recv_file(self, srcpath: bytes,
-                         dstpath: bytes, size: int) -> None:
+    def _check_destination(self, dstpath: bytes, dstroot: bytes,
+                           depth: int) -> None:
+        """Confirm a path about to be written is allowed by a download"""
+
+        if isinstance(self._fs, LocalFS):
+            check_local_destination(dstpath, dstroot, depth)
+
+    async def _recv_file(self, srcpath: bytes, dstpath: bytes,
+                         dstroot: bytes, size: int, depth: int) -> None:
         """Receive a file via SCP"""
+
+        self._check_destination(dstpath, dstroot, depth)
 
         file_obj = await self._fs.open(dstpath, 'wb')
         local_exc = None
@@ -873,7 +893,7 @@ class _SCPSink(_SCPHandler):
             raise final_exc
 
     async def _recv_dir(self, srcpath: bytes, dstpath: bytes,
-                        depth: int) -> None:
+                        dstroot: bytes, depth: int) -> None:
         """Receive a directory over SCP"""
 
         if not self._recurse:
@@ -884,6 +904,8 @@ class _SCPSink(_SCPHandler):
             raise _scp_error(SFTPFailure, 'Directory nesting too deep',
                              dstpath)
 
+        self._check_destination(dstpath, dstroot, depth)
+
         self.logger.info('  Starting receive of directory %s', dstpath)
 
         if await self._fs.exists(dstpath):
@@ -892,12 +914,16 @@ class _SCPSink(_SCPHandler):
         else:
             await self._fs.mkdir(dstpath)
 
-        await self._recv_files(srcpath, dstpath, depth + 1)
+        # Keep everything in a requested directory inside of it
+        if depth == 0:
+            dstroot = dstpath
+
+        await self._recv_files(srcpath, dstpath, dstroot, depth + 1)
 
         self.logger.info('  Finished receive of directory %s', dstpath)
 
     async def _recv_files(self, srcpath: bytes, dstpath: bytes,
-                          depth: int = 0) -> None:
+                          dstroot: bytes, depth: int = 0) -> None:
         """Receive files over SCP"""
 
         self.send_ok()
@@ -943,10 +969,10 @@ class _SCPSink(_SCPHandler):
 
                         if action == b'D':
                             await self._recv_dir(new_srcpath, new_dstpath,
-                                                 depth)
+                                                 dstroot, depth)
                         else:
-                            await self._recv_file(new_srcpath,
-                                                  new_dstpath, size)
+                            await self._recv_file(new_srcpath, new_dstpath,
+                                                  dstroot, size, depth)
 
                         if self._preserve:
                             self.logger.info('    Preserving attrs: %s', attrs)
@@ -974,7 +1000,7 @@ class _SCPSink(_SCPHandler):
                 self.handle_error(_scp_error(SFTPFailure, 'Not a directory',
                                              dstpath))
             else:
-                await self._recv_files(b'', dstpath)
+                await self._recv_files(b'', dstpath, dstpath)
         except (KeyboardInterrupt, asyncio.CancelledError):
             cancelled = True
             raise
@@ -1163,7 +1189,8 @@ async def scp(srcpaths: Union[_SCPConnPath, Sequence[_SCPConnPath]],
               recurse: bool = False, check_names: bool = True,
               block_size: int = _SCP_BLOCK_SIZE,
               progress_handler: SFTPProgressHandler = None,
-              error_handler: SFTPErrorHandler = None, **kwargs) -> None:
+              error_handler: SFTPErrorHandler = None,
+              **kwargs: Any) -> None:
     """Copy files using SCP
 
        This function is a coroutine which copies one or more files or
@@ -1230,6 +1257,12 @@ async def scp(srcpaths: Union[_SCPConnPath, Sequence[_SCPConnPath]],
        out for links that result in loops. SCP does not provide a
        mechanism for preserving links. If you need this, consider using
        SFTP instead.
+
+       When copying to the local system, existing local symbolic links
+       with the same name as a requested file or directory are not
+       followed, and links inside a directory being copied are only
+       followed if they stay within that directory. To write through a
+       link, provide its full path as the destination path.
 
        The block_size value controls the size of read and write operations
        issued to copy the files. It defaults to 256 KB.

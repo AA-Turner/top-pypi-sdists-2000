@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: aiosmtplib
-Version: 5.1.5
+Version: 6.0.0
 Summary: asyncio SMTP client
 Project-URL: Documentation, https://aiosmtplib.readthedocs.io/en/stable/
 Project-URL: Changelog, https://github.com/cole/aiosmtplib/blob/main/CHANGELOG.rst
@@ -15,19 +15,15 @@ Classifier: Framework :: AsyncIO
 Classifier: Intended Audience :: Developers
 Classifier: Natural Language :: English
 Classifier: Operating System :: OS Independent
+Classifier: Programming Language :: Python :: Free Threading :: 3 - Stable
 Classifier: Topic :: Communications
 Classifier: Topic :: Communications :: Email
 Classifier: Topic :: Software Development :: Libraries
 Classifier: Topic :: Software Development :: Libraries :: Python Modules
 Classifier: Typing :: Typed
-Requires-Python: >=3.10
-Provides-Extra: docs
-Requires-Dist: furo>=2023.9.10; extra == 'docs'
-Requires-Dist: sphinx-autodoc-typehints>=1.24.0; extra == 'docs'
-Requires-Dist: sphinx-copybutton>=0.5.0; extra == 'docs'
-Requires-Dist: sphinx>=7.0.0; extra == 'docs'
+Requires-Python: >=3.11
 Provides-Extra: uvloop
-Requires-Dist: uvloop>=0.18; extra == 'uvloop'
+Requires-Dist: uvloop>=0.18; (sys_platform != 'win32') and extra == 'uvloop'
 Description-Content-Type: text/x-rst
 
 aiosmtplib
@@ -72,7 +68,7 @@ Requirements
 ..
   start requirements
 
-Python 3.10+ is required.
+Python 3.11+ is required.
 
 ..
   end requirements

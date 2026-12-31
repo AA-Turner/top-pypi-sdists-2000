@@ -20,6 +20,8 @@
 
 """Parser for OpenSSH config files"""
 
+import codecs
+import ctypes
 import fnmatch
 import glob
 import os
@@ -31,13 +33,13 @@ import sys
 from hashlib import sha1
 from pathlib import Path, PurePath
 from subprocess import DEVNULL
-from typing import Callable, Dict, Iterator, List, NoReturn, Optional
-from typing import Sequence, Set, Tuple, Union, cast
+from typing import Any, Callable, Dict, Iterator, List, NoReturn
+from typing import Optional, Sequence, Set, Tuple, Union, cast
 
 from .constants import DEFAULT_PORT
 from .logging import logger
 from .misc import DefTuple, FilePath, IllegalUserName, ip_address
-from .misc import lowercase_host, split_args
+from .misc import lowercase_host, parse_time_interval, split_args
 from .pattern import HostPatternList, WildcardPatternList
 
 try:
@@ -51,14 +53,68 @@ ConfigPaths = Union[None, FilePath, Sequence[FilePath]]
 
 
 _expand_pattern = re.compile(r'%(.)|\${(.*?)}')
-_unsafe_user_pattern = re.compile(r'^\.\.$|^~|^[A-Za-z]:|[/\\]|\$\{.*?\}')
+_unsafe_user_pattern = re.compile(r'^\.\.?$|^~|^[A-Za-z]:|[/\\]|\$\{.*?\}')
 
-# Host and user names which aren't safe to substitute into a shell
-# command: a leading '-', shell metacharacters, or control characters,
-# plus any whitespace in host names or whitespace before a '-' in user names
-_shell_metachars = r'\'`"$\\;&<>|(){}\x00-\x1f\x7f'
-_unsafe_shell_host_pattern = re.compile(rf'^-|[{_shell_metachars}\s]')
-_unsafe_shell_user_pattern = re.compile(rf'^-|[{_shell_metachars}]|\s-')
+# Host and user names which aren't safe to substitute into a command.
+# Host names can contain only letters, digits, and the punctuation listed
+# here, with no leading '-' and at most one '%', to allow for an IPv6 zone.
+# User names vary more, so only shell metacharacters, control characters,
+# and words beginning with '-', '#', or '~' are rejected. Ports must
+# contain only digits. Tunnels follow the rules for host names, but can
+# be a comma-separated list where no host or user begins with '-'.
+_unsafe_shell_host_pattern = re.compile(r'^-|[^\w.:%/+@=-]|%.*%')
+_unsafe_shell_user_pattern = \
+    re.compile(r'(?:^|\s)[-#~]|[\'`"$\\;&<>|(){}*?\[\]\x00-\x1f\x7f]')
+_unsafe_shell_port_pattern = re.compile(r'^$|[^0-9]')
+_unsafe_shell_tunnel_pattern = \
+    re.compile(r'(?:^|[,@])-|[^\w.:%/+@=,-]|%.*%')
+
+
+if sys.platform == 'win32': # pragma: cover only win32
+    def _to_ansi(value: str) -> str:
+        """Return a string as seen by programs using the ANSI code page
+
+           Windows replaces characters not in the code page with similar
+           looking ones, which can turn them into shell metacharacters.
+           Characters with no replacement become underscores here.
+
+        """
+
+        # pylint: disable=no-member
+
+        code_page = ctypes.windll.kernel32.GetACP()
+        data = codecs.code_page_encode(code_page, value, 'replace')[0]
+        result = codecs.code_page_decode(code_page, data, 'replace', True)[0]
+
+        return result.replace('?', '_')
+
+    def _get_os_username() -> Optional[str]:
+        """Return the local username associated with the process token"""
+
+        # pylint: disable=no-member
+
+        size = ctypes.c_ulong(257)          # UNLEN + 1
+        buf = ctypes.create_unicode_buffer(size.value)
+
+        if ctypes.windll.advapi32.GetUserNameW(buf, ctypes.byref(size)):
+            return buf.value
+        else:
+            return None
+else:
+    import pwd
+
+    def _to_ansi(value: str) -> str:
+        """Return the original string, as it isn't converted here"""
+
+        return value
+
+    def _get_os_username() -> Optional[str]:
+        """Return the local username from the password database"""
+
+        try:
+            return pwd.getpwuid(os.getuid()).pw_name
+        except KeyError:
+            return None
 
 
 def _split_config_line(line: str) -> List[str]:
@@ -141,6 +197,9 @@ def _get_local_ips() -> Iterator[str]:
                 yield ip.ip
 
 
+_OptionHandler = Callable[[Any, str, List[str]], None]
+
+
 class ConfigParseError(ValueError):
     """Configuration parsing exception"""
 
@@ -154,7 +213,7 @@ class SSHConfig:
     _percent_expand = {'AuthorizedKeysFile'}
     _shell_expand: Set[str] = set()
     _shell_unsafe: Dict[str, 're.Pattern[str]'] = {}
-    _handlers: Dict[str, Tuple[str, Callable]] = {}
+    _handlers: Dict[str, Tuple[str, _OptionHandler]] = {}
 
     # If set, options in Match blocks override global options
     _match_overrides = False
@@ -163,8 +222,12 @@ class SSHConfig:
                  canonical: bool, final: bool):
         if last_config:
             self._last_options = last_config.get_options(reload)
+            self._last_literals = last_config.get_literals(reload)
+            self._expanded = last_config.get_expanded(reload)
         else:
             self._last_options = {}
+            self._last_literals = set()
+            self._expanded = set()
 
         self._canonical = canonical
         self._final = True if final else None
@@ -177,6 +240,12 @@ class SSHConfig:
         self._match_options: Dict[str, object] = {}
         self._tokens = {'%': '%'}
 
+        # Options set to a literal value in a config file, and the tokens
+        # whose values are trusted in commands
+        self._literals = self._last_literals.copy()
+        self._trusted_tokens: Set[str] = set()
+
+        self.paths: ConfigPaths = ()
         self.loaded = False
 
     def _error(self, reason: str) -> NoReturn:
@@ -221,14 +290,22 @@ class SSHConfig:
             raise ConfigParseError('Invalid environment expansion: ' +
                                    var) from None
 
-    def _expand_val(self, value: str, shell: bool = False) -> str:
+    def _expand_val(self, value: str, check_shell_unsafe: bool = False,
+                    expand_env: bool = True) -> str:
         """Perform percent token and environment expansion on a string
 
            Both kinds of expansion are done in a single pass, so values
            which are substituted in are never expanded again.
 
-           If shell is set, the result will be parsed by a shell, and
-           token values containing shell metacharacters are rejected.
+           If check_shell_unsafe is set, the result is a command which
+           might be parsed by a shell, so host and user names which begin
+           with '-' or contain unsafe characters are rejected, as are ports
+           which aren't numeric. As in OpenSSH, the local username and
+           names which are set literally in a config file are trusted
+           and not checked.
+
+           If expand_env is cleared, environment variable references are
+           left unchanged for a shell to expand.
 
         """
 
@@ -238,18 +315,27 @@ class SSHConfig:
             if token is not None:
                 result = self._expand_token(token)
 
-                if shell:
+                if check_shell_unsafe and \
+                        token not in self._trusted_tokens:
                     pattern = self._shell_unsafe.get(token)
 
-                    if pattern and pattern.search(result):
+                    if pattern and (pattern.search(result) or
+                                    pattern.search(_to_ansi(result))):
                         raise ConfigParseError(
-                            f'Unsafe %{token} substitution in shell command')
+                            f'Unsafe %{token} substitution in command')
 
                 return result
-            else:
+            elif expand_env:
                 return self._expand_env(var)
+            else:
+                return match.group(0)
 
         return _expand_pattern.sub(_expand, value)
+
+    def _expand_exec(self, cmd: str) -> str:
+        """Return a match exec command with tokens expanded, if supported"""
+
+        return cmd
 
     def _include(self, option: str, args: List[str]) -> None:
         """Read config from a list of other config files"""
@@ -338,7 +424,7 @@ class SSHConfig:
 
                 if matching:
                     if match == 'exec':
-                        result = _exec(arg)
+                        result = _exec(self._expand_exec(arg))
                     elif match in ('address', 'localaddress'):
                         ip = ip_address(cast(str, match_val)) \
                             if match_val else None
@@ -410,6 +496,19 @@ class SSHConfig:
         if option not in self._options:
             self._options[option] = value
 
+    def _set_time_interval(self, option: str, args: List[str]) -> None:
+        """Set a time interval config option"""
+
+        value_str = args.pop(0)
+
+        try:
+            value = parse_time_interval(value_str)
+        except ValueError:
+            self._error(f'Invalid {option} time interval: {value_str}')
+
+        if option not in self._options:
+            self._options[option] = value
+
     def _set_string(self, option: str, args: List[str]) -> None:
         """Set a string config option"""
 
@@ -430,7 +529,11 @@ class SSHConfig:
 
         if value_str.lower() != 'none':
             if option in self._options:
-                cast(List[str], self._options[option]).append(value_str)
+                values = cast(List[str], self._options[option])
+
+                # As in OpenSSH, ignore values which are already listed
+                if value_str not in values:
+                    values.append(value_str)
             else:
                 self._options[option] = [value_str]
         else:
@@ -645,6 +748,19 @@ class SSHConfig:
 
         return self._last_options.copy() if reload else self._options.copy()
 
+    def get_literals(self, reload: bool) -> Set[str]:
+        """Return literal option names to base a new config object on"""
+
+        return self._last_literals.copy() if reload else self._literals.copy()
+
+    def get_expanded(self, reload: bool) -> Set[str]:
+        """Return which of the options from get_options are expanded"""
+
+        return set(self.get_options(reload))
+
+    def _inherit_paths(self, last_config: 'SSHConfig') -> None:
+        """Inherit what's needed to parse the last config's files again"""
+
     @classmethod
     def load(cls, last_config: Optional['SSHConfig'],
              config_paths: ConfigPaths, reload: bool,
@@ -652,15 +768,13 @@ class SSHConfig:
         """Load a list of OpenSSH config files into a config object"""
 
         config = cls(last_config, reload, canonical, final, *args)
+        config.paths = config_paths
 
         if config_paths:
             if isinstance(config_paths, (str, PurePath)):
                 paths: Sequence[FilePath] = [config_paths]
             else:
                 paths = config_paths
-
-            # Options inherited from a previous config were already expanded
-            inherited = set(config._options)
 
             for path in paths:
                 config._options = config._global_options
@@ -669,9 +783,12 @@ class SSHConfig:
             config._options = config._global_options
             config._options.update(config._match_options)
 
-            config._expand_options((set(config._options) - inherited) |
+            # Options inherited from a previous config were already expanded
+            config._expand_options((set(config._options) - config._expanded) |
                                    set(config._match_options))
             config.loaded = True
+        elif last_config and config_paths == () and not reload:
+            config._inherit_paths(last_config)
 
         return config
 
@@ -700,25 +817,56 @@ class SSHClientConfig(SSHConfig):
     _case_insensitive_matches = {'host', 'originalhost'}
     _no_split = {'proxycommand', 'remotecommand'}
     _percent_expand = {'CertificateFile', 'ForwardAgent', 'IdentityAgent',
-                       'IdentityFile', 'ProxyCommand', 'RemoteCommand'}
-    _shell_expand = {'RemoteCommand'}
+                       'IdentityFile', 'ProxyCommand', 'RemoteCommand',
+                       'UserKnownHostsFile'}
+    _shell_expand = {'ProxyCommand', 'RemoteCommand'}
     _shell_unsafe = {'h': _unsafe_shell_host_pattern,
+                     'j': _unsafe_shell_tunnel_pattern,
+                     'k': _unsafe_shell_host_pattern,
                      'n': _unsafe_shell_host_pattern,
-                     'r': _unsafe_shell_user_pattern}
+                     'p': _unsafe_shell_port_pattern,
+                     'r': _unsafe_shell_user_pattern,
+                     'u': _unsafe_shell_user_pattern}
 
     def __init__(self, last_config: 'SSHConfig', reload: bool,
                  canonical: bool, final: bool, local_user: str,
-                 user: str, host: str, port: int) -> None:
+                 user: str, host: str, port: int,
+                 host_key_alias: Optional[str], tunnel: object) -> None:
         super().__init__(last_config, reload, canonical, final)
 
         self._local_user = local_user
+        self._host = host
         self._orig_host = host
+        self._unexpanded = self._options
+
+        # As in OpenSSH, a second pass keeps the options set by the first
+        # one, but uses the host name which resulted from it
+        if reload and last_config:
+            self._orig_host = cast(SSHClientConfig, last_config)._orig_host
+
+            if canonical:
+                last_host = cast(str, self._options.get('Hostname', ''))
+
+                # Only a host name set in the config remains a literal
+                if host != lowercase_host(last_host):
+                    self._options['Hostname'] = host
+                    self._literals.discard('Hostname')
+
+        # A tunnel argument overrides ProxyJump, but can also be an already
+        # open connection, or None to not use a tunnel
+        self._override_tunnel = tunnel != ()
+        self._tunnel = tunnel if isinstance(tunnel, str) else None
 
         if user != ():
             self._options['User'] = user
+            self._literals.discard('User')
 
         if port != ():
             self._options['Port'] = port
+
+        if host_key_alias != ():
+            self._options['HostKeyAlias'] = host_key_alias
+            self._literals.discard('HostKeyAlias')
 
     def _match_val(self, match: str) -> object:
         """Return the value to match against in a match condition"""
@@ -745,7 +893,7 @@ class SSHClientConfig(SSHConfig):
 
         pattern = ','.join(args)
         self._matching = WildcardPatternList(pattern.lower()).matches(
-            self._orig_host.lower())
+            self._host.lower())
         args.clear()
 
     def _set_hostname(self, option: str, args: List[str]) -> None:
@@ -757,6 +905,34 @@ class SSHClientConfig(SSHConfig):
             self._tokens['h'] = \
                 cast(str, self._options.get(option, self._orig_host))
             self._options[option] = self._expand_val(value)
+
+            if not _expand_pattern.search(value):
+                self._literals.add(option)
+
+    def _set_user(self, option: str, args: List[str]) -> None:
+        """Set user config option"""
+
+        # As in OpenSSH, 'none' has no special meaning here
+        value = args.pop(0)
+
+        if option not in self._options:
+            self._options[option] = value
+
+            if not _expand_pattern.search(value):
+                self._literals.add(option)
+
+    def _set_literal_string(self, option: str, args: List[str]) -> None:
+        """Set a string config option which is never expanded"""
+
+        if option not in self._options:
+            self._literals.add(option)
+
+        self._set_string(option, args)
+
+    def _refuse_connection(self, option: str, args: List[str]) -> None:
+        """Refuse to connect, reporting the reason given in the config"""
+
+        self._error(f'{option}: {args[0]}')
 
     def _set_request_tty(self, option: str, args: List[str]) -> None:
         """Set a pseudo-terminal request config option"""
@@ -813,6 +989,73 @@ class SSHClientConfig(SSHConfig):
         if option not in self._options:
             self._options[option] = value
 
+    def _expand_options(self, options: Set[str]) -> None:
+        """Expand options, keeping the original values for a second pass"""
+
+        self._unexpanded = self._options.copy()
+        super()._expand_options(options)
+
+    def get_options(self, reload: bool) -> Dict[str, object]:
+        """Return options to base a new config object on
+
+           When parsing a config again, this returns the options set so far,
+           before they were expanded, as tokens can have new values.
+
+        """
+
+        options = self._unexpanded if reload else self._options
+
+        # Copy lists, since parsing can append to them
+        return {option: value[:] if isinstance(value, list) else value
+                for option, value in options.items()}
+
+    def get_literals(self, reload: bool) -> Set[str]:
+        """Return literal option names to base a new config object on"""
+
+        return self._literals.copy()
+
+    def get_expanded(self, reload: bool) -> Set[str]:
+        """Return which of the options from get_options are expanded"""
+
+        return self._expanded if reload else super().get_expanded(reload)
+
+    def is_for_host(self, host: str) -> bool:
+        """Return whether this config was created for a host"""
+
+        return self._orig_host == host
+
+    def _inherit_paths(self, last_config: SSHConfig) -> None:
+        """Inherit what's needed to parse the last config's files again
+
+           This is only done when the last config was for the same host.
+           Otherwise, blocks which didn't match its host in the first
+           pass could be applied in the second.
+
+        """
+
+        if cast(SSHClientConfig, last_config).is_for_host(self._orig_host):
+            self.paths = last_config.paths
+
+            if last_config.has_match_final():
+                self._final = False
+
+            self._unexpanded = last_config.get_options(reload=True)
+            self._expanded = last_config.get_expanded(reload=True)
+
+    def _expand_exec(self, cmd: str) -> str:
+        """Expand percent tokens in a match exec command"""
+
+        tokens = self._tokens.copy()
+        trusted_tokens = self._trusted_tokens.copy()
+
+        try:
+            self._set_tokens()
+            return self._expand_val(cmd, check_shell_unsafe=True,
+                                    expand_env=False)
+        finally:
+            self._tokens = tokens
+            self._trusted_tokens = trusted_tokens
+
     def _set_tokens(self) -> None:
         """Set the tokens available for percent expansion"""
 
@@ -825,6 +1068,10 @@ class SSHClientConfig(SSHConfig):
                                                           self._orig_host)))
         port = str(self._options.get('Port', DEFAULT_PORT))
         user = cast(str, self._options.get('User') or self._local_user)
+        alias = cast(Optional[str], self._options.get('HostKeyAlias'))
+        tunnel = self._tunnel if self._override_tunnel else \
+            cast(Optional[str], self._options.get('ProxyJump'))
+        hops = [hop.strip() for hop in (tunnel or '').split(',')]
         home = os.path.expanduser('~')
 
         conn_info = ''.join((local_host, host, port, user))
@@ -833,12 +1080,36 @@ class SSHClientConfig(SSHConfig):
 
         self._tokens.update({'C': conn_hash,
                              'h': host,
+                             'j': ','.join(hops),
+                             'k': alias.lower() if alias else self._orig_host,
                              'L': short_local_host,
                              'l': local_host,
                              'n': self._orig_host,
                              'p': port,
                              'r': user,
                              'u': self._local_user})
+
+        if 'Hostname' in self._literals:
+            self._trusted_tokens.add('h')
+
+        if not self._override_tunnel and 'ProxyJump' in self._literals:
+            self._trusted_tokens.add('j')
+
+        # The original host is used when HostKeyAlias isn't set
+        if alias and 'HostKeyAlias' in self._literals:
+            self._trusted_tokens.add('k')
+
+        # As in OpenSSH, the local username is trusted, but only when
+        # it comes from the OS rather than from the environment
+        if self._local_user == _get_os_username():
+            self._trusted_tokens.add('u')
+
+        # The local username is used when User isn't set
+        if self._options.get('User'):
+            if 'User' in self._literals:
+                self._trusted_tokens.add('r')
+        elif 'u' in self._trusted_tokens:
+            self._trusted_tokens.add('r')
 
         if home != '~':
             self._tokens['d'] = home
@@ -863,7 +1134,7 @@ class SSHClientConfig(SSHConfig):
         ('ChallengeResponseAuthentication', SSHConfig._set_bool),
         ('Ciphers',                         SSHConfig._set_string),
         ('Compression',                     SSHConfig._set_bool),
-        ('ConnectTimeout',                  SSHConfig._set_int),
+        ('ConnectTimeout',                  SSHConfig._set_time_interval),
         ('EnableSSHKeySign',                SSHConfig._set_bool),
         ('ForwardAgent',                    SSHConfig._set_bool_or_str),
         ('ForwardX11Trusted',               SSHConfig._set_bool),
@@ -875,7 +1146,7 @@ class SSHClientConfig(SSHConfig):
         ('HostbasedAuthentication',         SSHConfig._set_bool),
         ('HostKeyAlgorithms',               SSHConfig._set_string),
         ('Hostname',                        _set_hostname),
-        ('HostKeyAlias',                    SSHConfig._set_string),
+        ('HostKeyAlias',                    _set_literal_string),
         ('IdentitiesOnly',                  SSHConfig._set_bool),
         ('IdentityAgent',                   SSHConfig._set_string),
         ('IdentityFile',                    SSHConfig._append_string),
@@ -887,19 +1158,21 @@ class SSHClientConfig(SSHConfig):
         ('PreferredAuthentications',        SSHConfig._set_string),
         ('Port',                            SSHConfig._set_int),
         ('ProxyCommand',                    _set_command),
-        ('ProxyJump',                       SSHConfig._set_string),
+        ('ProxyJump',                       _set_literal_string),
         ('PubkeyAcceptedAlgorithms',        SSHConfig._set_string),
         ('PubkeyAuthentication',            _set_pubkey_auth),
+        ('RefuseConnection',                _refuse_connection),
         ('RekeyLimit',                      SSHConfig._set_rekey_limits),
         ('RemoteCommand',                   SSHConfig._set_string),
         ('RequestTTY',                      _set_request_tty),
+        ('RequiredRSASize',                 SSHConfig._set_int),
         ('SendEnv',                         SSHConfig._append_env_patterns),
         ('ServerAliveCountMax',             SSHConfig._set_int),
-        ('ServerAliveInterval',             SSHConfig._set_int),
+        ('ServerAliveInterval',             SSHConfig._set_time_interval),
         ('SetEnv',                          SSHConfig._set_env),
         ('Tag',                             SSHConfig._set_string),
         ('TCPKeepAlive',                    SSHConfig._set_bool),
-        ('User',                            SSHConfig._set_string),
+        ('User',                            _set_user),
         ('UserKnownHostsFile',              SSHConfig._set_string_list)
     )}
 
@@ -956,7 +1229,7 @@ class SSHServerConfig(SSHConfig):
 
            Only allow "safe" username substitutions. Unsafe usernames are:
 
-               - a username of exactly ".."
+               - a username of exactly "." or ".."
                - a username beginning with a "~"
                - a username beginning with a Windows drive letter and a ":"
                - a username containing forward or backward slashes
@@ -996,7 +1269,7 @@ class SSHServerConfig(SSHConfig):
         ('ChallengeResponseAuthentication', SSHConfig._set_bool),
         ('Ciphers',                         SSHConfig._set_string),
         ('ClientAliveCountMax',             SSHConfig._set_int),
-        ('ClientAliveInterval',             SSHConfig._set_int),
+        ('ClientAliveInterval',             SSHConfig._set_time_interval),
         ('Compression',                     SSHConfig._set_bool),
         ('GSSAPIAuthentication',            SSHConfig._set_bool),
         ('GSSAPIKeyExchange',               SSHConfig._set_bool),
@@ -1007,7 +1280,7 @@ class SSHServerConfig(SSHConfig):
         ('HostKeyAlgorithms',               SSHConfig._set_string),
         ('KbdInteractiveAuthentication',    SSHConfig._set_bool),
         ('KexAlgorithms',                   SSHConfig._set_string),
-        ('LoginGraceTime',                  SSHConfig._set_int),
+        ('LoginGraceTime',                  SSHConfig._set_time_interval),
         ('MACs',                            SSHConfig._set_string),
         ('MaxAuthTries',                    SSHConfig._set_int),
         ('MaxSessions',                     SSHConfig._set_int),
@@ -1019,7 +1292,9 @@ class SSHServerConfig(SSHConfig):
         ('Port',                            SSHConfig._set_int),
         ('PubkeyAcceptedAlgorithms',        SSHConfig._set_string),
         ('PubkeyAuthentication',            SSHConfig._set_bool),
+        ('RefuseConnection',                SSHConfig._set_bool),
         ('RekeyLimit',                      SSHConfig._set_rekey_limits),
+        ('RequiredRSASize',                 SSHConfig._set_int),
         ('SetEnv',                          SSHConfig._set_env),
         ('TCPKeepAlive',                    SSHConfig._set_bool),
         ('UseDNS',                          SSHConfig._set_bool)

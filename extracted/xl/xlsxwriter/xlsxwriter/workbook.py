@@ -4,16 +4,18 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 # Standard packages.
+import math
 import operator
 import os
 import re
 import time
 import warnings
 import zipfile
+from collections import namedtuple
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
@@ -167,12 +169,12 @@ class Workbook(xmlwriter.XMLwriter):
         self.calc_mode = "auto"
         self.calc_on_load = True
         self.calc_id = 124519
+        self.calc_iterations = None
         self.has_comments = False
         self.read_only = 0
         self.has_metadata = False
         self.has_embedded_images = False
         self.has_dynamic_functions = False
-        self.has_embedded_descriptions = False
         self.embedded_images = EmbeddedImages()
         self.feature_property_bags = set()
         self.default_theme_version: str = "124226"
@@ -693,6 +695,36 @@ class Workbook(xmlwriter.XMLwriter):
         # Leave undocumented for now. Rarely required.
         if calc_id:
             self.calc_id = calc_id
+
+    def set_calc_iterations(
+        self, max_iterations: int = 100, max_change: float = 0.001
+    ) -> None:
+        """
+        Enable iterative calculation for formulas with circular references.
+
+        Args:
+            max_iterations: The maximum number of iterations, 1 to 32767.
+                            Defaults to 100.
+            max_change:     The maximum change between iterations. Must be
+                            >= 0. Defaults to 0.001.
+
+        Returns:
+            Nothing.
+
+        Raises:
+            ValueError: If max_iterations or max_change are out of range.
+
+        """
+        if not 1 <= max_iterations <= 32767:
+            raise ValueError(
+                f"Calculation iterations '{max_iterations}' outside Excel "
+                f"range: 1 <= max_iterations <= 32767."
+            )
+
+        if not (max_change >= 0 and math.isfinite(max_change)):
+            raise ValueError(f"Calculation maximum change '{max_change}' must be >= 0.")
+
+        self.calc_iterations = (max_iterations, max_change)
 
     def define_name(self, name: str, formula: str) -> Literal[0, -1]:
         # Create a defined name in Excel. We handle global/workbook level
@@ -1409,9 +1441,6 @@ class Workbook(xmlwriter.XMLwriter):
             image_extension = image._image_extension
             self.image_types[image_extension] = True
 
-            if image.description is not None:
-                self.has_embedded_descriptions = True
-
         image_ref_id = len(self.embedded_images.images)
 
         for sheet in self.worksheets():
@@ -1874,12 +1903,18 @@ class Workbook(xmlwriter.XMLwriter):
             metrics = (8, 5, 2043)
         elif width == 80:
             metrics = (9, 7, 2300)
+        elif width == 88:
+            metrics = (10, 7, 2557)
         elif width == 96:
             metrics = (11, 7, 2810)
         elif width == 104:
             metrics = (12, 7, 3065)
         elif width == 120:
             metrics = (13, 9, 3323)
+        elif width == 128:
+            metrics = (14, 9, 3580)
+        elif width == 136:
+            metrics = (15, 9, 3830)
         else:
             metrics = None
 
@@ -2057,14 +2092,26 @@ class Workbook(xmlwriter.XMLwriter):
         # Write the <calcPr> element.
         attributes = [("calcId", self.calc_id)]
 
-        if self.calc_mode == "manual":
-            attributes.append(("calcMode", self.calc_mode))
-            attributes.append(("calcOnSave", "0"))
-        elif self.calc_mode == "autoNoTable":
+        if self.calc_mode in ("manual", "autoNoTable"):
             attributes.append(("calcMode", self.calc_mode))
 
         if self.calc_on_load:
             attributes.append(("fullCalcOnLoad", "1"))
+
+        # Excel only writes the iteration limits if they aren't the defaults.
+        if self.calc_iterations:
+            max_iterations, max_change = self.calc_iterations
+            attributes.append(("iterate", "1"))
+
+            if max_iterations != 100:
+                attributes.append(("iterateCount", max_iterations))
+
+            if max_change != 0.001:
+                attributes.append(("iterateDelta", f"{max_change:.16g}"))
+
+        # The calcOnSave attribute comes after the iterate attributes.
+        if self.calc_mode == "manual":
+            attributes.append(("calcOnSave", "0"))
 
         self._xml_empty_tag("calcPr", attributes)
 
@@ -2110,36 +2157,60 @@ class WorksheetMeta:
         self.firstsheet = 0
 
 
+# The rich value data for an embedded image: the 0-based index of the image
+# data, and the alt text and decorative setting of the cell.
+EmbeddedImageValue = namedtuple(
+    "EmbeddedImageValue", "image_index, description, decorative"
+)
+
+
 # A helper class to share embedded images between worksheets.
 class EmbeddedImages:
     """
     A class to track duplicate embedded images between worksheets.
+
+    Like Excel, each combination of image, alt text and decorative setting is a
+    separate rich value, but the image data is only stored once.
 
     """
 
     def __init__(self) -> None:
         self.images = []
         self.image_indexes = {}
+        self.values = []
+        self.value_indexes = {}
 
     def get_image_index(self, image: Image):
         """
-        Get the index of an embedded image.
+        Get the index of an embedded image rich value.
 
         Args:
             image: The image to lookup.
 
         Returns:
-            The image index.
+            The 1-based rich value index. This is the cell's "vm" index.
 
         """
+        key = (image._digest, image.description, image.decorative)
+        value_index = self.value_indexes.get(key)
+
+        if value_index is not None:
+            return value_index
+
         image_index = self.image_indexes.get(image._digest)
 
         if image_index is None:
-            self.images.append(image)
             image_index = len(self.images)
+            self.images.append(image)
             self.image_indexes[image._digest] = image_index
 
-        return image_index
+        self.values.append(
+            EmbeddedImageValue(image_index, image.description, image.decorative)
+        )
+        value_index = len(self.values)
+        self.value_indexes[key] = value_index
+
+        return value_index
 
     def has_images(self):
         """

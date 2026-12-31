@@ -1,4 +1,4 @@
-# Copyright (c) 2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2024-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -43,6 +43,8 @@ SSH_TUN_UNIT_ANY = 0x7fffffff   # The server may choose the unit
 
 SSH_TUN_AF_INET = 2             # IPv4
 SSH_TUN_AF_INET6 = 24           # IPv6
+
+DARWIN_SYSPROTO_CONTROL = 2     # Not defined in socket on PyPy
 
 DARWIN_CTLIOCGINFO = 0xc0644e03
 DARWIN_CTLIOCGINFO_FMT = 'I96s'
@@ -167,13 +169,15 @@ class SSHTunTapOSXTransport(SSHTunTapTransport):
         try:
             ifr = struct.pack(IFF_FMT, name, 0)
             # pylint: disable-next=possibly-used-before-assignment
-            ifr = fcntl.ioctl(sock, DARWIN_SIOCGIFFLAGS, ifr)
+            ifr = fcntl.ioctl( # type: ignore[name-defined]
+                sock, DARWIN_SIOCGIFFLAGS, ifr)
 
             _, flags = struct.unpack(IFF_FMT, ifr)
             flags |= IFF_UP
 
             ifr = struct.pack(IFF_FMT, name, flags)
-            fcntl.ioctl(sock, DARWIN_SIOCSIFFLAGS, ifr)
+            fcntl.ioctl( # type: ignore[name-defined]
+                sock, DARWIN_SIOCSIFFLAGS, ifr)
         finally:
             sock.close()
 
@@ -266,14 +270,16 @@ class SSHDarwinUTunTransport(SSHTunTapTransport):
     """Darwin UTun transport"""
 
     def __init__(self, loop: asyncio.AbstractEventLoop, unit: Optional[int]):
-        sock = socket.socket(socket.PF_SYSTEM, socket.SOCK_DGRAM,
-                             socket.SYSPROTO_CONTROL)
+        sock = socket.socket(
+            socket.PF_SYSTEM, # type: ignore[attr-defined]
+            socket.SOCK_DGRAM, DARWIN_SYSPROTO_CONTROL)
 
         try:
             arg = struct.pack(DARWIN_CTLIOCGINFO_FMT, 0,
                               b'com.apple.net.utun_control')
 
-            ctl_info = fcntl.ioctl(sock, DARWIN_CTLIOCGINFO, arg)
+            ctl_info = fcntl.ioctl( # type: ignore[name-defined]
+                sock, DARWIN_CTLIOCGINFO, arg)
             ctl_id, _ = struct.unpack(DARWIN_CTLIOCGINFO_FMT, ctl_info)
 
             unit = 0 if unit is None else unit - 15
@@ -361,7 +367,8 @@ class SSHLinuxTunTapTransport(SSHTunTapTransport):
         ifr = struct.pack(IFF_FMT, name, flags)
 
         try:
-            ifr = fcntl.ioctl(file, LINUX_TUNSETIFF, ifr)
+            ifr = fcntl.ioctl( # type: ignore[name-defined]
+                file, LINUX_TUNSETIFF, ifr)
         except OSError:
             file.close()
             raise

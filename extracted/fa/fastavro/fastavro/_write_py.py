@@ -31,7 +31,7 @@ from .validation import _validate
 from .read import HEADER_SCHEMA, SYNC_SIZE, MAGIC, reader
 from .logical_writers import LOGICAL_WRITERS
 from .schema import extract_record_type, extract_logical_type, parse_schema
-from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable
+from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable, _schema_for_header
 from .types import Schema, NamedSchemas
 
 
@@ -189,6 +189,8 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
             isinstance(datum, numbers.Integral) and not isinstance(datum, bool)
         )
         most_fields = -1
+        # whether the chosen record declares exactly the keys of the datum
+        exact_record = False
         # first logical type conversion error, reported if no branch matches
         conversion_error = None
 
@@ -278,6 +280,9 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
                     if fields > most_fields:
                         best_match_index = index
                         most_fields = fields
+                        exact_record = (
+                            fields == len(datum_fields) == len(candidate_fields)
+                        )
                 elif record_type == "float":
                     best_match_index = index
                     # Continue in the loop in case a later 'double' (or exact
@@ -288,6 +293,13 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
                     # Continue in case a later in-range 'int'/'long' avoids
                     # float64 rounding of exact 64-bit integers.
                     matched_double = True
+                elif record_type == "array" and isinstance(datum, (bytes, bytearray)):
+                    # bytes are a sequence of ints too. Continue in case a later
+                    # 'bytes' or 'fixed' keeps them as they are.
+                    best_match_index = index
+                elif record_type == "map" and exact_record:
+                    # A dict also validates as a map, which must not replace the record
+                    continue
                 else:
                     best_match_index = index
                     break
@@ -303,7 +315,14 @@ def write_union(encoder, datum, schema, named_schemas, fname, options):
                         options=options,
                     )
                 except (ValidationError, ValueError) as e:
-                    conversion_error = e
+                    # Keep a logical type conversion failure (kept as the
+                    # ValidationError's cause) as the direct cause.
+                    if isinstance(e, ValidationError) and isinstance(
+                        e.__cause__, ValueError
+                    ):
+                        conversion_error = e.__cause__
+                    else:
+                        conversion_error = e
             field = f"on field {fname}" if fname else ""
             raise ValueError(
                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
@@ -551,7 +570,9 @@ else:
 
 
 class GenericWriter(ABC):
-    def __init__(self, schema, metadata=None, validator=None, options={}):
+    def __init__(
+        self, schema, metadata=None, validator=None, options={}, *, new_file=False
+    ):
         self._named_schemas = {}
         self.validate_fn = _validate if validator else None
         self.metadata = metadata or {}
@@ -562,32 +583,9 @@ class GenericWriter(ABC):
         if schema is not None:
             self.schema = parse_schema(schema, self._named_schemas)
 
-        if isinstance(schema, dict):
-            schema = {
-                key: value
-                for key, value in schema.items()
-                if key not in ("__fastavro_parsed", "__named_schemas")
-            }
-        elif isinstance(schema, list):
-            schemas = []
-            for s in schema:
-                if isinstance(s, dict):
-                    schemas.append(
-                        {
-                            key: value
-                            for key, value in s.items()
-                            if key
-                            not in (
-                                "__fastavro_parsed",
-                                "__named_schemas",
-                            )
-                        }
-                    )
-                else:
-                    schemas.append(s)
-            schema = schemas
-
-        self.metadata["avro.schema"] = json.dumps(schema)
+        self.metadata["avro.schema"] = json.dumps(
+            _schema_for_header(schema, self._named_schemas if new_file else None)
+        )
 
     @abstractmethod
     def write(self, record):
@@ -611,19 +609,19 @@ class Writer(GenericWriter):
         compression_level: Optional[int] = None,
         options: Dict[str, bool] = {},
     ):
-        super().__init__(schema, metadata, validator, options)
-
-        self.metadata["avro.codec"] = codec
         if isinstance(fo, BinaryEncoder):
             self.encoder = fo
         else:
             self.encoder = BinaryEncoder(fo)
+        appendable = _is_appendable(self.encoder._fo)
+        super().__init__(schema, metadata, validator, options, new_file=not appendable)
+        self.metadata["avro.codec"] = codec
         self.io = BinaryEncoder(BytesIO())
         self.block_count = 0
         self.sync_interval = sync_interval
         self.compression_level = compression_level
 
-        if _is_appendable(self.encoder._fo):
+        if appendable:
             # Seed to the beginning to read the header
             self.encoder._fo.seek(0)
             avro_reader = reader(self.encoder._fo)

@@ -1652,6 +1652,7 @@ struct __pyx_opt_args_8fastavro_16_logical_readers_read_timestamp_micros;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_local_timestamp_micros;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_date;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_uuid;
+struct __pyx_opt_args_8fastavro_16_logical_readers_read_fixed_uuid;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_decimal;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_millis;
 struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_micros;
@@ -1738,6 +1739,19 @@ struct __pyx_opt_args_8fastavro_16_logical_readers_read_uuid {
 /* "fastavro/_logical_readers.pyx":53
  * 
  * 
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
+ *     return UUID(bytes=data)
+ * 
+*/
+struct __pyx_opt_args_8fastavro_16_logical_readers_read_fixed_uuid {
+  int __pyx_n;
+  PyObject *writer_schema;
+  PyObject *reader_schema;
+};
+
+/* "fastavro/_logical_readers.pyx":57
+ * 
+ * 
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
  *     scale = writer_schema.get("scale", 0)
  *     precision = writer_schema["precision"]
@@ -1748,7 +1762,7 @@ struct __pyx_opt_args_8fastavro_16_logical_readers_read_decimal {
   PyObject *reader_schema;
 };
 
-/* "fastavro/_logical_readers.pyx":65
+/* "fastavro/_logical_readers.pyx":69
  * 
  * 
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -1761,7 +1775,7 @@ struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_millis {
   PyObject *reader_schema;
 };
 
-/* "fastavro/_logical_readers.pyx":73
+/* "fastavro/_logical_readers.pyx":77
  * 
  * 
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -1774,7 +1788,7 @@ struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_micros {
   PyObject *reader_schema;
 };
 
-/* "fastavro/_logical_readers.pyx":80
+/* "fastavro/_logical_readers.pyx":84
  *     return time(h, m, s, mcs)
  * 
  * cpdef read_duration(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -2742,6 +2756,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_timestamp_micros(PyOb
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_local_timestamp_micros(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_local_timestamp_micros *__pyx_optional_args); /*proto*/
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_date(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_date *__pyx_optional_args); /*proto*/
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_uuid(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_uuid *__pyx_optional_args); /*proto*/
+static PyObject *__pyx_f_8fastavro_16_logical_readers_read_fixed_uuid(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_fixed_uuid *__pyx_optional_args); /*proto*/
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_decimal *__pyx_optional_args); /*proto*/
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_millis *__pyx_optional_args); /*proto*/
 static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject *, int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_time_micros *__pyx_optional_args); /*proto*/
@@ -2762,10 +2777,11 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_4read_timestamp_micros(CY
 static PyObject *__pyx_pf_8fastavro_16_logical_readers_6read_local_timestamp_micros(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
 static PyObject *__pyx_pf_8fastavro_16_logical_readers_8read_date(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
 static PyObject *__pyx_pf_8fastavro_16_logical_readers_10read_uuid(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_decimal(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_time_millis(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_micros(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_18read_duration(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_fixed_uuid(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_decimal(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_millis(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_18read_time_micros(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_20read_duration(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema); /* proto */
 /* #### Code section: late_includes ### */
 /* #### Code section: module_state ### */
 /* SmallCodeConfig */
@@ -2792,9 +2808,9 @@ namespace {
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_items;
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_pop;
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_values;
-    PyObject *__pyx_tuple[6];
-    PyObject *__pyx_codeobj_tab[10];
-    PyObject *__pyx_string_tab[95];
+    PyObject *__pyx_tuple[7];
+    PyObject *__pyx_codeobj_tab[11];
+    PyObject *__pyx_string_tab[99];
     PyObject *__pyx_number_tab[5];
 /* #### Code section: module_state_contents ### */
 /* PyFrozenDict.module_state_decls */
@@ -2852,93 +2868,97 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_kp_u_fastavro__logical_readers_pyx __pyx_string_tab[5]
 #define __pyx_kp_u_fixed_decimal __pyx_string_tab[6]
 #define __pyx_kp_u_fixed_duration __pyx_string_tab[7]
-#define __pyx_kp_u_int_date __pyx_string_tab[8]
-#define __pyx_kp_u_int_time_millis __pyx_string_tab[9]
-#define __pyx_kp_u_long_local_timestamp_micros __pyx_string_tab[10]
-#define __pyx_kp_u_long_local_timestamp_millis __pyx_string_tab[11]
-#define __pyx_kp_u_long_time_micros __pyx_string_tab[12]
-#define __pyx_kp_u_long_timestamp_micros __pyx_string_tab[13]
-#define __pyx_kp_u_long_timestamp_millis __pyx_string_tab[14]
-#define __pyx_kp_u_string_uuid __pyx_string_tab[15]
-#define __pyx_n_u_Context __pyx_string_tab[16]
-#define __pyx_n_u_DAYS_PER_MONTH __pyx_string_tab[17]
-#define __pyx_n_u_DAYS_SHIFT __pyx_string_tab[18]
-#define __pyx_n_u_LOGICAL_READERS __pyx_string_tab[19]
-#define __pyx_n_u_MCS_PER_HOUR __pyx_string_tab[20]
-#define __pyx_n_u_MCS_PER_MINUTE __pyx_string_tab[21]
-#define __pyx_n_u_MCS_PER_SECOND __pyx_string_tab[22]
-#define __pyx_n_u_MLS_PER_HOUR __pyx_string_tab[23]
-#define __pyx_n_u_MLS_PER_MINUTE __pyx_string_tab[24]
-#define __pyx_n_u_MLS_PER_SECOND __pyx_string_tab[25]
-#define __pyx_n_u_UUID __pyx_string_tab[26]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[27]
-#define __pyx_n_u_annotate __pyx_string_tab[28]
-#define __pyx_n_u_func __pyx_string_tab[29]
-#define __pyx_n_u_main __pyx_string_tab[30]
-#define __pyx_n_u_module __pyx_string_tab[31]
-#define __pyx_n_u_name __pyx_string_tab[32]
-#define __pyx_n_u_qualname __pyx_string_tab[33]
-#define __pyx_n_u_test __pyx_string_tab[34]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[35]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[36]
-#define __pyx_n_u_big __pyx_string_tab[37]
-#define __pyx_n_u_byteorder __pyx_string_tab[38]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[39]
-#define __pyx_n_u_const __pyx_string_tab[40]
-#define __pyx_n_u_create_decimal __pyx_string_tab[41]
-#define __pyx_n_u_data __pyx_string_tab[42]
-#define __pyx_n_u_date __pyx_string_tab[43]
-#define __pyx_n_u_datetime __pyx_string_tab[44]
-#define __pyx_n_u_days __pyx_string_tab[45]
-#define __pyx_n_u_decimal __pyx_string_tab[46]
-#define __pyx_n_u_decimal_context __pyx_string_tab[47]
-#define __pyx_n_u_epoch __pyx_string_tab[48]
-#define __pyx_n_u_epoch_naive __pyx_string_tab[49]
-#define __pyx_n_u_fastavro__logical_readers __pyx_string_tab[50]
-#define __pyx_n_u_from_bytes __pyx_string_tab[51]
-#define __pyx_n_u_fromordinal __pyx_string_tab[52]
-#define __pyx_n_u_get __pyx_string_tab[53]
-#define __pyx_n_u_items __pyx_string_tab[54]
-#define __pyx_n_u_microseconds __pyx_string_tab[55]
-#define __pyx_n_u_milliseconds __pyx_string_tab[56]
-#define __pyx_n_u_pop __pyx_string_tab[57]
-#define __pyx_n_u_prec __pyx_string_tab[58]
-#define __pyx_n_u_precision __pyx_string_tab[59]
-#define __pyx_n_u_read_date __pyx_string_tab[60]
-#define __pyx_n_u_read_decimal __pyx_string_tab[61]
-#define __pyx_n_u_read_duration __pyx_string_tab[62]
-#define __pyx_n_u_read_local_timestamp_micros __pyx_string_tab[63]
-#define __pyx_n_u_read_local_timestamp_millis __pyx_string_tab[64]
-#define __pyx_n_u_read_time_micros __pyx_string_tab[65]
-#define __pyx_n_u_read_time_millis __pyx_string_tab[66]
-#define __pyx_n_u_read_timestamp_micros __pyx_string_tab[67]
-#define __pyx_n_u_read_timestamp_millis __pyx_string_tab[68]
-#define __pyx_n_u_read_uuid __pyx_string_tab[69]
-#define __pyx_n_u_reader_schema __pyx_string_tab[70]
-#define __pyx_n_u_scale __pyx_string_tab[71]
-#define __pyx_n_u_scaleb __pyx_string_tab[72]
-#define __pyx_n_u_setdefault __pyx_string_tab[73]
-#define __pyx_n_u_signed __pyx_string_tab[74]
-#define __pyx_n_u_struct __pyx_string_tab[75]
-#define __pyx_n_u_time __pyx_string_tab[76]
-#define __pyx_n_u_timedelta __pyx_string_tab[77]
-#define __pyx_n_u_timezone __pyx_string_tab[78]
-#define __pyx_n_u_tzinfo __pyx_string_tab[79]
-#define __pyx_n_u_unpack __pyx_string_tab[80]
-#define __pyx_n_u_utc __pyx_string_tab[81]
-#define __pyx_n_u_uuid __pyx_string_tab[82]
-#define __pyx_n_u_values __pyx_string_tab[83]
-#define __pyx_n_u_writer_schema __pyx_string_tab[84]
-#define __pyx_kp_b_iso88591_8_4q __pyx_string_tab[85]
-#define __pyx_kp_b_iso88591_8_4_1E_1 __pyx_string_tab[86]
-#define __pyx_kp_b_iso88591_1_M_Qiq_Qa_S_1F_G7_81 __pyx_string_tab[87]
-#define __pyx_kp_b_iso88591_A_F_waxq_6_1_9AU_m1 __pyx_string_tab[88]
-#define __pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_Qe2_Rq_4q_3c __pyx_string_tab[89]
-#define __pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_r_4q_3c __pyx_string_tab[90]
-#define __pyx_kp_b_iso88591_00DA_6_9A __pyx_string_tab[91]
-#define __pyx_kp_b_iso88591_00DA_6_9A_r __pyx_string_tab[92]
-#define __pyx_kp_b_iso88591_66J_r __pyx_string_tab[93]
-#define __pyx_kp_b_iso88591_66J_r_Rq __pyx_string_tab[94]
+#define __pyx_kp_u_fixed_uuid __pyx_string_tab[8]
+#define __pyx_kp_u_int_date __pyx_string_tab[9]
+#define __pyx_kp_u_int_time_millis __pyx_string_tab[10]
+#define __pyx_kp_u_long_local_timestamp_micros __pyx_string_tab[11]
+#define __pyx_kp_u_long_local_timestamp_millis __pyx_string_tab[12]
+#define __pyx_kp_u_long_time_micros __pyx_string_tab[13]
+#define __pyx_kp_u_long_timestamp_micros __pyx_string_tab[14]
+#define __pyx_kp_u_long_timestamp_millis __pyx_string_tab[15]
+#define __pyx_kp_u_string_uuid __pyx_string_tab[16]
+#define __pyx_n_u_Context __pyx_string_tab[17]
+#define __pyx_n_u_DAYS_PER_MONTH __pyx_string_tab[18]
+#define __pyx_n_u_DAYS_SHIFT __pyx_string_tab[19]
+#define __pyx_n_u_LOGICAL_READERS __pyx_string_tab[20]
+#define __pyx_n_u_MCS_PER_HOUR __pyx_string_tab[21]
+#define __pyx_n_u_MCS_PER_MINUTE __pyx_string_tab[22]
+#define __pyx_n_u_MCS_PER_SECOND __pyx_string_tab[23]
+#define __pyx_n_u_MLS_PER_HOUR __pyx_string_tab[24]
+#define __pyx_n_u_MLS_PER_MINUTE __pyx_string_tab[25]
+#define __pyx_n_u_MLS_PER_SECOND __pyx_string_tab[26]
+#define __pyx_n_u_UUID __pyx_string_tab[27]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[28]
+#define __pyx_n_u_annotate __pyx_string_tab[29]
+#define __pyx_n_u_func __pyx_string_tab[30]
+#define __pyx_n_u_main __pyx_string_tab[31]
+#define __pyx_n_u_module __pyx_string_tab[32]
+#define __pyx_n_u_name __pyx_string_tab[33]
+#define __pyx_n_u_qualname __pyx_string_tab[34]
+#define __pyx_n_u_test __pyx_string_tab[35]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[36]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[37]
+#define __pyx_n_u_big __pyx_string_tab[38]
+#define __pyx_n_u_byteorder __pyx_string_tab[39]
+#define __pyx_n_u_bytes __pyx_string_tab[40]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[41]
+#define __pyx_n_u_const __pyx_string_tab[42]
+#define __pyx_n_u_create_decimal __pyx_string_tab[43]
+#define __pyx_n_u_data __pyx_string_tab[44]
+#define __pyx_n_u_date __pyx_string_tab[45]
+#define __pyx_n_u_datetime __pyx_string_tab[46]
+#define __pyx_n_u_days __pyx_string_tab[47]
+#define __pyx_n_u_decimal __pyx_string_tab[48]
+#define __pyx_n_u_decimal_context __pyx_string_tab[49]
+#define __pyx_n_u_epoch __pyx_string_tab[50]
+#define __pyx_n_u_epoch_naive __pyx_string_tab[51]
+#define __pyx_n_u_fastavro__logical_readers __pyx_string_tab[52]
+#define __pyx_n_u_from_bytes __pyx_string_tab[53]
+#define __pyx_n_u_fromordinal __pyx_string_tab[54]
+#define __pyx_n_u_get __pyx_string_tab[55]
+#define __pyx_n_u_items __pyx_string_tab[56]
+#define __pyx_n_u_microseconds __pyx_string_tab[57]
+#define __pyx_n_u_milliseconds __pyx_string_tab[58]
+#define __pyx_n_u_pop __pyx_string_tab[59]
+#define __pyx_n_u_prec __pyx_string_tab[60]
+#define __pyx_n_u_precision __pyx_string_tab[61]
+#define __pyx_n_u_read_date __pyx_string_tab[62]
+#define __pyx_n_u_read_decimal __pyx_string_tab[63]
+#define __pyx_n_u_read_duration __pyx_string_tab[64]
+#define __pyx_n_u_read_fixed_uuid __pyx_string_tab[65]
+#define __pyx_n_u_read_local_timestamp_micros __pyx_string_tab[66]
+#define __pyx_n_u_read_local_timestamp_millis __pyx_string_tab[67]
+#define __pyx_n_u_read_time_micros __pyx_string_tab[68]
+#define __pyx_n_u_read_time_millis __pyx_string_tab[69]
+#define __pyx_n_u_read_timestamp_micros __pyx_string_tab[70]
+#define __pyx_n_u_read_timestamp_millis __pyx_string_tab[71]
+#define __pyx_n_u_read_uuid __pyx_string_tab[72]
+#define __pyx_n_u_reader_schema __pyx_string_tab[73]
+#define __pyx_n_u_scale __pyx_string_tab[74]
+#define __pyx_n_u_scaleb __pyx_string_tab[75]
+#define __pyx_n_u_setdefault __pyx_string_tab[76]
+#define __pyx_n_u_signed __pyx_string_tab[77]
+#define __pyx_n_u_struct __pyx_string_tab[78]
+#define __pyx_n_u_time __pyx_string_tab[79]
+#define __pyx_n_u_timedelta __pyx_string_tab[80]
+#define __pyx_n_u_timezone __pyx_string_tab[81]
+#define __pyx_n_u_tzinfo __pyx_string_tab[82]
+#define __pyx_n_u_unpack __pyx_string_tab[83]
+#define __pyx_n_u_utc __pyx_string_tab[84]
+#define __pyx_n_u_uuid __pyx_string_tab[85]
+#define __pyx_n_u_values __pyx_string_tab[86]
+#define __pyx_n_u_writer_schema __pyx_string_tab[87]
+#define __pyx_kp_b_iso88591_8_4q __pyx_string_tab[88]
+#define __pyx_kp_b_iso88591_8_4_1E_1 __pyx_string_tab[89]
+#define __pyx_kp_b_iso88591_1_M_Qiq_Qa_S_1F_G7_81 __pyx_string_tab[90]
+#define __pyx_kp_b_iso88591_A_F_waxq_6_1_9AU_m1 __pyx_string_tab[91]
+#define __pyx_kp_b_iso88591_a_4q_a __pyx_string_tab[92]
+#define __pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_Qe2_Rq_4q_3c __pyx_string_tab[93]
+#define __pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_r_4q_3c __pyx_string_tab[94]
+#define __pyx_kp_b_iso88591_00DA_6_9A __pyx_string_tab[95]
+#define __pyx_kp_b_iso88591_00DA_6_9A_r __pyx_string_tab[96]
+#define __pyx_kp_b_iso88591_66J_r __pyx_string_tab[97]
+#define __pyx_kp_b_iso88591_66J_r_Rq __pyx_string_tab[98]
 #define __pyx_int_0 __pyx_number_tab[0]
 #define __pyx_int_1 __pyx_number_tab[1]
 #define __pyx_int_60 __pyx_number_tab[2]
@@ -2961,9 +2981,9 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_items.method);
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_pop.method);
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_values.method);
-  for (int i=0; i<6; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
-  for (int i=0; i<10; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<95; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<7; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
+  for (int i=0; i<11; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
+  for (int i=0; i<99; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<5; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
@@ -2990,9 +3010,9 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_items.method);
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_pop.method);
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_values.method);
-  for (int i=0; i<6; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
-  for (int i=0; i<10; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<95; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<7; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
+  for (int i=0; i<11; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
+  for (int i=0; i<99; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<5; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
@@ -4575,12 +4595,270 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_10read_uuid(CYTHON_UNUSED
 /* "fastavro/_logical_readers.pyx":53
  * 
  * 
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
+ *     return UUID(bytes=data)
+ * 
+*/
+
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_fixed_uuid(PyObject *__pyx_self, 
+#if CYTHON_VECTORCALL
+PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
+#else
+PyObject *__pyx_args, PyObject *__pyx_kwds
+#endif
+); /*proto*/
+static PyObject *__pyx_f_8fastavro_16_logical_readers_read_fixed_uuid(PyObject *__pyx_v_data, CYTHON_UNUSED int __pyx_skip_dispatch, struct __pyx_opt_args_8fastavro_16_logical_readers_read_fixed_uuid *__pyx_optional_args) {
+  PyObject *__pyx_r = NULL;
+  __Pyx_RefNannyDeclarations
+  PyObject *__pyx_t_1 = NULL;
+  PyObject *__pyx_t_2 = NULL;
+  PyObject *__pyx_t_3 = NULL;
+  size_t __pyx_t_4;
+  PyObject *__pyx_t_5 = NULL;
+  int __pyx_lineno = 0;
+  const char *__pyx_filename = NULL;
+  int __pyx_clineno = 0;
+  __Pyx_RefNannySetupContext("read_fixed_uuid", 0);
+  if (__pyx_optional_args) {
+  }
+
+  /* "fastavro/_logical_readers.pyx":54
+ * 
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):
+ *     return UUID(bytes=data)             # <<<<<<<<<<<<<<
+ * 
+ * 
+*/
+  __pyx_t_2 = NULL;
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_UUID); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 54, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_3);
+  #if CYTHON_VECTORCALL
+  #endif
+  __pyx_t_4 = 1;
+  #if CYTHON_UNPACK_METHODS
+  if (unlikely(PyMethod_Check(__pyx_t_3))) {
+    __pyx_t_2 = PyMethod_GET_SELF(__pyx_t_3);
+    assert(__pyx_t_2);
+    PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_3);
+    __Pyx_INCREF(__pyx_t_2);
+    __Pyx_INCREF(__pyx__function);
+    __Pyx_DECREF_SET(__pyx_t_3, __pyx__function);
+    __pyx_t_4 = 0;
+  }
+  #endif
+  {
+    PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_v_data};
+    #if CYTHON_VECTORCALL
+    __pyx_t_5 = __pyx_mstate_global->__pyx_tuple[1];
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 54, __pyx_L1_error)
+    __Pyx_INCREF(__pyx_t_5);
+    #else
+    {
+      PyObject *__pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_bytes};
+      __pyx_t_5 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+1, 1);
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 54, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_5);
+    }
+    #endif
+    __pyx_t_1 = __Pyx_Object_VectorcallKwds((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (1-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET), __pyx_t_5);
+    __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
+    #if CYTHON_VECTORCALL
+    #endif
+    __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+    __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 54, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_1);
+  }
+  {
+    PyObject *__pyx_temp;
+    {
+      __pyx_temp = __pyx_r;
+      __pyx_r = __pyx_t_1;
+    }
+    __Pyx_XDECREF(__pyx_temp);
+  }
+  __pyx_t_1 = 0;
+  goto __pyx_L0;
+
+  /* "fastavro/_logical_readers.pyx":53
+ * 
+ * 
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
+ *     return UUID(bytes=data)
+ * 
+*/
+
+  /* function exit code */
+  __pyx_L1_error:;
+  __Pyx_XDECREF(__pyx_t_1);
+  __Pyx_XDECREF(__pyx_t_2);
+  __Pyx_XDECREF(__pyx_t_3);
+  __Pyx_XDECREF(__pyx_t_5);
+  __Pyx_AddTraceback("fastavro._logical_readers.read_fixed_uuid", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __pyx_r = 0;
+  __pyx_L0:;
+  __Pyx_XGIVEREF(__pyx_r);
+  __Pyx_RefNannyFinishContext();
+  return __pyx_r;
+}
+
+/* Python wrapper */
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_fixed_uuid(PyObject *__pyx_self, 
+#if CYTHON_VECTORCALL
+PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
+#else
+PyObject *__pyx_args, PyObject *__pyx_kwds
+#endif
+); /*proto*/
+static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_13read_fixed_uuid = {"read_fixed_uuid", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_13read_fixed_uuid, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_fixed_uuid(PyObject *__pyx_self, 
+#if CYTHON_VECTORCALL
+PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
+#else
+PyObject *__pyx_args, PyObject *__pyx_kwds
+#endif
+) {
+  PyObject *__pyx_v_data = 0;
+  PyObject *__pyx_v_writer_schema = 0;
+  PyObject *__pyx_v_reader_schema = 0;
+  #if !CYTHON_VECTORCALL
+  CYTHON_UNUSED Py_ssize_t __pyx_nargs;
+  #endif
+  CYTHON_UNUSED PyObject *const *__pyx_kwvalues;
+  PyObject* values[3] = {0,0,0};
+  int __pyx_lineno = 0;
+  const char *__pyx_filename = NULL;
+  int __pyx_clineno = 0;
+  PyObject *__pyx_r = 0;
+  __Pyx_RefNannyDeclarations
+  __Pyx_RefNannySetupContext("read_fixed_uuid (wrapper)", 0);
+  #if !CYTHON_VECTORCALL
+  #if CYTHON_ASSUME_SAFE_SIZE
+  __pyx_nargs = PyTuple_GET_SIZE(__pyx_args);
+  #else
+  __pyx_nargs = PyTuple_Size(__pyx_args); if (unlikely(__pyx_nargs < 0)) return NULL;
+  #endif
+  #endif
+  __pyx_kwvalues = __Pyx_KwValues_FASTCALL(__pyx_args, __pyx_nargs);
+  {
+    PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_writer_schema,&__pyx_mstate_global->__pyx_n_u_reader_schema,0};
+    const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 53, __pyx_L3_error)
+    if (__pyx_kwds_len > 0) {
+      switch (__pyx_nargs) {
+        case  3:
+        values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 53, __pyx_L3_error)
+        CYTHON_FALLTHROUGH;
+        case  2:
+        values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 53, __pyx_L3_error)
+        CYTHON_FALLTHROUGH;
+        case  1:
+        values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 53, __pyx_L3_error)
+        CYTHON_FALLTHROUGH;
+        case  0: break;
+        default: goto __pyx_L5_argtuple_error;
+      }
+      const Py_ssize_t kwd_pos_args = __pyx_nargs;
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_fixed_uuid", 0) < (0)) __PYX_ERR(0, 53, __pyx_L3_error)
+      if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
+      if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
+      for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_fixed_uuid", 0, 1, 3, i); __PYX_ERR(0, 53, __pyx_L3_error) }
+      }
+    } else {
+      switch (__pyx_nargs) {
+        case  3:
+        values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 53, __pyx_L3_error)
+        CYTHON_FALLTHROUGH;
+        case  2:
+        values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 53, __pyx_L3_error)
+        CYTHON_FALLTHROUGH;
+        case  1:
+        values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 53, __pyx_L3_error)
+        break;
+        default: goto __pyx_L5_argtuple_error;
+      }
+      if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
+      if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
+    }
+    __pyx_v_data = values[0];
+    __pyx_v_writer_schema = values[1];
+    __pyx_v_reader_schema = values[2];
+  }
+  goto __pyx_L6_skip;
+  __pyx_L5_argtuple_error:;
+  __Pyx_RaiseArgtupleInvalid("read_fixed_uuid", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 53, __pyx_L3_error)
+  __pyx_L6_skip:;
+  goto __pyx_L4_argument_unpacking_done;
+  __pyx_L3_error:;
+  for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
+    Py_XDECREF(values[__pyx_temp]);
+  }
+  __Pyx_AddTraceback("fastavro._logical_readers.read_fixed_uuid", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __Pyx_RefNannyFinishContext();
+  return NULL;
+  __pyx_L4_argument_unpacking_done:;
+  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_12read_fixed_uuid(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
+
+  /* function exit code */
+  for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
+    Py_XDECREF(values[__pyx_temp]);
+  }
+  __Pyx_RefNannyFinishContext();
+  return __pyx_r;
+}
+
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_fixed_uuid(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
+  PyObject *__pyx_r = NULL;
+  __Pyx_RefNannyDeclarations
+  PyObject *__pyx_t_1 = NULL;
+  struct __pyx_opt_args_8fastavro_16_logical_readers_read_fixed_uuid __pyx_t_2;
+  int __pyx_lineno = 0;
+  const char *__pyx_filename = NULL;
+  int __pyx_clineno = 0;
+  __Pyx_RefNannySetupContext("read_fixed_uuid", 0);
+  __pyx_t_2.__pyx_n = 2;
+  __pyx_t_2.writer_schema = __pyx_v_writer_schema;
+  __pyx_t_2.reader_schema = __pyx_v_reader_schema;
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_fixed_uuid(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 53, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  {
+    PyObject *__pyx_temp;
+    {
+      __pyx_temp = __pyx_r;
+      __pyx_r = __pyx_t_1;
+    }
+    __Pyx_XDECREF(__pyx_temp);
+  }
+  __pyx_t_1 = 0;
+  goto __pyx_L0;
+
+  /* function exit code */
+  __pyx_L1_error:;
+  __Pyx_XDECREF(__pyx_t_1);
+  __Pyx_AddTraceback("fastavro._logical_readers.read_fixed_uuid", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __pyx_r = NULL;
+  __pyx_L0:;
+  __Pyx_XGIVEREF(__pyx_r);
+  __Pyx_RefNannyFinishContext();
+  return __pyx_r;
+}
+
+/* "fastavro/_logical_readers.pyx":57
+ * 
+ * 
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
  *     scale = writer_schema.get("scale", 0)
  *     precision = writer_schema["precision"]
 */
 
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_decimal(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_decimal(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -4611,34 +4889,34 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
     }
   }
 
-  /* "fastavro/_logical_readers.pyx":54
+  /* "fastavro/_logical_readers.pyx":58
  * 
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):
  *     scale = writer_schema.get("scale", 0)             # <<<<<<<<<<<<<<
  *     precision = writer_schema["precision"]
  * 
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_writer_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 54, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_writer_schema, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 58, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_mstate_global->__pyx_tuple[1], NULL); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 54, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_mstate_global->__pyx_tuple[2], NULL); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 58, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_scale = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":55
+  /* "fastavro/_logical_readers.pyx":59
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):
  *     scale = writer_schema.get("scale", 0)
  *     precision = writer_schema["precision"]             # <<<<<<<<<<<<<<
  * 
  *     unscaled_datum = int.from_bytes(data, byteorder="big", signed=True)
 */
-  __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_writer_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 55, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_writer_schema, __pyx_mstate_global->__pyx_n_u_precision); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 59, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __pyx_v_precision = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":57
+  /* "fastavro/_logical_readers.pyx":61
  *     precision = writer_schema["precision"]
  * 
  *     unscaled_datum = int.from_bytes(data, byteorder="big", signed=True)             # <<<<<<<<<<<<<<
@@ -4653,14 +4931,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
   {
     PyObject *__pyx_callargs[4] = {__pyx_t_1, __pyx_v_data, __pyx_mstate_global->__pyx_n_u_big, Py_True};
     #if CYTHON_VECTORCALL
-    __pyx_t_4 = __pyx_mstate_global->__pyx_tuple[2];
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 57, __pyx_L1_error)
+    __pyx_t_4 = __pyx_mstate_global->__pyx_tuple[3];
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 61, __pyx_L1_error)
     __Pyx_INCREF(__pyx_t_4);
     #else
     {
       PyObject *__pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_byteorder, __pyx_mstate_global->__pyx_n_u_signed};
       __pyx_t_4 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+2, 2);
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 57, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 61, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
     }
     #endif
@@ -4669,25 +4947,25 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
     #if CYTHON_VECTORCALL
     #endif
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 57, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 61, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __pyx_v_unscaled_datum = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":59
+  /* "fastavro/_logical_readers.pyx":63
  *     unscaled_datum = int.from_bytes(data, byteorder="big", signed=True)
  * 
  *     decimal_context.prec = precision             # <<<<<<<<<<<<<<
  *     return decimal_context.create_decimal(unscaled_datum).scaleb(
  *         -scale, decimal_context
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 59, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 63, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_prec, __pyx_v_precision) < (0)) __PYX_ERR(0, 59, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_prec, __pyx_v_precision) < (0)) __PYX_ERR(0, 63, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":60
+  /* "fastavro/_logical_readers.pyx":64
  * 
  *     decimal_context.prec = precision
  *     return decimal_context.create_decimal(unscaled_datum).scaleb(             # <<<<<<<<<<<<<<
@@ -4695,9 +4973,9 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
  *     )
 */
   __pyx_t_5 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 60, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 64, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
-  __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_create_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 60, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_create_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 64, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
   __pyx_t_3 = 1;
@@ -4717,22 +4995,22 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 60, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 64, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_t_4 = __pyx_t_1;
   __Pyx_INCREF(__pyx_t_4);
 
-  /* "fastavro/_logical_readers.pyx":61
+  /* "fastavro/_logical_readers.pyx":65
  *     decimal_context.prec = precision
  *     return decimal_context.create_decimal(unscaled_datum).scaleb(
  *         -scale, decimal_context             # <<<<<<<<<<<<<<
  *     )
  * 
 */
-  __pyx_t_7 = PyNumber_Negative(__pyx_v_scale); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 61, __pyx_L1_error)
+  __pyx_t_7 = PyNumber_Negative(__pyx_v_scale); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 65, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 61, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_decimal_context); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 65, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __pyx_t_3 = 0;
   {
@@ -4742,7 +5020,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 60, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 64, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   {
@@ -4756,7 +5034,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
   __pyx_t_2 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_logical_readers.pyx":53
+  /* "fastavro/_logical_readers.pyx":57
  * 
  * 
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -4784,15 +5062,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_decimal(PyObject *__p
 }
 
 /* Python wrapper */
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_decimal(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_decimal(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_13read_decimal = {"read_decimal", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_13read_decimal, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_13read_decimal(PyObject *__pyx_self, 
+static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_15read_decimal = {"read_decimal", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_15read_decimal, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_decimal(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -4824,44 +5102,44 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_writer_schema,&__pyx_mstate_global->__pyx_n_u_reader_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 53, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 57, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 57, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 57, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 57, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_decimal", 0) < (0)) __PYX_ERR(0, 53, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_decimal", 0) < (0)) __PYX_ERR(0, 57, __pyx_L3_error)
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_decimal", 0, 1, 3, i); __PYX_ERR(0, 53, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_decimal", 0, 1, 3, i); __PYX_ERR(0, 57, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 57, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 57, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 53, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 57, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -4874,7 +5152,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("read_decimal", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 53, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("read_decimal", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 57, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -4885,7 +5163,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_12read_decimal(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
+  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_14read_decimal(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
 
   /* function exit code */
   for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
@@ -4895,7 +5173,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_decimal(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_decimal(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
   PyObject *__pyx_r = NULL;
   __Pyx_RefNannyDeclarations
   PyObject *__pyx_t_1 = NULL;
@@ -4907,7 +5185,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_decimal(CYTHON_UNU
   __pyx_t_2.__pyx_n = 2;
   __pyx_t_2.writer_schema = __pyx_v_writer_schema;
   __pyx_t_2.reader_schema = __pyx_v_reader_schema;
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_decimal(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 53, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_decimal(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 57, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -4931,7 +5209,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_decimal(CYTHON_UNU
   return __pyx_r;
 }
 
-/* "fastavro/_logical_readers.pyx":65
+/* "fastavro/_logical_readers.pyx":69
  * 
  * 
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -4939,7 +5217,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_12read_decimal(CYTHON_UNU
  *     m = int(data / MLS_PER_MINUTE) % 60
 */
 
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_time_millis(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_millis(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -4964,88 +5242,88 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject 
   if (__pyx_optional_args) {
   }
 
-  /* "fastavro/_logical_readers.pyx":66
+  /* "fastavro/_logical_readers.pyx":70
  * 
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):
  *     h = int(data / MLS_PER_HOUR)             # <<<<<<<<<<<<<<
  *     m = int(data / MLS_PER_MINUTE) % 60
  *     s = int(data / MLS_PER_SECOND) % 60
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 66, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 66, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 66, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 70, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_h = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_readers.pyx":67
+  /* "fastavro/_logical_readers.pyx":71
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):
  *     h = int(data / MLS_PER_HOUR)
  *     m = int(data / MLS_PER_MINUTE) % 60             # <<<<<<<<<<<<<<
  *     s = int(data / MLS_PER_SECOND) % 60
  *     mls = int(data % MLS_PER_SECOND) * 1000
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_MINUTE); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 67, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_MINUTE); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 67, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 67, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = __Pyx_PyLong_RemainderObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 67, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyLong_RemainderObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 71, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_m = ((PyObject*)__pyx_t_2);
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":68
+  /* "fastavro/_logical_readers.pyx":72
  *     h = int(data / MLS_PER_HOUR)
  *     m = int(data / MLS_PER_MINUTE) % 60
  *     s = int(data / MLS_PER_SECOND) % 60             # <<<<<<<<<<<<<<
  *     mls = int(data % MLS_PER_SECOND) * 1000
  *     return time(h, m, s, mls)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MLS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 68, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MLS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 72, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_1 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 68, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 72, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 68, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 72, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyLong_RemainderObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 68, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyLong_RemainderObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 72, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_s = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_readers.pyx":69
+  /* "fastavro/_logical_readers.pyx":73
  *     m = int(data / MLS_PER_MINUTE) % 60
  *     s = int(data / MLS_PER_SECOND) % 60
  *     mls = int(data % MLS_PER_SECOND) * 1000             # <<<<<<<<<<<<<<
  *     return time(h, m, s, mls)
  * 
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_SECOND); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MLS_PER_SECOND); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 73, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = PyNumber_Remainder(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __pyx_t_2 = PyNumber_Remainder(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 73, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 73, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 69, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyLong_MultiplyObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_1000, 0x3E8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 73, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_mls = ((PyObject*)__pyx_t_2);
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":70
+  /* "fastavro/_logical_readers.pyx":74
  *     s = int(data / MLS_PER_SECOND) % 60
  *     mls = int(data % MLS_PER_SECOND) * 1000
  *     return time(h, m, s, mls)             # <<<<<<<<<<<<<<
@@ -5053,7 +5331,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject 
  * 
 */
   __pyx_t_1 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 70, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 74, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -5072,7 +5350,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject 
     __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (5-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 70, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 74, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   {
@@ -5086,7 +5364,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject 
   __pyx_t_2 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_logical_readers.pyx":65
+  /* "fastavro/_logical_readers.pyx":69
  * 
  * 
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -5112,15 +5390,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_millis(PyObject 
 }
 
 /* Python wrapper */
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_time_millis(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_millis(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_15read_time_millis = {"read_time_millis", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_15read_time_millis, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_15read_time_millis(PyObject *__pyx_self, 
+static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_17read_time_millis = {"read_time_millis", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_17read_time_millis, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_millis(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -5152,44 +5430,44 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_writer_schema,&__pyx_mstate_global->__pyx_n_u_reader_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 65, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 69, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 69, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 69, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 69, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_time_millis", 0) < (0)) __PYX_ERR(0, 65, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_time_millis", 0) < (0)) __PYX_ERR(0, 69, __pyx_L3_error)
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_time_millis", 0, 1, 3, i); __PYX_ERR(0, 65, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_time_millis", 0, 1, 3, i); __PYX_ERR(0, 69, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 69, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 69, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 65, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 69, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -5202,7 +5480,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("read_time_millis", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 65, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("read_time_millis", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 69, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5213,7 +5491,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_14read_time_millis(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
+  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_16read_time_millis(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
 
   /* function exit code */
   for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
@@ -5223,7 +5501,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_time_millis(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_millis(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
   PyObject *__pyx_r = NULL;
   __Pyx_RefNannyDeclarations
   PyObject *__pyx_t_1 = NULL;
@@ -5235,7 +5513,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_time_millis(CYTHON
   __pyx_t_2.__pyx_n = 2;
   __pyx_t_2.writer_schema = __pyx_v_writer_schema;
   __pyx_t_2.reader_schema = __pyx_v_reader_schema;
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_time_millis(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 65, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_time_millis(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 69, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -5259,7 +5537,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_time_millis(CYTHON
   return __pyx_r;
 }
 
-/* "fastavro/_logical_readers.pyx":73
+/* "fastavro/_logical_readers.pyx":77
  * 
  * 
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -5267,7 +5545,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_14read_time_millis(CYTHON
  *     m = int(data / MCS_PER_MINUTE) % 60
 */
 
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_micros(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_time_micros(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -5292,82 +5570,82 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject 
   if (__pyx_optional_args) {
   }
 
-  /* "fastavro/_logical_readers.pyx":74
+  /* "fastavro/_logical_readers.pyx":78
  * 
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):
  *     h = int(data / MCS_PER_HOUR)             # <<<<<<<<<<<<<<
  *     m = int(data / MCS_PER_MINUTE) % 60
  *     s = int(data / MCS_PER_SECOND) % 60
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 74, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_HOUR); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 78, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 74, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 78, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 74, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 78, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_h = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_readers.pyx":75
+  /* "fastavro/_logical_readers.pyx":79
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):
  *     h = int(data / MCS_PER_HOUR)
  *     m = int(data / MCS_PER_MINUTE) % 60             # <<<<<<<<<<<<<<
  *     s = int(data / MCS_PER_SECOND) % 60
  *     mcs = data % MCS_PER_SECOND
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_MINUTE); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 75, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_MINUTE); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 79, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 75, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 79, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 75, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Int(__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 79, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = __Pyx_PyLong_RemainderObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 75, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyLong_RemainderObjC(__pyx_t_1, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 79, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_m = ((PyObject*)__pyx_t_2);
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":76
+  /* "fastavro/_logical_readers.pyx":80
  *     h = int(data / MCS_PER_HOUR)
  *     m = int(data / MCS_PER_MINUTE) % 60
  *     s = int(data / MCS_PER_SECOND) % 60             # <<<<<<<<<<<<<<
  *     mcs = data % MCS_PER_SECOND
  *     return time(h, m, s, mcs)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MCS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 76, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MCS_PER_SECOND); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 80, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_1 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 76, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Divide(__pyx_v_data, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 80, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 76, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 80, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __pyx_t_1 = __Pyx_PyLong_RemainderObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 76, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyLong_RemainderObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_60, 60, 0, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 80, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __pyx_v_s = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_logical_readers.pyx":77
+  /* "fastavro/_logical_readers.pyx":81
  *     m = int(data / MCS_PER_MINUTE) % 60
  *     s = int(data / MCS_PER_SECOND) % 60
  *     mcs = data % MCS_PER_SECOND             # <<<<<<<<<<<<<<
  *     return time(h, m, s, mcs)
  * 
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_SECOND); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 77, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_MCS_PER_SECOND); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 81, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = PyNumber_Remainder(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 77, __pyx_L1_error)
+  __pyx_t_2 = PyNumber_Remainder(__pyx_v_data, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 81, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_mcs = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_logical_readers.pyx":78
+  /* "fastavro/_logical_readers.pyx":82
  *     s = int(data / MCS_PER_SECOND) % 60
  *     mcs = data % MCS_PER_SECOND
  *     return time(h, m, s, mcs)             # <<<<<<<<<<<<<<
@@ -5375,7 +5653,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject 
  * cpdef read_duration(data, writer_schema=None, reader_schema=None):
 */
   __pyx_t_1 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 78, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_time); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 82, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_4 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -5394,7 +5672,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject 
     __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_4, (5-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 78, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 82, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   {
@@ -5408,7 +5686,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject 
   __pyx_t_2 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_logical_readers.pyx":73
+  /* "fastavro/_logical_readers.pyx":77
  * 
  * 
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -5434,15 +5712,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_time_micros(PyObject 
 }
 
 /* Python wrapper */
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_micros(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_time_micros(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_17read_time_micros = {"read_time_micros", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_17read_time_micros, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_17read_time_micros(PyObject *__pyx_self, 
+static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_19read_time_micros = {"read_time_micros", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_19read_time_micros, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_time_micros(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -5474,44 +5752,44 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_writer_schema,&__pyx_mstate_global->__pyx_n_u_reader_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 73, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 77, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 77, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 77, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 77, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_time_micros", 0) < (0)) __PYX_ERR(0, 73, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_time_micros", 0) < (0)) __PYX_ERR(0, 77, __pyx_L3_error)
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_time_micros", 0, 1, 3, i); __PYX_ERR(0, 73, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_time_micros", 0, 1, 3, i); __PYX_ERR(0, 77, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 77, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 77, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 73, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 77, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -5524,7 +5802,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("read_time_micros", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 73, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("read_time_micros", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 77, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5535,7 +5813,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_16read_time_micros(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
+  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_18read_time_micros(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
 
   /* function exit code */
   for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
@@ -5545,7 +5823,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_micros(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_18read_time_micros(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
   PyObject *__pyx_r = NULL;
   __Pyx_RefNannyDeclarations
   PyObject *__pyx_t_1 = NULL;
@@ -5557,7 +5835,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_micros(CYTHON
   __pyx_t_2.__pyx_n = 2;
   __pyx_t_2.writer_schema = __pyx_v_writer_schema;
   __pyx_t_2.reader_schema = __pyx_v_reader_schema;
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_time_micros(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 73, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_time_micros(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 77, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -5581,7 +5859,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_micros(CYTHON
   return __pyx_r;
 }
 
-/* "fastavro/_logical_readers.pyx":80
+/* "fastavro/_logical_readers.pyx":84
  *     return time(h, m, s, mcs)
  * 
  * cpdef read_duration(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -5589,7 +5867,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_16read_time_micros(CYTHON
  *     cdef unsigned int days
 */
 
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_duration(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_21read_duration(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -5621,7 +5899,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
   if (__pyx_optional_args) {
   }
 
-  /* "fastavro/_logical_readers.pyx":85
+  /* "fastavro/_logical_readers.pyx":89
  *     cdef unsigned int milliseconds
  * 
  *     months, days, milliseconds = struct.unpack('<III', data)             # <<<<<<<<<<<<<<
@@ -5629,9 +5907,9 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
  *     return timedelta(days=total_days, milliseconds=milliseconds)
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_struct); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 85, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_struct); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 89, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_unpack); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 85, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_unpack); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 89, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __pyx_t_5 = 1;
@@ -5651,7 +5929,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (3-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 85, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 89, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   if ((likely(PyTuple_CheckExact(__pyx_t_1))) || (PyList_CheckExact(__pyx_t_1))) {
@@ -5660,7 +5938,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
     if (unlikely(size != 3)) {
       if (size > 3) __Pyx_RaiseTooManyValuesError(3);
       else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-      __PYX_ERR(0, 85, __pyx_L1_error)
+      __PYX_ERR(0, 89, __pyx_L1_error)
     }
     #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
     if (likely(PyTuple_CheckExact(sequence))) {
@@ -5672,27 +5950,27 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
       __Pyx_INCREF(__pyx_t_3);
     } else {
       __pyx_t_4 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 85, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_4);
       __pyx_t_2 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 85, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_2);
       __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(sequence, 2, __Pyx_ReferenceSharing_SharedReference);
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 85, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 89, __pyx_L1_error)
       __Pyx_XGOTREF(__pyx_t_3);
     }
     #else
-    __pyx_t_4 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 85, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 89, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 85, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 89, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 85, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 89, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     #endif
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   } else {
     Py_ssize_t index = -1;
-    __pyx_t_6 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 85, __pyx_L1_error)
+    __pyx_t_6 = PyObject_GetIter(__pyx_t_1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 89, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __pyx_t_7 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6);
@@ -5702,7 +5980,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
     __Pyx_GOTREF(__pyx_t_2);
     index = 2; __pyx_t_3 = __pyx_t_7(__pyx_t_6); if (unlikely(!__pyx_t_3)) goto __pyx_L3_unpacking_failed;
     __Pyx_GOTREF(__pyx_t_3);
-    if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_6), 3) < (0)) __PYX_ERR(0, 85, __pyx_L1_error)
+    if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_6), 3) < (0)) __PYX_ERR(0, 89, __pyx_L1_error)
     __pyx_t_7 = NULL;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     goto __pyx_L4_unpacking_done;
@@ -5710,45 +5988,45 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __pyx_t_7 = NULL;
     if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-    __PYX_ERR(0, 85, __pyx_L1_error)
+    __PYX_ERR(0, 89, __pyx_L1_error)
     __pyx_L4_unpacking_done:;
   }
-  __pyx_t_8 = __Pyx_PyLong_As_unsigned_int(__pyx_t_4); if (unlikely((__pyx_t_8 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 85, __pyx_L1_error)
+  __pyx_t_8 = __Pyx_PyLong_As_unsigned_int(__pyx_t_4); if (unlikely((__pyx_t_8 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 89, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-  __pyx_t_9 = __Pyx_PyLong_As_unsigned_int(__pyx_t_2); if (unlikely((__pyx_t_9 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 85, __pyx_L1_error)
+  __pyx_t_9 = __Pyx_PyLong_As_unsigned_int(__pyx_t_2); if (unlikely((__pyx_t_9 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 89, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_10 = __Pyx_PyLong_As_unsigned_int(__pyx_t_3); if (unlikely((__pyx_t_10 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 85, __pyx_L1_error)
+  __pyx_t_10 = __Pyx_PyLong_As_unsigned_int(__pyx_t_3); if (unlikely((__pyx_t_10 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 89, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __pyx_v_months = __pyx_t_8;
   __pyx_v_days = __pyx_t_9;
   __pyx_v_milliseconds = __pyx_t_10;
 
-  /* "fastavro/_logical_readers.pyx":86
+  /* "fastavro/_logical_readers.pyx":90
  * 
  *     months, days, milliseconds = struct.unpack('<III', data)
  *     cdef unsigned int total_days = months*DAYS_PER_MONTH + days             # <<<<<<<<<<<<<<
  *     return timedelta(days=total_days, milliseconds=milliseconds)
  * 
 */
-  __pyx_t_1 = __Pyx_PyLong_From_unsigned_int(__pyx_v_months); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 86, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyLong_From_unsigned_int(__pyx_v_months); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_DAYS_PER_MONTH); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 86, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_DAYS_PER_MONTH); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_2 = __Pyx_PyNumber_Multiply_int_object(__pyx_t_1, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 86, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyNumber_Multiply_int_object(__pyx_t_1, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-  __pyx_t_3 = __Pyx_PyLong_From_unsigned_int(__pyx_v_days); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 86, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyLong_From_unsigned_int(__pyx_v_days); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_1 = __Pyx_PyNumber_Add_object_int(__pyx_t_2, __pyx_t_3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 86, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyNumber_Add_object_int(__pyx_t_2, __pyx_t_3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-  __pyx_t_10 = __Pyx_PyLong_As_unsigned_int(__pyx_t_1); if (unlikely((__pyx_t_10 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 86, __pyx_L1_error)
+  __pyx_t_10 = __Pyx_PyLong_As_unsigned_int(__pyx_t_1); if (unlikely((__pyx_t_10 == (unsigned int)-1) && PyErr_Occurred())) __PYX_ERR(0, 90, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __pyx_v_total_days = __pyx_t_10;
 
-  /* "fastavro/_logical_readers.pyx":87
+  /* "fastavro/_logical_readers.pyx":91
  *     months, days, milliseconds = struct.unpack('<III', data)
  *     cdef unsigned int total_days = months*DAYS_PER_MONTH + days
  *     return timedelta(days=total_days, milliseconds=milliseconds)             # <<<<<<<<<<<<<<
@@ -5756,11 +6034,11 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
  * 
 */
   __pyx_t_3 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_timedelta); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 87, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_timedelta); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 91, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_4 = __Pyx_PyLong_From_unsigned_int(__pyx_v_total_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 87, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyLong_From_unsigned_int(__pyx_v_total_days); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 91, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_6 = __Pyx_PyLong_From_unsigned_int(__pyx_v_milliseconds); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 87, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyLong_From_unsigned_int(__pyx_v_milliseconds); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 91, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   #if CYTHON_VECTORCALL
   #endif
@@ -5779,14 +6057,14 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
   {
     PyObject *__pyx_callargs[3] = {__pyx_t_3, __pyx_t_4, __pyx_t_6};
     #if CYTHON_VECTORCALL
-    __pyx_t_11 = __pyx_mstate_global->__pyx_tuple[3];
-    if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 87, __pyx_L1_error)
+    __pyx_t_11 = __pyx_mstate_global->__pyx_tuple[4];
+    if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 91, __pyx_L1_error)
     __Pyx_INCREF(__pyx_t_11);
     #else
     {
       PyObject *__pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_days, __pyx_mstate_global->__pyx_n_u_milliseconds};
       __pyx_t_11 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+1, 2);
-      if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 87, __pyx_L1_error)
+      if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 91, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_11);
     }
     #endif
@@ -5798,7 +6076,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 87, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 91, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   {
@@ -5812,7 +6090,7 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
   __pyx_t_1 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_logical_readers.pyx":80
+  /* "fastavro/_logical_readers.pyx":84
  *     return time(h, m, s, mcs)
  * 
  * cpdef read_duration(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
@@ -5841,15 +6119,15 @@ static PyObject *__pyx_f_8fastavro_16_logical_readers_read_duration(PyObject *__
 }
 
 /* Python wrapper */
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_duration(PyObject *__pyx_self, 
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_21read_duration(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_19read_duration = {"read_duration", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_19read_duration, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
-static PyObject *__pyx_pw_8fastavro_16_logical_readers_19read_duration(PyObject *__pyx_self, 
+static PyMethodDef __pyx_mdef_8fastavro_16_logical_readers_21read_duration = {"read_duration", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_8fastavro_16_logical_readers_21read_duration, __Pyx_METH_FASTCALL|METH_KEYWORDS, 0};
+static PyObject *__pyx_pw_8fastavro_16_logical_readers_21read_duration(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
 PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 #else
@@ -5881,44 +6159,44 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_data,&__pyx_mstate_global->__pyx_n_u_writer_schema,&__pyx_mstate_global->__pyx_n_u_reader_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 80, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 84, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 84, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 84, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 84, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_duration", 0) < (0)) __PYX_ERR(0, 80, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "read_duration", 0) < (0)) __PYX_ERR(0, 84, __pyx_L3_error)
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_duration", 0, 1, 3, i); __PYX_ERR(0, 80, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("read_duration", 0, 1, 3, i); __PYX_ERR(0, 84, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 84, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 84, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 80, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 84, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -5931,7 +6209,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("read_duration", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 80, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("read_duration", 0, 1, 3, __pyx_nargs); __PYX_ERR(0, 84, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5942,7 +6220,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_18read_duration(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
+  __pyx_r = __pyx_pf_8fastavro_16_logical_readers_20read_duration(__pyx_self, __pyx_v_data, __pyx_v_writer_schema, __pyx_v_reader_schema);
 
   /* function exit code */
   for (Py_ssize_t __pyx_temp=0; __pyx_temp < (Py_ssize_t)(sizeof(values)/sizeof(values[0])); ++__pyx_temp) {
@@ -5952,7 +6230,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-static PyObject *__pyx_pf_8fastavro_16_logical_readers_18read_duration(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
+static PyObject *__pyx_pf_8fastavro_16_logical_readers_20read_duration(CYTHON_UNUSED PyObject *__pyx_self, PyObject *__pyx_v_data, PyObject *__pyx_v_writer_schema, PyObject *__pyx_v_reader_schema) {
   PyObject *__pyx_r = NULL;
   __Pyx_RefNannyDeclarations
   PyObject *__pyx_t_1 = NULL;
@@ -5964,7 +6242,7 @@ static PyObject *__pyx_pf_8fastavro_16_logical_readers_18read_duration(CYTHON_UN
   __pyx_t_2.__pyx_n = 2;
   __pyx_t_2.writer_schema = __pyx_v_writer_schema;
   __pyx_t_2.reader_schema = __pyx_v_reader_schema;
-  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_duration(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 80, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_16_logical_readers_read_duration(__pyx_v_data, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -6495,7 +6773,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_tzinfo, __pyx_t_7) < (0)) __PYX_ERR(0, 21, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-  __pyx_t_7 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[4], __pyx_t_5); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 21, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyObject_Call(__pyx_t_2, __pyx_mstate_global->__pyx_tuple[5], __pyx_t_5); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 21, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
@@ -6511,7 +6789,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
 */
   __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 22, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  __pyx_t_5 = __Pyx_PyObject_Call(__pyx_t_7, __pyx_mstate_global->__pyx_tuple[4], NULL); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 22, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_Call(__pyx_t_7, __pyx_mstate_global->__pyx_tuple[5], NULL); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 22, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_epoch_naive, __pyx_t_5) < (0)) __PYX_ERR(0, 22, __pyx_L1_error)
@@ -6529,7 +6807,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_timestamp_millis, __pyx_t_5) < (0)) __PYX_ERR(0, 25, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
@@ -6545,7 +6823,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_millis, __pyx_t_5) < (0)) __PYX_ERR(0, 30, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
@@ -6561,7 +6839,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_timestamp_micros, __pyx_t_5) < (0)) __PYX_ERR(0, 35, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
@@ -6577,7 +6855,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_micros, __pyx_t_5) < (0)) __PYX_ERR(0, 40, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
@@ -6593,7 +6871,7 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_date, __pyx_t_5) < (0)) __PYX_ERR(0, 45, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
@@ -6609,207 +6887,235 @@ __Pyx_RefNannySetupContext("PyInit__logical_readers", 0);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_uuid, __pyx_t_5) < (0)) __PYX_ERR(0, 49, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
   /* "fastavro/_logical_readers.pyx":53
  * 
  * 
- * cpdef read_decimal(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
- *     scale = writer_schema.get("scale", 0)
- *     precision = writer_schema["precision"]
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
+ *     return UUID(bytes=data)
+ * 
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_13read_decimal, 0, __pyx_mstate_global->__pyx_n_u_read_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 53, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_13read_fixed_uuid, 0, __pyx_mstate_global->__pyx_n_u_read_fixed_uuid, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 53, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_decimal, __pyx_t_5) < (0)) __PYX_ERR(0, 53, __pyx_L1_error)
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_fixed_uuid, __pyx_t_5) < (0)) __PYX_ERR(0, 53, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_logical_readers.pyx":65
+  /* "fastavro/_logical_readers.pyx":57
+ * 
+ * 
+ * cpdef read_decimal(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
+ *     scale = writer_schema.get("scale", 0)
+ *     precision = writer_schema["precision"]
+*/
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_15read_decimal, 0, __pyx_mstate_global->__pyx_n_u_read_decimal, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 57, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_5);
+  #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
+  PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
+  #endif
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_decimal, __pyx_t_5) < (0)) __PYX_ERR(0, 57, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+
+  /* "fastavro/_logical_readers.pyx":69
  * 
  * 
  * cpdef read_time_millis(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
  *     h = int(data / MLS_PER_HOUR)
  *     m = int(data / MLS_PER_MINUTE) % 60
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_15read_time_millis, 0, __pyx_mstate_global->__pyx_n_u_read_time_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 65, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_17read_time_millis, 0, __pyx_mstate_global->__pyx_n_u_read_time_millis, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 69, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_time_millis, __pyx_t_5) < (0)) __PYX_ERR(0, 65, __pyx_L1_error)
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_time_millis, __pyx_t_5) < (0)) __PYX_ERR(0, 69, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_logical_readers.pyx":73
+  /* "fastavro/_logical_readers.pyx":77
  * 
  * 
  * cpdef read_time_micros(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
  *     h = int(data / MCS_PER_HOUR)
  *     m = int(data / MCS_PER_MINUTE) % 60
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_17read_time_micros, 0, __pyx_mstate_global->__pyx_n_u_read_time_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 73, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_19read_time_micros, 0, __pyx_mstate_global->__pyx_n_u_read_time_micros, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 77, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_time_micros, __pyx_t_5) < (0)) __PYX_ERR(0, 73, __pyx_L1_error)
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_time_micros, __pyx_t_5) < (0)) __PYX_ERR(0, 77, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_logical_readers.pyx":80
+  /* "fastavro/_logical_readers.pyx":84
  *     return time(h, m, s, mcs)
  * 
  * cpdef read_duration(data, writer_schema=None, reader_schema=None):             # <<<<<<<<<<<<<<
  *     cdef unsigned int months
  *     cdef unsigned int days
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_19read_duration, 0, __pyx_mstate_global->__pyx_n_u_read_duration, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 80, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_16_logical_readers_21read_duration, 0, __pyx_mstate_global->__pyx_n_u_read_duration, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__logical_readers, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[5]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_duration, __pyx_t_5) < (0)) __PYX_ERR(0, 80, __pyx_L1_error)
+  __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[6]);
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_read_duration, __pyx_t_5) < (0)) __PYX_ERR(0, 84, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_logical_readers.pyx":92
+  /* "fastavro/_logical_readers.pyx":96
  * 
  * LOGICAL_READERS = {
  *     "long-timestamp-millis": read_timestamp_millis,             # <<<<<<<<<<<<<<
  *     "long-local-timestamp-millis": read_local_timestamp_millis,
  *     "long-timestamp-micros": read_timestamp_micros,
 */
-  __pyx_t_5 = __Pyx_PyDict_NewPresized(11); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 92, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyDict_NewPresized(12); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_timestamp_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 92, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_timestamp_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":93
+  /* "fastavro/_logical_readers.pyx":97
  * LOGICAL_READERS = {
  *     "long-timestamp-millis": read_timestamp_millis,
  *     "long-local-timestamp-millis": read_local_timestamp_millis,             # <<<<<<<<<<<<<<
  *     "long-timestamp-micros": read_timestamp_micros,
  *     "long-local-timestamp-micros": read_local_timestamp_micros,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 93, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 97, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":94
+  /* "fastavro/_logical_readers.pyx":98
  *     "long-timestamp-millis": read_timestamp_millis,
  *     "long-local-timestamp-millis": read_local_timestamp_millis,
  *     "long-timestamp-micros": read_timestamp_micros,             # <<<<<<<<<<<<<<
  *     "long-local-timestamp-micros": read_local_timestamp_micros,
  *     "int-date": read_date,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_timestamp_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 94, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_timestamp_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 98, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":95
+  /* "fastavro/_logical_readers.pyx":99
  *     "long-local-timestamp-millis": read_local_timestamp_millis,
  *     "long-timestamp-micros": read_timestamp_micros,
  *     "long-local-timestamp-micros": read_local_timestamp_micros,             # <<<<<<<<<<<<<<
  *     "int-date": read_date,
  *     "bytes-decimal": read_decimal,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 95, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_local_timestamp_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 99, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_local_timestamp_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":96
+  /* "fastavro/_logical_readers.pyx":100
  *     "long-timestamp-micros": read_timestamp_micros,
  *     "long-local-timestamp-micros": read_local_timestamp_micros,
  *     "int-date": read_date,             # <<<<<<<<<<<<<<
  *     "bytes-decimal": read_decimal,
  *     "fixed-decimal": read_decimal,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_date); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 96, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_date); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 100, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_date, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_date, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":97
+  /* "fastavro/_logical_readers.pyx":101
  *     "long-local-timestamp-micros": read_local_timestamp_micros,
  *     "int-date": read_date,
  *     "bytes-decimal": read_decimal,             # <<<<<<<<<<<<<<
  *     "fixed-decimal": read_decimal,
  *     "string-uuid": read_uuid,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 97, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 101, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_bytes_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_bytes_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":98
+  /* "fastavro/_logical_readers.pyx":102
  *     "int-date": read_date,
  *     "bytes-decimal": read_decimal,
  *     "fixed-decimal": read_decimal,             # <<<<<<<<<<<<<<
  *     "string-uuid": read_uuid,
- *     "int-time-millis": read_time_millis,
+ *     "fixed-uuid": read_fixed_uuid,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 98, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_decimal); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 102, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_fixed_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_fixed_decimal, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":99
+  /* "fastavro/_logical_readers.pyx":103
  *     "bytes-decimal": read_decimal,
  *     "fixed-decimal": read_decimal,
  *     "string-uuid": read_uuid,             # <<<<<<<<<<<<<<
+ *     "fixed-uuid": read_fixed_uuid,
+ *     "int-time-millis": read_time_millis,
+*/
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_uuid); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 103, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_7);
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_string_uuid, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+
+  /* "fastavro/_logical_readers.pyx":104
+ *     "fixed-decimal": read_decimal,
+ *     "string-uuid": read_uuid,
+ *     "fixed-uuid": read_fixed_uuid,             # <<<<<<<<<<<<<<
  *     "int-time-millis": read_time_millis,
  *     "long-time-micros": read_time_micros,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_uuid); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 99, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_fixed_uuid); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 104, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_string_uuid, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_fixed_uuid, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":100
- *     "fixed-decimal": read_decimal,
+  /* "fastavro/_logical_readers.pyx":105
  *     "string-uuid": read_uuid,
+ *     "fixed-uuid": read_fixed_uuid,
  *     "int-time-millis": read_time_millis,             # <<<<<<<<<<<<<<
  *     "long-time-micros": read_time_micros,
  *     "fixed-duration": read_duration,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_time_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 100, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_time_millis); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 105, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_time_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_time_millis, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":101
- *     "string-uuid": read_uuid,
+  /* "fastavro/_logical_readers.pyx":106
+ *     "fixed-uuid": read_fixed_uuid,
  *     "int-time-millis": read_time_millis,
  *     "long-time-micros": read_time_micros,             # <<<<<<<<<<<<<<
  *     "fixed-duration": read_duration,
  * }
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_time_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 101, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_time_micros); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 106, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_time_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_long_time_micros, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_logical_readers.pyx":102
+  /* "fastavro/_logical_readers.pyx":107
  *     "int-time-millis": read_time_millis,
  *     "long-time-micros": read_time_micros,
  *     "fixed-duration": read_duration,             # <<<<<<<<<<<<<<
  * }
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_duration); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 102, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_read_duration); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 107, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_fixed_duration, __pyx_t_7) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_fixed_duration, __pyx_t_7) < (0)) __PYX_ERR(0, 96, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_LOGICAL_READERS, __pyx_t_5) < (0)) __PYX_ERR(0, 91, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_LOGICAL_READERS, __pyx_t_5) < (0)) __PYX_ERR(0, 95, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
   /* "fastavro/_logical_readers.pyx":1
@@ -6897,6 +7203,20 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 
   /* "fastavro/_logical_readers.pyx":54
  * 
+ * cpdef read_fixed_uuid(data, writer_schema=None, reader_schema=None):
+ *     return UUID(bytes=data)             # <<<<<<<<<<<<<<
+ * 
+ * 
+*/
+  {
+    PyObject* __pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_bytes};
+    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 54, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[1]);
+  }
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
+
+  /* "fastavro/_logical_readers.pyx":58
+ * 
  * cpdef read_decimal(data, writer_schema=None, reader_schema=None):
  *     scale = writer_schema.get("scale", 0)             # <<<<<<<<<<<<<<
  *     precision = writer_schema["precision"]
@@ -6904,12 +7224,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_scale, __pyx_mstate_global->__pyx_int_0};
-    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 54, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[1]);
+    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 58, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[2]);
   }
-  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[2]);
 
-  /* "fastavro/_logical_readers.pyx":57
+  /* "fastavro/_logical_readers.pyx":61
  *     precision = writer_schema["precision"]
  * 
  *     unscaled_datum = int.from_bytes(data, byteorder="big", signed=True)             # <<<<<<<<<<<<<<
@@ -6918,12 +7238,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_byteorder, __pyx_mstate_global->__pyx_n_u_signed};
-    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 57, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[2]);
+    __pyx_mstate_global->__pyx_tuple[3] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 61, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[3]);
   }
-  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[2]);
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[3]);
 
-  /* "fastavro/_logical_readers.pyx":87
+  /* "fastavro/_logical_readers.pyx":91
  *     months, days, milliseconds = struct.unpack('<III', data)
  *     cdef unsigned int total_days = months*DAYS_PER_MONTH + days
  *     return timedelta(days=total_days, milliseconds=milliseconds)             # <<<<<<<<<<<<<<
@@ -6932,10 +7252,10 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_days, __pyx_mstate_global->__pyx_n_u_milliseconds};
-    __pyx_mstate_global->__pyx_tuple[3] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 87, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[3]);
+    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 91, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[4]);
   }
-  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[3]);
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[4]);
 
   /* "fastavro/_logical_readers.pyx":21
  * 
@@ -6946,10 +7266,10 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[3] = {__pyx_mstate_global->__pyx_int_1970, __pyx_mstate_global->__pyx_int_1, __pyx_mstate_global->__pyx_int_1};
-    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 21, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[4]);
+    __pyx_mstate_global->__pyx_tuple[5] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[5])) __PYX_ERR(0, 21, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[5]);
   }
-  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[4]);
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[5]);
 
   /* "fastavro/_logical_readers.pyx":25
  * 
@@ -6960,14 +7280,14 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {Py_None, Py_None};
-    __pyx_mstate_global->__pyx_tuple[5] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[5])) __PYX_ERR(0, 25, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[5]);
+    __pyx_mstate_global->__pyx_tuple[6] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[6])) __PYX_ERR(0, 25, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[6]);
   }
-  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[5]);
+  __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[6]);
   #if CYTHON_IMMORTAL_CONSTANTS
   {
     PyObject **table = __pyx_mstate->__pyx_tuple;
-    for (Py_ssize_t i=0; i<6; ++i) {
+    for (Py_ssize_t i=0; i<7; ++i) {
       #if PY_VERSION_HEX >= 0x030F0000
       PyUnstable_SetImmortal(table[i]);
       #elif CYTHON_COMPILING_IN_CPYTHON_FREETHREADING
@@ -7001,41 +7321,41 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 5; } str_length_index[] = {{1},{4},{1},{13},{14},{29},{13},{14},{8},{15},{27},{27},{16},{21},{21},{11},{7},{14},{10},{15},{12},{14},{14},{12},{14},{14},{4},{20},{12},{8},{8},{10},{8},{12},{8},{13},{18},{3},{9},{18},{5},{14},{4},{4},{8},{4},{7},{15},{5},{11},{25},{10},{11},{3},{5},{12},{12},{3},{4},{9},{9},{12},{13},{27},{27},{16},{16},{21},{21},{9},{13},{5},{6},{10},{6},{6},{4},{9},{8},{6},{6},{3},{4},{6},{13}};
-    const struct { const unsigned int length: 7; } bytes_length_index[] = {{17},{23},{78},{55},{90},{81},{23},{27},{23},{27}};
+    const struct { const unsigned int length: 5; } str_length_index[] = {{1},{4},{1},{13},{14},{29},{13},{14},{10},{8},{15},{27},{27},{16},{21},{21},{11},{7},{14},{10},{15},{12},{14},{14},{12},{14},{14},{4},{20},{12},{8},{8},{10},{8},{12},{8},{13},{18},{3},{9},{5},{18},{5},{14},{4},{4},{8},{4},{7},{15},{5},{11},{25},{10},{11},{3},{5},{12},{12},{3},{4},{9},{9},{12},{13},{15},{27},{27},{16},{16},{21},{21},{9},{13},{5},{6},{10},{6},{6},{4},{9},{8},{6},{6},{3},{4},{6},{13}};
+    const struct { const unsigned int length: 7; } bytes_length_index[] = {{17},{23},{78},{55},{19},{90},{81},{23},{27},{23},{27}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (757 bytes) */
-static const char cstring[] = "x\332\245R?O\333@\024\0075H\024\212T\240\024uD\200@\245\020B\253\024T*\024\221\000\251\022\376$d\350P\235\216\363%=\325\276\013\2763$\250\037\300\243G\217\0363f\314\310\330\321##\037\241\037\241\357\354$\n\020\246Z:\277\377\277{\367~oc7\237\317\357]4\025\225\353\006%\314\302f\025K\205\257l\261A\004\227\252g%\221)j\214`\023\331\024\033\324\226\033\365f\243\312\032\324\350\327\305\206cc\305\004g\\\255\033XQ-\025\263\350\272\305L\223IS\360\332\272)\000\047\362\002\266U\207\020\261\305s\241~U\027\245\237:\264\376q\245T6\003\267\3430c_pE\033*\233\371^F\247\271\022*\236\034\237\037EV\371(\177p^89\314\357g\n\250\224\313ds\245rq?\316::\251\224zz1\177\\9\317\365\254rn\377\3448[,\014\344\025\036\344\025\006\363*\225|\026\241\323f\003N\226\021\205\216\241\227\022\255\"\2049\027\n&\205\340\253:\234hia\306#)\014\307\214\"\034[\221\274t\260\331\323\2014\005\202ID\204-\034\3058\305\262\311\t\323\334u\035\362\202\3254\275\302\006\322\210\t\036\004\320\312\306\204^`\362+\342\230\000\245p\177\227G`\rk\346\364\321\3434pS\366B\261\200\353\242Q\322\272 ?\243\037\264\307\256h\177s\036\357J\325\026\026\212\226Lk\320\n\343\330\254\001\272\242\226\214\331\243\200i\310\230\264X\257\213z\335\246D\037&a\2434\026\322M\305J\334J\254ww.2\242\rB\375=@1\3743!}[\024\322\316\301\324\256\375 \376\004o(\222^\265\370\331H\302t,,\341R\032\375.$U\006L\3111\225d5N\r\330N\207(\r\023\r\232\232\260\007\240\334\010N\325\r\343U\341\360:\220\344(\242Q\257\260\351Pym\303\324z\330\341\310R\270\264\335\031\275KL\272\237\334Ko\364\241\343\267\237\362s\301L\220\nGV\302\225/\235\324]\342\225[\364\337\370g>\013.\357\022\257\275)P\361}b\316+\373\223A*8h\275o\037v>\337.\334\047f\275m?\245a\366\374dk\272\225\354\314\337\216\336\215\277t\347\365%\253\341\352n\047\363wbdl\312=\360\222\301\333\340\272\205[\2156`.\006\351(}\246\023U\357x\031\257\342\177\010\25464\261\026\256\355u g\334}\341\246\334\2347\343\245\006\214pv1\330\n\316\206y&\334E\367\314\245\336V8\267\034\224t\353\361{_x\037=\342O\377\027\362\262k{\323O\0007\303""\315\354m\346\036\334i\000\333\3613\376\217\326\302p\367r\313nCE:L\177\373\263\240C\273\236\355\277\013\026\202\257\355\321\341\356\261v\251}\371\017\207\263\"\\";
-    PyObject *data = __Pyx_DecompressString(cstring, 757, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (779 bytes) */
+static const char cstring[] = "x\332\245ROO\023A\024\207X\214\202$\202\"\361H\200@P\300\242A\210(ih\201\232\226?-=x0\223avZ\047\356\316\224\235Yh\211\037`\217{\334\343\036{\354\261G\216\036\367\310\221\217\340G\360\315l\333\000\226\223Mf\337\377\337{}\277\267\262\225\317\347\267O\233\212\312e\213\022\346`\273\212\245\302\347\256X!\202K\325\263V\221-j\214`\033\271\024[\324\225+\365f\243\312\032\324\352\327%\206\347b\305\004O,\317c\026\343j\331\302\212j\251\230C\227\035f\333L\332\202\327\226m\001\210\306\013]\234:\204\210+\036\n\365\253\272(\375\324\201\365\367+\245r\031\270\365D;\202+\332P\331\314\2672:\312\225P\361\360\340d\337X\345\375\374\356I\341p/\277\223)\240R.\223\315\225\312\305\235$k\377\260R\352\351\305\374A\345$\327\263\312\271\235\303\203l\261p+\257p\047\257p;\257R\311g\021:j6\340e\031Q\350\000f)\321*B\230s\241`S\010~U\217\023-\035\314\270\221\302\362l\023\341\3301\362\314\303vO\007\372\024\010&\021\021\256\360\024\343\024\313&\047L\263\330u\310SV\323D\013\027\3503\214\023\033\334\010\360\225\213\t=\305\344\247\241\234\000\3030D\227V\240\016k\372\364\323;\265pS\366B\211\200\236f\237\264.\310\017\363\201\031\3319\355\037\322\375\323\251\272\302Af\002\255\301<\214c\273\006\350\212:2\241\220\002\246%\023\346\022\275.\352u\227\022\375\230\204\003\323XH\017\225(\311(\211\336=Ac\230;D\232uc\232\253B\375\333@I\267\007B\272\271\ti\347\355\324\256}\047\376\017\336@\244\336 \324E\022\226\345`\tM\251\371\234J\252,X\232g+\311j\234Zp\261\036Q\032\306\354\235\332p\033\240\\\nN\325%\343U\341\361:p\346)\242Q\317\261\355Qy\341\302\022{\330\361\320\\<\267\321\031\276N\215\371\037\374\263`\370\256\343W\230\016s\321d\224\216\207\026\342\205O\235\364u\352\231_\014_\206\307!\213\316\256S\317\203qP\361Mj*(\207cQ:\332m-\265\367:\037\257fnR/\202\2150\255a\266\303\325\326Dk\2653}5|\375\344\251?\255\233,\306\213[\235\314\237\321\241\221q\1777X\215^E\027-\334j\264\001s6Z7\351\223\035S\275\031d\202J\3706r\3320\304R\274\364\245\203{\303>\016`\3767\361\233\355\016\224=\361\037\371i?\027L\006\351[F\374b6Z\213\216""\007yF\375Y\377\330\247\301Z<5\037\225\364\277IP\037\005\357\003\022N\374\027\362\274\357\006\023\377\000\276\213\337e\25727\340^\007\260\3150\023~o\315\014v\317\267\3346T\254\307\353_\177\317\350\320V\340\206\257\243\231\350s{x\260{\244]j\237\375\005\337r6\006";
+    PyObject *data = __Pyx_DecompressString(cstring, 779, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (936 bytes) */
-static const char cstring[] = "\377.<III?by\377tes-deci\377malfasta\377vro.cons\375t\006\005/_logi\377cal_read\377ers.pyxf\317ixed/\006\007\003ur\377ationint\337-date\004\001ti\377me-milli\377slong-lo\262E\000-\022\001g\000mp\030\000c\003ro\003\025-\006?\004\"\006+\022I\t\336l\001strio\000uu\377idContex\377tDAYS_PE\177R_MONTH\t\002\377SHIFTLOG\377ICAL_REA\277DERSMC \003H\367OUR\004\005MINU\373TE\022\005SECON\007DML\035\010\005\004!\004\023\004\"\003\377UUID__Py\375x\001\000Dict_N\376\211\000Ref__an\367not\247 ____\357func\004\001mai}n\003\002odule\026\001\367nam\003\002qual\364\004\005\262@t3\000is_c\377oroutine?asynci\270A\n\004osbig\333Aor\262@\353cl \000_X\000tra\277ceback\337BcN\320@te_\371D\263@a\266A<\272A\266Adays\023\005\234c|l\000\306\"epoch\000\002?_naive\261f\234m\037from_\340b\006\001\210\000\377inalgeti\277temsmi\372Ae\346\353`ds\237c\006\003popoprec\000\001is\317`\002\364a_\317a\003\003\247\204\003\017\003\355d\035\002\n\330b_\324f_Y\003\004\024\217\204\001S\002\000\237\204\001\037\t\t\004\023\n\250\204\002\025\r\r\005A\006\354\347a\235\205\003_s\233 mas\357cale\000\002bse\373td\243 ultsi\377gnedstru\263ct\233\205\001\344\"el\205`i\377mezonetz\177infounp\242@\367utc\275\204\001valu\257eswr\263 rU\004\320\377\000$\320$8\270\001\330\377\004\013\2104\210q\220\001\376\003\013|\2301\230E\240\022\377\2401\320\000\047\320\047;\377\2701\330\004\014\210M\230\377\024\230Q\230i\240q\330\357\004\020\220\r\010\000a\340\004\377\025\220S\230\013\2401\240\377F\250*\260G\2707\300\177!\340\004\023\2208\230-\000\377\013\210?\230/\250\021\250\377/\270\027\300\001\330\010\t\373\210\027a\001(\320(<\270\377A\360\n\000\005\r\210F\377\220/\240\026\240w\250aw\250x\260Q\000#\2406*\002\375\022j\001\013\2109\220A\220\277U\230,\240m\260\202\000+\357\320+?\270u\000\010\210\003\177\2101\210E\220\022\220\217\000\376\004\006\320\023#\2402\240Q\373\330\004\000\017\n\210#\210Q\377\210e\2202\320\025%\240\371R\267\001\352\003\003\2203\220c\357\230\021\320\000\0378%\210r\363\220\021\271%H\0060\3200D\327\300A\340\325 6""\244\0009\230\177A\230]\250!\320\000\003\021\357%\250r\260\200\0006\3206\373J\310\266 \013\210<\220r\177\230\031\240!\240=\260\215@>\003\021\005\260R\260q";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 936, 1403);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (963 bytes) */
+static const char cstring[] = "\377.<III?by\377tes-deci\377malfasta\377vro.cons\375t\006\005/_logi\377cal_read\377ers.pyxf\317ixed/\006\007\003ur\337ation\025\003uu\377idint-da\373te\004\001time-\377millislo_ng-loO\000-\022\001vq\000mp\030\000cro\003\025\300-\006?\004\"\006+\022I\tl\001st\363rio\000\216\001Cont\377extDAYS_\377PER_MONT\375H\t\002SHIFTL\377OGICAL_R\377EADERSMC\336 \003HOUR\004\005MI\357NUTE\022\005SEC\037ONDML\035\010\005\004!\004\374\023\004\"\003UUID__\367Pyx\001\000Dict\373_N\211\000Ref__\337annot\247 __\277__func\004\001m\367ain\003\002odul\335e\026\001nam\003\002qu\323al\004\005\274@t3\000is\377_corouti\377neasynci\274\302A\n\004sbig\345AoYr\274@\355Bcl%\000_]\000\377tracebacuk\356Bc\337@te_\210d\342\270@a\273A\277A\273Aday\341s\023\005\253cq\000\313\"epo\373ch\000\002_naiv\371e\300f\253mfrom_\370\357b\006\001\215\000inalg\377etitemsm5i\377Ae\372`ds\244c\006\003\177popprec\000\001\023is\336`\203\204\001_\324a\003\003\266\204\003\020\017\003\374d\035\002\236\204\002_\204\204\001,\002\354b\005_\350f_h\003\004\024\243\204\001b\002\263\204\001\000\037\t\t\004\023\n\274\204\002\025\r\r\005A\006\201\005\357er_s\252 mas\357cale\000\002bse\373td\262 ultsi\377gnedstru\263ct\257\205\001\363\"el\231`i\377mezonetz\177infounp\261@\367utc\343\205\001valu\317eswr\302 T\005\320\000\377$\320$8\270\001\330\004\177\013\2104\210q\220\001\003\013\377|\2301\230E\240\022\240\3771\320\000\047\320\047;\270\3771\330\004\014\210M\230\024\377\230Q\230i\240q\330\004\367\020\220\r\010\000a\340\004\025\377\220S\230\013\2401\240F\377\250*\260G\2707\300!\277\340\004\023\2208\230-\000\013\377\210?\230/\250\021\250/\377\270\027\300\001\330\010\t\210\375\027a\001(\320(<\270A\377\360\n\000\005\r\210F\220\377/\240\026\240w\250a\250\273x\260Q\000#\2406*\002\022\376j\001\013\2109\220A\220U\337\230,\240m\260\202\000*\320\357*>\270a\245\005\006\220a\177\320\000+\320+?\270\210\000\377\010\210\003\2101\210E\220\363\022\220\242\000\004\006\320\023#\240\3372\240Q\330\004\000\017\n\210\377#\210Q\210e\2202\320\317\025%\240R""\312\001\375\003\003\220\3373\220c\230\021\035:%\210\347r\220\021\314%H\0060\3200\257D\300A\340\350 6\244\0009\377\230A\230]\250!\320\000\336\003\021%\250r\260\200\0006\320\3676J\310\311 \013\210<\220\377r\230\031\240!\240=\260|\240@\003\021\005\260R\260q";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 963, 1452);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (1403 bytes) */
-static const char bytes[] = ".<III?bytes-decimalfastavro.constfastavro/_logical_readers.pyxfixed-decimalfixed-durationint-dateint-time-millislong-local-timestamp-microslong-local-timestamp-millislong-time-microslong-timestamp-microslong-timestamp-millisstring-uuidContextDAYS_PER_MONTHDAYS_SHIFTLOGICAL_READERSMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDUUID__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineasyncio.coroutinesbigbyteordercline_in_tracebackconstcreate_decimaldatadatedatetimedaysdecimaldecimal_contextepochepoch_naivefastavro._logical_readersfrom_bytesfromordinalgetitemsmicrosecondsmillisecondspopprecprecisionread_dateread_decimalread_durationread_local_timestamp_microsread_local_timestamp_millisread_time_microsread_time_millisread_timestamp_microsread_timestamp_millisread_uuidreader_schemascalescalebsetdefaultsignedstructtimetimedeltatimezonetzinfounpackutcuuidvalueswriter_schema\320\000$\320$8\270\001\330\004\013\2104\210q\220\001\320\000$\320$8\270\001\330\004\013\2104\210|\2301\230E\240\022\2401\320\000\047\320\047;\2701\330\004\014\210M\230\024\230Q\230i\240q\330\004\020\220\r\230Q\230a\340\004\025\220S\230\013\2401\240F\250*\260G\2707\300!\340\004\023\2208\2301\330\004\013\210?\230/\250\021\250/\270\027\300\001\330\010\t\210\027\220\001\320\000(\320(<\270A\360\n\000\005\r\210F\220/\240\026\240w\250a\250x\260q\330\004#\2406\250\021\250/\270\022\2701\330\004\013\2109\220A\220U\230,\240m\2601\320\000+\320+?\270q\330\004\010\210\003\2101\210E\220\022\2201\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\n\210#\210Q\210e\2202\320\025%\240R\240q\330\004\013\2104\210q\220\003\2203\220c\230\021\320\000+\320+?\270q\330\004\010\210\003\2101\210E\220\022\2201\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\n\210%\210r\220\021\330\004\013\2104\210q\220\003\2203""\220c\230\021\320\0000\3200D\300A\340\004\013\2106\220\022\2209\230A\230]\250!\320\0000\3200D\300A\340\004\013\2106\220\022\2209\230A\230]\250%\250r\260\021\320\0006\3206J\310!\340\004\013\210<\220r\230\031\240!\240=\260\001\320\0006\3206J\310!\340\004\013\210<\220r\230\031\240!\240=\260\005\260R\260q";
+    #else /* compression: none (1452 bytes) */
+static const char bytes[] = ".<III?bytes-decimalfastavro.constfastavro/_logical_readers.pyxfixed-decimalfixed-durationfixed-uuidint-dateint-time-millislong-local-timestamp-microslong-local-timestamp-millislong-time-microslong-timestamp-microslong-timestamp-millisstring-uuidContextDAYS_PER_MONTHDAYS_SHIFTLOGICAL_READERSMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDUUID__Pyx_PyDict_NextRef__annotate____func____main____module____name____qualname____test___is_coroutineasyncio.coroutinesbigbyteorderbytescline_in_tracebackconstcreate_decimaldatadatedatetimedaysdecimaldecimal_contextepochepoch_naivefastavro._logical_readersfrom_bytesfromordinalgetitemsmicrosecondsmillisecondspopprecprecisionread_dateread_decimalread_durationread_fixed_uuidread_local_timestamp_microsread_local_timestamp_millisread_time_microsread_time_millisread_timestamp_microsread_timestamp_millisread_uuidreader_schemascalescalebsetdefaultsignedstructtimetimedeltatimezonetzinfounpackutcuuidvalueswriter_schema\320\000$\320$8\270\001\330\004\013\2104\210q\220\001\320\000$\320$8\270\001\330\004\013\2104\210|\2301\230E\240\022\2401\320\000\047\320\047;\2701\330\004\014\210M\230\024\230Q\230i\240q\330\004\020\220\r\230Q\230a\340\004\025\220S\230\013\2401\240F\250*\260G\2707\300!\340\004\023\2208\2301\330\004\013\210?\230/\250\021\250/\270\027\300\001\330\010\t\210\027\220\001\320\000(\320(<\270A\360\n\000\005\r\210F\220/\240\026\240w\250a\250x\260q\330\004#\2406\250\021\250/\270\022\2701\330\004\013\2109\220A\220U\230,\240m\2601\320\000*\320*>\270a\330\004\013\2104\210q\220\006\220a\320\000+\320+?\270q\330\004\010\210\003\2101\210E\220\022\2201\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\n\210#\210Q\210e\2202\320\025%\240R\240q\330\004\013\2104\210q\220\003\2203\220c\230\021\320\000+\320+?\270q\330\004\010\210\003\2101\210E\220\022\2201\330\004\010\210\003\2101\210E\220\022\320\023#\2402\240Q\330\004\010\210\003\2101\210E\220""\022\320\023#\2402\240Q\330\004\n\210%\210r\220\021\330\004\013\2104\210q\220\003\2203\220c\230\021\320\0000\3200D\300A\340\004\013\2106\220\022\2209\230A\230]\250!\320\0000\3200D\300A\340\004\013\2106\220\022\2209\230A\230]\250%\250r\260\021\320\0006\3206J\310!\340\004\013\210<\220r\230\031\240!\240=\260\001\320\0006\3206J\310!\340\004\013\210<\220r\230\031\240!\240=\260\005\260R\260q";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 85; i++) {
+    for (int i = 0; i < 88; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
-      if (likely(string) && i >= 16) PyUnicode_InternInPlace(&string);
+      if (likely(string) && i >= 17) PyUnicode_InternInPlace(&string);
       if (unlikely(!string)) {
         Py_XDECREF(data);
         __PYX_ERR(0, 1, __pyx_L1_error)
@@ -7043,8 +7363,8 @@ static const char bytes[] = ".<III?bytes-decimalfastavro.constfastavro/_logical_
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 85; i < 95; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-85].length;
+    for (int i = 88; i < 99; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-88].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -7054,15 +7374,15 @@ static const char bytes[] = ".<III?bytes-decimalfastavro.constfastavro/_logical_
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 95; i++) {
+    for (Py_ssize_t i = 0; i < 99; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 85;
-      for (Py_ssize_t i=0; i<10; ++i) {
+      PyObject **table = stringtab + 88;
+      for (Py_ssize_t i=0; i<11; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
         #elif CYTHON_COMPILING_IN_CPYTHON_FREETHREADING
@@ -7181,22 +7501,27 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   {
     const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 53};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_writer_schema, __pyx_mstate->__pyx_n_u_reader_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_decimal, __pyx_mstate->__pyx_kp_b_iso88591_1_M_Qiq_Qa_S_1F_G7_81, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_fixed_uuid, __pyx_mstate->__pyx_kp_b_iso88591_a_4q_a, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 65};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 57};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_writer_schema, __pyx_mstate->__pyx_n_u_reader_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_time_millis, __pyx_mstate->__pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_Qe2_Rq_4q_3c, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_decimal, __pyx_mstate->__pyx_kp_b_iso88591_1_M_Qiq_Qa_S_1F_G7_81, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 73};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 69};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_writer_schema, __pyx_mstate->__pyx_n_u_reader_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[8] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_time_micros, __pyx_mstate->__pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_r_4q_3c, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[8])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[8] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_time_millis, __pyx_mstate->__pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_Qe2_Rq_4q_3c, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[8])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 80};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 77};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_writer_schema, __pyx_mstate->__pyx_n_u_reader_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[9] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_duration, __pyx_mstate->__pyx_kp_b_iso88591_A_F_waxq_6_1_9AU_m1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[9])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[9] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_time_micros, __pyx_mstate->__pyx_kp_b_iso88591_q_1E_1_1E_2Q_1E_2Q_r_4q_3c, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[9])) goto bad;
+  }
+  {
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 84};
+    PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_data, __pyx_mstate->__pyx_n_u_writer_schema, __pyx_mstate->__pyx_n_u_reader_schema};
+    __pyx_mstate_global->__pyx_codeobj_tab[10] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__logical_readers_pyx, __pyx_mstate->__pyx_n_u_read_duration, __pyx_mstate->__pyx_kp_b_iso88591_A_F_waxq_6_1_9AU_m1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[10])) goto bad;
   }
   Py_DECREF(tuple_dedup_map);
   return 0;

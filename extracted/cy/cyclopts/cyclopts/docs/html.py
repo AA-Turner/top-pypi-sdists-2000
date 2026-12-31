@@ -6,13 +6,12 @@ from cyclopts._markup import escape_html, extract_text
 from cyclopts.docs.base import (
     build_command_chain,
     extract_description,
-    extract_usage,
     filter_help_entries,
-    format_usage_line,
+    has_commands,
     iterate_commands,
+    render_usage,
     resolve_doc_root_name,
     unique_anchor,
-    usage_display_chain,
 )
 
 if TYPE_CHECKING:
@@ -24,6 +23,8 @@ def _build_anchor_map(
 ) -> dict[tuple[str, ...], str]:
     """Map the path of each command section that will be rendered to a unique anchor id, in document order.
 
+    Every name of a command maps to the same anchor.
+
     Colliding anchors (e.g. ``files-cp`` vs ``files cp``) get ``_N`` suffixes.
     """
     anchors: dict[tuple[str, ...], str] = {}
@@ -32,7 +33,8 @@ def _build_anchor_map(
     def walk(app: "App", chain: tuple[str, ...]) -> None:
         for name, subapp in iterate_commands(app, include_hidden):
             sub_chain = (*chain, name)
-            anchors[sub_chain] = unique_anchor(" ".join(sub_chain), used)
+            anchor = unique_anchor(" ".join(sub_chain), used)
+            anchors.update({(*chain, alias): anchor for alias in app if app[alias] is subapp})
             if recursive:
                 walk(subapp, sub_chain)
 
@@ -55,7 +57,7 @@ def _generate_html_toc(
     recursive: bool = True,
 ) -> None:
     """Recursively generate HTML table of contents."""
-    if not app._commands:
+    if not has_commands(app):
         return
 
     for name, subapp in iterate_commands(app, include_hidden):
@@ -64,7 +66,7 @@ def _generate_html_toc(
         indent = "  " * (depth + 1)
         lines.append(f'{indent}<li><a href="#{escape_html(anchors[sub_chain])}"><code>{escape_html(name)}</code></a>')
 
-        if recursive and subapp._commands:
+        if recursive and has_commands(subapp):
             lines.append(f"{indent}  <ul>")
             _generate_html_toc(lines, subapp, include_hidden, anchors, sub_chain, depth + 1)
             lines.append(f"{indent}  </ul>")
@@ -233,7 +235,7 @@ pre code {
     margin: 24px 0;
 }
 
-.table-of-contents h2 {
+.table-of-contents > :first-child {
     margin-top: 0;
     border-bottom: none;
     padding-bottom: 0;
@@ -481,29 +483,22 @@ def _generate_html_docs(
             lines.append(f'<div class="app-description">{escape_html(desc_text)}</div>')
 
     # Generate table of contents if this is the root level and has commands
-    if generate_toc and not command_chain and app._commands:
+    if generate_toc and not command_chain and has_commands(app):
         lines.append('<div class="table-of-contents">')
-        lines.append("<h2>Table of Contents</h2>")
+        toc_level = min(heading_level + 1, max_heading_level)
+        lines.append(f"<h{toc_level}>Table of Contents</h{toc_level}>")
         lines.append("<ul>")
         _generate_html_toc(lines, app, include_hidden, anchors, (app_name,), 0, recursive=recursive)
         lines.append("</ul>")
         lines.append("</div>")
 
     # Add usage section if not suppressed
-    usage = extract_usage(app)
+    usage = render_usage(app, command_chain, usage_name, app_name, prefix="$")
     if usage:
         usage_level = min(heading_level + 1, max_heading_level)
         lines.append(f"<h{usage_level}>Usage</h{usage_level}>")
         lines.append('<div class="usage-block">')
-        if isinstance(usage, str):
-            usage_text = usage
-        else:
-            usage_text = extract_text(usage, None)
-        # Root Usage-line name substitution; None leaves a custom app.usage intact. See #910.
-        root_name = app_name if app.usage is None else None
-        display_chain = usage_display_chain(command_chain, usage_name, root_name)
-        usage_text = format_usage_line(usage_text, display_chain, prefix="$")
-        lines.append(f'<pre class="usage">{escape_html(usage_text)}</pre>')
+        lines.append(f'<pre class="usage">{escape_html(usage)}</pre>')
         lines.append("</div>")
 
     # Get help panels for the current app
@@ -532,7 +527,7 @@ def _generate_html_docs(
         lines.append(panel_docs)
 
     # Handle recursive documentation for subcommands
-    if app._commands:
+    if has_commands(app):
         # Iterate through registered commands
         for name, subapp in iterate_commands(app, include_hidden):
             # Build the command chain for this subcommand
@@ -563,7 +558,7 @@ def _generate_html_docs(
                         lines.append(f'<div class="command-description">{escape_html(sub_desc_text)}</div>')
 
                 # Generate usage for subcommand
-                sub_usage = extract_usage(subapp)
+                sub_usage = render_usage(subapp, sub_command_chain, usage_name, prefix="$")
                 if sub_usage:
                     if flatten_commands:
                         usage_heading_level = heading_level + 1
@@ -572,13 +567,7 @@ def _generate_html_docs(
                     usage_heading_level = min(usage_heading_level, max_heading_level)
                     lines.append(f"<h{usage_heading_level}>Usage</h{usage_heading_level}>")
                     lines.append('<div class="usage-block">')
-                    if isinstance(sub_usage, str):
-                        sub_usage_text = sub_usage
-                    else:
-                        sub_usage_text = extract_text(sub_usage, None)
-                    sub_display_chain = usage_display_chain(sub_command_chain, usage_name)
-                    sub_usage_text = format_usage_line(sub_usage_text, sub_display_chain, prefix="$")
-                    lines.append(f'<pre class="usage">{escape_html(sub_usage_text)}</pre>')
+                    lines.append(f'<pre class="usage">{escape_html(sub_usage)}</pre>')
                     lines.append("</div>")
 
                 # Only show subcommand panels if we're in recursive mode
@@ -611,7 +600,7 @@ def _generate_html_docs(
                         lines.append(sub_panel_docs)
 
                 # Recursively handle nested subcommands
-                if recursive and subapp._commands:
+                if recursive and has_commands(subapp):
                     for nested_name, nested_app in iterate_commands(subapp, include_hidden):
                         # Build nested command chain
                         nested_chain = build_command_chain(sub_command_chain, nested_name, app_name)

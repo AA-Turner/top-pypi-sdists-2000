@@ -26,11 +26,13 @@ import sys
 import unittest
 
 from pathlib import Path
+from typing import List, Optional
 from unittest.mock import patch
 
 import asyncssh
 
 from asyncssh.config import SSHClientConfig, SSHServerConfig
+from asyncssh.config import _get_os_username
 
 from .util import TempDirTestCase
 
@@ -114,6 +116,24 @@ class _TestConfig(TempDirTestCase):
 
         config = self._parse_config('Port 1\nPort 2')
         self.assertEqual(config.get('Port'), 1)
+
+    def _test_time_interval(self, option):
+        """Test a time interval config option"""
+
+        for value, result in (('0', 0), ('30', 30), ('30s', 30), ('2M', 120),
+                              ('1h30m', 5400), ('1m30', 90), ('1.5m', 90),
+                              ('1d', 86400), ('1w', 604800)):
+            with self.subTest(option=option, value=value):
+                config = self._parse_config(f'{option} {value}')
+                self.assertEqual(config.get(option), result)
+
+        config = self._parse_config(f'{option} 1m\n{option} 2m')
+        self.assertEqual(config.get(option), 60)
+
+        for value in ('""', 'xxx', 'm', '1x', '1ms'):
+            with self.subTest(option=option, value=value):
+                with self.assertRaises(asyncssh.ConfigParseError):
+                    self._parse_config(f'{option} {value}')
 
     def test_set_string(self):
         """Test string config option"""
@@ -400,11 +420,183 @@ class _TestClientConfig(_TestConfig):
 
     def _load_config(self, config, last_config=None, reload=False,
                      canonical=False, final=False, local_user='user',
-                     user=(), host='host', port=()):
+                     user=(), host='host', port=(), host_key_alias=(),
+                     tunnel=()):
         """Load a client configuration"""
 
         return SSHClientConfig.load(last_config, config, reload, canonical,
-                                    final, local_user, user, host, port)
+                                    final, local_user, user, host, port,
+                                    host_key_alias, tunnel)
+
+    def _parse_twice(self, config_data, new_host='new.test', canonical=True):
+        """Parse a config, and then parse it again with a new host name"""
+
+        last_config = self._parse_config(config_data)
+
+        return self._load_config('config', last_config=last_config,
+                                 reload=True, canonical=canonical, final=True,
+                                 host=new_host)
+
+    def test_second_pass_keeps_options(self):
+        """Test options from the first pass being kept in the second"""
+
+        config = self._parse_twice('Host host\n'
+                                   '  User user1\n'
+                                   '  Port 2222\n'
+                                   'Host *.test\n'
+                                   '  User user2\n'
+                                   '  Compression yes\n'
+                                   'Match canonical\n'
+                                   '  Port 22\n'
+                                   '  ServerAliveCountMax 5\n')
+
+        self.assertEqual(config.get('User'), 'user1')
+        self.assertEqual(config.get('Port'), 2222)
+        self.assertEqual(config.get('Compression'), True)
+        self.assertEqual(config.get('ServerAliveCountMax'), 5)
+
+    def test_second_pass_host(self):
+        """Test the host names used in the second pass"""
+
+        config = self._parse_twice('Match final host *.test\n'
+                                   '  Port 1\n'
+                                   'Match final originalhost host\n'
+                                   '  User user1\n'
+                                   'Host host\n'
+                                   '  Hostname other\n'
+                                   'Match final\n'
+                                   '  RemoteCommand %h %n\n')
+
+        self.assertEqual(config.get('Hostname'), 'new.test')
+        self.assertEqual(config.get('Port'), 1)
+        self.assertEqual(config.get('User'), 'user1')
+        self.assertEqual(config.get('RemoteCommand'), 'new.test host')
+
+    def test_second_pass_lists(self):
+        """Test adding to lists of values in the second pass"""
+
+        config = self._parse_twice('IdentityFile %h_%%h\n'
+                                   'IdentityFile b\n'
+                                   'IdentityFile b\n'
+                                   'Match final\n'
+                                   '  IdentityFile c_%h\n')
+
+        self.assertEqual(config.get('IdentityFile'),
+                         ['new.test_%h', 'b', 'c_new.test'])
+
+    def test_second_pass_leaves_first_unchanged(self):
+        """Test the second pass not changing the result of the first"""
+
+        last_config = self._parse_config('IdentityFile a\n'
+                                         'Match final\n'
+                                         '  IdentityFile b\n')
+
+        self._load_config('config', last_config=last_config, reload=True,
+                          final=True)
+
+        self.assertEqual(last_config.get('IdentityFile'), ['a'])
+
+    def test_second_pass_inherited(self):
+        """Test a second pass over a config inherited from another one"""
+
+        options_config = self._parse_config('IdentityFile %h\n'
+                                            'Match final host new.test\n'
+                                            '  IdentityFile final_%h\n'
+                                            '  Port 2222\n')
+
+        for host, final, keys, port in (
+                ('host', True, ['new.test', 'final_new.test'], 2222),
+                ('other', False, ['host'], None)):
+            with self.subTest(host=host):
+                config = self._load_config((), last_config=options_config,
+                                           host=host)
+
+                self.assertEqual(config.has_match_final(), final)
+                self.assertEqual(config.get('IdentityFile'), ['host'])
+
+                config = self._load_config(config.paths, last_config=config,
+                                           reload=True, canonical=True,
+                                           final=True, host='new.test')
+
+                self.assertEqual(config.get('IdentityFile'), keys)
+                self.assertEqual(config.get('Port'), port)
+
+    def test_second_pass_unsafe_host(self):
+        """Test checking a new host name in commands in the second pass"""
+
+        config_data = 'Hostname a;1\nMatch final\n  RemoteCommand echo %h\n'
+
+        config = self._parse_twice(config_data, new_host='a;1',
+                                   canonical=False)
+        self.assertEqual(config.get('RemoteCommand'), 'echo a;1')
+
+        config = self._parse_twice(config_data, new_host='a;1')
+        self.assertEqual(config.get('RemoteCommand'), 'echo a;1')
+
+        with self.assertRaises(asyncssh.ConfigParseError):
+            self._parse_twice(config_data, new_host='b;1')
+
+    def test_client_time_intervals(self):
+        """Test client time interval config options"""
+
+        self._test_time_interval('ConnectTimeout')
+        self._test_time_interval('ServerAliveInterval')
+
+    def _match_exec(self, command, result=True, **kwargs):
+        """Parse a match exec config and return the command that was run"""
+
+        with patch('asyncssh.config._exec', return_value=result) as mock_exec:
+            config = self._parse_config(f'Match exec "{command}"\n'
+                                        'Port 2222', **kwargs)
+
+        return config, mock_exec
+
+    def test_match_exec_tokens(self):
+        """Test that tokens are expanded in a match exec command"""
+
+        config, mock_exec = self._match_exec('echo %h %n %p %r', host='host')
+        mock_exec.assert_called_once_with('echo host host 22 user')
+        self.assertEqual(config.get('Port'), 2222)
+
+        with patch('asyncssh.config._exec', return_value=False) as mock_exec:
+            config = self._parse_config(
+                'Hostname example.com\nUser bob\n'
+                'Match exec "echo %h %n %p %r"\nPort 2222', host='host')
+
+        mock_exec.assert_called_once_with('echo example.com host 22 bob')
+        self.assertIsNone(config.get('Port'))
+
+    def test_match_exec_env_unchanged(self):
+        """Test that environment variables are left for the shell"""
+
+        _, mock_exec = self._match_exec('echo $AKTEST_VAR ${AKTEST_VAR}')
+        mock_exec.assert_called_once_with('echo $AKTEST_VAR ${AKTEST_VAR}')
+
+    def test_match_exec_literal_percent(self):
+        """Test a literal percent in a match exec command"""
+
+        _, mock_exec = self._match_exec('echo %%h')
+        mock_exec.assert_called_once_with('echo %h')
+
+    def test_match_exec_unsafe_tokens(self):
+        """Test unsafe names are rejected in a match exec command"""
+
+        for command, kwargs in (('%h', {'host': 'x;id'}),
+                                ('%n', {'host': '-oX'}),
+                                ('%r', {'user': 'u|id'})):
+            with patch('asyncssh.config._exec') as mock_exec:
+                with self.assertRaises(asyncssh.ConfigParseError):
+                    self._parse_config(f'Match exec "echo {command}"\n'
+                                       'Port 2222', **kwargs)
+
+            mock_exec.assert_not_called()
+
+    def test_match_exec_restores_tokens(self):
+        """Test tokens not valid in later options after a match exec"""
+
+        with patch('asyncssh.config._exec', return_value=True):
+            with self.assertRaises(asyncssh.ConfigParseError):
+                self._parse_config('Match exec "true %h"\nHostname %p')
 
     def test_set_string_none(self):
         """Test string config option"""
@@ -610,6 +802,24 @@ class _TestClientConfig(_TestConfig):
         self.assertIsNone(config.get('BindAddress'))
         self.assertIsNone(config.get('Port'))
 
+    def test_user_none(self):
+        """Test 'none' being treated as an ordinary user name"""
+
+        for user in ('none', 'NONE'):
+            with self.subTest(user=user):
+                config = self._parse_config(f'User {user}\n'
+                                            'User newuser\n'
+                                            f'Match user {user}\n'
+                                            '  Port 2222\n'
+                                            'RemoteCommand echo %r')
+
+                self.assertEqual(config.get('User'), user)
+                self.assertEqual(config.get('Port'), 2222)
+                self.assertEqual(config.get('RemoteCommand'), f'echo {user}')
+
+                options = asyncssh.SSHClientConnectionOptions(config='config')
+                self.assertEqual(options.username, user)
+
     def test_set_and_match_user(self):
         """Test setting and matching user"""
 
@@ -650,6 +860,18 @@ class _TestClientConfig(_TestConfig):
         config = self._parse_config('User newuser', user='user')
 
         self.assertEqual(config.get('User'), 'user')
+
+    def test_refuse_connection(self):
+        """Test refusing to connect to matching hosts"""
+
+        config_data = 'Host old\n  RefuseConnection "Use new instead"\n'
+
+        self._parse_config(config_data, host='new')
+
+        with self.assertRaises(asyncssh.ConfigParseError) as exc:
+            self._parse_config(config_data, host='old')
+
+        self.assertIn('Use new instead', str(exc.exception))
 
     def test_client_errors(self):
         """Test client config errors"""
@@ -706,6 +928,114 @@ class _TestClientConfig(_TestConfig):
 
         self.assertEqual(config.get('RemoteCommand'),
                          conn_hash.get('RemoteCommand'))
+
+    def test_percent_expansion_host_key_alias(self):
+        """Test the host key alias defaulting to the original host"""
+
+        for config_data, result in (
+                ('', 'Host'),
+                ('Hostname newhost\n', 'Host'),
+                ('Hostname newhost\nHostKeyAlias Alias\n', 'alias'),
+                ('HostKeyAlias none\n', 'Host')):
+            with self.subTest(config_data=config_data):
+                config = self._parse_config(
+                    config_data + 'RemoteCommand %k', host='Host')
+
+                self.assertEqual(config.get('RemoteCommand'), result)
+
+    def test_percent_expansion_host_key_alias_argument(self):
+        """Test the host key alias argument overriding the config"""
+
+        for config_data in ('', 'HostKeyAlias other\n', 'HostKeyAlias none\n'):
+            for alias, result in (('Alias', 'alias'), (None, 'Host')):
+                with self.subTest(config_data=config_data, alias=alias):
+                    config = self._parse_config(
+                        config_data + 'RemoteCommand %k', host='Host',
+                        host_key_alias=alias)
+
+                    self.assertEqual(config.get('RemoteCommand'), result)
+
+    def test_percent_expansion_tunnel(self):
+        """Test expansion of the jump hosts being connected through"""
+
+        jump = 'ProxyJump user@jump1:2222,jump2\n'
+
+        for config_data, tunnel, result in (
+                ('', (), ''),
+                (jump, (), 'user@jump1:2222,jump2'),
+                ('ProxyJump none\n' + jump, (), ''),
+                ('ProxyCommand prog\n', (), ''),
+                ('', 'Jump3', 'Jump3'),
+                ('', ' user@jump3 , jump4:22 ', 'user@jump3,jump4:22'),
+                (jump, 'jump3', 'jump3'),
+                (jump, None, ''),
+                (jump, object(), '')):
+            with self.subTest(config_data=config_data, tunnel=tunnel):
+                config = self._parse_config(
+                    config_data + 'RemoteCommand x%jx', tunnel=tunnel)
+
+                self.assertEqual(config.get('RemoteCommand'), f'x{result}x')
+
+    def test_tunnel_expansion_options(self):
+        """Test expansion of the tunnel argument in client options"""
+
+        self._parse_config('ProxyJump jump1\n'
+                           'UserKnownHostsFile known_hosts.d/%j\n'
+                           'GlobalKnownHostsFile none')
+
+        options = asyncssh.SSHClientConnectionOptions(config='config',
+                                                      host='host')
+
+        self.assertEqual(options.known_hosts, ['known_hosts.d/jump1'])
+
+        options = asyncssh.SSHClientConnectionOptions(config='config',
+                                                      host='host',
+                                                      tunnel='jump2')
+
+        self.assertEqual(options.known_hosts, ['known_hosts.d/jump2'])
+
+        # The argument is still used when the config is reloaded
+        options = asyncssh.SSHClientConnectionOptions(
+            options, reload=True, canonical=True, host='newhost')
+
+        self.assertEqual(options.known_hosts, ['known_hosts.d/jump2'])
+        self.assertEqual(options.tunnel, 'jump2')
+
+    def test_known_hosts_expansion(self):
+        """Test expansion being done in only the user known hosts files"""
+
+        self._parse_config('Hostname newhost\n'
+                           'HostKeyAlias alias\n'
+                           'UserKnownHostsFile ~/%h ${HOME}/%k_%n_%p %%h\n'
+                           'GlobalKnownHostsFile global_%h')
+
+        options = asyncssh.SSHClientConnectionOptions(
+            config='config', host='host', port=2222)
+
+        self.assertEqual(options.known_hosts,
+                         ['~/newhost', './alias_host_2222', '%h',
+                          'global_%h'])
+
+    def test_known_hosts_expansion_host_key_alias_argument(self):
+        """Test known hosts files matching the alias which is looked up"""
+
+        for config_data in ('', 'HostKeyAlias other\n'):
+            with self.subTest(config_data=config_data):
+                self._parse_config(config_data +
+                                   'UserKnownHostsFile known_hosts.d/%k')
+
+                options = asyncssh.SSHClientConnectionOptions(
+                    config='config', host='host', host_key_alias='Alias')
+
+                self.assertEqual(options.known_hosts, ['known_hosts.d/alias'])
+                self.assertEqual(options.host_key_alias, 'alias')
+
+                # The argument is still used when the config is reloaded
+                options = asyncssh.SSHClientConnectionOptions(
+                    options, reload=True, canonical=True, host='newhost')
+
+                self.assertEqual(options.known_hosts, ['known_hosts.d/alias'])
+                self.assertEqual(options.host_key_alias, 'alias')
 
     @unittest.skipUnless(hasattr(os, 'getuid'), 'UID not available')
     def test_uid_percent_expansion(self):
@@ -795,7 +1125,7 @@ class _TestClientConfig(_TestConfig):
         """Test values aren't expanded again when loading multiple files"""
 
         with open('config1', 'w') as f:
-            f.write('ProxyCommand prog %h %r\n'
+            f.write('IdentityAgent agent_%h_%r\n'
                     'IdentityFile id_%%h\n')
 
         with open('config2', 'w') as f:
@@ -805,7 +1135,7 @@ class _TestClientConfig(_TestConfig):
             f.write('User newuser\n')
 
         with open('config3', 'w') as f:
-            f.write('ProxyCommand prog %h %r\n'
+            f.write('IdentityAgent agent_%h_%r\n'
                     'IdentityFile id_%%h\n'
                     'Include include\n')
 
@@ -815,14 +1145,14 @@ class _TestClientConfig(_TestConfig):
                 with self.subTest(desc, host=host):
                     config = self._load_config(config_paths, host=host)
 
-                    self.assertEqual(config.get('ProxyCommand'),
-                                     ['prog', host.lower(), 'newuser'])
+                    self.assertEqual(config.get('IdentityAgent'),
+                                     f'agent_{host.lower()}_newuser')
                     self.assertEqual(config.get('IdentityFile'), ['id_%h'])
 
     def test_last_config_not_reexpanded(self):
         """Test values from a previous config aren't expanded again"""
 
-        last_config = self._parse_config('ProxyCommand prog %h',
+        last_config = self._parse_config('IdentityAgent agent_%h',
                                          host='x${HOME}y')
 
         with open('config2', 'w') as f:
@@ -831,30 +1161,166 @@ class _TestClientConfig(_TestConfig):
         config = self._load_config('config2', last_config=last_config,
                                    host='x${HOME}y')
 
-        self.assertEqual(config.get('ProxyCommand'), ['prog', 'x${home}y'])
+        self.assertEqual(config.get('IdentityAgent'), 'agent_x${home}y')
         self.assertEqual(config.get('Port'), 2222)
 
-    def test_remote_command_unsafe_tokens(self):
-        """Test unsafe host and user names in remote command expansion"""
+    def test_command_unsafe_tokens(self):
+        """Test unsafe host, port, and user values in command expansion"""
+
+        for desc, command, kwargs in (
+                ('Shell metacharacter in host', 'echo %h', {'host': 'x;id'}),
+                ('Whitespace in host', 'echo %n', {'host': 'x y'}),
+                ('Leading dash in host', 'echo %n', {'host': '-oX'}),
+                ('Shell metacharacter in host without a host key alias',
+                 'echo %k', {'host': 'x;id'}),
+                ('Shell metacharacter in host key alias', 'echo %k',
+                 {'host_key_alias': 'x;id'}),
+                ('Leading dash in host key alias', 'echo %k',
+                 {'host_key_alias': '-oX'}),
+                ('Shell metacharacter in tunnel', 'echo %j',
+                 {'tunnel': 'jump1,x;id'}),
+                ('Whitespace in tunnel', 'echo %j', {'tunnel': 'x y'}),
+                ('Leading dash in tunnel', 'echo %j', {'tunnel': '-oX'}),
+                ('Leading dash in later tunnel host', 'echo %j',
+                 {'tunnel': 'jump1, -oX'}),
+                ('Leading dash in tunnel host after user', 'echo %j',
+                 {'tunnel': 'user@-oX'}),
+                ('Variable in tunnel', 'echo %j', {'tunnel': 'x%OS,y%'}),
+                ('Shell metacharacter in user', 'echo %r', {'user': 'u|id'}),
+                ('Newline in user', 'echo %r', {'user': 'u\nid'}),
+                ('Leading dash in user', 'echo %r@host', {'user': '-oX'}),
+                ('Option after whitespace in user', 'echo %r',
+                 {'user': 'u -x'}),
+                ('Asterisk in host', 'echo %h', {'host': 'x*'}),
+                ('Question mark in host', 'echo %n', {'host': 'x?'}),
+                ('Brackets in host', 'echo %h', {'host': 'x[ab]'}),
+                ('Comma in host', 'echo %h', {'host': 'x,y'}),
+                ('Exclamation points in host', 'socat - TCP:%h:%p',
+                 {'host': 'x:1!!EXEC:y!!TCP:z'}),
+                ('Comment in host', 'echo %h', {'host': '#x'}),
+                ('Tilde in host', 'echo %h', {'host': '~x'}),
+                ('Caret in host', 'echo %h', {'host': 'x^y'}),
+                ('Variable in host', 'echo %h', {'host': '%OS%'}),
+                ('Fullwidth dash in host', 'echo %h', {'host': '\uff0doX'}),
+                ('Comment in user', 'echo %r', {'user': '#u'}),
+                ('Comment after whitespace in user', 'echo %r',
+                 {'user': 'u #x'}),
+                ('Tilde in user', 'echo %r', {'user': '~u'}),
+                ('Asterisk in user', 'echo %r', {'user': 'u*'}),
+                ('Question mark in user', 'echo %r', {'user': 'u?'}),
+                ('Brackets in user', 'echo %r', {'user': 'u[ab]'}),
+                ('Shell metacharacter in port', 'echo %p', {'port': '22;id'}),
+                ('Newline after port', 'echo %p', {'port': '22\n'}),
+                ('Negative port', 'echo %p', {'port': -1}),
+                ('Empty port', 'echo %p', {'port': ''}),
+                ('Host in shell script', 'sh -c "echo %h"',
+                 {'host': 'x$(id)'})):
+            for option in ('ProxyCommand', 'RemoteCommand'):
+                with self.subTest(desc, option=option):
+                    with self.assertRaises(asyncssh.ConfigParseError):
+                        self._parse_config(f'{option} {command}', **kwargs)
+
+        for option in ('ProxyCommand', 'RemoteCommand'):
+            with self.subTest('Unsafe host expanded in hostname option',
+                              option=option):
+                with self.assertRaises(asyncssh.ConfigParseError):
+                    self._parse_config(f'Hostname %h.test\n{option} echo %h',
+                                       host='x;id')
+
+            with self.subTest('Unsafe environment variable in hostname option',
+                              option=option):
+                with patch.dict(os.environ, {'HOSTVAR': 'x;id'}):
+                    with self.assertRaises(asyncssh.ConfigParseError):
+                        self._parse_config('Hostname ${HOSTVAR}\n'
+                                           f'{option} echo %h')
+
+    def test_command_literal_names(self):
+        """Test names set literally in a config not being checked"""
+
+        names = 'Hostname h;1\nUser DOMAIN\\user\n'
+
+        config = self._parse_config(names + 'ProxyCommand prog %h %r\n'
+                                            'RemoteCommand echo %h %r')
+
+        self.assertEqual(config.get('ProxyCommand'),
+                         ['prog', 'h;1', 'DOMAIN\\user'])
+        self.assertEqual(config.get('RemoteCommand'),
+                         'echo h;1 DOMAIN\\user')
+
+        config = self._parse_config('HostKeyAlias a;1\n'
+                                    'RemoteCommand echo %k', host='x;id')
+
+        self.assertEqual(config.get('RemoteCommand'), 'echo a;1')
+
+        config = self._parse_config('ProxyJump DOM\\user@jump\n'
+                                    'RemoteCommand echo %j')
+
+        self.assertEqual(config.get('RemoteCommand'), 'echo DOM\\user@jump')
+
+    def test_command_literal_names_still_checked(self):
+        """Test names which are checked despite literal values in a config"""
 
         for desc, config_data, kwargs in (
-                ('Shell metacharacter in host', 'RemoteCommand echo %h',
+                ('User argument overrides config',
+                 'User a\\b\nRemoteCommand echo %r', {'user': 'u;id'}),
+                ('Host key alias argument overrides config',
+                 'HostKeyAlias a;1\nRemoteCommand echo %k',
+                 {'host_key_alias': 'x;id'}),
+                ('Host key alias argument of None overrides config',
+                 'HostKeyAlias a;1\nRemoteCommand echo %k',
+                 {'host': 'x;id', 'host_key_alias': None}),
+                ('Host key alias set to none',
+                 'HostKeyAlias none\nRemoteCommand echo %k',
                  {'host': 'x;id'}),
-                ('Whitespace in host', 'RemoteCommand echo %n',
-                 {'host': 'x y'}),
-                ('Leading dash in host', 'RemoteCommand echo %n',
-                 {'host': '-oX'}),
-                ('Command substitution in hostname option',
-                 'Hostname x$(id)\nRemoteCommand echo %h', {}),
-                ('Shell metacharacter in user', 'RemoteCommand echo %r',
-                 {'user': 'u|id'}),
-                ('Newline in user', 'RemoteCommand echo %r',
-                 {'user': 'u\nid'}),
-                ('Option after whitespace in user', 'RemoteCommand echo %r',
-                 {'user': 'u -x'})):
+                ('Tunnel argument overrides config',
+                 'ProxyJump a;1\nRemoteCommand echo %j', {'tunnel': 'x;id'}),
+                ('Original host', 'Hostname host\nRemoteCommand echo %n',
+                 {'host': 'x;id'}),
+                ('Expansion in user', 'User ${USERVAR}\n'
+                 'RemoteCommand echo %r', {}),
+                ('Literal value after expanded one', 'Hostname %h\n'
+                 'Hostname host\nRemoteCommand echo %h', {'host': 'x;id'})):
             with self.subTest(desc):
                 with self.assertRaises(asyncssh.ConfigParseError):
                     self._parse_config(config_data, **kwargs)
+
+    def test_command_literal_names_inherited(self):
+        """Test literal names inherited from an earlier config"""
+
+        last_config = self._parse_config('User DOMAIN\\user')
+        command = 'RemoteCommand echo %r'
+
+        config = self._parse_config(command, last_config=last_config)
+        self.assertEqual(config.get('RemoteCommand'), 'echo DOMAIN\\user')
+
+        with self.assertRaises(asyncssh.ConfigParseError):
+            self._parse_config(command, last_config=last_config,
+                               user='DOMAIN\\user')
+
+        # Names set in the first pass over a config are kept in the second
+        config = self._parse_config(command, last_config=last_config,
+                                    reload=True)
+        self.assertEqual(config.get('RemoteCommand'), 'echo DOMAIN\\user')
+
+        last_config = self._parse_config('HostKeyAlias a;1')
+        command = 'RemoteCommand echo %k'
+
+        config = self._parse_config(command, last_config=last_config)
+        self.assertEqual(config.get('RemoteCommand'), 'echo a;1')
+
+        with self.assertRaises(asyncssh.ConfigParseError):
+            self._parse_config(command, last_config=last_config,
+                               host_key_alias='a;1')
+
+        last_config = self._parse_config('ProxyJump a;1')
+        command = 'RemoteCommand echo %j'
+
+        config = self._parse_config(command, last_config=last_config)
+        self.assertEqual(config.get('RemoteCommand'), 'echo a;1')
+
+        with self.assertRaises(asyncssh.ConfigParseError):
+            self._parse_config(command, last_config=last_config,
+                               tunnel='a;1')
 
     def test_remote_command_safe_tokens(self):
         """Test host and user names allowed in remote command expansion"""
@@ -865,24 +1331,127 @@ class _TestClientConfig(_TestConfig):
         self.assertEqual(config.get('RemoteCommand'),
                          'echo fe80::1%en0 fe80::1%en0 First Last')
 
-    def test_unsafe_tokens_outside_remote_command(self):
-        """Test unsafe host and user names allowed outside remote command"""
+    def test_command_safe_names(self):
+        """Test host and user names allowed in command expansion"""
 
-        config = self._parse_config('ProxyCommand prog %h %r',
+        for host in ('example.com', '10.0.0.1', 'fe80::1%en0', 'i-0abc',
+                     'a_b', 'hop/host', 'hop+host', 'user@host', 'a=b',
+                     'b\xfccher.example'):
+            with self.subTest(host=host):
+                config = self._parse_config('ProxyCommand prog %h', host=host)
+                self.assertEqual(config.get('ProxyCommand'), ['prog', host])
+
+        for tunnel in ('jump', 'user@jump1:22,jump-2', 'fe80::1%en0'):
+            with self.subTest(tunnel=tunnel):
+                config = self._parse_config('ProxyCommand prog %j',
+                                            tunnel=tunnel)
+                self.assertEqual(config.get('ProxyCommand'), ['prog', tunnel])
+
+        for user in ('user', 'First Last', 'user@example.com', 'a-b',
+                     'user_x.com#EXT#@y.com', 'J\xfcrgen', '\u5c71\u7530',
+                     'A \u5c71-b'):
+            with self.subTest(user=user):
+                config = self._parse_config('ProxyCommand prog %r', user=user)
+                self.assertEqual(config.get('ProxyCommand'), ['prog', user])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows only')
+    def test_command_unsafe_ansi_names(self): # pragma: cover only win32
+        """Test names which are unsafe when converted to an ANSI code page"""
+
+        for option, command in (('host', 'ProxyCommand prog %h'),
+                                ('user', 'ProxyCommand prog %r')):
+            for name in ('a\u02bab', '\uff0doX', 'a\uff02b'):
+                with self.subTest(option=option, name=ascii(name)):
+                    with patch('ctypes.windll.kernel32.GetACP',
+                               return_value=1252):
+                        with self.assertRaises(asyncssh.ConfigParseError):
+                            self._parse_config(command, **{option: name})
+
+        with patch('ctypes.windll.kernel32.GetACP', return_value=65001):
+            config = self._parse_config('ProxyCommand prog %r',
+                                        user='a\uff02b')
+            self.assertEqual(config.get('ProxyCommand'),
+                             ['prog', 'a\uff02b'])
+
+    def test_command_local_user(self):
+        """Test local username from the OS not being checked"""
+
+        with patch('asyncssh.config._get_os_username',
+                   return_value='DOMAIN\\user'):
+            config = self._parse_config('ProxyCommand prog %r %u',
+                                        local_user='DOMAIN\\user')
+
+        self.assertEqual(config.get('ProxyCommand'),
+                         ['prog', 'DOMAIN\\user', 'DOMAIN\\user'])
+
+    def test_command_local_user_not_from_os(self):
+        """Test local username not from the OS being checked"""
+
+        for os_user in ('user', None):
+            for command in ('ProxyCommand prog %r', 'ProxyCommand prog %u',
+                            'User user\nProxyCommand prog %u'):
+                with self.subTest(os_user=os_user, command=command):
+                    with patch('asyncssh.config._get_os_username',
+                               return_value=os_user):
+                        with self.assertRaises(asyncssh.ConfigParseError):
+                            self._parse_config(command,
+                                               local_user='x;touch marker;#')
+
+        with patch('asyncssh.config._get_os_username', return_value=None):
+            config = self._parse_config('ProxyCommand prog %r %u',
+                                        local_user='user')
+
+        self.assertEqual(config.get('ProxyCommand'), ['prog', 'user', 'user'])
+
+    def test_os_username(self):
+        """Test getting the local username from the OS"""
+
+        self.assertIsInstance(_get_os_username(), str)
+
+        if sys.platform == 'win32': # pragma: cover only win32
+            with patch('ctypes.windll.advapi32.GetUserNameW', return_value=0):
+                self.assertIsNone(_get_os_username())
+        else:
+            with patch('pwd.getpwuid', side_effect=KeyError):
+                self.assertIsNone(_get_os_username())
+
+    def test_command_safe_ports(self):
+        """Test ports allowed in command expansion"""
+
+        for port in (2222, '2222'):
+            with self.subTest(port=port):
+                config = self._parse_config('ProxyCommand prog %p\n'
+                                            'RemoteCommand echo %p', port=port)
+
+                self.assertEqual(config.get('ProxyCommand'), ['prog', '2222'])
+                self.assertEqual(config.get('RemoteCommand'), 'echo 2222')
+
+    def test_unsafe_tokens_outside_command(self):
+        """Test unsafe host and user names allowed outside commands"""
+
+        config = self._parse_config('IdentityAgent agent_%h_%r',
                                     host='x;id', user='u -x')
 
-        self.assertEqual(config.get('ProxyCommand'), ['prog', 'x;id', 'u -x'])
+        self.assertEqual(config.get('IdentityAgent'), 'agent_x;id_u -x')
+
+    def test_unused_unsafe_tokens(self):
+        """Test unsafe names allowed when a command doesn't use them"""
+
+        config = self._parse_config('ProxyCommand prog %h',
+                                    host='host', user='DOMAIN\\user')
+
+        self.assertEqual(config.get('ProxyCommand'), ['prog', 'host'])
 
     def test_proxy_command(self):
         """Test proxy command being split before expansion"""
 
         config = self._parse_config(
             'ProxyCommand prog --target %h --login %r "a b"',
-            host='x --opt y', user='u "v w"')
+            host='fe80::1%en0', user='First Last')
 
         self.assertEqual(config.get('ProxyCommand'),
-                         ['prog', '--target', 'x --opt y',
-                          '--login', 'u "v w"', 'a b'])
+                         ['prog', '--target', 'fe80::1%en0',
+                          '--login', 'First Last', 'a b'])
 
     def test_proxy_command_invalid_quotes(self):
         """Test proxy command with invalid quoting"""
@@ -923,6 +1492,12 @@ class _TestServerConfig(_TestConfig):
                                         canonical, final, local_addr,
                                         local_port, user, host, addr)
 
+    def test_server_time_intervals(self):
+        """Test server time interval config options"""
+
+        self._test_time_interval('ClientAliveInterval')
+        self._test_time_interval('LoginGraceTime')
+
     def test_include_relative(self):
         """Test relative include paths in a server config"""
 
@@ -934,7 +1509,7 @@ class _TestServerConfig(_TestConfig):
             root_dirs.append(root_dir)
             return []
 
-        root_dirs = []
+        root_dirs: List[Optional[str]] = []
 
         with open('config', 'w') as f:
             f.write('Include sshd_config.d/*.conf\n')
@@ -1046,13 +1621,23 @@ class _TestServerConfig(_TestConfig):
         with self.assertRaises(asyncssh.ConfigParseError):
             self._parse_config('SetEnv A=1 B')
 
+    def test_match_exec_no_token_expansion(self):
+        """Test that tokens aren't expanded in a server match exec"""
+
+        with patch('asyncssh.config._exec', return_value=True) as mock_exec:
+            config = self._parse_config('Match exec "echo %u"\n'
+                                        'LoginGraceTime 5', user='bob')
+
+        mock_exec.assert_called_once_with('echo %u')
+        self.assertEqual(config.get('LoginGraceTime'), 5)
+
     def test_unsafe_user(self):
         """Test unsafe characters in username"""
 
-        for user in ('xxx..yyy', 'xxx~yyy', 'Cxxx:'):
+        for user in ('xxx..yyy', 'xxx.yyy', '.xxx', 'xxx~yyy', 'Cxxx:'):
             self._parse_config('AuthorizedKeysFile %u', user=user)
 
-        for user in ('..', '~xxx', 'C:xxx', '/xxx', '\\xxx', '${xxx}'):
+        for user in ('.', '..', '~xxx', 'C:xxx', '/xxx', '\\xxx', '${xxx}'):
             with self.assertRaises(asyncssh.IllegalUserName):
                 self._parse_config('AuthorizedKeysFile %u', user=user)
 
@@ -1168,6 +1753,47 @@ del _TestConfig
 
 class _TestOptions(TempDirTestCase):
     """Test client and server connection options"""
+
+    def test_identity_agent_auth_sock(self):
+        """Test IdentityAgent set to SSH_AUTH_SOCK"""
+
+        with open('config', 'w') as f:
+            f.write('IdentityAgent SSH_AUTH_SOCK\nForwardAgent yes')
+
+        with patch.dict(os.environ, {'SSH_AUTH_SOCK': 'agent'}):
+            options = asyncssh.SSHClientConnectionOptions(config='config')
+
+        self.assertEqual(options.agent_path, 'agent')
+        self.assertEqual(options.agent_forward_path, 'agent')
+
+    def test_identity_agent_auth_sock_override(self):
+        """Test IdentityAgent SSH_AUTH_SOCK overriding a later default"""
+
+        with open('config', 'w') as f:
+            f.write('Host host1\n'
+                    '  IdentityAgent SSH_AUTH_SOCK\n'
+                    'Host *\n'
+                    '  IdentityAgent default\n')
+
+        for host, agent_path in (('host1', 'agent'), ('host2', 'default')):
+            with self.subTest(host=host):
+                with patch.dict(os.environ, {'SSH_AUTH_SOCK': 'agent'}):
+                    options = asyncssh.SSHClientConnectionOptions(
+                        config='config', host=host)
+
+                self.assertEqual(options.agent_path, agent_path)
+
+    def test_identity_agent_auth_sock_unset(self):
+        """Test IdentityAgent SSH_AUTH_SOCK with no value in environment"""
+
+        with open('config', 'w') as f:
+            f.write('IdentityAgent SSH_AUTH_SOCK')
+
+        with patch.dict(os.environ):
+            os.environ.pop('SSH_AUTH_SOCK', None)
+            options = asyncssh.SSHClientConnectionOptions(config='config')
+
+        self.assertEqual(options.agent_path, '')
 
     @patch.dict(os.environ, {'LOGNAME': 'guest'})
     def test_client_options(self):

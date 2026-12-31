@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from collections import namedtuple
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
@@ -37,6 +37,18 @@ if TYPE_CHECKING:
 
 
 log = logging.getLogger(__name__)
+
+# Characters that may be drawn with the glyph of another one that looks alike. Fonts
+# commonly name the glyph of the first one's code after the second.
+_LOOKALIKES = {
+    '\u00a0': ' ',  # no-break space
+    '\u00ad': '-',  # soft hyphen
+    '\u00b5': '\u03bc',  # micro sign, Greek mu
+    '\u2206': '\u0394',  # increment, Greek Delta
+    "'": '\u2019',  # right single quotation mark
+    '`': '\u2018',  # left single quotation mark
+    '-': '\u2212',  # minus sign
+}
 
 
 Color = namedtuple('Color', ['red', 'green', 'blue', 'alpha'])
@@ -182,6 +194,7 @@ class SimpleFont(DimensionedFont):
     data: Dictionary
 
     _diffmap_cache: dict[str, int] | None = None
+    _diffmap_names: dict[int, Name] | None = None
 
     def __init__(self, data: Dictionary):
         """Create a SimpleFont instance from a font resource dictionary."""
@@ -260,6 +273,10 @@ class SimpleFont(DimensionedFont):
         if isinstance(char, str):
             char = self.encode(char)
         if isinstance(char, (bytes, bytearray, memoryview)):
+            if len(char) == 0:
+                # encode() skips characters with no mapping in the encoding,
+                # so such a character contributes no width, as in text_width().
+                return Decimal(0)
             # Simple fonts always use single-byte encodings, so this is safe
             char = int(char[0])
         width = self._widths_entry(char)
@@ -369,16 +386,23 @@ class SimpleFont(DimensionedFont):
     def _encode_diffmap(
         self, text: str, diffmap: Array, base_encoding: Name | None = None
     ) -> bytearray:
-        if self._diffmap_cache is None:
-            self._diffmap_cache = _differences_map_lookup(diffmap)
+        if self._diffmap_cache is None or self._diffmap_names is None:
+            # If a code is listed more than once, its last name counts
+            self._diffmap_names = dict(_parse_differences_map(diffmap))
+            self._diffmap_cache = _differences_map_lookup(self._diffmap_names.items())
         result = bytearray()
         for char in text:
             if char in self._diffmap_cache:
                 result.append(self._diffmap_cache[char])
-            elif base_encoding is not None:
-                result.extend(self._encode_named(char, base_encoding))
+                continue
+            if base_encoding is not None:
+                encoded = self._encode_named(char, base_encoding)
             elif char.isascii():
-                result.append(ord(char))
+                encoded = bytes([ord(char)])
+            else:
+                encoded = b''
+            if encoded and _may_draw(self._diffmap_names.get(encoded[0]), char):
+                result.extend(encoded)
             else:
                 # Can't map character
                 log.warning(f"No mapping for {char!r} in current encoding; skipped")
@@ -459,12 +483,28 @@ def _parse_differences_map(diffmap: Array) -> Iterator[tuple[int, Name]]:
             log.warning(f"Skipping invalid entry in Differences map: {value!r}")
 
 
+def _may_draw(name: Name | None, char: str) -> bool:
+    """Return False if a code with this name in /Differences does not draw char.
+
+    ``char`` is what the code means in the base encoding, which /Differences overrides
+    (9.6.5.1). ``name`` is None if /Differences does not list the code. A name that is
+    not recognized, such as the /g65 of a font subsetter, says nothing about the
+    character, so the base encoding is the best guess.
+    """
+    if name is None:
+        return True
+    if name == Name('/.notdef'):
+        return False
+    named = CHARNAMES_TO_UNICODE.get(str(name))
+    return named is None or named in (char, _LOOKALIKES.get(char))
+
+
 # pdfminer.six has a some closely related code:
 # https://github.com/pdfminer/pdfminer.six/blob/master/pdfminer/encodingdb.py
 # It works exactly opposite of what we would need here, but still could be interesting
 # to adapt.
-def _differences_map_lookup(diffmap: Array) -> dict[str, int]:
-    """Convert a Differences map (See 9.6.5.1) to a Python dict.
+def _differences_map_lookup(entries: Iterable[tuple[int, Name]]) -> dict[str, int]:
+    """Convert parsed Differences map entries (See 9.6.5.1) to a Python dict.
 
     The Python dict maps unicode characters to the character index value.
 
@@ -474,7 +514,7 @@ def _differences_map_lookup(diffmap: Array) -> dict[str, int]:
     omitted from the final map, and a warning emitted.
     """
     diff = {}
-    for index, name in _parse_differences_map(diffmap):
+    for index, name in entries:
         try:
             diff[CHARNAMES_TO_UNICODE[str(name)]] = index
         except KeyError:
@@ -988,13 +1028,14 @@ class Canvas:
 
     def to_pdf(self) -> Pdf:
         """Render the canvas as a single page PDF."""
-        self.do.pop()
-        if self._accessor._stack_depth != 0:
+        if self._accessor._stack_depth != 1:
             log.warning(
                 "Graphics state stack is not empty when page saved - "
                 "rendering may be incorrect"
             )
-        self._page.Contents = self._pdf.make_stream(self._cs.build())
+        # Close the canvas' outer graphics state in the exported snapshot
+        # without changing the live content stream or its graphics state.
+        self._page.Contents = self._pdf.make_stream(self._cs.build() + b"Q\n")
         for li in self._images:
             self._page.Resources.XObject[li.name] = self._save_image(li)
         bio = BytesIO()
@@ -1002,8 +1043,6 @@ class Canvas:
         bio.seek(0)
         result = Pdf.open(bio)
 
-        # Reset the graphics state to before we saved the page
-        self.do.push()
         return result
 
     def _repr_mimebundle_(self, include: Any = None, exclude: Any = None) -> Any:

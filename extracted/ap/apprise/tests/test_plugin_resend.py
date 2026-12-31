@@ -316,6 +316,44 @@ def test_plugin_resend_attachments(mock_post, mock_get):
 
 
 @mock.patch("requests.post")
+def test_plugin_resend_attachment_mimetype(mock_post):
+    """NotifyResend() attachments carry their real MIME type."""
+
+    request = mock.Mock()
+    request.status_code = requests.codes.ok
+    mock_post.return_value = request
+
+    obj = Apprise.instantiate("resend://abcd:user@example.com")
+    assert isinstance(obj, NotifyResend)
+
+    path = os.path.join(TEST_VAR_DIR, "apprise-test.gif")
+    attach = AppriseAttachment(path)
+    assert (
+        bool(
+            obj.notify(
+                body="body",
+                title="title",
+                notify_type=NotifyType.INFO,
+                attach=attach,
+            )
+        )
+        is True
+    )
+
+    assert mock_post.call_count == 1
+    assert mock_post.call_args_list[0][0][0] == "https://api.resend.com/emails"
+
+    posted = loads(mock_post.call_args_list[0][1]["data"])
+    attachments = posted["attachments"]
+    assert len(attachments) == 1
+
+    # Only the fields Resend reads, with the file's real MIME type
+    assert set(attachments[0]) == {"content", "filename", "content_type"}
+    assert attachments[0]["content_type"] == attach[0].mimetype
+    assert attachments[0]["content_type"] == "image/gif"
+
+
+@mock.patch("requests.post")
 def test_plugin_resend_cc_names_with_spaces(mock_post, caplog):
     """NotifyResend() keeps names with spaces and commas through URLs."""
     logging.disable(logging.NOTSET)
@@ -359,6 +397,39 @@ def test_plugin_resend_cc_names_with_spaces(mock_post, caplog):
     assert payload["bcc"] == ["bcc@example.com"]
     assert payload["reply_to"] == ['"Support, Team" <reply@example.com>']
     assert not any("Dropped invalid" in message for message in caplog.messages)
+
+
+@pytest.mark.parametrize(
+    "url, sender",
+    [
+        # No name given, so our application name is used
+        ("resend://abcd:user@example.com", "Apprise <user@example.com>"),
+        # A name was given
+        (
+            "resend://abcd:user@example.com?name=Jessica",
+            "Jessica <user@example.com>",
+        ),
+    ],
+)
+@mock.patch("requests.post")
+def test_plugin_resend_from_name(mock_post, url, sender):
+    """The application name is the sender when no name is given."""
+
+    # Prepare Mock
+    mock_post.return_value = requests.Response()
+    mock_post.return_value.status_code = requests.codes.ok
+
+    obj = Apprise.instantiate(url)
+    assert isinstance(obj, NotifyResend)
+
+    # Only a name that was given is written to our URL
+    assert ("name=" in obj.url()) is ("name=" in url)
+
+    # Check our URL as it was typed, then as it is written back
+    for entry in (obj, Apprise.instantiate(obj.url())):
+        assert bool(entry.notify(body="body")) is True
+        payload = loads(mock_post.call_args[1]["data"])
+        assert payload["from"] == sender
 
 
 def test_plugin_resend_invalid_recipients_kept():

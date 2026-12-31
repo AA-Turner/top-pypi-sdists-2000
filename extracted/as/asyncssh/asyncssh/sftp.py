@@ -24,6 +24,7 @@
 
 import asyncio
 from contextlib import aclosing
+from copy import copy
 import errno
 from fnmatch import fnmatchcase
 import inspect
@@ -110,7 +111,7 @@ from .logging import SSHLogger
 from .misc import BytesOrStr, Error, FilePath, MaybeAwait, OptExcInfo, Record
 from .misc import ConnectionLost
 from .misc import async_context_manager, get_symbol_names, hide_empty
-from .misc import make_sparse_file, plural
+from .misc import make_sparse_file, plural, truncate_file
 
 from .packet import Boolean, Byte, String, UInt16, UInt32, UInt64
 from .packet import PacketDecodeError, SSHPacket, SSHPacketLogger
@@ -197,6 +198,33 @@ _COPY_DATA_BLOCK_SIZE = 256*1024                    # 256 KiB
 # of stack space when a server returns endlessly nested directories
 _MAX_COPY_DIR_DEPTH = 128
 
+# Limit on nested directories and pattern components in glob matches, to
+# avoid running out of stack space
+_MAX_GLOB_DEPTH = 128
+
+# Limit on nested directories when removing a directory tree, to avoid
+# running forever when a server returns endlessly nested directories
+_MAX_RMTREE_DEPTH = 128
+
+# Limit on the length of paths to resolve, as the time needed to do this
+# grows with the square of the number of path components
+_MAX_RESOLVE_PATH_LEN = 32*1024                     # 32 KiB
+
+# Limit on symlinks to follow when resolving a path. No supported POSIX
+# system will open a path which follows more than this.
+_MAX_RESOLVE_LINKS = 40
+
+# Limits on the total length of the paths looked up when resolving a path
+# or when finding the symlinks to update when a directory is moved, to
+# bound the time these can take. A lookup which was already done costs less.
+_MAX_RESOLVE_COST = 8*1024*1024                     # 8 MiB
+_MAX_MOVE_RESOLVE_COST = 32*1024*1024               # 32 MiB
+_RESOLVE_CACHE_DISCOUNT = 16
+
+# Limit on components in paths to resolve on Windows, where the OS follows
+# the symlinks but may need to be called once for each component
+_MAX_WIN32_RESOLVE_COMPONENTS = 256
+
 _MAX_SFTP_REQUESTS = 128
 _MAX_READDIR_NAMES = 128
 _MAX_SPARSE_RANGES = 128
@@ -245,6 +273,11 @@ class _SupportsEncode(Protocol):
 class _SFTPGlobProtocol(Protocol):
     """Protocol for getting files to perform glob matching against"""
 
+    @property
+    def path_encoding(self) -> Optional[str]:
+        """Encoding of file names, or `None` to treat them as bytes"""
+        ...
+
     async def stat(self, path: bytes) -> 'SFTPAttrs':
         """Get attributes of a file"""
         ...
@@ -272,6 +305,14 @@ class SFTPFileProtocol(Protocol):
         """Return file ranges containing data"""
         ...
 
+    async def stat(self) -> 'SFTPAttrs':
+        """Get attributes of the local file"""
+        ...
+
+    async def truncate(self, size: int) -> None:
+        """Set the size of the local file"""
+        ...
+
     async def read(self, size: int, offset: int) -> bytes:
         """Read data from the local file"""
         ...
@@ -287,6 +328,11 @@ class SFTPFileProtocol(Protocol):
 
 class _SFTPFSProtocol(Protocol):
     """Protocol for accessing a filesystem via an SFTP server"""
+
+    @property
+    def path_encoding(self) -> Optional[str]:
+        """Encoding of file names, or `None` to treat them as bytes"""
+        ...
 
     @property
     def limits(self) -> 'SFTPLimits':
@@ -445,6 +491,15 @@ def _stat_mode_to_filetype(mode: int) -> int:
     return filetype
 
 
+def _read_until_eof(attrs: 'SFTPAttrs') -> bool:
+    """Return whether a file must be read until EOF to find its size"""
+
+    # Files such as those in /proc report no size. Devices and other
+    # special files are excluded here, since they may never reach EOF.
+    return not attrs.size and attrs.type in (FILEXFER_TYPE_REGULAR,
+                                             FILEXFER_TYPE_UNKNOWN)
+
+
 def _nsec_to_tuple(nsec: int) -> Tuple[int, int]:
     """Convert nanoseconds since epoch to seconds & remainder"""
 
@@ -527,10 +582,10 @@ def _lookup_uid(user: Optional[str]) -> Optional[int]:
 
     if user is not None:
         try:
-            if not _pwd_available: # pragma: no cover
+            if not _pwd_available:
                 raise KeyError(user)
 
-            uid = pwd.getpwnam(user).pw_uid
+            uid = pwd.getpwnam(user).pw_uid # type: ignore[attr-defined]
         except KeyError:
             try:
                 uid = int(user)
@@ -547,10 +602,10 @@ def _lookup_gid(group: Optional[str]) -> Optional[int]:
 
     if group is not None:
         try:
-            if not _pwd_available: # pragma: no cover
+            if not _pwd_available:
                 raise KeyError(group)
 
-            gid = grp.getgrnam(group).gr_gid
+            gid = grp.getgrnam(group).gr_gid # type: ignore[attr-defined]
         except KeyError:
             try:
                 gid = int(group)
@@ -567,10 +622,10 @@ def _lookup_user(uid: Optional[int]) -> str:
 
     if uid is not None:
         try:
-            if not _pwd_available: # pragma: no cover
+            if not _pwd_available:
                 raise KeyError(uid)
 
-            user = pwd.getpwuid(uid).pw_name
+            user = pwd.getpwuid(uid).pw_name # type: ignore[attr-defined]
         except KeyError:
             user = str(uid)
     else:
@@ -584,10 +639,10 @@ def _lookup_group(gid: Optional[int]) -> str:
 
     if gid is not None:
         try:
-            if not _pwd_available: # pragma: no cover
+            if not _pwd_available:
                 raise KeyError(gid)
 
-            group = grp.getgrgid(gid).gr_name
+            group = grp.getgrgid(gid).gr_name # type: ignore[attr-defined]
         except KeyError:
             group = str(gid)
     else:
@@ -657,8 +712,117 @@ def _from_local_path(path: _SFTPPath) -> bytes:
     return path
 
 
-def _local_realpath(path: _LocalPath) -> _LocalPath:
+def _check_resolve_path_len(path: Union[bytes, _LocalPath]) -> None:
+    """Confirm a path isn't too long to resolve"""
+
+    too_long = len(path) > _MAX_RESOLVE_PATH_LEN
+
+    if sys.platform == 'win32': # pragma: cover only win32
+        components = os.fsencode(path).replace(b'\\', b'/').count(b'/')
+        too_long = too_long or components > _MAX_WIN32_RESOLVE_COMPONENTS
+
+    if too_long:
+        raise OSError(errno.ENAMETOOLONG, os.strerror(errno.ENAMETOOLONG))
+
+
+class _PathResolver:
+    """Resolve symlinks in local POSIX paths
+
+       This is similar to os.path.realpath(), but it raises an error when
+       a path becomes longer than the OS allows as symlinks in it are
+       resolved. In that case, os.path.realpath() stops following links
+       without reporting an error. The OS can still follow these links
+       when it is given a shorter path to the same place, so the result
+       can't be trusted.
+
+       It also limits the work done, as the event loop is blocked while
+       paths are resolved. Lookups are remembered, so an instance can be
+       used to resolve multiple paths, but only while nothing is changing
+       the symlinks in them.
+
+    """
+
+    def __init__(self, max_cost: Optional[int] = None):
+        self._cost = _MAX_RESOLVE_COST if max_cost is None else max_cost
+        self._targets: Dict[bytes, Optional[bytes]] = {}
+
+    def _readlink(self, path: bytes) -> Optional[bytes]:
+        """Return the target of a symlink, or None if it isn't a symlink"""
+
+        cached = path in self._targets
+
+        self._cost -= len(path) // (_RESOLVE_CACHE_DISCOUNT if cached else 1)
+
+        if self._cost < 0:
+            raise OSError(errno.ELOOP, 'Too much work to resolve symlinks')
+
+        if not cached:
+            try:
+                self._targets[path] = os.readlink(path)
+            except OSError as exc:
+                if exc.errno == errno.ENAMETOOLONG:
+                    raise
+
+                # This component is missing or isn't a symlink
+                self._targets[path] = None
+
+        return self._targets[path]
+
+    def resolve(self, path: bytes) -> bytes:
+        """Return a path with all of the symlinks in it resolved"""
+
+        if not path.startswith(b'/'):
+            path = os.path.join(os.getcwdb(), path)
+
+        resolved = b'/'
+        remaining = path.split(b'/')[::-1]
+        links = 0
+
+        # Links being followed, and how much was left to do after each
+        active: List[Tuple[bytes, int]] = []
+
+        while remaining:
+            name = remaining.pop()
+
+            while active and len(remaining) < active[-1][1]:
+                active.pop()
+
+            if name in (b'', b'.'):
+                continue
+
+            if name == b'..':
+                resolved = os.path.dirname(resolved)
+                continue
+
+            newpath = os.path.join(resolved, name)
+            target = self._readlink(newpath)
+
+            # Like os.path.realpath(), don't follow a link leading to itself
+            if target is None or any(newpath == link for link, _ in active):
+                resolved = newpath
+                continue
+
+            links += 1
+
+            if links > _MAX_RESOLVE_LINKS:
+                raise OSError(errno.ELOOP, os.strerror(errno.ELOOP))
+
+            if target.startswith(b'/'):
+                resolved = b'/'
+
+            active.append((newpath, len(remaining)))
+            remaining.extend(target.split(b'/')[::-1])
+
+        return resolved
+
+
+def _local_realpath(path: _LocalPath,
+                    resolver: Optional[_PathResolver] = None) -> _LocalPath:
     """Return the canonical form of a local path for comparison
+
+       A resolver can be provided to share the work done when resolving
+       multiple paths. It is not used on Windows, where the OS resolves
+       the symlinks.
 
        On Windows, realpath() doesn't normalize the part of a path ahead
        of a missing component, such as the target of a dangling symlink,
@@ -668,9 +832,10 @@ def _local_realpath(path: _LocalPath) -> _LocalPath:
 
     """
 
-    path = os.path.realpath(path)
+    _check_resolve_path_len(path)
 
     if sys.platform == 'win32': # pragma: cover only win32
+        path = os.path.realpath(path)
         head = path
         tail: List[_LocalPath] = []
 
@@ -682,9 +847,10 @@ def _local_realpath(path: _LocalPath) -> _LocalPath:
 
             tail.append(name)
 
-        path = os.path.join(os.path.realpath(head), *reversed(tail))
-
-    return path
+        return os.path.join(os.path.realpath(head), *reversed(tail))
+    else:
+        result = (resolver or _PathResolver()).resolve(os.fsencode(path))
+        return result if isinstance(path, bytes) else os.fsdecode(result)
 
 
 def _check_local_containment(path: _LocalPath, dstroot: bytes,
@@ -697,6 +863,27 @@ def _check_local_containment(path: _LocalPath, dstroot: bytes,
         raise SFTPBadMessage(msg)
 
 
+def check_local_destination(dstpath: bytes, dstroot: bytes,
+                            depth: int) -> None:
+    """Confirm a local path about to be written is allowed by a download
+
+       A link at the top level of the download directory might have been
+       created by the server earlier, and could lead to files there which
+       weren't requested. So, it is only followed when the caller chose
+       that exact path, making it the root. Links below that can only
+       lead to other places within the directory which was requested.
+
+    """
+
+    if depth == 0 and dstpath != dstroot and \
+            posixpath.basename(dstpath) not in (b'', b'.') and \
+            os.path.islink(_to_local_path(dstpath)):
+        raise SFTPBadMessage('Destination path is a symlink')
+
+    _check_local_containment(_local_realpath(_to_local_path(dstpath)), dstroot,
+                             'Destination path is outside download directory')
+
+
 def _resolve_local_symlink(linkpath: bytes, target: bytes) -> _LocalPath:
     """Resolve the target of a symlink about to be created locally
 
@@ -707,6 +894,8 @@ def _resolve_local_symlink(linkpath: bytes, target: bytes) -> _LocalPath:
        this link resolves.
 
     """
+
+    _check_resolve_path_len(target)
 
     if sys.platform == 'win32': # pragma: cover only win32
         target = target.replace(b'\\', b'/')
@@ -722,7 +911,8 @@ def _resolve_local_symlink(linkpath: bytes, target: bytes) -> _LocalPath:
     if target.startswith(b'/'):
         raise SFTPBadMessage('Symlink target is an absolute path')
 
-    path = _local_realpath(os.path.dirname(_to_local_path(linkpath)))
+    resolver = _PathResolver()
+    path = _local_realpath(os.path.dirname(_to_local_path(linkpath)), resolver)
     exists = True
 
     for comp in target.split(b'/'):
@@ -740,7 +930,7 @@ def _resolve_local_symlink(linkpath: bytes, target: bytes) -> _LocalPath:
             # A dangling link is treated like a missing component, as
             # its target could later be created as a symlink
             if os.path.lexists(path):
-                path = _local_realpath(path)
+                path = _local_realpath(path, resolver)
 
             exists = os.path.lexists(path)
 
@@ -751,16 +941,61 @@ def _to_local_path(path: bytes) -> _LocalPath:
     """Convert SFTP path to local path"""
 
     if sys.platform == 'win32': # pragma: cover only win32
-        path = os.fsdecode(path)
+        local_path = os.fsdecode(path)
 
-        if path[:1] == '/' and path[2:3] == ':':
-            path = path[1:]
+        if local_path[:1] == '/' and local_path[2:3] == ':':
+            local_path = local_path[1:]
 
-        path = path.replace('/', '\\')
+        return local_path.replace('/', '\\')
     else:
-        path = os.fsencode(path)
+        return os.fsencode(path)
 
-    return path
+
+def _check_not_pipe(attrs: os.stat_result) -> None:
+    """Report an error if file attributes are for a named pipe"""
+
+    if stat.S_ISFIFO(attrs.st_mode):
+        raise SFTPFailure('Opening named pipes is not supported')
+
+
+def _open_file(path: Union[bytes, str], flags: int,
+               perms: int = 0o666) -> int:
+    """Open a local file, reporting an error if it is a named pipe
+
+       Opening or reading a named pipe can block forever, which would
+       stop everything else running on the event loop.
+
+       Reads on some special files can also block, waiting for more data.
+       To avoid this, files opened only for reading are left in
+       non-blocking mode. This has no effect on normal files.
+
+    """
+
+    if sys.platform == 'win32': # pragma: cover only win32
+        return os.open(path, flags, perms)
+    else:
+        # Avoid opening a pipe when possible, as that can disturb
+        # a process which is waiting for something to open it
+        try:
+            attrs = os.stat(path)
+        except OSError:
+            pass
+        else:
+            _check_not_pipe(attrs)
+
+        # The path could have been replaced by a pipe since the check above
+        fd = os.open(path, flags | os.O_NONBLOCK, perms)
+
+        try:
+            _check_not_pipe(os.fstat(fd))
+
+            if flags & os.O_ACCMODE != os.O_RDONLY:
+                os.set_blocking(fd, True)
+        except BaseException:
+            os.close(fd)
+            raise
+
+        return fd
 
 
 def _setstat(path: Union[int, _SFTPPath], attrs: 'SFTPAttrs', *,
@@ -771,7 +1006,7 @@ def _setstat(path: Union[int, _SFTPPath], attrs: 'SFTPAttrs', *,
 
     if attrs.size is not None:
         if follow_symlinks:
-            os.truncate(path, attrs.size)
+            truncate_file(path, attrs.size)
         else:
             errors.append('size')
 
@@ -796,7 +1031,8 @@ def _setstat(path: Union[int, _SFTPPath], attrs: 'SFTPAttrs', *,
 
     if uid is not None and gid is not None:
         try:
-            os.chown(path, uid, gid, follow_symlinks=follow_symlinks)
+            os.chown( # type: ignore[attr-defined]
+                path, uid, gid, follow_symlinks=follow_symlinks)
         except (AttributeError, NotImplementedError):
             errors.append('uid/gid')
 
@@ -857,12 +1093,16 @@ elif hasattr(os, 'SEEK_DATA'):
 
         try:
             while end < limit:
-                start = file_obj.seek(end, os.SEEK_DATA)
+                start = file_obj.seek(
+                    end, os.SEEK_DATA) # type: ignore[attr-defined]
 
                 if start >= limit:
                     break
 
-                end = min(file_obj.seek(start, os.SEEK_HOLE), limit)
+                end = file_obj.seek(
+                    start, os.SEEK_HOLE) # type: ignore[attr-defined]
+
+                end = min(end, limit)
                 yield start, end - start
         except OSError as exc: # pragma: no cover
             if exc.errno != errno.ENXIO:
@@ -1014,7 +1254,7 @@ class _SFTPFileWriter(_SFTPParallelIO[int]):
                                   self._data[pos:pos+size])
         return size, size
 
-    async def run(self):
+    async def run(self) -> None:
         """Perform parallel writes"""
 
         async with aclosing(self.iter()) as results:
@@ -1027,15 +1267,22 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
        This class performs an SFTP file copy, initiating multiple
        read and write requests to copy chunks of the file in parallel.
 
+       Files which don't report their size are copied sequentially until
+       EOF. This is only done with a remote copy when that's required,
+       as some servers end a remote copy on the first short read.
+
     """
 
     def __init__(self, block_size: int, max_requests: int, total_bytes: int,
                  sparse: bool, srcfs: _SFTPFSProtocol, dstfs: _SFTPFSProtocol,
                  srcpath: bytes, dstpath: bytes,
-                 progress_handler: SFTPProgressHandler):
+                 progress_handler: SFTPProgressHandler, until_eof: bool,
+                 remote_only: bool):
         super().__init__(block_size, max_requests, 0, 0)
 
         self._sparse = sparse
+        self._until_eof = until_eof
+        self._remote_only = remote_only
 
         self._srcfs = srcfs
         self._dstfs = dstfs
@@ -1057,10 +1304,50 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
         assert self._dst is not None
 
         data = await self._src.read(size, offset)
-        await self._dst.write(data, offset)
+
+        if data:
+            await self._dst.write(data, offset)
+
         datalen = len(data)
 
         return datalen, datalen
+
+    async def _copy_until_eof(self) -> None:
+        """Copy a file which doesn't report its size"""
+
+        assert self._dst is not None
+
+        if self._remote_only:
+            # A length of 0 requests that data be copied until EOF
+            await cast(SFTPClient, self._srcfs).remote_copy(
+                cast(SFTPClientFile, self._src),
+                cast(SFTPClientFile, self._dst), 0, 0, 0)
+
+            if self._progress_handler:
+                # The server doesn't return the number of bytes copied, and
+                # failing to get it isn't an error once the copy is done
+                try:
+                    attrs = await self._dst.stat()
+                    self._bytes_copied = attrs.size or 0
+                except SFTPError:
+                    pass
+
+                self._progress_handler(self._srcpath, self._dstpath,
+                                       self._bytes_copied, 0)
+
+            return
+
+        datalen = -1
+
+        while datalen:
+            _, datalen = await self.run_task(self._bytes_copied,
+                                             self._block_size)
+            self._bytes_copied += datalen
+
+            # Report an empty file once, as is done when the size is known
+            if self._progress_handler and (datalen or not self._bytes_copied):
+                self._progress_handler(self._srcpath, self._dstpath,
+                                       self._bytes_copied, 0)
 
     async def run(self) -> None:
         """Perform parallel file copy"""
@@ -1077,6 +1364,10 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
             self._dst = await self._dstfs.open(self._dstpath, 'wb',
                                                block_size=0)
 
+            if self._until_eof:
+                await self._copy_until_eof()
+                return
+
             if self._progress_handler and self._total_bytes == 0:
                 self._progress_handler(self._srcpath, self._dstpath, 0, 0)
                 return
@@ -1085,6 +1376,8 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
                 ranges = self._src.request_ranges(0, self._total_bytes)
             else:
                 ranges = _request_nonsparse_range(0, self._total_bytes)
+
+            data_end = 0
 
             if self._srcfs == self._dstfs and \
                     isinstance(self._srcfs, SFTPClient) and \
@@ -1095,6 +1388,7 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
                         cast(SFTPClientFile, self._dst),
                         offset, length, offset)
 
+                    data_end = offset + length
                     self._bytes_copied += length
 
                     if self._progress_handler:
@@ -1103,6 +1397,8 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
                                                self._total_bytes)
             else:
                 async for self._offset, self._bytes_left in ranges:
+                    data_end = self._offset + self._bytes_left
+
                     async with aclosing(self.iter()) as results:
                         async for _, datalen in results:
                             self._bytes_copied += datalen
@@ -1120,6 +1416,20 @@ class _SFTPFileCopier(_SFTPParallelIO[int]):
                     setattr(exc, 'offset', self._bytes_copied)
 
                     raise exc
+
+            if self._sparse and data_end < self._total_bytes:
+                # Extend the file over a trailing hole, unless the source
+                # was truncated after its size was read
+                attrs = await self._src.stat()
+                end = min(attrs.size or 0, self._total_bytes)
+
+                if data_end < end:
+                    try:
+                        await self._dst.truncate(end)
+                    except (OSError, SFTPError):
+                        # Not all servers allow a file to be extended this
+                        # way, so fall back to writing the last byte
+                        await self._dst.write(b'\0', end - 1)
         finally:
             if self._src: # pragma: no branch
                 await self._src.close()
@@ -2214,7 +2524,8 @@ class SFTPAttrs(Record):
         if sys.platform == 'win32': # pragma: cover only win32
             crtime, crtime_ns = ctime, ctime_ns
         elif hasattr(result, 'st_birthtime'): # pragma: no cover
-            crtime, crtime_ns = _float_sec_to_tuple(result.st_birthtime)
+            crtime, crtime_ns = _float_sec_to_tuple(
+                result.st_birthtime) # type: ignore[attr-defined]
         else: # pragma: no cover
             crtime, crtime_ns = mtime, mtime_ns
 
@@ -2546,8 +2857,21 @@ class SFTPGlob:
 
         self._scandir_cache[path] = entries
 
+    def _match_name(self, name: bytes, pattern: bytes) -> bool:
+        """Return if a file name matches a pattern"""
+
+        encoding = self._fs.path_encoding
+
+        # Match on characters rather than bytes when the encoding is known,
+        # so '?' and character classes work on multi-byte characters
+        if encoding:
+            return fnmatchcase(name.decode(encoding, 'surrogateescape'),
+                               pattern.decode(encoding, 'surrogateescape'))
+        else:
+            return fnmatchcase(name, pattern)
+
     async def _match_exact(self, path: bytes, pattern: Sequence[bytes],
-                           patlist: _SFTPPatList) -> None:
+                           patlist: _SFTPPatList, depth: int) -> None:
         """Match on an exact portion of a path"""
 
         newpath = posixpath.join(path, *pattern)
@@ -2560,19 +2884,20 @@ class SFTPGlob:
 
         if newpatlist:
             if attrs.type == FILEXFER_TYPE_DIRECTORY:
-                await self._match(newpath, attrs, newpatlist)
+                await self._match(newpath, attrs, newpatlist, depth + 1)
         else:
             self._report_match(newpath, attrs)
 
     async def _match_pattern(self, path: bytes, attrs: SFTPAttrs,
-                             pattern: bytes, patlist: _SFTPPatList) -> None:
+                             pattern: bytes, patlist: _SFTPPatList,
+                             depth: int) -> None:
         """Match on a pattern portion of a path"""
 
         newpatlist = patlist[1:]
 
         if pattern == b'**':
             if newpatlist:
-                await self._match(path, attrs, newpatlist)
+                await self._match(path, attrs, newpatlist, depth + 1)
             else:
                 self._report_match(path, attrs)
 
@@ -2585,28 +2910,34 @@ class SFTPGlob:
             if b'/' in filename or b'\\' in filename:
                 raise SFTPBadMessage('Invalid filename')
 
-            if not pattern or fnmatchcase(filename, pattern):
+            if not pattern or self._match_name(filename, pattern):
                 newpath = posixpath.join(path, filename)
                 attrs = entry.attrs
 
                 if pattern == b'**' and attrs.type == FILEXFER_TYPE_DIRECTORY:
-                    await self._match(newpath, attrs, patlist)
+                    await self._match(newpath, attrs, patlist, depth + 1)
                 elif newpatlist:
                     if attrs.type == FILEXFER_TYPE_DIRECTORY:
-                        await self._match(newpath, attrs, newpatlist)
+                        await self._match(newpath, attrs, newpatlist,
+                                          depth + 1)
                 else:
                     self._report_match(newpath, attrs)
 
     async def _match(self, path: bytes, attrs: SFTPAttrs,
-                     patlist: _SFTPPatList) -> None:
+                     patlist: _SFTPPatList, depth: int = 0) -> None:
         """Recursively match against a glob pattern"""
+
+        if depth > _MAX_GLOB_DEPTH:
+            raise SFTPFailure((path or b'.').decode('utf-8',
+                                                    'backslashreplace') +
+                              ' exceeds maximum glob depth')
 
         pattern = patlist[0]
 
         if isinstance(pattern, list):
-            await self._match_exact(path, pattern, patlist)
+            await self._match_exact(path, pattern, patlist, depth)
         else:
-            await self._match_pattern(path, attrs, pattern, patlist)
+            await self._match_pattern(path, attrs, pattern, patlist, depth)
 
     async def match(self, pattern: bytes,
                     error_handler: SFTPErrorHandler = None,
@@ -2811,7 +3142,7 @@ class SFTPHandler(SSHPacketLogger):
         """Receive and process SFTP packets"""
 
         try:
-            while self._reader: # pragma: no branch
+            while self._reader:
                 packet = await self.recv_packet()
 
                 pkttype = packet.get_byte()
@@ -3545,7 +3876,7 @@ class SFTPClientFile:
 
     def __init__(self, handler: SFTPClientHandler, handle: bytes,
                  appending: bool, encoding: Optional[str], errors: str,
-                 block_size: int, max_requests: int):
+                 block_size: Optional[int], max_requests: int):
         self._handler = handler
         self._handle: Optional[bytes] = handle
         self._appending = appending
@@ -3594,6 +3925,24 @@ class SFTPClientFile:
 
         attrs = await self.stat()
         return attrs.size or 0
+
+    async def _iter_until_eof(self, offset: int) -> \
+            AsyncIterator[Tuple[int, bytes]]:
+        """Sequentially read a file which doesn't report its size"""
+
+        size = self.read_len or self._handler.limits.max_read_len
+
+        try:
+            while True:
+                data, _ = await self._handler.read(self.handle, offset, size)
+
+                if not data:
+                    break
+
+                yield offset, data
+                offset += len(data)
+        except SFTPEOFError:
+            pass
 
     async def request_ranges(self, offset: int, length: int) -> \
             AsyncIterator[Tuple[int, int]]:
@@ -3672,11 +4021,21 @@ class SFTPClientFile:
         data = b''
 
         if offset is not None:
+            until_eof = False
+
             if size is None or size < 0:
-                size = max((await self._end()) - offset, 0)
+                attrs = await self.stat()
+                until_eof = _read_until_eof(attrs)
+                size = max((attrs.size or 0) - offset, 0)
 
             try:
-                if self.read_len and size:
+                if until_eof:
+                    data = b''.join([block async for _, block in
+                                     self._iter_until_eof(offset)])
+
+                    if not data:
+                        raise SFTPEOFError
+                elif self.read_len and size:
                     data = await _SFTPFileReader(
                         self.read_len, self._max_requests, self._handler,
                         self._handle, offset, size).run()
@@ -3744,12 +4103,17 @@ class SFTPClientFile:
 
         if offset is not None:
             if size is None or size < 0:
-                size = max((await self._end()) - offset, 0)
+                attrs = await self.stat()
+
+                if _read_until_eof(attrs):
+                    return self._iter_until_eof(offset)
+
+                size = max((attrs.size or 0) - offset, 0)
         else:
             offset = 0
             size = 0
 
-        return _SFTPFileReader(self.read_len, self._max_requests,
+        return _SFTPFileReader(self.read_len or size, self._max_requests,
                                self._handler, self._handle, offset,
                                size).iter()
 
@@ -4104,6 +4468,12 @@ class SFTPClient:
         return self._handler.limits
 
     @property
+    def path_encoding(self) -> Optional[str]:
+        """Path encoding associated with this SFTP session"""
+
+        return self._path_encoding
+
+    @property
     def supports_remote_copy(self) -> bool:
         """Return whether or not SFTP remote copy is supported"""
 
@@ -4231,12 +4601,14 @@ class SFTPClient:
                                  srcpath, dstpath)
 
                 if isinstance(dstfs, LocalFS):
-                    _check_local_containment(
-                        _local_realpath(_to_local_path(dstpath)), dstroot,
-                        'Destination path is outside download directory')
+                    check_local_destination(dstpath, dstroot, depth)
 
                 if not await dstfs.isdir(dstpath):
                     await dstfs.mkdir(dstpath)
+
+                # Keep everything in a requested directory inside of it
+                if depth == 0:
+                    dstroot = dstpath
 
                 async for srcname in srcfs.scandir(srcpath):
                     filename = cast(bytes, srcname.filename)
@@ -4269,8 +4641,9 @@ class SFTPClient:
             elif filetype == FILEXFER_TYPE_SYMLINK:
                 targetpath = await srcfs.readlink(srcpath)
 
-                # For local downloads, a symlink created inside the download
-                # tree must not point outside that tree, rooted at dstroot.
+                # For local downloads, a symlink created inside a requested
+                # directory must not point outside that directory. Other
+                # symlinks must not point outside the download directory.
 
                 if isinstance(dstfs, LocalFS):
                     _check_local_containment(
@@ -4288,14 +4661,14 @@ class SFTPClient:
                     raise SFTPOpUnsupported('Remote copy not supported')
 
                 if isinstance(dstfs, LocalFS):
-                    _check_local_containment(
-                        _local_realpath(_to_local_path(dstpath)), dstroot,
-                        'Destination path is outside download directory')
+                    check_local_destination(dstpath, dstroot, depth)
 
                 await _SFTPFileCopier(block_size, max_requests,
                                       srcattrs.size or 0, sparse,
                                       srcfs, dstfs, srcpath, dstpath,
-                                      progress_handler).run()
+                                      progress_handler,
+                                      _read_until_eof(srcattrs),
+                                      remote_only).run()
 
             if preserve:
                 attrs = await srcfs.stat(srcpath,
@@ -4452,10 +4825,19 @@ class SFTPClient:
            on the remote system will have the contents of their target
            downloaded rather than creating a local symbolic link. When
            using this option during a recursive download, one needs to
-           watch out for links that result in loops. This option does
-           not allow names chosen by the server to be written through
-           existing local symbolic links which lead outside of the
-           download directory.
+           watch out for links that result in loops.
+
+           When symbolic links are copied, links inside a directory being
+           downloaded must not lead outside of that directory, and other
+           links must not lead outside of the download directory.
+
+           Existing local symbolic links inside a directory being
+           downloaded are not followed if they lead outside of that
+           directory. An existing local symbolic link with the same name
+           as one of the files or directories being downloaded is only
+           followed if it is given as the full local path of a file, or
+           if follow_symlinks is set and the remote path was requested
+           by name, rather than by matching a wildcard pattern.
 
            The block_size argument specifies the size of read and write
            requests issued when downloading the files, defaulting to
@@ -4471,9 +4853,10 @@ class SFTPClient:
            each block of a file is successfully downloaded. The arguments
            passed to this handler will be the source path, destination
            path, bytes downloaded so far, and total bytes in the file
-           being downloaded. If multiple source paths are provided or
-           recurse is set to `True`, the progress_handler will be
-           called consecutively on each file being downloaded.
+           being downloaded, or 0 if the size of the file isn't known. If
+           multiple source paths are provided or recurse is set to
+           `True`, the progress_handler will be called consecutively
+           on each file being downloaded.
 
            If error_handler is specified and an error occurs during
            the download, this handler will be called with the exception
@@ -4582,9 +4965,10 @@ class SFTPClient:
            each block of a file is successfully uploaded. The arguments
            passed to this handler will be the source path, destination
            path, bytes uploaded so far, and total bytes in the file
-           being uploaded. If multiple source paths are provided or
-           recurse is set to `True`, the progress_handler will be
-           called consecutively on each file being uploaded.
+           being uploaded, or 0 if the size of the file isn't known. If
+           multiple source paths are provided or recurse is set to
+           `True`, the progress_handler will be called consecutively
+           on each file being uploaded.
 
            If error_handler is specified and an error occurs during
            the upload, this handler will be called with the exception
@@ -4694,9 +5078,13 @@ class SFTPClient:
            each block of a file is successfully copied. The arguments
            passed to this handler will be the source path, destination
            path, bytes copied so far, and total bytes in the file
-           being copied. If multiple source paths are provided or
-           recurse is set to `True`, the progress_handler will be
-           called consecutively on each file being copied.
+           being copied, or 0 if the size of the file isn't known. If
+           multiple source paths are provided or recurse is set to
+           `True`, the progress_handler will be called consecutively
+           on each file being copied. When remote_only is `True` and the
+           size of a file isn't known, it will only be called once that
+           file has been copied, with 0 as the number of bytes copied if
+           the server doesn't provide that.
 
            If error_handler is specified and an error occurs during
            the copy, this handler will be called with the exception
@@ -4903,6 +5291,10 @@ class SFTPClient:
            that point in the pattern, and a trailing slash can be
            used to request that only directories get returned.
 
+           Matching is limited to a depth of 128, counting both the
+           directories searched and the components in the pattern. An
+           error is reported if this is exceeded.
+
            If error_handler is specified and an error occurs during
            the match, this handler will be called with the exception
            instead of it being raised. This is intended to primarily be
@@ -5045,7 +5437,8 @@ class SFTPClient:
                      onerror: _SFTPOnErrorHandler = None) -> None:
         """Recursively delete a directory tree
 
-           This method removes all the files in a directory tree.
+           This method removes all the files in a directory tree, up
+           to a limit of 128 levels of directories.
 
            If ignore_errors is set, errors are ignored. Otherwise,
            if onerror is set, it will be called with arguments of
@@ -5080,7 +5473,7 @@ class SFTPClient:
             except SFTPError:
                 onerror(self.unlink, path, sys.exc_info())
 
-        async def _rmtree(path: bytes) -> None:
+        async def _rmtree(path: bytes, depth: int = 0) -> None:
             """Internal helper for rmtree recursion"""
 
             assert onerror is not None
@@ -5088,6 +5481,11 @@ class SFTPClient:
             tasks = []
 
             try:
+                if depth >= _MAX_RMTREE_DEPTH:
+                    raise SFTPFailure(
+                        path.decode('utf-8', 'backslashreplace') +
+                        ' exceeds maximum directory depth')
+
                 async with sem:
                     async for entry in self.scandir(path):
                         filename = cast(bytes, entry.filename)
@@ -5101,7 +5499,7 @@ class SFTPClient:
                         filename = posixpath.join(path, filename)
 
                         if entry.attrs.type == FILEXFER_TYPE_DIRECTORY:
-                            task = _rmtree(filename)
+                            task = _rmtree(filename, depth + 1)
                         else:
                             task = _unlink(filename)
 
@@ -5150,7 +5548,7 @@ class SFTPClient:
                    pflags_or_mode: Union[int, str] = FXF_READ,
                    attrs: SFTPAttrs = SFTPAttrs(),
                    encoding: Optional[str] = 'utf-8', errors: str = 'strict',
-                   block_size: int = -1,
+                   block_size: Optional[int] = -1,
                    max_requests: int = -1) -> SFTPClientFile:
         """Open a remote file
 
@@ -5284,7 +5682,7 @@ class SFTPClient:
                      flags: int = FXF_OPEN_EXISTING,
                      attrs: SFTPAttrs = SFTPAttrs(),
                      encoding: Optional[str] = 'utf-8', errors: str = 'strict',
-                     block_size: int = -1,
+                     block_size: Optional[int] = -1,
                      max_requests: int = -1) -> SFTPClientFile:
         """Open a remote file using SFTP v5/v6 flags
 
@@ -5373,7 +5771,8 @@ class SFTPClient:
                                    flags & FXF_APPEND_DATA),
                               encoding, errors, block_size, max_requests)
 
-    async def stat(self, path: _SFTPPath, flags = FILEXFER_ATTR_DEFINED_V4, *,
+    async def stat(self, path: _SFTPPath,
+                   flags: int = FILEXFER_ATTR_DEFINED_V4, *,
                    follow_symlinks: bool = True) -> SFTPAttrs:
         """Get attributes of a remote file, directory, or symlink
 
@@ -5403,7 +5802,7 @@ class SFTPClient:
                                         follow_symlinks=follow_symlinks)
 
     async def lstat(self, path: _SFTPPath,
-                    flags = FILEXFER_ATTR_DEFINED_V4) -> SFTPAttrs:
+                    flags: int = FILEXFER_ATTR_DEFINED_V4) -> SFTPAttrs:
         """Get attributes of a remote file, directory, or symlink
 
            This method queries the attributes of a remote file,
@@ -6483,7 +6882,7 @@ class SFTPServerHandler(SFTPHandler):
                 code = FX_FAILURE
 
             response = SFTPError(code, reason).encode(self._version)
-        except Exception as exc: # pragma: no cover
+        except Exception as exc:
             return_type = FXP_STATUS
             reason = f'Uncaught exception: {exc}'
 
@@ -6844,6 +7243,7 @@ class SFTPServerHandler(SFTPHandler):
 
         for cpath in compose_paths:
             path = posixpath.join(path, cpath)
+            _check_resolve_path_len(path)
 
         result = self._server.realpath(path)
 
@@ -6992,7 +7392,7 @@ class SFTPServerHandler(SFTPHandler):
         if file_obj:
             result = self._server.lock(file_obj, offset, length, flags)
 
-            if inspect.isawaitable(result): # pragma: no branch
+            if inspect.isawaitable(result):
                 await result
         else:
             raise SFTPInvalidHandle('Invalid file handle')
@@ -7013,7 +7413,7 @@ class SFTPServerHandler(SFTPHandler):
         if file_obj:
             result = self._server.unlock(file_obj, offset, length)
 
-            if inspect.isawaitable(result): # pragma: no branch
+            if inspect.isawaitable(result):
                 await result
         else:
             raise SFTPInvalidHandle('Invalid file handle')
@@ -7197,12 +7597,20 @@ class SFTPServerHandler(SFTPHandler):
                 else:
                     size = min(read_from_length, _COPY_DATA_BLOCK_SIZE)
 
-                data = self._server.read(src, read_from_offset, size)
+                try:
+                    data = self._server.read(src, read_from_offset, size)
 
-                if inspect.isawaitable(data):
-                    data = await data
+                    if inspect.isawaitable(data):
+                        data = await data
+                except SFTPEOFError:
+                    break
 
-                data: bytes
+                data = cast(bytes, data)
+
+                # A read can return less than was requested before the end
+                # of the file, so only stop when no data is returned
+                if not data:
+                    break
 
                 result = self._server.write(dst, write_to_offset, data)
 
@@ -7212,14 +7620,11 @@ class SFTPServerHandler(SFTPHandler):
                 # Let other sessions run between blocks
                 await asyncio.sleep(0)
 
-                if len(data) < size:
-                    break
-
-                read_from_offset += size
-                write_to_offset += size
+                read_from_offset += len(data)
+                write_to_offset += len(data)
 
                 if not read_to_end:
-                    read_from_length -= size
+                    read_from_length -= len(data)
         else:
             raise SFTPInvalidHandle('Invalid file handle')
 
@@ -7516,6 +7921,14 @@ class SFTPServer:
 
         """
 
+        if sys.platform == 'win32': # pragma: cover only win32
+            # Convert separators as map_path() does, so the directory
+            # a link is resolved from is the one it is created in
+            newpath = newpath.replace(b'\\', b'/')
+
+            if oldpath is not None:
+                oldpath = oldpath.replace(b'\\', b'/')
+
         if oldpath is None:
             # On Windows, a drive letter in a relative target ends up as
             # a component in the middle of the joined path, which relpath()
@@ -7637,7 +8050,8 @@ class SFTPServer:
 
     def _contain_dir_symlinks(self, local_oldpath: _LocalPath,
                               local_newpath: _LocalPath) -> \
-            List[Tuple[_LocalPath, _LocalPath, _LocalPath]]:
+            Tuple[_LocalPath, _LocalPath,
+                  List[Tuple[_LocalPath, _LocalPath, _LocalPath]]]:
         """Return updates to symlinks in a directory about to be moved
 
            Each symlink in the directory's subtree gets a new target
@@ -7647,22 +8061,33 @@ class SFTPServer:
            as relative targets then still resolve to the same place.
 
            An error is raised before anything is changed if a target
-           is outside the chroot or a link can't be read or updated.
-           Otherwise, a list of (new link path, old target, new target)
-           tuples is returned for the links which need to change.
+           is outside the chroot, a link can't be read or updated, or
+           too much work is needed to resolve the links. This must not
+           yield to the event loop, as links added by other sessions
+           while it is running could be missed.
+
+           Otherwise, the resolved old and new paths of the directory
+           are returned, followed by a list of (link path, old target,
+           new target) tuples for the links which need to change, where
+           the link path is what follows the path of the directory. The
+           resolved paths must be used to move the directory, as the
+           original ones could go through a link inside of it, and
+           would no longer be valid after it is moved.
 
         """
 
         def _raise(exc: OSError) -> None:
             raise exc
 
-        old_root = _local_realpath(local_oldpath)
-        new_parent = _local_realpath(os.path.dirname(local_newpath))
-
-        if new_parent == os.path.dirname(old_root):
-            return []
+        resolver = _PathResolver(_MAX_MOVE_RESOLVE_COST)
+        old_root = _local_realpath(local_oldpath, resolver)
+        new_parent = _local_realpath(os.path.dirname(local_newpath), resolver)
 
         new_root = os.path.join(new_parent, os.path.basename(local_newpath))
+
+        if new_parent == os.path.dirname(old_root):
+            return old_root, new_root, []
+
         updates: List[Tuple[_LocalPath, _LocalPath, _LocalPath]] = []
 
         for dirpath, dirnames, filenames in os.walk(old_root, onerror=_raise):
@@ -7677,7 +8102,8 @@ class SFTPServer:
                     continue
 
                 old_target = self._read_local_symlink(path)
-                abs_target = _local_realpath(os.path.join(dirpath, old_target))
+                abs_target = _local_realpath(
+                    os.path.join(dirpath, old_target), resolver)
 
                 if abs_target == old_root or \
                         abs_target.startswith(old_root + _LocalSep):
@@ -7696,10 +8122,10 @@ class SFTPServer:
                     if not os.access(dirpath, os.W_OK | os.X_OK):
                         raise SFTPPermissionDenied('Permission denied')
 
-                    updates.append((os.path.join(new_dirpath, name),
+                    updates.append((path[len(old_root):],
                                     old_target, new_target))
 
-        return updates
+        return old_root, new_root, updates
 
     def _update_symlink(self, target: _LocalPath,
                         local_path: _LocalPath) -> None:
@@ -7727,6 +8153,24 @@ class SFTPServer:
 
         self._replace_symlink(target, local_path)
 
+    def _update_or_remove_symlink(self, target: _LocalPath,
+                                  local_path: _LocalPath) -> None:
+        """Update a local symlink, removing it if that isn't possible
+
+           This is used when leaving the existing target in place could
+           result in a link which points outside the chroot.
+
+        """
+
+        try:
+            self._update_symlink(target, local_path)
+        except OSError:
+            try:
+                os.remove(local_path)
+            except OSError as exc:
+                self.logger.warning('Unable to remove symlink after failed '
+                                    'rename: %s', exc)
+
     def _move_local_path(self, local_oldpath: _LocalPath,
                          local_newpath: _LocalPath, replace: bool) -> None:
         """Move a local path, keeping symlinks in it within the chroot"""
@@ -7737,25 +8181,35 @@ class SFTPServer:
             rename(local_oldpath, local_newpath)
             return
 
-        updates = self._contain_dir_symlinks(local_oldpath, local_newpath)
+        old_root, new_root, updates = \
+            self._contain_dir_symlinks(local_oldpath, local_newpath)
 
-        rename(local_oldpath, local_newpath)
+        rename(old_root, new_root)
 
-        done: List[Tuple[_LocalPath, _LocalPath, _LocalPath]] = []
+        done = 0
 
         try:
-            for update in updates:
-                path, _, new_target = update
-                self._update_symlink(new_target, path)
-                done.append(update)
+            for path, _, new_target in updates:
+                self._update_symlink(new_target, new_root + path)
+                done += 1
         except OSError:
-            # Put back any links already updated and move the directory
-            # back to where it was, so no link is left pointing outside
-            # the chroot
-            for path, old_target, _ in reversed(done):
-                self._update_symlink(old_target, path)
+            # Move the directory back to where it was and put back any
+            # links already updated. If it can't be moved back, try to
+            # finish updating the links in its new location instead.
+            try:
+                os.rename(new_root, old_root)
+            except OSError:
+                root = new_root
+                links = [(path, new_target)
+                         for path, _, new_target in updates[done:]]
+            else:
+                root = old_root
+                links = [(path, old_target)
+                         for path, old_target, _ in updates[:done]]
 
-            os.rename(local_newpath, local_oldpath)
+            for path, target in links:
+                self._update_or_remove_symlink(target, root + path)
+
             raise
 
     def format_user(self, uid: Optional[int]) -> str:
@@ -7993,7 +8447,7 @@ class SFTPServer:
         perms = 0o666 if attrs.permissions is None else attrs.permissions
 
         file_obj = open(_to_local_path(self.map_path(path)), mode, buffering=0,
-                        opener=lambda path, _: os.open(path, flags, perms))
+                        opener=lambda path, _: _open_file(path, flags, perms))
 
         if mode[0] in 'wx':
             make_sparse_file(file_obj)
@@ -8094,7 +8548,8 @@ class SFTPServer:
         perms = 0o666 if attrs.permissions is None else attrs.permissions
 
         file_obj = open(_to_local_path(self.map_path(path)), mode, buffering=0,
-                        opener=lambda path, _: os.open(path, open_flags, perms))
+                        opener=lambda path, _: _open_file(path, open_flags,
+                                                          perms))
 
         if mode[0] in 'wx':
             make_sparse_file(file_obj)
@@ -8138,7 +8593,9 @@ class SFTPServer:
 
         file_obj = cast(_SFTPFileObj, file_obj)
         file_obj.seek(offset)
-        return file_obj.read(size)
+
+        # Non-blocking reads return None when no data is available
+        return file_obj.read(size) or b''
 
     def write(self, file_obj: object, offset: int, data: bytes) -> \
             MaybeAwait[int]:
@@ -8268,6 +8725,14 @@ class SFTPServer:
         file_obj.flush()
 
         if sys.platform == 'win32': # pragma: cover only win32
+            # Set the size using the open file, but other attributes can
+            # only be set by name
+            if attrs.size is not None:
+                truncate_file(file_obj.fileno(), attrs.size)
+
+                attrs = copy(attrs)
+                attrs.size = None
+
             _setstat(file_obj.name, attrs)
         else:
             _setstat(file_obj.fileno(), attrs)
@@ -8317,11 +8782,7 @@ class SFTPServer:
 
             with os.scandir(_to_local_path(self.map_path(path))) as entries:
                 for entry in entries:
-                    filename = entry.name
-
-                    if sys.platform == 'win32': # pragma: cover only win32
-                        filename = os.fsencode(filename)
-
+                    filename = os.fsencode(entry.name)
                     attrs = SFTPAttrs.from_local(
                         entry.stat(follow_symlinks=False))
 
@@ -8573,7 +9034,8 @@ class SFTPServer:
         """
 
         try:
-            return os.statvfs(_to_local_path(self.map_path(path)))
+            return os.statvfs( # type: ignore[attr-defined]
+                _to_local_path(self.map_path(path)))
         except AttributeError: # pragma: no cover
             raise SFTPOpUnsupported('statvfs not supported') from None
 
@@ -8594,7 +9056,7 @@ class SFTPServer:
         file_obj = cast(_SFTPFileObj, file_obj)
 
         try:
-            return os.statvfs(file_obj.fileno())
+            return os.statvfs(file_obj.fileno()) # type: ignore[attr-defined]
         except AttributeError: # pragma: no cover
             raise SFTPOpUnsupported('fstatvfs not supported') from None
 
@@ -8644,11 +9106,24 @@ class LocalFile:
 
         return _request_ranges(self._file, offset, length)
 
+    async def stat(self) -> SFTPAttrs:
+        """Get attributes of the local file"""
+
+        return SFTPAttrs.from_local(os.fstat(self._file.fileno()))
+
+    async def truncate(self, size: int) -> None:
+        """Set the size of the local file"""
+
+        self._file.flush()
+        truncate_file(self._file.fileno(), size)
+
     async def read(self, size: int, offset: int) -> bytes:
         """Read data from the local file"""
 
         self._file.seek(offset)
-        return self._file.read(size)
+
+        # Non-blocking reads return None when no data is available
+        return self._file.read(size) or b''
 
     async def write(self, data: bytes, offset: int) -> int:
         """Write data to the local file"""
@@ -8666,6 +9141,7 @@ class LocalFS:
     """An async wrapper around local filesystem access"""
 
     limits = SFTPLimits(0, MAX_SFTP_READ_LEN, MAX_SFTP_WRITE_LEN, 0)
+    path_encoding = sys.getfilesystemencoding()
 
     @staticmethod
     def basename(path: bytes) -> bytes:
@@ -8722,11 +9198,7 @@ class LocalFS:
 
         with os.scandir(_to_local_path(path)) as entries:
             for entry in entries:
-                filename = entry.name
-
-                if sys.platform == 'win32': # pragma: cover only win32
-                    filename = os.fsencode(filename)
-
+                filename = os.fsencode(entry.name)
                 attrs = SFTPAttrs.from_local(entry.stat(follow_symlinks=False))
                 yield SFTPName(filename, attrs=attrs)
 
@@ -8758,7 +9230,7 @@ class LocalFS:
 
         # pylint: disable=unused-argument
 
-        file_obj = open(_to_local_path(path), mode)
+        file_obj = open(_to_local_path(path), mode, opener=_open_file)
 
         if mode[0] in 'wx':
             make_sparse_file(file_obj)
@@ -8825,6 +9297,8 @@ class SFTPServerFile:
 
 class SFTPServerFS:
     """A wrapper around SFTPServer used to access its filesystem"""
+
+    path_encoding = 'utf-8'
 
     def __init__(self, server: SFTPServer):
         self._server = server

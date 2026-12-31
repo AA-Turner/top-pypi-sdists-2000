@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -169,7 +169,7 @@ class SSHServer:
 
         """
 
-        return True # pragma: no cover
+        return True
 
     def auth_completed(self) -> MaybeAwait[None]:
         """Authentication was completed successfully
@@ -242,7 +242,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_host_public_key(self, client_host: str, client_addr: str,
                                  client_port: int, key: SSHKey) -> bool:
@@ -288,7 +288,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_host_ca_key(self, client_host: str, client_addr: str,
                              client_port: int, key: SSHKey) -> bool:
@@ -338,7 +338,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_host_based_user(self, username: str, client_host: str,
                                  client_username: str) -> MaybeAwait[bool]:
@@ -397,7 +397,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_public_key(self, username: str, key: SSHKey) -> \
             MaybeAwait[bool]:
@@ -443,7 +443,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_ca_key(self, username: str, key: SSHKey) -> MaybeAwait[bool]:
         """Return whether key is an authorized CA key for this user
@@ -492,7 +492,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def password_auth_supported(self) -> bool:
         """Return whether or not password authentication is supported
@@ -511,7 +511,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_password(self, username: str, password: str) -> \
             MaybeAwait[bool]:
@@ -557,7 +557,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def change_password(self, username: str, old_password: str,
                         new_password: str) -> MaybeAwait[bool]:
@@ -602,7 +602,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def kbdint_auth_supported(self) -> bool:
         """Return whether or not keyboard-interactive authentication
@@ -627,7 +627,7 @@ class SSHServer:
 
         """
 
-        return NotImplemented # pragma: no cover
+        return NotImplemented
 
     def get_kbdint_challenge(self, username: str, lang: str,
                              submethods: str) -> MaybeAwait[KbdIntChallenge]:
@@ -659,7 +659,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_kbdint_response(
             self, username: str, responses: KbdIntResponse) -> \
@@ -693,7 +693,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def session_requested(self) -> MaybeAwait[_NewSession]:
         """Handle an incoming session request
@@ -747,7 +747,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def connection_requested(self, dest_host: str, dest_port: int,
                              orig_host: str, orig_port: int) -> _NewTCPSession:
@@ -821,7 +821,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def server_requested(self, listen_host: str,
                          listen_port: int) -> MaybeAwait[_NewTCPListener]:
@@ -877,7 +877,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def unix_connection_requested(self, dest_path: str) -> _NewUNIXSession:
         """Handle a direct UNIX domain socket connection request
@@ -940,7 +940,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def unix_server_requested(self, listen_path: str) -> \
             MaybeAwait[_NewUNIXListener]:
@@ -988,7 +988,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def tun_requested(self, unit: Optional[int]) -> _NewTunTapSession:
         """Handle a layer 3 tunnel request
@@ -1026,7 +1026,9 @@ class SSHServer:
            the session itself. This can be either returned directly or as
            a part of a tuple with an :class:`SSHTunTapChannel` object.
 
-           By default, all layer 3 tunnel requests are rejected.
+           By default, all layer 3 tunnel requests are rejected. This
+           method is not called when the client's authorized_keys entry
+           has the "restrict" option, as tunnels are never allowed then.
 
            :param unit:
                The unit number of the requested device, or `None`
@@ -1051,7 +1053,7 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def tap_requested(self, unit: Optional[int]) -> _NewTunTapSession:
         """Handle a layer 2 tunnel request
@@ -1089,7 +1091,9 @@ class SSHServer:
            the session itself. This can be either returned directly or as
            a part of a tuple with an :class:`SSHTunTapChannel` object.
 
-           By default, all layer 2 tunnel requests are rejected.
+           By default, all layer 2 tunnel requests are rejected. This
+           method is not called when the client's authorized_keys entry
+           has the "restrict" option, as tunnels are never allowed then.
 
            :param unit:
                The unit number of the requested device, or `None`
@@ -1114,4 +1118,4 @@ class SSHServer:
 
         """
 
-        return False # pragma: no cover
+        return False

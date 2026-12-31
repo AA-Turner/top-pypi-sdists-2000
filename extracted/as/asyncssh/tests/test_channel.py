@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -27,10 +27,12 @@ import tempfile
 import unittest
 from signal import SIGINT
 
-from unittest.mock import patch
+from typing import Any, Dict, List, Optional, cast
+from unittest.mock import Mock, patch
 
 import asyncssh
 
+from asyncssh.channel import SSHAgentChannel
 from asyncssh.constants import DEFAULT_LANG, MSG_USERAUTH_REQUEST
 from asyncssh.listener import create_unix_forward_listener
 from asyncssh.constants import MSG_CHANNEL_OPEN
@@ -40,7 +42,9 @@ from asyncssh.constants import MSG_CHANNEL_WINDOW_ADJUST
 from asyncssh.constants import MSG_CHANNEL_DATA
 from asyncssh.constants import MSG_CHANNEL_EXTENDED_DATA
 from asyncssh.constants import MSG_CHANNEL_EOF, MSG_CHANNEL_CLOSE
-from asyncssh.constants import MSG_CHANNEL_SUCCESS
+from asyncssh.constants import MSG_CHANNEL_SUCCESS, OPEN_CONNECT_FAILED
+from asyncssh.constants import OPEN_REQUEST_PTY_FAILED
+from asyncssh.constants import OPEN_REQUEST_SESSION_FAILED
 from asyncssh.packet import Boolean, Byte, String, UInt32
 from asyncssh.public_key import CERT_TYPE_USER
 from asyncssh.stream import SSHTCPStreamSession, SSHUNIXStreamSession
@@ -48,7 +52,8 @@ from asyncssh.stream import SSHTunTapStreamSession
 from asyncssh.tuntap import SSH_TUN_MODE_POINTTOPOINT, SSH_TUN_MODE_ETHERNET
 
 from .server import Server, ServerTestCase
-from .util import asynctest, echo, make_certificate, track_calls
+from .util import asynctest, cancel_during, close_after, echo
+from .util import make_certificate, track_calls, wait_channels_closed
 from .util import wait_for_condition
 
 PTY_OP_PARTIAL = 158
@@ -115,9 +120,10 @@ class _ClientSession(asyncssh.SSHClientSession):
     """Unit test SSH client session"""
 
     def __init__(self):
-        self._chan = None
+        self._chan: Any = None
 
-        self.recv_buf = {None: [], asyncssh.EXTENDED_DATA_STDERR: []}
+        self.recv_buf: Dict[Optional[int], List[Any]] = \
+            {None: [], asyncssh.EXTENDED_DATA_STDERR: []}
         self.xon_xoff = None
         self.exit_status = None
         self.exit_signal_msg = None
@@ -207,7 +213,7 @@ class _EchoServerSession(asyncssh.SSHServerSession):
     """A shell session which echoes data from stdin to stdout/stderr"""
 
     def __init__(self):
-        self._chan = None
+        self._chan: Any = None
 
     def connection_made(self, chan):
         """Handle session open"""
@@ -245,7 +251,7 @@ class _PTYServerSession(asyncssh.SSHServerSession):
     """Server for testing PTY requests"""
 
     def __init__(self):
-        self._chan = None
+        self._chan: Any = None
         self._pty_ok = True
 
     def connection_made(self, chan):
@@ -336,7 +342,7 @@ class _ChannelServer(Server):
             chan = self._conn.create_agent_channel()
 
             try:
-                await chan.open(SSHUNIXStreamSession)
+                await chan.open(SSHUNIXStreamSession, b'agent-connect')
             except asyncssh.ChannelOpenError:
                 stdout.channel.exit(1)
         elif action == 'rejected_session':
@@ -520,6 +526,24 @@ class _ChannelServer(Server):
         elif action == 'partial_unicode_at_eof':
             data = '\xff\xff'.encode()
             stdin.channel.send_packet(MSG_CHANNEL_DATA, String(data[:3]))
+        elif action == 'partial_unicode_interleaved':
+            data = '\u20ac'.encode()
+            stdin.channel.send_packet(MSG_CHANNEL_DATA, String(data[:2]))
+            stdin.channel.send_packet(MSG_CHANNEL_EXTENDED_DATA,
+                                      UInt32(asyncssh.EXTENDED_DATA_STDERR),
+                                      String(data[:1]))
+            stdin.channel.send_packet(MSG_CHANNEL_DATA, String(data[2:]))
+            stdin.channel.send_packet(MSG_CHANNEL_EXTENDED_DATA,
+                                      UInt32(asyncssh.EXTENDED_DATA_STDERR),
+                                      String(data[1:]))
+        elif action == 'partial_unicode_stderr_at_eof':
+            stdin.channel.send_packet(MSG_CHANNEL_EXTENDED_DATA,
+                                      UInt32(asyncssh.EXTENDED_DATA_STDERR),
+                                      String('\u20ac'.encode()[:2]))
+        elif action == 'stateful_encoding':
+            stdin.channel.set_encoding('utf-16')
+            stdout.write('out')
+            stderr.write('err')
         elif action == 'unicode_error':
             stdin.channel.send_packet(MSG_CHANNEL_DATA, String(b'\xff'))
         elif action == 'large_data':
@@ -644,10 +668,10 @@ class _TestChannel(ServerTestCase):
 
         await chan.wait_closed()
 
-        data = ''.join(data)
+        expected = ''.join(data)
 
         for buf in session.recv_buf.values():
-            self.assertEqual(data, ''.join(buf))
+            self.assertEqual(expected, ''.join(buf))
 
         chan.close()
 
@@ -789,6 +813,104 @@ class _TestChannel(ServerTestCase):
             chan.pause_reading()
             chan.write('\n')
             await wait_for_condition(lambda: chan in closed)
+
+    @asynctest
+    async def test_small_packets_while_read_paused(self):
+        """Test small data packets arriving while reading is paused"""
+
+        # pylint: disable=protected-access
+
+        async with self.connect() as conn:
+            chan, session = await _create_session(conn)
+
+            chan.pause_reading()
+
+            for i in range(20000):
+                chan._accept_data(b'%d' % (i % 10))
+
+            self.assertLess(len(chan._recv_buf), 20)
+
+            # Order must be kept between different types of data
+            for _ in range(2):
+                chan._accept_data(b'a')
+                chan._accept_data(b'b')
+                chan._accept_data(b'c', asyncssh.EXTENDED_DATA_STDERR)
+
+            self.assertEqual([entry[0][-2:] for entry in chan._recv_buf][-4:],
+                             [b'ab', b'c', b'ab', b'c'])
+
+            chan.resume_reading()
+
+            self.assertEqual(''.join(session.recv_buf[None]),
+                             2000 * '0123456789' + 'abab')
+            self.assertEqual(
+                ''.join(session.recv_buf[asyncssh.EXTENDED_DATA_STDERR]), 'cc')
+
+            chan.close()
+
+    @asynctest
+    async def test_small_writes_while_window_closed(self):
+        """Test small writes made while the send window is closed"""
+
+        # pylint: disable=protected-access
+
+        async with self.connect() as conn:
+            chan, session = await _create_session(conn, 'echo')
+
+            send_window = chan._send_window
+            chan._send_window = 0
+
+            for i in range(20000):
+                chan.write(str(i % 10))
+
+            self.assertLess(len(chan._send_buf), 20)
+            self.assertEqual(chan.get_write_buffer_size(), 20000)
+
+            chan._send_window = send_window
+            chan._flush_send_buf()
+
+            self.assertEqual(chan.get_write_buffer_size(), 0)
+
+            chan.write_eof()
+            await chan.wait_closed()
+
+            self.assertEqual(''.join(session.recv_buf[None]),
+                             2000 * '0123456789')
+
+    @asynctest
+    async def test_unmerged_writes_while_window_closed(self):
+        """Test writes which can't be merged while the send window is closed"""
+
+        # pylint: disable=protected-access
+
+        stderr = asyncssh.EXTENDED_DATA_STDERR
+
+        async with self.connect() as conn:
+            chan, _ = await _create_session(conn)
+
+            chan._send_window = 0
+            chan._write_datatypes = {stderr}
+            chan._encoders[stderr] = chan._encoders[None]
+
+            # Order must be kept between different types of data
+            for _ in range(2):
+                chan.write('a')
+                chan.write('b')
+                chan.write('c', stderr)
+
+            self.assertEqual(list(chan._send_buf),
+                             2 * [(b'ab', None), (b'c', stderr)])
+
+            # Packet boundaries must be kept on TUN/TAP channels
+            chan._send_buf.clear()
+            chan._preserve_packets = True
+
+            chan.write('a')
+            chan.write('b')
+
+            self.assertEqual(list(chan._send_buf), [(b'a', None), (b'b', None)])
+
+            chan.abort()
 
     @asynctest
     async def test_inbound_conn_close_while_read_paused(self):
@@ -935,6 +1057,24 @@ class _TestChannel(ServerTestCase):
             await chan.wait_closed()
 
     @asynctest
+    async def test_channel_number_in_use(self):
+        """Test skipping a channel number which is still in use"""
+
+        async with self.connect() as conn:
+            chan1, _ = await _create_session(conn, 'echo')
+
+            # pylint: disable-next=protected-access
+            recv_chan = chan1._recv_chan
+
+            # pylint: disable-next=protected-access
+            conn._next_recv_chan = recv_chan
+
+            chan2, _ = await _create_session(conn, 'echo')
+
+            # pylint: disable-next=protected-access
+            self.assertEqual(chan2._recv_chan, recv_chan + 1)
+
+    @asynctest
     async def test_unknown_channel_request(self):
         """Test sending unknown channel request"""
 
@@ -943,6 +1083,125 @@ class _TestChannel(ServerTestCase):
                 chan, _ = await _create_session(conn)
 
                 self.assertFalse(await chan.make_request('unknown'))
+
+    @asynctest
+    async def test_connection_close_after_reply(self):
+        """Test the connection closing right after a request reply"""
+
+        # pylint: disable-next=protected-access
+        handlers = asyncssh.SSHClientChannel._packet_handlers
+        handler = close_after(handlers[MSG_CHANNEL_SUCCESS])
+
+        for kwargs in ({}, {'term_type': 'ansi', 'x11_forwarding': True}):
+            with self.subTest(**kwargs):
+                with patch.dict(handlers, {MSG_CHANNEL_SUCCESS: handler}):
+                    async with self.connect() as conn:
+                        with self.assertRaises(
+                                asyncssh.ChannelOpenError) as exc:
+                            await _create_session(conn, 'echo', **kwargs)
+
+                        self.assertEqual(exc.exception.code,
+                                         OPEN_CONNECT_FAILED)
+
+    @asynctest
+    async def test_connection_close_before_reply(self):
+        """Test the connection closing before a request reply"""
+
+        def _session_factory():
+            """Close the connection before any requests are sent"""
+
+            conn.abort()
+            return _ClientSession()
+
+        async with self.connect() as conn:
+            with self.assertRaises(asyncssh.ChannelOpenError) as exc:
+                await conn.create_session(_session_factory, 'echo')
+
+            self.assertEqual(exc.exception.code, OPEN_CONNECT_FAILED)
+
+    @asynctest
+    async def test_channel_close_before_reply(self):
+        """Test the server closing only the channel instead of replying"""
+
+        for request, kwargs, code in (
+                ('pty_req', {'term_type': 'ansi'}, OPEN_REQUEST_PTY_FAILED),
+                ('exec', {}, OPEN_REQUEST_SESSION_FAILED)):
+            with self.subTest(request=request):
+                with patch('asyncssh.channel.SSHServerChannel.'
+                           f'_process_{request}_request',
+                           lambda chan, _: chan.close()):
+                    async with self.connect() as conn:
+                        with self.assertRaises(
+                                asyncssh.ChannelOpenError) as exc:
+                            await _create_session(conn, 'echo', **kwargs)
+
+                        self.assertEqual(exc.exception.code, code)
+                        self.assertFalse(conn.is_closed())
+
+    @asynctest
+    async def test_cancel_open(self):
+        """Test the channel closing when opening a session is cancelled"""
+
+        for method, after in (
+                ('connection.SSHServerConnection._process_session_open',
+                 False),
+                ('channel.SSHClientChannel.process_open_confirmation', True),
+                ('channel.SSHServerChannel._process_pty_req_request', False),
+                ('channel.SSHServerChannel._process_exec_request', False)):
+            with self.subTest(method=method, after=after):
+                async with self.connect() as conn:
+                    await cancel_during(
+                        _create_session(conn, 'echo', term_type='ansi'),
+                        'asyncssh.' + method, after)
+
+                    await wait_channels_closed(conn)
+
+                    await self._check_session(conn)
+
+    @asynctest
+    async def test_cancel_open_failure(self):
+        """Test a channel open failing after it was cancelled"""
+
+        async with self.connect(username='no_channels') as conn:
+            await cancel_during(
+                _create_session(conn),
+                'asyncssh.channel.SSHChannel.process_open_failure')
+
+            await wait_channels_closed(conn)
+
+            self.assertFalse(conn.is_closed())
+
+    @asynctest
+    async def test_cancel_open_conn_close(self):
+        """Test the connection closing after a channel open was cancelled"""
+
+        async with self.connect(username='conn_close_open') as conn:
+            await cancel_during(
+                _create_session(conn),
+                'asyncssh.connection.SSHServerConnection.'
+                '_process_session_open')
+
+            await conn.wait_closed()
+
+            # pylint: disable-next=protected-access
+            self.assertFalse(conn._channels)
+
+    @asynctest
+    async def test_open_error(self):
+        """Test the channel closing when an error occurs opening a session"""
+
+        for factory, kwargs, exc in (
+                (Mock(side_effect=RuntimeError), {}, RuntimeError),
+                (_ClientSession, {'term_type': 'ansi', 'term_size': (0, 0, 0)},
+                 ValueError)):
+            with self.subTest(exc=exc):
+                async with self.connect() as conn:
+                    with self.assertRaises(exc):
+                        await conn.create_session(factory, **kwargs)
+
+                    await wait_channels_closed(conn)
+
+                    await self._check_session(conn)
 
     @asynctest
     async def test_invalid_channel_request(self):
@@ -1122,13 +1381,77 @@ class _TestChannel(ServerTestCase):
             self.assertEqual(result, '3\n')
 
     @asynctest
+    async def test_agent_forwarding_names(self):
+        """Test the names used for SSH agent forwarding"""
+
+        def _send_ext_info(conn):
+            """Send extension info with a specific agent forwarding version"""
+
+            # pylint: disable=protected-access
+
+            if version is None:
+                del conn._extensions_to_send[b'agent-forward']
+            else:
+                conn._extensions_to_send[b'agent-forward'] = version
+
+            send_ext_info(conn)
+
+        def _send_request(chan, request, *args, **kwargs):
+            """Record the agent forwarding requests which are sent"""
+
+            if b'agent' in request:
+                names.append(request)
+
+            send_request(chan, request, *args, **kwargs)
+
+        async def _open_forward(chan, session_factory, chantype, *args):
+            """Record the types of the channels which are opened"""
+
+            names.append(chantype)
+            return await open_forward(chan, session_factory, chantype, *args)
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        # pylint: disable=protected-access
+
+        send_ext_info = asyncssh.SSHServerConnection._send_ext_info
+        send_request = asyncssh.SSHClientChannel._send_request
+        open_forward = SSHAgentChannel._open_forward
+
+        standard = [b'agent-req', b'agent-connect']
+        openssh = [b'auth-agent-req@openssh.com', b'auth-agent@openssh.com']
+
+        for version, expected in ((b'0', standard), (b'1', openssh),
+                                  (None, openssh)):
+            with self.subTest(version=version):
+                names: List[bytes] = []
+
+                with patch.object(asyncssh.SSHServerConnection,
+                                  '_send_ext_info', _send_ext_info), \
+                        patch.object(asyncssh.SSHClientChannel,
+                                     '_send_request', _send_request), \
+                        patch.object(SSHAgentChannel, '_open_forward',
+                                     _open_forward):
+                    async with self.connect(username='ckey',
+                                            agent_forwarding=True) as conn:
+                        chan, session = await _create_session(conn, 'agent')
+
+                        await chan.wait_closed()
+
+                        result = ''.join(session.recv_buf[None])
+                        self.assertEqual(result, '3\n')
+
+                self.assertEqual(names, expected)
+
+    @asynctest
     async def test_agent_forwarding_concurrent(self):
         """Test SSH agent forwarding requests from concurrent sessions"""
 
         async def _delayed_create_listener(*args):
             """Delay agent listener creation until it's requested 4 times"""
 
-            nonlocal created
+            nonlocal created # type: ignore[misc]
 
             await wait_for_condition(lambda: len(requests) == 4)
             created += 1
@@ -1177,7 +1500,7 @@ class _TestChannel(ServerTestCase):
         if not self.agent_available(): # pragma: no cover
             self.skipTest('ssh-agent not available')
 
-        paths = []
+        paths: List[Any] = []
 
         with patch('asyncssh.connection.create_unix_forward_listener',
                    _delayed_create_listener):
@@ -1637,11 +1960,11 @@ class _TestChannel(ServerTestCase):
 
         async with self.connect() as conn:
             try:
-                os.environb[b'TEST'] = b'test\xff'
+                cast(Any, os).environb[b'TEST'] = b'test\xff'
                 chan, session = await _create_session(conn, 'env',
                                                       send_env=[b'TEST'])
             finally:
-                del os.environb[b'TEST']
+                del cast(Any, os).environb[b'TEST']
 
             await chan.wait_closed()
 
@@ -2000,6 +2323,48 @@ class _TestChannel(ServerTestCase):
 
             await chan.wait_closed()
             self.assertIsInstance(session.exc, asyncssh.ProtocolError)
+
+    @asynctest
+    async def test_partial_unicode_interleaved(self):
+        """Test partial Unicode data interleaved on stdout and stderr"""
+
+        async with self.connect() as conn:
+            chan, session = await _create_session(
+                conn, 'partial_unicode_interleaved')
+
+            await chan.wait_closed()
+
+            self.assertIsNone(session.exc)
+
+            for datatype in (None, asyncssh.EXTENDED_DATA_STDERR):
+                result = ''.join(session.recv_buf[datatype])
+                self.assertEqual(result, '\u20ac')
+
+    @asynctest
+    async def test_partial_unicode_stderr_at_eof(self):
+        """Test receiving partial Unicode data on stderr and then EOF"""
+
+        async with self.connect() as conn:
+            chan, session = await _create_session(
+                conn, 'partial_unicode_stderr_at_eof')
+
+            await chan.wait_closed()
+            self.assertIsInstance(session.exc, asyncssh.ProtocolError)
+
+    @asynctest
+    async def test_stateful_encoding(self):
+        """Test stdout and stderr are encoded independently"""
+
+        async with self.connect() as conn:
+            chan, session = await _create_session(
+                conn, 'stateful_encoding', encoding=None)
+
+            await chan.wait_closed()
+
+            for datatype, expected in (
+                    (None, 'out'), (asyncssh.EXTENDED_DATA_STDERR, 'err')):
+                result = b''.join(session.recv_buf[datatype])
+                self.assertEqual(result, expected.encode('utf-16'))
 
     @asynctest
     async def test_unicode_error(self):

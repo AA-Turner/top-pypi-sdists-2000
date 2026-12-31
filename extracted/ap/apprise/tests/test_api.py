@@ -27,12 +27,14 @@
 
 import asyncio
 import concurrent.futures
+from importlib.util import find_spec
 import inspect
 from inspect import cleandoc
 
 # Disable logging for a cleaner testing output
 import logging
 from os.path import dirname, join
+import pickle
 import re
 import sys
 import threading
@@ -50,6 +52,7 @@ from apprise import (
     AppriseAsset,
     AppriseAttachment,
     AppriseResultStatus,
+    ContentLocation,
     NotificationManager,
     NotifyBase,
     NotifyFormat,
@@ -61,9 +64,12 @@ from apprise import (
     __version__,
     plugins,
 )
+from apprise.exception import AppriseImproperlyConfigured
 from apprise.locale import LazyTranslation, gettext_lazy as _
+from apprise.logger import LogCapture
 from apprise.plugins.base import RequirementsSpec
 from apprise.utils.parse import parse_list
+from apprise.utils.pathfilter import PathRuleKind
 
 logging.disable(logging.CRITICAL)
 
@@ -1021,8 +1027,16 @@ def test_apprise_urlbase_object():
     base = URLBase(**results)
     assert base.request_auth == ("", "pass")
     assert base.url().startswith("http://:pass@127.0.0.1/path/")
-    assert base.url_auth() == ":pass@"
-    assert "pass" not in base.url_auth(privacy=True)
+    assert "pass" not in base.url(privacy=True)
+
+    # The older way to write a login still works
+    with pytest.warns(DeprecationWarning, match="url_auth"):
+        assert base.url_auth() == ":pass@"
+    with pytest.warns(DeprecationWarning, match="url_auth"):
+        assert "pass" not in base.url_auth(privacy=True)
+    base = URLBase(**URLBase.parse_url("http://user@localhost/"))
+    with pytest.warns(DeprecationWarning, match="url_auth"):
+        assert base.url_auth() == "user@"
 
     # redirect= defaults to True (follows redirects, matching requests default)
     results = URLBase.parse_url("https://localhost/path/?redirect=yes")
@@ -2681,6 +2695,10 @@ def test_apprise_details_plugin_verification():
                     # The alias_of object has no value here
                     assert section != "tokens"
 
+                    # Privacy is always set, and follows what it stands for
+                    alias_keys = set(arg) - {"private"}
+                    assert isinstance(arg["private"], bool)
+
                     # must be a string
                     assert isinstance(arg["alias_of"], (str, list, tuple, set))
 
@@ -2712,6 +2730,13 @@ def test_apprise_details_plugin_verification():
                             alias_of in entry["details"]["tokens"]
                             or alias_of in entry["details"]["args"]
                         )
+
+                        # A private target makes its alias private too
+                        target = entry["details"]["tokens"].get(
+                            alias_of, entry["details"]["args"].get(alias_of)
+                        )
+                        if target["private"]:
+                            assert arg["private"] is True
 
                         # Find a list directive in our tokens
                         t_match = (
@@ -2747,9 +2772,9 @@ def test_apprise_details_plugin_verification():
                             #    },
                             # }
                             if isinstance(arg["alias_of"], str):
-                                assert len(entry["details"][section][key]) == 1
+                                assert alias_keys == {"alias_of"}
                             else:  # is tuple,list, or set
-                                assert len(entry["details"][section][key]) == 2
+                                assert alias_keys == {"alias_of", "name"}
                                 # Must have a name defined to define grouping
                                 assert "name" in entry["details"][section][key]
 
@@ -2758,8 +2783,8 @@ def test_apprise_details_plugin_verification():
                             # Obviously we have the alias_of entry; that's why
                             # were at this part of the code.  But we can
                             # additionally provide a 'delim' over-ride.
-                            assert len(entry["details"][section][key]) <= 2
-                            if len(entry["details"][section][key]) == 2:
+                            assert alias_keys <= {"alias_of", "delim"}
+                            if "delim" in alias_keys:
                                 # Verify that it is in fact the 'delim' tag
                                 assert (
                                     "delim" in entry["details"][section][key]
@@ -2885,6 +2910,38 @@ def test_apprise_details_plugin_raw_template_tokens():
                 )
 
 
+def test_apprise_details_field_labels():
+    """Every field has a readable label for forms to show."""
+    for plugin in N_MGR.plugins(include_disabled=True):
+        for section_name in (
+            "template_tokens",
+            "template_args",
+            "template_kwargs",
+        ):
+            for key, token in getattr(plugin, section_name).items():
+                # An alias takes its label from the field it points to
+                if "alias_of" in token:
+                    continue
+
+                label = token["name"]
+                where = f"{plugin.__name__}.{section_name}[{key!r}]"
+
+                # Anything else would still turn into text, such as "None"
+                assert isinstance(label, (str, LazyTranslation)), (
+                    f"{where} label is not text"
+                )
+
+                # Check the English source, whatever language is active
+                name = label if isinstance(label, str) else label.text
+                assert name, f"{where} label is empty"
+
+                # Stray spaces make a second copy of the same translation
+                assert name == name.strip(), f"{where} has stray spaces"
+
+                # The raw key tells the user nothing about the field
+                assert name != key, f"{where} uses its key as its label"
+
+
 def test_apprise_details_email_token_types():
     """Ensure URL email fields declare their token type as ``email``.
 
@@ -2901,6 +2958,8 @@ def test_apprise_details_email_token_types():
         ("NotifyPostmark", "target_email"),
         ("NotifyResend", "from_addr"),
         ("NotifyResend", "target_email"),
+        ("NotifySequenzy", "from_addr"),
+        ("NotifySequenzy", "target_email"),
         ("NotifyMailerSend", "from_email"),
         ("NotifyMailerSend", "target_email"),
         ("NotifyGroundmail", "from_addr"),
@@ -3319,3 +3378,264 @@ def test_apprise_ipv6_host_invalid():
         "json://[not:an:address]/path",
     ):
         assert Apprise.instantiate(url, suppress_exceptions=True) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    (
+        "workflows://host:443/wf/sig/?template={file}",
+        "discord://123456/abcdefg/?template={file}",
+        "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/#general"
+        "?template={file}",
+        "tgram://123456789:abcdefg_hijklmnop/12315544/?template={file}",
+        pytest.param(
+            "fcm://project/device/?mode=oauth2&keyfile={file}",
+            marks=pytest.mark.skipif(
+                find_spec("cryptography") is None,
+                reason="Requires cryptography",
+            ),
+        ),
+        "mailto://user:pass@example.com/?pgppub={file}",
+        "mailto://user:pass@example.com/?pgpprv={file}",
+    ),
+)
+def test_apprise_location_limits_url_files(url, tmpdir):
+    """Files named in a URL follow the same path rules as attachments."""
+    path = tmpdir.join("file.json")
+    path.write("{}")
+    local = url.format(file=f"file://{path}")
+    remote = url.format(file="https://example.com/file.json")
+
+    # Without a restriction, a local file can be used
+    assert Apprise().add(local) is True
+
+    # When the asset allows no folder, a local file is refused
+    asset = AppriseAsset(allow_path="")
+    hosted = Apprise(asset=asset)
+    assert hosted.add(local) is False
+    assert len(Apprise(local, asset=asset)) == 0
+    assert Apprise.instantiate(local, asset=asset) is None
+
+    # The deprecated Apprise(location=) still applies, to its own copy of
+    # the asset
+    shared = AppriseAsset()
+    manager = Apprise(asset=shared, location=ContentLocation.HOSTED)
+    assert manager.add(local) is False
+    assert manager.location == ContentLocation.HOSTED
+    assert shared.path_filter.allow_rules == ((None, PathRuleKind.ANY),)
+
+    # ... while hosted content is still allowed
+    assert hosted.add(remote) is True
+
+    # The restriction is kept when the object is copied through pickle
+    assert pickle.loads(pickle.dumps(hosted)).add(local) is False
+
+
+def test_apprise_pickle_with_url_lists():
+    """An Apprise object whose asset holds download rules can be pickled."""
+    asset = AppriseAsset(reject_url="evil.com", allow_path="")
+    a = Apprise(asset=asset)
+    assert a.add("json://localhost")
+
+    copied = pickle.loads(pickle.dumps(a))
+    assert copied.asset.path_filter.allow_rules == ()
+    assert not copied.asset.url_filter.is_allowed(
+        "https://evil.com/", resolve=False
+    )
+
+
+def test_apprise_old_pickle_location():
+    """A location saved by an older release is kept when unpickled."""
+    a = Apprise()
+    state = a.__getstate__()
+
+    # Older releases stored the location beside the asset
+    state["location"] = "hosted"
+    restored = Apprise.__new__(Apprise)
+    restored.__setstate__(state)
+    assert restored.location == ContentLocation.HOSTED
+
+    # It never loosens an asset that is already stricter
+    state["asset"] = AppriseAsset(allow_path="", allow_url="")
+    restored.__setstate__(state)
+    assert restored.location == ContentLocation.INACCESSIBLE
+
+
+def test_apprise_location_setter():
+    """Setting Apprise.location still works and leaves a shared asset alone.
+
+    - A name or a ContentLocation is accepted
+    - LOCAL and None leave the asset as it is
+    - A restriction is never loosened
+    - Anything else is refused
+    - Reading or setting it logs a deprecation notice
+    """
+    shared = AppriseAsset()
+    a = Apprise(asset=shared)
+
+    # Nothing restricted reads as None, as older releases reported it
+    assert a.location is None
+
+    a.location = ContentLocation.LOCAL
+    a.location = None
+    assert a.location is None
+
+    a.location = "Hosted"
+    assert a.location == ContentLocation.HOSTED
+    assert shared.path_filter.allow_rules == ((None, PathRuleKind.ANY),)
+
+    a.location = "local"
+    assert a.location == ContentLocation.HOSTED
+
+    a.location = ContentLocation.INACCESSIBLE
+    assert a.location == ContentLocation.INACCESSIBLE
+
+    with pytest.raises(AppriseImproperlyConfigured):
+        a.location = "invalid"
+
+    # Remove the global test-suite log suppression for this check
+    logging.disable(logging.NOTSET)
+    try:
+        with LogCapture(level=logging.DEPRECATE) as stream:
+            assert a.location == ContentLocation.INACCESSIBLE
+            a.location = None
+            logs = stream.getvalue()
+
+    finally:
+        # Restore log suppression for the remainder of the test suite
+        logging.disable(logging.CRITICAL)
+
+    assert "Apprise.location is deprecated" in logs
+    assert "Apprise(location=) is deprecated" in logs
+
+
+def test_apprise_truncate_keeps_checked_attachment(tmpdir):
+    """Truncate mode keeps a send-time attachment for a stricter service."""
+    paths = []
+    for name in ("a.txt", "b.txt"):
+        path = tmpdir.join(name)
+        path.write(name)
+        paths.append(str(path))
+
+    # The caller may attach local files; this service may not name them
+    a = Apprise()
+    assert a.add(
+        "json://localhost/?overflow=truncate",
+        asset=AppriseAsset(allow_path=""),
+    )
+
+    received = []
+
+    def send(self, body, title="", notify_type=None, attach=None, **kwargs):
+        received.append(len(attach) if attach else 0)
+        return True
+
+    with mock.patch("apprise.plugins.custom_json.NotifyJSON.send", send):
+        assert a.notify("body", attach=paths)
+
+    # Only the first attachment was sent, as truncate mode asks
+    assert received == [1]
+
+
+def test_shared_pools_use_a_fixed_size():
+    """Each shared pool runs up to 32 calls at once, whatever the CPU count."""
+    import apprise.apprise as apprise_module
+
+    with (
+        mock.patch.object(apprise_module, "_shared_executor", None),
+        mock.patch.object(apprise_module, "_coordinator_executor", None),
+    ):
+        shared = apprise_module.get_shared_executor()
+        coordinator = apprise_module.get_coordinator_executor()
+        try:
+            assert apprise_module.POOL_SIZE_DEFAULT == 32
+            assert apprise_module.pool_size == 32
+            assert shared._max_workers == 32
+            assert coordinator._max_workers == 32
+
+        finally:
+            shared.shutdown(wait=False)
+            coordinator.shutdown(wait=False)
+
+
+def test_set_pool_size_swaps_the_pools_without_stopping_them():
+    """A new size makes new pools; the old ones keep working.
+
+    - The size never drops below POOL_SIZE_DEFAULT.
+    - Asking for the same size again changes nothing.
+    """
+    import apprise.apprise as apprise_module
+
+    default = apprise_module.POOL_SIZE_DEFAULT
+    with (
+        mock.patch.object(apprise_module, "_shared_executor", None),
+        mock.patch.object(apprise_module, "_coordinator_executor", None),
+        mock.patch.object(apprise_module, "pool_size", default),
+    ):
+        old_shared = apprise_module.get_shared_executor()
+        old_coordinator = apprise_module.get_coordinator_executor()
+        made = [old_shared, old_coordinator]
+        try:
+            apprise_module.set_pool_size(default + 40)
+            shared = apprise_module.get_shared_executor()
+            coordinator = apprise_module.get_coordinator_executor()
+            made += [shared, coordinator]
+            assert shared is not old_shared
+            assert coordinator is not old_coordinator
+            assert shared._max_workers == default + 40
+            assert coordinator._max_workers == default + 40
+
+            # The old pools were never shut down, so a send that picked
+            # one up just before the swap still runs
+            assert old_shared.submit(lambda: "sent").result(5) == "sent"
+            assert old_coordinator.submit(lambda: "ok").result(5) == "ok"
+
+            # The same size again keeps the pools as they are
+            apprise_module.set_pool_size(default + 40)
+            assert apprise_module.get_shared_executor() is shared
+
+            # A smaller size than the default is raised to the default
+            apprise_module.set_pool_size(1)
+            assert apprise_module.pool_size == default
+            shared = apprise_module.get_shared_executor()
+            made.append(shared)
+            assert shared._max_workers == default
+
+        finally:
+            for executor in made:
+                executor.shutdown(wait=False)
+
+
+def test_shared_pool_is_never_missing_while_resized():
+    """A pool is always handed back, even while another thread resizes."""
+    import apprise.apprise as apprise_module
+
+    default = apprise_module.POOL_SIZE_DEFAULT
+    made = []
+    stop = threading.Event()
+
+    def resize():
+        # Keep swapping the pools while the other thread asks for them
+        size = default
+        while not stop.is_set():
+            size = default + 1 if size == default else default
+            apprise_module.set_pool_size(size)
+
+    with (
+        mock.patch.object(apprise_module, "_shared_executor", None),
+        mock.patch.object(apprise_module, "_coordinator_executor", None),
+        mock.patch.object(apprise_module, "pool_size", default),
+    ):
+        resizer = threading.Thread(target=resize)
+        resizer.start()
+        try:
+            for _ in range(2000):
+                executor = apprise_module.get_shared_executor()
+                assert executor is not None
+                made.append(executor)
+
+        finally:
+            stop.set()
+            resizer.join()
+            for executor in {id(e): e for e in made}.values():
+                executor.shutdown(wait=False)

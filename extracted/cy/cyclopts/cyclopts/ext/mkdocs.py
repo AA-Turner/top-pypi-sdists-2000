@@ -1,7 +1,7 @@
 """MkDocs plugin for automatic Cyclopts CLI documentation."""
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import yaml
 from attrs import define, field, validators
@@ -48,7 +48,7 @@ class DirectiveOptions:
         *,
         default_heading_level: int | None = None,
         default_max_heading_level: int | None = None,
-    ) -> "DirectiveOptions":
+    ) -> Self:
         """Parse options from a ::: cyclopts directive block.
 
         Expected format:
@@ -85,14 +85,15 @@ class DirectiveOptions:
         if "module" not in options:
             raise ValueError('The "module" option is required for ::: cyclopts directive')
 
-        if default_heading_level is not None:
-            options.setdefault("heading_level", default_heading_level)
-
-        if default_max_heading_level is not None:
-            options.setdefault("max_heading_level", default_max_heading_level)
-
         # Convert keys with dashes to underscores
         normalized_options = {key.replace("-", "_"): value for key, value in options.items()}
+
+        # Apply defaults after normalization, so that they do not override the dashed spelling.
+        if default_heading_level is not None:
+            normalized_options.setdefault("heading_level", default_heading_level)
+
+        if default_max_heading_level is not None:
+            normalized_options.setdefault("max_heading_level", default_max_heading_level)
 
         try:
             return cls(**normalized_options)
@@ -236,11 +237,11 @@ class CycloptsPlugin(BasePlugin[CycloptsPluginConfig]):  # type: ignore[misc]
 
     Usage in Markdown files:
         ::: cyclopts
-            :module: myapp.cli:app
-            :heading-level: 2
-            :recursive: true
-            :commands: init, build
-            :exclude-commands: debug
+            module: myapp.cli:app
+            heading_level: 2
+            recursive: true
+            commands: [init, build]
+            exclude_commands: [debug]
     """
 
     def on_page_markdown(self, markdown: str, *, page: "Page", config: "MkDocsConfig", files: "Files", **kwargs) -> str:

@@ -1,4 +1,4 @@
-# Copyright (c) 2017-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2017-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -23,6 +23,7 @@
 import logging
 import unittest
 
+from typing import Any
 from unittest.mock import MagicMock
 
 import asyncssh
@@ -76,7 +77,7 @@ class _TestSSHLogger(unittest.TestCase):
 
         parent = logging.Logger('test', logging.INFO)
         ssh_logger = SSHLogger(parent, context='test context')
-        item = MagicMock()
+        item: Any = MagicMock()
         item.__str__.return_value = 'item'
 
         with self.assertLogs(parent, level='INFO') as log:

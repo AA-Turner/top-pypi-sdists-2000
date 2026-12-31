@@ -9,14 +9,14 @@ import pytest
 
 from aiosmtplib import SMTP, SMTPServerDisconnected, SMTPStatus
 
-from .smtpd import mock_response_delayed_ok
+from .smtpd import reply
 
 
-@pytest.mark.smtpd_mocks(smtp_NOOP=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_NOOP=reply("250 all done", delay=1.0))
 async def test_cancelled_command_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
 
-    with pytest.raises(asyncio.TimeoutError):
+    with pytest.raises(TimeoutError):
         await asyncio.wait_for(smtp_client.noop(), 0.01)
 
     # The reply is still in flight, so the connection can't be reused without
@@ -29,30 +29,30 @@ async def test_cancelled_command_closes_connection(smtp_client: SMTP) -> None:
         await smtp_client.noop()
 
 
-@pytest.mark.smtpd_mocks(smtp_DATA=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_DATA=reply("250 all done", delay=1.0))
 async def test_cancelled_data_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
     await smtp_client.mail("j@example.com")
     await smtp_client.rcpt("test@example.com")
 
-    with pytest.raises(asyncio.TimeoutError):
+    with pytest.raises(TimeoutError):
         await asyncio.wait_for(smtp_client.data("HELLO WORLD"), 0.01)
 
     assert not smtp_client.is_connected
 
 
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("250 all done", delay=1.0))
 async def test_cancelled_starttls_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
 
-    with pytest.raises(asyncio.TimeoutError):
+    with pytest.raises(TimeoutError):
         await asyncio.wait_for(smtp_client.starttls(), 0.01)
 
     assert not smtp_client.is_connected
 
 
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_EHLO=reply("250 all done", delay=1.0))
 async def test_cancel_while_waiting_for_command_lock_keeps_connection(
     smtp_client: SMTP,
 ) -> None:
@@ -76,33 +76,79 @@ async def test_cancel_while_waiting_for_command_lock_keeps_connection(
     assert response.code == SMTPStatus.completed
 
 
+@pytest.mark.parametrize(
+    "exc_class", (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
+)
 async def test_sendmail_cancelled_between_commands_closes_connection(
     smtp_client: SMTP,
     monkeypatch: pytest.MonkeyPatch,
     received_commands: list[tuple[str, tuple[Any, ...]]],
+    exc_class: type[BaseException],
 ) -> None:
-    async def cancelled_rcpt(*args: Any, **kwargs: Any) -> None:
-        raise asyncio.CancelledError
+    async def interrupted_rcpt(*args: Any, **kwargs: Any) -> None:
+        raise exc_class
 
     await smtp_client.connect()
-    monkeypatch.setattr(smtp_client, "rcpt", cancelled_rcpt)
+    monkeypatch.setattr(smtp_client, "rcpt", interrupted_rcpt)
 
-    # Cancellation lands after MAIL FROM completes, leaving the envelope open
+    # Interruption lands after MAIL FROM completes, leaving the envelope open
     # on the server; close rather than spend a round trip on RSET.
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(exc_class):
         await smtp_client.sendmail("j@example.com", ["test@example.com"], "blah")
 
     assert received_commands[-1][0] == "MAIL"
     assert not smtp_client.is_connected
 
 
-async def test_aexit_on_cancel_skips_quit(
+@pytest.mark.parametrize("exc_class", (KeyboardInterrupt, SystemExit))
+async def test_connect_base_exception_releases_lock(
+    smtp_client: SMTP,
+    monkeypatch: pytest.MonkeyPatch,
+    exc_class: type[BaseException],
+) -> None:
+    async def interrupted_hostname() -> str:
+        raise exc_class
+
+    monkeypatch.setattr(
+        smtp_client, "_get_default_local_hostname", interrupted_hostname
+    )
+
+    with pytest.raises(exc_class):
+        await smtp_client.connect()
+
+    monkeypatch.undo()
+
+    assert not smtp_client.is_connected
+    assert smtp_client._connect_lock is not None
+    assert not smtp_client._connect_lock.locked()
+
+    await asyncio.wait_for(smtp_client.connect(), timeout=5.0)
+    assert smtp_client.is_connected
+    await smtp_client.quit()
+
+
+@pytest.mark.parametrize(
+    "exc_class", (asyncio.CancelledError, KeyboardInterrupt, SystemExit)
+)
+async def test_aexit_on_base_exception_skips_quit(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    exc_class: type[BaseException],
+) -> None:
+    with pytest.raises(exc_class):
+        async with smtp_client:
+            raise exc_class
+
+    assert not any(command == "QUIT" for command, _ in received_commands)
+    assert not smtp_client.is_connected
+
+
+async def test_aexit_when_already_closed_skips_quit(
     smtp_client: SMTP,
     received_commands: list[tuple[str, tuple[Any, ...]]],
 ) -> None:
-    with pytest.raises(asyncio.CancelledError):
-        async with smtp_client:
-            raise asyncio.CancelledError
+    async with smtp_client:
+        smtp_client.close()
 
     assert not any(command == "QUIT" for command, _ in received_commands)
     assert not smtp_client.is_connected

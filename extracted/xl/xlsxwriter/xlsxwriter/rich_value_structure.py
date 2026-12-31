@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 # Package imports.
@@ -31,7 +31,7 @@ class RichValueStructure(xmlwriter.XMLwriter):
         """
 
         super().__init__()
-        self.has_embedded_descriptions = False
+        self.embedded_images = []
 
     ###########################################################################
     #
@@ -61,19 +61,27 @@ class RichValueStructure(xmlwriter.XMLwriter):
     def _write_rv_structures(self) -> None:
         # Write the <rvStructures> element.
         xmlns = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"
-        count = "1"
+
+        # Excel uses one structure for images with alt text and another for
+        # images without, in the order they are first used.
+        structures = []
+        for value in self.embedded_images:
+            has_alt_text = bool(value.description)
+            if has_alt_text not in structures:
+                structures.append(has_alt_text)
 
         attributes = [
             ("xmlns", xmlns),
-            ("count", count),
+            ("count", len(structures)),
         ]
 
         self._xml_start_tag("rvStructures", attributes)
 
-        # Write the s element.
-        self._write_s()
+        for has_alt_text in structures:
+            # Write the s element.
+            self._write_s(has_alt_text)
 
-    def _write_s(self) -> None:
+    def _write_s(self, has_alt_text) -> None:
         # Write the <s> element.
         t = "_localImage"
         attributes = [("t", t)]
@@ -84,7 +92,7 @@ class RichValueStructure(xmlwriter.XMLwriter):
         self._write_k("_rvRel:LocalImageIdentifier", "i")
         self._write_k("CalcOrigin", "i")
 
-        if self.has_embedded_descriptions:
+        if has_alt_text:
             self._write_k("Text", "s")
 
         self._xml_end_tag("s")

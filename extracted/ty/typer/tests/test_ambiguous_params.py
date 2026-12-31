@@ -13,6 +13,31 @@ from typer.utils import (
 runner = CliRunner()
 
 
+@pytest.mark.parametrize("param", [typer.Argument, typer.Option])
+def test_conflicting_number_bounds(param):
+    with pytest.raises(TypeError, match="Cannot specify both `ge` and `min`"):
+        param(ge=0, min=1)
+    with pytest.raises(TypeError, match="Cannot specify both `le` and `max`"):
+        param(le=1, max=0)
+    with pytest.raises(TypeError, match="Cannot use `gt` with `ge` or `min`"):
+        param(gt=0, ge=1)
+    with pytest.raises(TypeError, match="Cannot use `lt` with `le` or `max`"):
+        param(lt=1, le=0)
+    with pytest.raises(TypeError, match="Cannot use `clamp` with `gt` or `lt`"):
+        param(gt=0, clamp=True)
+
+
+def test_pattern_on_collection():
+    app = typer.Typer()
+
+    @app.command()
+    def main(user: Annotated[list[str], typer.Option(pattern="^[a-z]+$")]):
+        pass  # pragma: no cover
+
+    with pytest.raises(TypeError, match="Cannot use `pattern` on a collection"):
+        runner.invoke(app, ["--help"])
+
+
 def test_forbid_default_value_in_annotated_argument():
     app = typer.Typer()
 

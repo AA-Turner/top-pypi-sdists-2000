@@ -17,6 +17,7 @@ from aiosmtplib.email import (
     extract_recipients,
     extract_sender,
     flatten_message,
+    has_non_ascii_addresses,
     parse_address,
     quote_address,
 )
@@ -77,8 +78,25 @@ def test_quote_address(email: str) -> None:
         "test@example.com>",
         "test@example.com >",
         "test@example.com\r\nRCPT TO:<hijacker@example.com>",
+        '"a\\\rb"@',
+        "test\x00@example.com",
+        "test\x1b@example.com",
+        "test\x7f@example.com",
+        '"test\x00"@example.com',
     ),
-    ids=("auth_param", "dsn_params", "tab", "trailing_>", "space_then_>", "crlf"),
+    ids=(
+        "auth_param",
+        "dsn_params",
+        "tab",
+        "trailing_>",
+        "space_then_>",
+        "crlf",
+        "quoted_escaped_cr",
+        "nul",
+        "esc",
+        "del",
+        "quoted_nul",
+    ),
 )
 def test_parse_address_rejects_injection(address: str) -> None:
     with pytest.raises(ValueError):
@@ -177,6 +195,42 @@ def test_flatten_message_utf8_options(
     flat_message = flatten_message(message, utf8=utf8, cte_type=cte_type)
 
     assert expected_chunk in flat_message
+
+
+@pytest.mark.parametrize(
+    "header, value, expected",
+    (
+        ("Reply-To", "ålice@example.com", True),
+        ("Reply-To", "alice@exåmple.com", True),
+        ("Reply-To", "bob@example.com, ålice@example.com", True),
+        ("Reply-To", "ålice <alice@example.com>", False),
+        ("Bcc", "ålice@example.com", False),
+        ("Subject", "ålice@example.com", False),
+    ),
+    ids=("local_part", "domain", "multiple", "display_name", "bcc", "not_address"),
+)
+def test_has_non_ascii_addresses(header: str, value: str, expected: bool) -> None:
+    message = EmailMessage()
+    message[header] = value
+
+    assert has_non_ascii_addresses(message) is expected
+
+
+def test_has_non_ascii_addresses_attached_message() -> None:
+    attached = EmailMessage()
+    attached["From"] = "ålice@example.com"
+    message = EmailMessage()
+    message["From"] = "bob@example.com"
+    message.add_attachment(attached)
+
+    assert has_non_ascii_addresses(message)
+
+
+def test_has_non_ascii_addresses_compat32() -> None:
+    message = Message()
+    message["Reply-To"] = "ålice@example.com"
+
+    assert not has_non_ascii_addresses(message)
 
 
 @pytest.mark.parametrize("message_class", (Message, EmailMessage))
@@ -568,3 +622,61 @@ def test_extract_sender_empty_address_returns_none() -> None:
 
     sender = extract_sender(message)
     assert sender is None
+
+
+@pytest.mark.parametrize(
+    "header",
+    (
+        "alice@example.com, bob@example.com",
+        "alice@example.com,bob@example.com",
+        "Alice <alice@example.com>, Bob <bob@example.com>",
+        "friends: alice@example.com, bob@example.com;",
+    ),
+    ids=("spaced", "unspaced", "display_names", "group"),
+)
+def test_extract_recipients_multiple_addresses_in_header(header: str) -> None:
+    message = Message()
+    message["To"] = Header(header)
+
+    assert extract_recipients(message) == ["alice@example.com", "bob@example.com"]
+
+
+@pytest.mark.parametrize(
+    "header",
+    (
+        "alice@example.com,bob@example.com",
+        "eve@example.com, ålice <alice@example.com>",
+    ),
+    ids=("addresses", "address_display_name"),
+)
+def test_extract_recipients_ambiguous_encoded_header(header: str) -> None:
+    """Commas in an encoded header may be part of a display name."""
+    message = Message()
+    message["To"] = Header(header, "utf-8")
+
+    with pytest.raises(ValueError, match="Unable to parse addresses"):
+        extract_recipients(message)
+
+
+def test_extract_recipients_multipart_unknown_8bit_header() -> None:
+    header = Header()
+    header.append(b"\xc3\xa5lice", "unknown-8bit")
+    header.append(b"<alice@example.com>", "us-ascii")
+    message = Message()
+    message["To"] = header
+
+    assert extract_recipients(message) == ["alice@example.com"]
+
+
+def test_extract_recipients_encoded_header_without_addresses() -> None:
+    message = Message()
+    message["To"] = Header("undisclosed-recipients:;", "utf-8")
+
+    assert extract_recipients(message) == []
+
+
+def test_extract_recipients_multipart_header_without_addresses() -> None:
+    message = Message()
+    message["To"] = _make_header(("Undisclösed", "utf-8"), (":;", "us-ascii"))
+
+    assert extract_recipients(message) == []

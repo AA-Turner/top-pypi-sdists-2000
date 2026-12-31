@@ -26,8 +26,11 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 # Disable logging for a cleaner testing output
+from array import array
 import logging
 import re
+import sys
+import tracemalloc
 import urllib
 
 import pytest
@@ -113,6 +116,99 @@ def test_attach_memory_parse_url():
     assert mem.mimetype == "application/octet-stream"
     # Our filename is automatically generated (with .dat)
     assert re.match(r"^[a-z0-9-]+\.dat$", mem.name, re.I)
+
+
+def test_attach_memory_bytes_like():
+    """A bytearray or memoryview is copied into the attachment."""
+    buffer = bytearray(b"binary-data")
+    from_bytearray = AttachMemory(content=buffer, name="raw.dat")
+    from_view = AttachMemory(content=memoryview(buffer))
+
+    # Changing the original data does not change the attachments
+    buffer[:] = b"edited-data"
+    for mem in (from_bytearray, from_view):
+        assert mem.mimetype == "application/octet-stream"
+        with mem.open() as fp:
+            assert fp.read() == b"binary-data"
+
+    # The name given is kept, otherwise one is generated (with .dat)
+    assert from_bytearray.name == "raw.dat"
+    assert re.match(r"^[a-z0-9-]+\.dat$", from_view.name, re.I)
+
+    # A view that skips over some of the data is supported too
+    mem = AttachMemory(content=memoryview(b"abcdef")[::2])
+    assert mem.base64(encoding=None) == b"YWNl"
+
+    # No data behaves the same as empty bytes
+    assert not AttachMemory(content=bytearray())
+    assert not AttachMemory(content=memoryview(b""))
+
+
+def test_attach_memory_bytes_like_size(monkeypatch):
+    """A bytearray or memoryview over the size limit is refused."""
+    monkeypatch.setattr(AttachMemory, "max_file_size", 4)
+
+    # Exactly at the limit is fine
+    assert len(AttachMemory(content=bytearray(4))) == 4
+    assert len(AttachMemory(content=memoryview(bytes(4)))) == 4
+
+    # The last one has 2 entries, but they take up more than 4 bytes
+    large = bytearray(5)
+    for content in (large, memoryview(large), memoryview(array("q", [1, 2]))):
+        with pytest.raises(AppriseImproperlyConfigured):
+            AttachMemory(content=content)
+
+    # Zero turns the limit off
+    monkeypatch.setattr(AttachMemory, "max_file_size", 0)
+    assert len(AttachMemory(content=large)) == 5
+
+
+def test_attach_memory_refused_cleanup():
+    """Refused content is cleaned up without an error."""
+    # A memoryview can no longer be read once it is released
+    released = memoryview(b"content")
+    released.release()
+
+    for content in (3, released):
+        # Keep hold of the object so its cleanup can be called directly
+        mem = AttachMemory.__new__(AttachMemory)
+        with pytest.raises(AppriseImproperlyConfigured):
+            mem.__init__(content=content)
+
+        mem.invalidate()
+
+
+@pytest.mark.skipif(
+    sys.implementation.name != "cpython",
+    reason="Other Python versions manage their memory differently",
+)
+def test_attach_memory_single_copy():
+    """Content is held in memory once, however many handles are open."""
+    size = 4 * 1024 * 1024
+    content = bytearray(size)
+
+    # Memory may already be traced, so only count what is added from here
+    was_tracing = tracemalloc.is_tracing()
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        before, _ = tracemalloc.get_traced_memory()
+        mem = AttachMemory(content=content)
+
+        # Checking the size between reads must not copy the content
+        handles = []
+        for _ in range(3):
+            handles.append(mem.open())
+            assert len(mem) == size
+
+        _, peak = tracemalloc.get_traced_memory()
+
+    finally:
+        if not was_tracing:
+            tracemalloc.stop()
+
+    # One copy, with plenty of room for anything else that was created
+    assert peak - before < size * 1.5
 
 
 def test_attach_memory():
@@ -223,9 +319,10 @@ def test_attach_memory():
     assert re.search(r"[?&]mime=image/jpeg", response.url(), re.I)
     assert response.url().startswith("memory://test.jpeg")
 
-    # Test hosted configuration and that we can't add a valid memory file
+    # A memory object the program built itself is still accepted when the
+    # deprecated hosted location is set; only text paths are checked
     aa = AppriseAttachment(location=ContentLocation.HOSTED)
-    assert aa.add(response) is False
+    assert aa.add(response) is True
 
     # now test our base64 output
     assert isinstance(response.base64(), str)
@@ -274,3 +371,76 @@ def test_attach_memory_invalidate_closed_buffer():
 
     # invalidate() must not attempt to truncate a closed buffer
     mem.invalidate()
+
+
+def test_attach_memory_shared_reads():
+    """Readers of one memory attachment never disturb each other."""
+    mem = AttachMemory(content=b"0123456789")
+
+    # One service is part way through reading the content
+    with mem as fp1:
+        assert fp1.read(4) == b"0123"
+
+        # Another service reads it all at the same time
+        with mem as fp2:
+            assert fp2.read() == b"0123456789"
+
+        assert mem.base64(encoding=None) == b"MDEyMzQ1Njc4OQ=="
+        assert mem.base64() == "MDEyMzQ1Njc4OQ=="
+
+        # The first service carries on where it left off
+        assert fp2.closed
+        assert fp1.read() == b"456789"
+
+    # Each copy is closed when its block ends; the content is kept
+    assert fp1.closed
+    assert mem
+
+
+def test_attach_memory_fill_with():
+    """An empty memory attachment can be filled through a with block."""
+    mem = AttachMemory()
+    assert not mem
+
+    with mem as fp:
+        fp.write(b"content")
+
+    # What was written is now the attachment's content
+    assert mem
+    assert mem.base64(encoding=None) == b"Y29udGVudA=="
+    with mem.open() as fp:
+        assert fp.read() == b"content"
+
+
+def test_attach_memory_read_while_filling():
+    """Reading a memory attachment never moves the writer's position."""
+    mem = AttachMemory()
+
+    with mem as fp:
+        fp.write(b"abc")
+
+        # Something reads the content part way through filling it
+        with mem.open() as reader:
+            assert reader.read() == b"abc"
+
+        fp.write(b"def")
+
+    assert mem.base64(encoding=None) == b"YWJjZGVm"
+
+
+def test_attach_memory_nested_after_invalidate():
+    """A nested with block only closes its own reader."""
+    mem = AttachMemory(content=b"content")
+
+    with mem as outer:
+        # The content is removed while it is still being read
+        mem.invalidate()
+
+        with mem as inner:
+            inner.write(b"new")
+
+        # The first reader still has its own copy
+        assert outer.read() == b"content"
+
+    assert outer.closed
+    assert mem.base64(encoding=None) == b"bmV3"

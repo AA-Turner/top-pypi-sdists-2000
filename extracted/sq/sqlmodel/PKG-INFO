@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: sqlmodel
-Version: 0.0.62
+Version: 0.0.68
 Summary: SQLModel, SQL databases in Python, designed for simplicity, compatibility, and robustness.
 Author-Email: Sebastián Ramírez <tiangolo@gmail.com>
 License-Expression: MIT
@@ -29,7 +29,7 @@ Project-URL: Issues, https://github.com/fastapi/sqlmodel/issues
 Project-URL: Changelog, https://sqlmodel.tiangolo.com/release-notes/
 Requires-Python: >=3.11
 Requires-Dist: SQLAlchemy<2.2.0,>=2.0.14
-Requires-Dist: pydantic>=2.11.0
+Requires-Dist: pydantic>=2.13.0
 Requires-Dist: typing-extensions>=4.5.0
 Provides-Extra: asyncio
 Requires-Dist: SQLAlchemy[asyncio]; extra == "asyncio"

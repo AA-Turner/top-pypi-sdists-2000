@@ -1,4 +1,5 @@
 from io import BytesIO, StringIO
+import json
 import math
 import fastavro
 from fastavro.io.binary_decoder import BinaryDecoder
@@ -940,6 +941,33 @@ def test_writer_class_split_files(tmpdir):
         new_interim_record_counts.append(len(new_records))
     assert new_records == records
     assert interim_record_counts == new_interim_record_counts
+
+
+@pytest.mark.parametrize(
+    "datum,branch_is_record",
+    [
+        ({"f0": "", "f1": "A"}, True),
+        ({"f0": "", "f1": "A", "f2": "B"}, False),
+        ({"f0": ""}, False),
+    ],
+)
+def test_union_map_does_not_override_exactly_matching_record(datum, branch_is_record):
+    record = {
+        "type": "record",
+        "name": "R",
+        "fields": [
+            {"name": "f0", "type": "string"},
+            {"name": "f1", "type": "string", "default": ""},
+        ],
+    }
+    schema = [record, {"type": "map", "values": "string"}]
+    new_file = BytesIO()
+    fastavro.schemaless_writer(new_file, schema, datum)
+
+    # The first byte is the zero-based branch index, zigzag encoded
+    assert new_file.getvalue()[0] == (0 if branch_is_record else 2)
+    new_file.seek(0)
+    assert fastavro.schemaless_reader(new_file, schema) == datum
 
 
 def test_union_records():
@@ -1919,6 +1947,98 @@ def test_writer_schema_always_read():
 
     # This should not raise a KeyError
     fastavro.reader(file)
+
+
+def test_container_persists_external_named_schema():
+    child = {"type": "record", "name": "Child", "fields": []}
+    parent = {
+        "type": "record",
+        "name": "Parent",
+        "fields": [{"name": "child", "type": "Child"}],
+    }
+    named_schemas = {}
+    fastavro.parse_schema(child, named_schemas)
+    schema = fastavro.parse_schema(parent, named_schemas)
+    record = {"child": {}}
+
+    stream = BytesIO()
+    fastavro.writer(stream, schema, [record])
+    stream.seek(0)
+    reader = fastavro.reader(stream)
+    assert list(reader) == [record]
+    assert json.loads(reader.metadata["avro.schema"]) == {
+        **parent,
+        "fields": [{"name": "child", "type": child}],
+    }
+
+    fastavro.writer(stream, None, [record])
+    stream.seek(0)
+    assert list(fastavro.reader(stream)) == [record, record]
+
+
+def test_container_defines_shared_and_recursive_types_once():
+    cat = {
+        "type": "record",
+        "name": "pets.Cat",
+        "fields": [{"name": "kitten", "type": ["null", "Cat"], "default": None}],
+    }
+    child = {
+        "type": "record",
+        "name": "family.Child",
+        "fields": [{"name": "cat", "type": "pets.Cat"}],
+    }
+    parent = {
+        "type": "record",
+        "name": "family.Parent",
+        "fields": [
+            {"name": "children", "type": {"type": "array", "items": "Child"}},
+            {"name": "cats", "type": {"type": "map", "values": "pets.Cat"}},
+        ],
+    }
+    named_schemas = {}
+    for schema in (cat, child):
+        fastavro.parse_schema(schema, named_schemas)
+    parsed = fastavro.parse_schema(["null", parent, child], named_schemas)
+    original = copy.deepcopy(parsed)
+    record = {
+        "children": [{"cat": {"kitten": None}}],
+        "cats": {"Tom": {"kitten": None}},
+    }
+
+    stream = BytesIO()
+    fastavro.writer(stream, parsed, [record])
+    stream.seek(0)
+    reader = fastavro.reader(stream)
+    assert list(reader) == [record]
+    _, header_parent, header_child = json.loads(reader.metadata["avro.schema"])
+    assert header_child == "family.Child"
+    items = header_parent["fields"][0]["type"]["items"]
+    assert items["name"] == header_child
+    header_cat = items["fields"][0]["type"]
+    assert header_cat["name"] == "pets.Cat"
+    assert header_cat["fields"][0]["type"] == ["null", "pets.Cat"]
+    assert header_parent["fields"][1]["type"]["values"] == "pets.Cat"
+    assert parsed == original
+
+
+def test_container_external_reference_in_null_namespace():
+    named_schemas = {}
+    child = {"type": "fixed", "name": "Id", "size": 2}
+    fastavro.parse_schema(child, named_schemas)
+    inner = {
+        "type": "record",
+        "name": "Inner",
+        "namespace": "",
+        "fields": [{"name": "id", "type": "Id"}],
+    }
+    parent = {
+        "type": "record",
+        "name": "example.Parent",
+        "fields": [{"name": "inner", "type": inner}],
+    }
+    parsed = fastavro.parse_schema(parent, named_schemas)
+    record = {"inner": {"id": b"ab"}}
+    assert roundtrip(parsed, [record]) == [record]
 
 
 def test_hint_is_not_written_to_the_file():
@@ -4259,6 +4379,31 @@ def test_union_datetime_still_written_as_date_without_timestamp(other_branch):
     value = datetime.datetime(2026, 3, 4, 15, 30, 45)
 
     assert roundtrip(schema, [value]) == [value.date()]
+
+
+@pytest.mark.parametrize("items", ["int", "double", "string"])
+@pytest.mark.parametrize(
+    "bytes_branch", ["bytes", {"type": "fixed", "name": "Fixed", "size": 3}]
+)
+def test_union_bytes_prefers_bytes_and_fixed_over_array(items, bytes_branch):
+    """bytes are a sequence of ints, but writing them to an 'array' branch turns
+    them into a list, so a bytes or fixed branch must win even if listed later."""
+    schema = ["null", {"type": "array", "items": items}, bytes_branch]
+    values = [b"abc"] if bytes_branch != "bytes" else [b"abc", b""]
+
+    assert roundtrip(schema, values) == values
+    assert roundtrip(schema, [bytearray(b"abc")]) == [b"abc"]
+    assert roundtrip(schema, [[], None]) == [[], None]
+
+    json_output = StringIO()
+    fastavro.json_writer(json_output, schema, values)
+    assert '"array"' not in json_output.getvalue()
+
+
+def test_union_bytes_still_written_as_array_without_bytes_branch():
+    schema = ["null", {"type": "array", "items": "int"}]
+
+    assert roundtrip(schema, [b"abc"]) == [[97, 98, 99]]
 
 
 def test_recursion_error():

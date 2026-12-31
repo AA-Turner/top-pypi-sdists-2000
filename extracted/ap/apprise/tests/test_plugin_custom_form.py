@@ -31,6 +31,7 @@ import os
 from unittest import mock
 
 from helpers import AppriseURLTester
+import pytest
 import requests
 
 from apprise import Apprise, AppriseAttachment, NotifyFormat, NotifyType
@@ -354,7 +355,7 @@ def test_plugin_custom_form_attachments(mock_request):
         )
 
     # Fail on the 2nd attempt (but not the first)
-    with mock.patch("builtins.open", side_effect=[None, OSError(), None]):
+    with mock.patch("builtins.open", side_effect=[mock.Mock(), OSError()]):
         # We can't send the message we can't open the attachment for reading
         assert (
             bool(
@@ -494,6 +495,76 @@ def test_plugin_custom_form_attachments(mock_request):
     # Test invalid attach-as input
     obj = Apprise.instantiate("form://user@localhost.localdomain/?attach-as={")
     assert obj is None
+
+
+@pytest.mark.parametrize(
+    ("attach_as", "expected"),
+    [
+        # Default
+        ("file*", ["file01", "file02"]),
+        # Numbered fields
+        ("document*", ["document01", "document02"]),
+        ("*file", ["01file", "02file"]),
+        ("my?file", ["my01file", "my02file"]),
+        ("upload+", ["upload01", "upload02"]),
+        # One field for everything
+        ("document", ["document", "document"]),
+    ],
+)
+@mock.patch("requests.request")
+def test_plugin_custom_form_attach_as_url(mock_request, attach_as, expected):
+    """NotifyForm() attach-as= survives url()"""
+
+    mock_request.return_value = mock.Mock(
+        status_code=requests.codes.ok, content=b""
+    )
+    attach = AppriseAttachment(
+        [
+            os.path.join(TEST_VAR_DIR, "apprise-test.gif"),
+            os.path.join(TEST_VAR_DIR, "apprise-test.png"),
+        ]
+    )
+
+    obj = Apprise.instantiate(
+        f"form://localhost/?attach-as={NotifyForm.quote(attach_as)}"
+    )
+    assert isinstance(obj, NotifyForm)
+    rebuilt = Apprise.instantiate(obj.url())
+    assert isinstance(rebuilt, NotifyForm)
+
+    for form in (obj, rebuilt):
+        mock_request.reset_mock()
+        assert bool(form.notify(body="body", attach=attach)) is True
+        files = mock_request.call_args.kwargs["files"]
+        assert [name for name, _ in files] == expected
+
+
+@mock.patch("requests.request")
+def test_plugin_custom_form_closes_files_on_failure(mock_request):
+    """Files already opened are closed when a later attachment fails."""
+
+    obj = Apprise.instantiate("form://localhost")
+    path = os.path.join(TEST_VAR_DIR, "apprise-test.gif")
+
+    # The second attachment is missing
+    attach = AppriseAttachment([path, "/invalid/missing.gif"])
+    handle = attach[0].open()
+    with mock.patch.object(attach[0], "open", return_value=handle):
+        assert not obj.notify(body="body", attach=attach)
+    assert handle.closed
+
+    # The second attachment can not be opened
+    attach = AppriseAttachment([path, path])
+    handle = attach[0].open()
+    with (
+        mock.patch.object(attach[0], "open", return_value=handle),
+        mock.patch.object(attach[1], "open", side_effect=OSError()),
+    ):
+        assert not obj.notify(body="body", attach=attach)
+    assert handle.closed
+
+    # Nothing was sent
+    assert mock_request.call_count == 0
 
 
 @mock.patch("requests.request")

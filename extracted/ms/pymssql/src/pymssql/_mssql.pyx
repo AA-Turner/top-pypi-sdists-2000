@@ -128,10 +128,10 @@ cimport cython
 from cpython cimport bool
 from cpython.datetime cimport (
     PyDate_Check, PyDate_CheckExact, PyDateTime_Check, PyDateTime_CheckExact,
-    PyTime_CheckExact, date_day, date_month, date_new, date_year, datetime_day,
+    PyTime_Check, PyTime_CheckExact, date_day, date_month, date_new, date_year, datetime_day,
     datetime_hour, datetime_microsecond, datetime_minute, datetime_month, datetime_new,
     datetime_second, datetime_tzinfo, datetime_year, import_datetime, time_hour,
-    time_microsecond, time_minute, time_new, time_second)
+    time_microsecond, time_minute, time_new, time_second, time_tzinfo)
 from cpython.mem cimport (
     PyMem_Calloc, PyMem_Free, PyMem_Malloc, PyMem_RawFree, PyMem_RawMalloc,
     PyMem_RawRealloc)
@@ -301,16 +301,32 @@ cdef int _days_since_1900(int year, int month, int day) noexcept nogil:
     return (365 * year + year // 4 - year // 100 + year // 400
             + (153 * (month - 3) + 2) // 5 + day - 307 - 693595)
 
+cdef inline bint _is_date_or_time(object value):
+    # The checks that include subclasses are slow, and not needed for the usual types.
+    if PyDate_CheckExact(value) or PyDateTime_CheckExact(value):
+        return True
+    if (value is None or type(value) is unicode or type(value) is int
+            or type(value) is float or type(value) is _Decimal or type(value) is bytes
+            or type(value) is bool or type(value) is bytearray):
+        return False
+    return PyDate_Check(value) or PyTime_Check(value)
+
 cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) except -1:
-    """Validate a date or datetime, and pack the native value unless data is NULL."""
-    cdef bint with_time = PyDateTime_Check(value)
-    cdef int days, seconds, ticks, offset = 0
+    """Validate a date, datetime or time, and pack the native value unless data is NULL."""
+    cdef bint with_date = PyDateTime_CheckExact(value) or PyDate_Check(value)
+    cdef bint with_time = not with_date or PyDateTime_Check(value)
+    cdef int days = 0, seconds, ticks, offset = 0
     cdef DBUBIGINT time = 0
     cdef DBDATETIME *dt
     cdef DBDATETIME4 *small
     cdef DBDATETIMEALL *dta
 
-    if not with_time:
+    if not with_date:
+        if target != 'time':
+            raise TypeError(f"Column {column_id}: datetime.time requires TIME, got {target}")
+        if time_tzinfo(value) is not None:
+            raise TypeError(f"Column {column_id}: TIME requires a naive time")
+    elif not with_time:
         if target != 'date':
             raise TypeError(f"Column {column_id}: datetime.date requires DATE, got {target}")
     else:
@@ -331,7 +347,8 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
         elif delta is not None:
             raise TypeError(f"Column {column_id}: {target} requires a naive datetime")
 
-    days = _days_since_1900(date_year(value), date_month(value), date_day(value))
+    if with_date:
+        days = _days_since_1900(date_year(value), date_month(value), date_day(value))
     if target == 'smalldatetime':
         if not 0 <= days <= 65535:
             raise ValueError(f"Column {column_id}: SMALLDATETIME must be in 1900-01-01..2079-06-06")
@@ -346,7 +363,10 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
             small.minutes = value.hour * 60 + value.minute
         return SYBDATETIME4
 
-    if with_time:
+    if not with_date:
+        seconds = time_hour(value) * 3600 + time_minute(value) * 60 + time_second(value)
+        time = <DBUBIGINT>seconds * 10000000 + time_microsecond(value) * 10
+    elif with_time:
         seconds = datetime_hour(value) * 3600 + datetime_minute(value) * 60 + datetime_second(value)
         if target == 'datetime':
             if value.year < 1753:
@@ -375,21 +395,55 @@ cdef int _bcp_temporal(object value, object target, int column_id, BYTE **data) 
         dta.date = days
         dta.time = time
         dta.time_prec = 7 if with_time else 0
-        dta.has_date = 1
+        dta.has_date = with_date
         dta.has_time = with_time
         dta.offset = offset
         dta.has_offset = target == 'datetimeoffset'
+    if not with_date:
+        return SYBMSTIME
     if not with_time:
         return SYBMSDATE
     return SYBMSDATETIMEOFFSET if target == 'datetimeoffset' else SYBMSDATETIME2
 
 
+cdef int _rpc_temporal(object value, int dbtype, BYTE **data) except -1:
+    """Pack a date or datetime parameter of a stored procedure and return its type.
+
+    The server converts it to the type of the parameter, but unlike text it does not
+    depend on SET DATEFORMAT and may have microseconds for DATETIME.
+    """
+    if dbtype == SYBMSDATE:
+        return _bcp_temporal(value, 'date', 0, data)
+    if value.utcoffset() is None:
+        if dbtype != SYBMSDATETIMEOFFSET:
+            return _bcp_temporal(value.replace(tzinfo=None), 'datetime2', 0, data)
+        value = value.replace(tzinfo=datetime.timezone.utc)
+    try:
+        return _bcp_temporal(value, 'datetimeoffset', 0, data)
+    except ValueError:
+        raise ValueError(f'{value!r} does not fit in DATETIMEOFFSET: the UTC offset must be whole '
+                         'minutes within +/-14 hours, and the UTC time in the years 1 to 9999') from None
+
+
+cdef str _rpc_iso_text(object value):
+    """Return a date or datetime as text that does not depend on SET DATEFORMAT."""
+    if not isinstance(value, datetime.datetime):
+        return f'{value.isoformat()}T00:00:00'
+    # DATETIME does not accept microseconds or an offset, so send them only if needed.
+    precision = 'microseconds' if value.microsecond % 1000 else 'milliseconds'
+    return value.replace(tzinfo=None).isoformat('T', precision) + _format_utcoffset(value)
+
+
 cdef object _bcp_iso_text(object value, int scale):
-    """Format a date or datetime checked by _bcp_temporal() for a column of this scale.
+    """Format a date, datetime or time checked by _bcp_temporal() for a column of this scale.
 
     Longer text does not fit in the column, so round to the scale like the server.
     """
     cdef int unit, rest
+    if PyTime_Check(value):
+        # On the last day, so that a time is not rounded past midnight.
+        value = datetime.datetime.combine(datetime.date.max, value)
+        return _bcp_iso_text(value, scale)[11:]
     if not isinstance(value, datetime.datetime):
         return value.isoformat()
     offset = value.utcoffset()
@@ -417,7 +471,7 @@ cdef void validate_bcp_dates(object rows, object column_ids, dict column_types) 
     cdef int column_id
     for row in rows:
         for idx, value in enumerate(row):
-            if PyDate_Check(value):
+            if _is_date_or_time(value):
                 if column_ids is not None and idx >= len(column_ids):
                     raise ValueError("Too few column IDs provided")
                 column_id = idx + 1 if column_ids is None else column_ids[idx]
@@ -1165,8 +1219,9 @@ cdef class MSSQLConnection:
             instead of milliseconds, as ``DATETIME`` accepts. See
             :class:`datetime2`.
             ``DATETIME`` and ``SMALLDATETIME`` do not accept microseconds:
-            ``execute()`` then fails for every datetime sent to these types, and
-            ``callproc()`` for those that are not whole milliseconds.
+            ``execute()`` then fails for every datetime sent to these types.
+            ``callproc()`` always sends the microseconds and does not have this
+            problem from TDS 7.3 on.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
             after the connection is established. An iterable is joined with
             spaces. When ``None``, the default is:
@@ -1194,6 +1249,16 @@ cdef class MSSQLConnection:
             server never reads them as SQL. When ``False`` (the default), pymssql
             quotes the values and puts them into the SQL text. It needs TDS 7.2 or
             later. See :attr:`MSSQLConnection.server_side_params`.
+        convert_charset (bool): Whether FreeTDS converts text from the character set
+            that the server reports. Set it to ``False`` if a Sybase server reports
+            another character set than the one the stored text is in, e.g. ``iso_1``
+            for KOI8-R text. The server is then not asked for its character set, and
+            text is sent and read in *charset*. Give the one of the stored text: with
+            the default, ``UTF-8``, reading other text can raise
+            ``UnicodeDecodeError``. Characters that *charset* does not have are lost
+            or raise an error. Leave it ``True`` (the default) for SQL Server:
+            without it ``bulk_copy()`` stores text in ``char``, ``varchar`` and
+            ``text`` columns in *charset*, even if their collation uses another one.
 
     Raises:
         ValueError: *encryption* is not one of the supported values.
@@ -1235,13 +1300,17 @@ cdef class MSSQLConnection:
 
     .. versionadded:: 2.5.1
         The *server_side_params* parameter.
+
+    .. versionadded:: 2.6.1
+        The *convert_charset* parameter.
     """
 
     property charset:
         """str: The character set name used to exchange data with FreeTDS, or ``None``.
 
-        This is the one passed to the constructor, or ``UTF-8`` if FreeTDS is able
-        to convert data to the encoding of the columns.
+        This is ``UTF-8``, or the one passed to the constructor if *convert_charset*
+        is false or FreeTDS is not able to convert data to the encoding of the
+        columns.
         """
 
         def __get__(self):
@@ -1493,7 +1562,7 @@ cdef class MSSQLConnection:
                         tds_version=None, encryption=None, read_only=False,
                         use_datetime2=False,
                         conn_properties=None, packet_size=None,
-                        server_side_params=False):
+                        server_side_params=False, convert_charset=True):
         log("_mssql.MSSQLConnection.__init__()")
 
         cdef LOGINREC *login
@@ -1571,9 +1640,11 @@ cdef class MSSQLConnection:
                     log("failed to apply FreeTDS encryption level\n")
                     raise MSSQLDriverException("DBSETLENCRYPTION() failed")
 
-            # Let FreeTDS convert to the encoding of the columns, if supported
-            if DBSETLCHARCONV(login, 1) == SUCCEED:
-                self.encode_utf16 = False
+            # Let FreeTDS convert to the encoding of the columns, if supported.
+            # Without it a Sybase server does not report its character set, and
+            # FreeTDS passes the text through unchanged (#1051).
+            if DBSETLCHARCONV(login, 1 if convert_charset else 0) == SUCCEED:
+                self.encode_utf16 = not convert_charset
                 # There is no way to ask FreeTDS if dbrpcparam() accepts
                 # uniqueidentifier values, but releases supporting this option
                 # have also the fix for it.
@@ -2049,19 +2120,19 @@ cdef class MSSQLConnection:
             dbValue[0] = <BYTE *><DBFLT8 *>dblValue
             return 0
 
-        if dbtype[0] == SYBMSDATE:
-            # datetime is a subclass of date; binding one here would drop the time.
-            if isinstance(value, datetime.datetime) or not isinstance(value, datetime.date):
-                raise TypeError(f'value can only be a datetime.date, got {type(value)}')
-            value = value.strftime(f'{value.year:04}-%m-%d').encode(self.charset)
+        if dbtype[0] in (SYBMSDATE, SYBDATETIME4, SYBDATETIME, SYBMSDATETIME2, SYBMSDATETIMEOFFSET):
+            if dbtype[0] == SYBMSDATE:
+                # datetime is a subclass of date; binding one here would drop the time.
+                if isinstance(value, datetime.datetime) or not isinstance(value, datetime.date):
+                    raise TypeError(f'value can only be a datetime.date, got {type(value)}')
+            elif not isinstance(value, datetime.datetime):
+                raise TypeError(f'value can only be a datetime.datetime, got {type(value)}')
+            if not self.before_tds_7_3:
+                dbtype[0] = _rpc_temporal(value, dbtype[0], dbValue)
+                length[0] = sizeof(DBDATETIMEALL)
+                return 0
+            value = _rpc_iso_text(value)
             dbtype[0] = SYBCHAR
-            strValue = <char *>PyMem_Malloc(len(value) + 1)
-            tmp = value
-            strncpy(strValue, tmp, len(value) + 1)
-            strValue[ len(value) ] = b'\0';
-            dbValue[0] = <BYTE *>strValue
-            length[0] = len(value)
-            return 0
 
         if dbtype[0] == SYBMSTIME:
             if not isinstance(value, datetime.time):
@@ -2078,51 +2149,6 @@ cdef class MSSQLConnection:
             dbValue[0] = <BYTE *>strValue
             length[0] = len(value)
             return 0
-
-        if dbtype[0] == SYBMSDATETIME2:
-            if not isinstance(value, datetime.datetime):
-                raise TypeError(f'value can only be a datetime.datetime, got {type(value)}')
-            # For DATETIME2, convert to string representation
-            value = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.%f').encode(self.charset)
-            dbtype[0] = SYBCHAR
-            
-            # Allocate memory and copy the string value
-            strValue = <char *>PyMem_Malloc(len(value) + 1)
-            tmp = value
-            strncpy(strValue, tmp, len(value) + 1)
-            strValue[ len(value) ] = b'\0';
-            dbValue[0] = <BYTE *>strValue
-            length[0] = len(value)
-            return 0
-
-        if dbtype[0] in (SYBDATETIME4, SYBDATETIME):
-            if not isinstance(value, datetime.datetime):
-                raise TypeError(f'value can only be a datetime.datetime, got {type(value)}')
-            # DATETIME parameters reject text with more than three fractional
-            # digits, so send six only if the value needs them.
-            precision = 'microseconds' if self.use_datetime2 and value.microsecond % 1000 else 'milliseconds'
-            value = value.replace(tzinfo=None).isoformat(' ', precision).encode(self.charset)
-            dbtype[0] = SYBCHAR
-            
-            # Allocate memory and copy the string value
-            strValue = <char *>PyMem_Malloc(len(value) + 1)
-            tmp = value
-            strncpy(strValue, tmp, len(value) + 1)
-            strValue[ len(value) ] = b'\0';
-            dbValue[0] = <BYTE *>strValue
-            length[0] = len(value)
-            return 0
-
-        if dbtype[0] == SYBMSDATETIMEOFFSET:
-            if not isinstance(value, datetime.datetime):
-                raise TypeError(f'value can only be a datetime.datetime, got {type(value)}')
-            t = value.strftime(f'{value.year:04}-%m-%d %H:%M:%S.%f')
-            tz = _format_utcoffset(value)
-            if tz:
-                t = f"{t} {tz}"
-            value = t.encode(self.charset)
-            dbtype[0] = SYBCHAR
-
 
         if dbtype[0] in (SYBNUMERIC, SYBDECIMAL):
             bytes_value = _plain_decimal(value, &scale)
@@ -3185,7 +3211,7 @@ cdef class MSSQLConnection:
                         is_none = 1
                     else:
                         bind_value = col_value
-                        if PyDate_Check(col_value):
+                        if _is_date_or_time(col_value):
                             target = column_types.get(column_id)
                             if self.before_tds_7_3 and target in TDS_7_3_TYPES:
                                 _bcp_temporal(col_value, target, column_id, NULL)
@@ -3272,6 +3298,7 @@ cdef class MSSQLStoredProcedure:
         self.procname = name
         self.params = dict()
         self.output_indexes = list()
+        self.lob_output_indexes = list()
         self.decimal_outputs = set()
         self._return_status = None
         self.param_count = 0
@@ -3319,7 +3346,10 @@ cdef class MSSQLStoredProcedure:
                 ``SQLMONEY4``, ``SQLMONEYN``, ``SQLNUMERIC``, ``SQLREAL``,
                 ``SQLTEXT``, ``SQLVARBINARY``, ``SQLVARCHAR``, ``SQLUUID``,
                 ``SQLDATE``, ``SQLTIME``, ``SQLDATETIME2`` or
-                ``SQLDATETIMEOFFSET``. Input values too long for the type are sent
+                ``SQLDATETIMEOFFSET``. From TDS 7.3 on, a :class:`datetime.datetime`
+                is sent as DATETIME2, or as DATETIMEOFFSET if it has a time zone,
+                whichever of the date and time types is given; older versions send
+                it as text. Input values too long for the type are sent
                 as NTEXT, TEXT or IMAGE, which SQL Server converts to the type of
                 the parameter, except ``sql_variant``.
             param_name (str): The name of the parameter, in ``"@name"`` form.
@@ -3337,16 +3367,21 @@ cdef class MSSQLStoredProcedure:
                 text, which is exact for ``decimal`` parameters of the procedure.
             null (bool): Send NULL as the value of this parameter.
             max_length (int): The maximum length of the data returned in this
-                parameter by the stored procedure.
+                parameter by the stored procedure; longer data is cut. The default is
+                4000 characters or 8000 bytes, but 255 bytes for ``SQLBINARY``, which is
+                padded to it. It is raised to the length of *value*. If *value* is longer
+                than 4000 characters or 8000 bytes, results of any length are returned.
 
         Raises:
             MSSQLDriverException: A named parameter follows a positional one, or
                 the value cannot be converted or is out of range for *dbtype*.
             TypeError: The value has the wrong Python type for *dbtype*.
+            ValueError: SQL Server does not support the UTC offset of a datetime.
             MSSQLDatabaseException: DB-Library rejected the parameter.
         """
         cdef int length = -1
         cdef bint decimal_as_text = False
+        cdef bint is_text, non_ascii
         cdef RETCODE rtc
         cdef BYTE status
         cdef BYTE *data
@@ -3409,6 +3444,29 @@ cdef class MSSQLStoredProcedure:
             pn.value = data
             self.params_list = pn
 
+        # FreeTDS copies the whole input value of an output parameter to a buffer of
+        # max_length bytes (twice that for NVARCHAR), without checking that it fits.
+        # Its default max_length is 255.
+        if output and dbtype in (SYBVARCHAR, SYBCHAR, SYBVARBINARY, SYBBINARY):
+            is_text = dbtype in (SYBVARCHAR, SYBCHAR)
+            if max_length == -1:
+                # A BINARY value is padded to max_length, so keep the default for it.
+                max_length = 4000 if is_text else 255 if dbtype == SYBBINARY else 8000
+            if data != NULL and not null:
+                max_length = max(max_length, length)
+                non_ascii = is_text and isinstance(value, str) and not value.isascii()
+                if non_ascii and 4000 < length <= 8000 and len(value.encode('utf-16-le')) <= 8000:
+                    dbtype = TDS_NVARCHAR
+                    max_length = 4000
+                elif length > (4000 if is_text else 8000):
+                    if self.conn.tds_version >= 7.2:
+                        dbtype = SYBNTEXT if is_text else SYBIMAGE
+                        max_length = -1
+                    elif length > 8000 or not value.isascii():
+                        # The server rejects NTEXT and IMAGE output parameters.
+                        raise MSSQLDriverException(
+                            'Value of an output parameter is too long before TDS 7.2')
+
         # We may need to set the data length depending on the type being
         # passed to the server here.
         if dbtype in (SYBVARCHAR, SYBCHAR, SYBTEXT, SYBBINARY,
@@ -3417,9 +3475,6 @@ cdef class MSSQLStoredProcedure:
                 length = 0
                 if not output:
                     max_length = -1
-            # only set the length for strings, binary may contain NULLs
-            elif dbtype in (SYBVARCHAR, SYBCHAR, SYBTEXT, SYBNTEXT, TDS_NVARCHAR):
-                length = strlen(<char *>data)
         else:
             # Fixed length data type
             if null or (output and data == NULL):
@@ -3468,7 +3523,10 @@ cdef class MSSQLStoredProcedure:
             self.params[param_name] = value
         self.params[self.param_count] = value
         if output:
-            self.output_indexes.append(self.param_count)
+            if dbtype in (SYBTEXT, SYBNTEXT, SYBIMAGE):
+                self.lob_output_indexes.append(self.param_count)
+            else:
+                self.output_indexes.append(self.param_count)
         if decimal_as_text:
             self.decimal_outputs.add(self.param_count)
         self.param_count += 1
@@ -3555,9 +3613,11 @@ cdef class MSSQLStoredProcedure:
         # If there are any output parameters then we are going to want to
         # set the values in the parameters dictionary.
         if output_count:
+            # The server sends TEXT, NTEXT and IMAGE values after all others.
+            indexes = self.output_indexes + self.lob_output_indexes
             for i in xrange(1, output_count + 1):
                 value = None
-                index = self.output_indexes[i-1]
+                index = indexes[i-1]
                 with nogil:
                     type = dbrettype(self.dbproc, i)
                     param_name_bytes = dbretname(self.dbproc, i)
@@ -3576,7 +3636,7 @@ cdef class MSSQLStoredProcedure:
                             error = MSSQLDriverException(
                                 f'Output parameter {param_name or index + 1} '
                                 f'is not a number: {text!r}')
-                elif length:
+                elif data != NULL:
                     value = self.conn.convert_db_value(data, type, length)
 
                 if param_name:

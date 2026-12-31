@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2019-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -25,7 +25,7 @@ import ctypes
 from hashlib import sha256
 import hmac
 import time
-from typing import Any, Callable, List, Mapping, Optional
+from typing import Any, Callable, Container, List, Mapping, Optional
 from typing import Sequence, Tuple, TypeVar, cast
 
 
@@ -46,6 +46,7 @@ SSH_SK_EXTENSION_DATA = 0x80
 # Algorithms
 SSH_SK_ECDSA = -7
 SSH_SK_ED25519 = -8
+SSH_SK_ECDSA_P384 = -35
 
 
 def _decode_public_key(alg: int, public_key: Mapping[int, object]) -> bytes:
@@ -59,7 +60,7 @@ def _decode_public_key(alg: int, public_key: Mapping[int, object]) -> bytes:
         return  b'\x04' + result + cast(bytes, public_key[-3])
 
 
-def _verify_rp_id(_rp_id: str, _origin: str):
+def _verify_rp_id(_rp_id: str, _origin: str) -> bool:
     """Allow any relying party name -- SSH encodes the application here"""
 
     return True
@@ -286,9 +287,9 @@ def sk_sign(data: bytes, application: str, key_handle: bytes, flags: int,
     raise ValueError('Security key credential not found')
 
 
-def sk_get_resident(application: str, user: Optional[str],
-                    pin: str) -> Sequence[_SKResidentKey]:
-    """Get keys resident on a security key"""
+def sk_get_resident(application: str, user: Optional[str], pin: str,
+                    algs: Container[int]) -> Sequence[_SKResidentKey]:
+    """Get keys resident on a security key with a supported algorithm"""
 
     app_hash = sha256(application.encode('utf-8')).digest()
     result: List[_SKResidentKey] = []
@@ -298,7 +299,8 @@ def sk_get_resident(application: str, user: Optional[str],
             ctap2 = Ctap2(dev)
 
             pin_protocol = PinProtocolV1()
-            pin_token = ClientPin(ctap2, pin_protocol).get_pin_token(pin)
+            pin_token = ClientPin(ctap2, pin_protocol).get_pin_token(
+                pin, ClientPin.PERMISSION.CREDENTIAL_MGMT)
             cred_mgmt = CredentialManagement(ctap2, pin_protocol, pin_token)
 
             for cred in cred_mgmt.enumerate_creds(app_hash):
@@ -317,6 +319,10 @@ def sk_get_resident(application: str, user: Optional[str],
                                   cred[CredentialManagement.RESULT.PUBLIC_KEY])
 
                 alg = cast(int, public_key[3])
+
+                if alg not in algs:
+                    continue
+
                 public_value = _decode_public_key(alg, public_key)
 
                 result.append((alg, name, public_value, key_handle))

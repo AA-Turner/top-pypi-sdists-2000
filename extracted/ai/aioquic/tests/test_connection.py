@@ -5,7 +5,7 @@ import os
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from typing import Any
 from unittest import skipIf
 from unittest.mock import patch
@@ -25,6 +25,7 @@ from aioquic.quic.connection import (
     QuicConnectionError,
     QuicConnectionId,
     QuicConnectionState,
+    QuicConnectionStatistics,
     QuicNetworkPath,
     QuicReceiveContext,
     dump_cid,
@@ -196,6 +197,42 @@ def create_standalone_server(
     return server
 
 
+def crypto_datagram(
+    *,
+    data: bytes,
+    host_cid: bytes = bytes([1] * 8),
+    is_client: bool,
+    offset: int = 0,
+    original_destination_connection_id: bytes = bytes(8),
+    packet_number: int = 0,
+    peer_cid: bytes = bytes(8),
+) -> bytes:
+    """
+    Return a datagram with a CRYPTO frame in an Initial packet.
+    """
+    crypto = CryptoPair()
+    crypto.setup_initial(
+        original_destination_connection_id,
+        is_client=is_client,
+        version=QuicProtocolVersion.VERSION_1,
+    )
+    builder = QuicPacketBuilder(
+        host_cid=host_cid,
+        is_client=is_client,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+        packet_number=packet_number,
+        peer_cid=peer_cid,
+        version=QuicProtocolVersion.VERSION_1,
+    )
+    builder.start_packet(QuicPacketType.INITIAL, crypto)
+    buf = builder.start_frame(QuicFrameType.CRYPTO)
+    buf.push_uint_var(offset)
+    buf.push_uint_var(len(data))
+    buf.push_bytes(data)
+    (datagram,) = builder.flush()[0]
+    return datagram
+
+
 def datagram_sizes(items: list[tuple[bytes, NetworkAddress]]) -> list[int]:
     return [len(x[0]) for x in items]
 
@@ -316,6 +353,15 @@ def encode_transport_parameters(parameters: QuicTransportParameters) -> bytes:
 
 def sequence_numbers(connection_ids: Iterable[QuicConnectionId]) -> list[int]:
     return list(map(lambda x: x.sequence_number, connection_ids))
+
+
+def stateless_reset(
+    connection_id: QuicConnectionId, header: bytes = b"\x40" + bytes(8)
+) -> bytes:
+    """
+    Return a Stateless Reset for a connection ID issued by the sender.
+    """
+    return header + os.urandom(16) + connection_id.stateless_reset_token
 
 
 def transport_parameters_extensions(
@@ -640,7 +686,7 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             self.assertAlmostEqual(client.get_timer(), 60.475)  # idle timeout
             self.assertSentPackets(client, [0, 0, 0])
             self.assertEvents(client, [])
-            self.assertAlmostEqual(client._loss._rtt_latest, 0.100424)
+            self.assertAlmostEqual(client._loss._rtt_latest, 0.125)
             self.assertAlmostEqual(client._loss._rtt_smoothed, 0.100053)
 
     def test_connect_with_0rtt_and_amplification_limited_paced_response(self) -> None:
@@ -3017,6 +3063,86 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             self.assertSentPackets(client, [0, 0, 1])
             self.assertEvents(client, [])
 
+    def test_get_statistics(self) -> None:
+        """
+        Check the statistics follow the RTT samples and the congestion window.
+        """
+        with client_and_server(handshake=False) as (client, server):
+            self.watch_timers(client, server)
+
+            # Before the first RTT sample, only the congestion window is known.
+            self.assertEqual(
+                client.get_statistics(),
+                QuicConnectionStatistics(
+                    smoothed_rtt=None,
+                    min_rtt=None,
+                    latest_rtt=None,
+                    rtt_variance=None,
+                    congestion_window=12000,
+                ),
+            )
+
+            # The handshake gives the client 100 ms RTT samples.
+            now = self.handshake(client, server, now=0.0)
+            stats = client.get_statistics()
+            self.assertAlmostEqual(stats.smoothed_rtt, 0.1)
+            self.assertAlmostEqual(stats.min_rtt, 0.1)
+            self.assertAlmostEqual(stats.latest_rtt, 0.1)
+            self.assertAlmostEqual(stats.rtt_variance, 0.0375)
+            self.assertEqual(stats.congestion_window, 13047)
+
+            # The statistics are a snapshot.
+            with self.assertRaises(FrozenInstanceError):
+                stats.smoothed_rtt = 0.0  # type: ignore[misc]
+
+            # Client sends stream data, which takes two ticks to reach the server.
+            client.send_stream_data(0, b"ping")
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [35])
+            now = self.advance_by_tick(now)
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+
+            # Client receives the ACK, a 150 ms RTT sample.
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [32])
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            stats = client.get_statistics()
+            self.assertAlmostEqual(stats.smoothed_rtt, 0.10625)
+            self.assertAlmostEqual(stats.min_rtt, 0.1)
+            self.assertAlmostEqual(stats.latest_rtt, 0.15)
+            self.assertAlmostEqual(stats.rtt_variance, 0.040625)
+            self.assertEqual(stats.congestion_window, 13082)
+
+            # Client sends two packets, the first of which is lost.
+            client.send_stream_data(0, b"lost")
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [36])
+            client.send_stream_data(0, b"received")
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [40])
+            now = self.advance_by_tick(now)
+            server.receive_datagram(items[0][0], CLIENT_ADDR, now=now)
+
+            # Client receives the ACK of the second packet, a 100 ms RTT sample.
+            items = server.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [34])
+            now = self.advance_by_tick(now)
+            client.receive_datagram(items[0][0], SERVER_ADDR, now=now)
+            stats = client.get_statistics()
+            self.assertAlmostEqual(stats.smoothed_rtt, 0.10546875)
+            self.assertAlmostEqual(stats.min_rtt, 0.1)
+            self.assertAlmostEqual(stats.latest_rtt, 0.1)
+            self.assertAlmostEqual(stats.rtt_variance, 0.03203125)
+            self.assertEqual(stats.congestion_window, 13122)
+
+            # The first packet is declared lost when the loss timer fires, which
+            # halves the congestion window.
+            now = self.advance_to_timer(now, client)
+            client.handle_timer(now=now)
+            self.assertEqual(client.get_statistics().congestion_window, 6561)
+
     def test_idle_timeout_restarted_on_send(self) -> None:
         """
         Check the idle timer restarts when sending the first ack-eliciting packet
@@ -4268,6 +4394,50 @@ class QuicConnectionTimelineTest(QuicConnectionTestCase):
             self.assertIsNone(server._network_paths[1].peer_cid)
             self.assertEqual(len(server._network_paths[1].remote_challenges), 1)
             self.assertEqual(self.path_challenges(server), [])
+
+    def test_receive_stateless_reset(self) -> None:
+        """
+        Check the client enters the draining period when it receives a Stateless
+        Reset, and sends nothing more (RFC 9000 section 10.3.1).
+        """
+        with client_and_server(handshake=False) as (client, server):
+            self.watch_timers(client, server)
+            now = self.handshake(client, server, now=0.0)
+            self.watch_timers(client)
+
+            # Client sends some data.
+            client.send_stream_data(0, b"01234567")
+            items = client.datagrams_to_send(now=now)
+            self.assertEqual(datagram_sizes(items), [39])
+            self.assertSentPackets(client, [0, 0, 2])
+
+            # Server has lost its state, sends a Stateless Reset.
+            now = self.advance_by_tick(now)
+            datagram = stateless_reset(server._host_cids[0])
+
+            # Client receives the Stateless Reset, sends nothing.
+            now = self.advance_by_tick(now)
+            client.receive_datagram(datagram, SERVER_ADDR, now=now)
+            self.assertEqual(client._state, QuicConnectionState.DRAINING)
+            self.assertEqual(client.datagrams_to_send(now=now), [])
+            self.assertAlmostEqual(client.get_timer(), 1.275)
+            self.assertEvents(client, [])
+
+            # Client's draining period ends.
+            now = self.advance_to_timer(now, client)
+            client.handle_timer(now=now)
+            self.assertEqual(client.datagrams_to_send(now=now), [])
+            self.assertIsNone(client.get_timer())
+            self.assertEventsEqual(
+                client,
+                [
+                    events.ConnectionTerminated(
+                        error_code=QuicErrorCode.INTERNAL_ERROR,
+                        frame_type=QuicFrameType.PADDING,
+                        reason_phrase="Stateless reset",
+                    )
+                ],
+            )
 
     def test_send_fin_without_data_after_full_packet(self) -> None:
         """
@@ -6937,6 +7107,133 @@ class QuicConnectionTest(QuicConnectionTestCase):
             self.assertEqual(server.host_cid, current_cid)
             self.assertEqual(drop(server), 0)
 
+    def test_receive_datagram_stateless_reset(self) -> None:
+        """
+        Any datagram ending in the token is a Stateless Reset, whatever comes
+        before it (RFC 9000 section 10.3).
+        """
+        for name, header in [
+            ("unknown connection ID", b"\x40" + bytes(8)),
+            ("known connection ID", None),
+            ("fixed bit is zero", b"\x00" + bytes(8)),
+            ("long header", b"\xc0\x1a\x2a\x3a\x4a" + bytes(2)),
+        ]:
+            with (
+                self.subTest(name=name),
+                client_and_server() as (client, server),
+            ):
+                if header is None:
+                    header = b"\x40" + client.host_cid
+                with self.assertPacketsDropped(client, []):
+                    client.receive_datagram(
+                        stateless_reset(server._host_cids[0], header=header),
+                        SERVER_ADDR,
+                        now=time.time(),
+                    )
+                self.assertEqual(client._state, QuicConnectionState.DRAINING)
+
+    def test_receive_datagram_stateless_reset_after_close(self) -> None:
+        """
+        A Stateless Reset prevents sending a CONNECTION_CLOSE, but the application
+        is still told about its own reason for closing.
+        """
+        with client_and_server() as (client, server):
+            consume_events(client)
+            client.close(reason_phrase="Goodbye")
+            client.receive_datagram(
+                stateless_reset(server._host_cids[0]), SERVER_ADDR, now=time.time()
+            )
+            self.assertEqual(drop(client), 0)
+
+            client.handle_timer(now=client.get_timer())
+            self.assertEventsEqual(
+                client,
+                [
+                    events.ConnectionTerminated(
+                        error_code=QuicErrorCode.NO_ERROR,
+                        frame_type=None,
+                        reason_phrase="Goodbye",
+                    )
+                ],
+            )
+
+    def test_receive_datagram_stateless_reset_as_server(self) -> None:
+        """
+        A server knows the tokens of the connection IDs which the client issued in
+        NEW_CONNECTION_ID frames.
+        """
+        with client_and_server() as (client, server):
+            server.change_connection_id()
+            self.assertEqual(server._peer_cid.sequence_number, 1)
+            server.receive_datagram(
+                stateless_reset(client._host_cids[1]), CLIENT_ADDR, now=time.time()
+            )
+            self.assertEqual(server._state, QuicConnectionState.DRAINING)
+
+    def test_receive_datagram_stateless_reset_connection_id_not_in_use(self) -> None:
+        """
+        The tokens of connection IDs which are unused or retired must not be
+        checked (RFC 9000 section 10.3.1).
+        """
+        with client_and_server() as (client, server):
+            retired, current, unused = server._host_cids[:3]
+            client.change_connection_id()
+            self.assertEqual(client._peer_cid.cid, current.cid)
+
+            for connection_id in (retired, unused):
+                with self.assertPacketsDropped(client, ["connection_unknown"]):
+                    client.receive_datagram(
+                        stateless_reset(connection_id), SERVER_ADDR, now=time.time()
+                    )
+                self.assertEqual(client._state, QuicConnectionState.CONNECTED)
+
+            client.receive_datagram(
+                stateless_reset(current), SERVER_ADDR, now=time.time()
+            )
+            self.assertEqual(client._state, QuicConnectionState.DRAINING)
+
+    def test_receive_datagram_stateless_reset_preferred_address(self) -> None:
+        """
+        A token is only valid for the server address to which the client sent using
+        its connection ID (RFC 9000 section 10.3.1).
+        """
+        with client_and_server(
+            handshake=False, server_patch=advertise_preferred_address
+        ) as (client, server):
+            client.connect(SERVER_ADDR, now=time.time())
+            while not client._handshake_confirmed:
+                roundtrip(client, server)
+            original, preferred = server._host_cids[:2]
+
+            # The client probes the preferred address.
+            client.datagrams_to_send(now=time.time())
+            self.assertEqual(client._network_paths[1].addr, SERVER_PREFERRED_ADDR)
+
+            for connection_id, addr in (
+                (original, SERVER_PREFERRED_ADDR),
+                (preferred, SERVER_ADDR),
+            ):
+                client.receive_datagram(
+                    stateless_reset(connection_id), addr, now=time.time()
+                )
+                self.assertEqual(client._state, QuicConnectionState.CONNECTED)
+
+            client.receive_datagram(
+                stateless_reset(preferred), SERVER_PREFERRED_ADDR, now=time.time()
+            )
+            self.assertEqual(client._state, QuicConnectionState.DRAINING)
+
+    def test_receive_datagram_stateless_reset_unknown_token(self) -> None:
+        """
+        An empty datagram is not a Stateless Reset when the server's token is not
+        known yet.
+        """
+        client = create_standalone_client(self)
+        self.assertEqual(client._peer_cid.stateless_reset_token, b"")
+
+        client.receive_datagram(b"", SERVER_ADDR, now=time.time())
+        self.assertEqual(client._state, QuicConnectionState.FIRSTFLIGHT)
+
     def test_receive_datagram_unknown_server_address(self) -> None:
         with client_and_server() as (client, server):
             while client.next_event() is not None:
@@ -7300,29 +7597,81 @@ class QuicConnectionTest(QuicConnectionTestCase):
             ),
         )
 
+    def test_handle_crypto_frame_data_left_at_previous_level(self) -> None:
+        client = create_standalone_client(self)
+        client_hello = bytes(client._crypto_streams[tls.Epoch.INITIAL].sender._buffer)
+
+        for name, frames in (
+            ("incomplete message", [(0, client_hello + b"\x01")]),
+            ("complete message", [(0, client_hello + b"\x14\x00\x00\x00")]),
+            ("after a gap", [(len(client_hello) + 1, b"\x01"), (0, client_hello)]),
+        ):
+            with self.subTest(name=name):
+                server = create_standalone_server(self)
+                for packet_number, (offset, data) in enumerate(frames):
+                    server.receive_datagram(
+                        crypto_datagram(
+                            data=data,
+                            host_cid=client.host_cid,
+                            is_client=True,
+                            offset=offset,
+                            packet_number=packet_number,
+                        ),
+                        CLIENT_ADDR,
+                        now=time.time(),
+                    )
+
+                self.assertEqual(
+                    server._close_event,
+                    events.ConnectionTerminated(
+                        error_code=QuicErrorCode.PROTOCOL_VIOLATION,
+                        frame_type=QuicFrameType.CRYPTO,
+                        reason_phrase="CRYPTO data left at the previous "
+                        "encryption level",
+                    ),
+                )
+
+    def test_handle_crypto_frame_finished_in_initial(self) -> None:
+        with client_and_server(handshake=False) as (client, server):
+            client.connect(SERVER_ADDR, now=time.time())
+            self.assertEqual(roundtrip(client, server), (1, 2))
+
+            # The client sends its FINISHED in an Initial packet.
+            initial = server._crypto_streams[tls.Epoch.INITIAL].receiver
+            handshake = client._crypto_streams[tls.Epoch.HANDSHAKE].sender
+            server.receive_datagram(
+                crypto_datagram(
+                    data=bytes(handshake._buffer),
+                    is_client=True,
+                    offset=initial.starting_offset(),
+                    original_destination_connection_id=(
+                        client.original_destination_connection_id
+                    ),
+                    packet_number=10,
+                    peer_cid=server.host_cid,
+                ),
+                CLIENT_ADDR,
+                now=time.time(),
+            )
+
+            self.assertEqual(
+                server._close_event,
+                events.ConnectionTerminated(
+                    error_code=QuicErrorCode.PROTOCOL_VIOLATION,
+                    frame_type=QuicFrameType.CRYPTO,
+                    reason_phrase="New CRYPTO data at an unexpected encryption level",
+                ),
+            )
+            self.assertFalse(server._handshake_complete)
+
     def test_handle_crypto_frame_message_too_large(self) -> None:
         server = create_standalone_server(self)
-        crypto = CryptoPair()
-        crypto.setup_initial(
-            bytes(8), is_client=True, version=QuicProtocolVersion.VERSION_1
-        )
 
         # The client's first CRYPTO frame starts a 16 MiB ClientHello.
-        builder = QuicPacketBuilder(
-            host_cid=bytes([1] * 8),
-            is_client=True,
-            max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
-            peer_cid=bytes(8),
-            version=QuicProtocolVersion.VERSION_1,
-        )
-        builder.start_packet(QuicPacketType.INITIAL, crypto)
         data = bytes([tls.HandshakeType.CLIENT_HELLO]) + b"\xff\xff\xff" + bytes(1000)
-        buf = builder.start_frame(QuicFrameType.CRYPTO)
-        buf.push_uint_var(0)
-        buf.push_uint_var(len(data))
-        buf.push_bytes(data)
-        for datagram in builder.flush()[0]:
-            server.receive_datagram(datagram, CLIENT_ADDR, now=time.time())
+        server.receive_datagram(
+            crypto_datagram(data=data, is_client=True), CLIENT_ADDR, now=time.time()
+        )
 
         # The server refuses it without waiting for the rest.
         self.assertEqual(
@@ -7374,15 +7723,12 @@ class QuicConnectionTest(QuicConnectionTestCase):
             self.assertEqual(
                 cm.exception.reason_phrase, "Too many gaps in received data"
             )
-            self.assertEqual(len(stream.receiver._ranges), 65)
+            self.assertEqual(len(stream.receiver._chunks), 65)
 
     def test_excessive_crypto_buffering(self) -> None:
         with client_and_server() as (client, server):
-            # Client receives data that causes more than 512K of buffering; note that
-            # because the stream buffer is a single buffer and not a set of fragments,
-            # the total buffering size depends not on how much data is received, but
-            # how much buffering is needed.  We send fragments of only 100 bytes
-            # at offsets 10000, 20000, 30000 etc.
+            # The client receives 100 bytes at offsets 10000, 20000, 30000 etc.
+            # The limit applies to the span of the data, not to its size.
             highest_good_offset = 0
             with self.assertRaises(QuicConnectionError) as cm:
                 # We don't start at zero as we want to force buffering, not cause
@@ -8921,7 +9267,7 @@ class QuicConnectionTest(QuicConnectionTestCase):
             self.assertEqual(
                 cm.exception.reason_phrase, "Too many gaps in received data"
             )
-            self.assertEqual(len(client._streams[stream_id].receiver._ranges), 65)
+            self.assertEqual(len(client._streams[stream_id].receiver._chunks), 65)
 
     def test_handle_stream_frame_wrong_initiator(self) -> None:
         with client_and_server() as (client, server):

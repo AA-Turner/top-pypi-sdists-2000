@@ -24,6 +24,7 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
+
 """Tests for turning URLs into their fields and back."""
 
 from importlib.util import find_spec
@@ -35,12 +36,12 @@ import pytest
 
 from apprise import Apprise
 from apprise.fields import (
-    _hidden,
-    _typed,
     fields_to_url,
     hide_fields,
+    mask_value,
     missing_fields,
     parse_fields,
+    to_field_type,
 )
 from apprise.manager_plugins import NotificationManager
 from apprise.plugins import details
@@ -88,6 +89,81 @@ def test_field_names_and_types():
     assert fields["optional"] is False
 
 
+def test_private_group_metadata():
+    """Lists and their query aliases inherit the privacy of their members."""
+    from apprise.plugins.opush import NotifyOpush
+
+    info = details(NotifyOpush)
+    assert info["tokens"]["targets"]["private"] is True
+    assert info["args"]["to"]["private"] is True
+    assert "private" not in NotifyOpush.template_tokens["targets"]
+
+    from apprise.plugins.groundmail import NotifyGroundmail
+
+    info = details(NotifyGroundmail)
+    assert info["args"]["apikey"]["private"] is True
+    # A public alias says so too
+    assert info["args"]["to"]["private"] is False
+    assert "private" not in NotifyGroundmail.template_args["to"]
+
+
+def test_alias_privacy_follows_every_step():
+    """
+    An alias is private when what it leads to is private:
+    - whatever order the options are declared in;
+    - through other aliases, and options that fill a private token;
+    - a loop of aliases ends as not private.
+    """
+
+    class NotifyAliases(NotifyBase):
+        template_tokens = {
+            "secret": {"name": "Secret", "type": "string", "private": True},
+            "user": {"name": "User", "type": "string"},
+        }
+        template_args = {
+            "outer": {"alias_of": "inner"},
+            "inner": {"alias_of": "secret"},
+            "early": {"alias_of": "key"},
+            "key": {"name": "Key", "type": "string", "map_to": "secret"},
+            "first": {"alias_of": "second"},
+            "second": {"alias_of": "first"},
+            "login": {"alias_of": ("user", "outer")},
+            "name": {"alias_of": "user"},
+        }
+
+    info = details(NotifyAliases)["args"]
+    assert info["outer"]["private"] is True
+    assert info["inner"]["private"] is True
+    assert info["early"]["private"] is True
+    assert info["key"]["private"] is True
+    assert info["login"]["private"] is True
+    assert info["first"]["private"] is False
+    assert info["second"]["private"] is False
+    assert info["name"]["private"] is False
+
+
+def test_viber_targets_round_trip():
+    """A query list remains whole when converted to fields and back."""
+    url = "viber://token/?to=abc,def"
+    assert parse_fields(url)["targets"] == ["abc", "def"]
+    _, fields, rebuilt = round_trip(url)
+    assert fields["targets"] == ["abc", "def"]
+    assert parse_fields(rebuilt)["targets"] == ["abc", "def"]
+
+
+def test_ambiguous_cloud_key_and_keyless_target():
+    """A cloud key never occupies a hostname, and @ names are recipients."""
+    key = "spt_live_" + "a" * 43
+    fields = parse_fields(f"sparetexts://{key}/12025550123/12025550124")
+    assert fields["apikey"] == key
+    assert "host" not in fields
+
+    for prefix in ("@", "%40"):
+        fields = parse_fields(f"callmebot://{prefix}johndoe")
+        assert fields["targets"] == ["@johndoe"]
+        assert "apikey" not in fields
+
+
 def test_private_fields_are_hidden():
     """Entries marked private are masked; what the URL shows is kept."""
     obj = Apprise.instantiate("mailtos://user:secret@example.com")
@@ -101,7 +177,7 @@ def test_private_fields_are_hidden():
     assert obj.url_fields(privacy=True)["targets"] == ["****"]
 
     # Text inside lists and maps is masked too; keys and numbers are not
-    assert _hidden(["a", 1, {"key": "b"}]) == ["****", 1, {"key": "****"}]
+    assert mask_value(["a", 1, {"key": "b"}]) == ["****", 1, {"key": "****"}]
 
 
 @pytest.mark.parametrize(
@@ -142,10 +218,42 @@ def test_hide_fields():
     hidden = hide_fields(obj, fields)
     assert hidden == obj.url_fields(privacy=True)
     assert hidden["password"] == "****"
-    assert hidden["headers"] == {"X-Token": "abc"}
+    # A header's name is shown, but its value may be an API key
+    assert hidden["headers"] == {"X-Token": "****"}
 
     # The fields given are left as they were
     assert fields["password"] == "pass"
+    assert fields["headers"] == {"X-Token": "abc"}
+
+    # Settings the privacy URL shows are kept
+    obj = Apprise.instantiate("ifttt://WebHookID@EventID/?+Value3=abc")
+    hidden = hide_fields(obj, obj.url_fields())
+    assert hidden["add_tokens"] == {"Value3": "abc"}
+
+
+def test_hide_fields_value_in_name():
+    """A masked value stays masked when its text is shown elsewhere."""
+    obj = Apprise.instantiate(
+        "json://localhost/?+demo123-Key=demo123&-id=json"
+    )
+    assert obj.url_fields()["headers"] == {"demo123-Key": "demo123"}
+
+    hidden = obj.url_fields(privacy=True)
+    assert hidden["headers"] == {"demo123-Key": "****"}
+    assert hidden["params"] == {"id": "****"}
+
+    # The same value can be hidden under one name and shown under another
+    obj = Apprise.instantiate(
+        "json://localhost/?+X-Key=fast&+X-Mode=fast&:key=fast&:mode=fast"
+    )
+    hidden = obj.url_fields(privacy=True)
+    assert hidden["headers"] == {"X-Key": "****", "X-Mode": "fast"}
+    assert hidden["payload"] == {"key": "****", "mode": "fast"}
+
+    # A value the privacy URL shows is kept, even one that needs quoting
+    obj = Apprise.instantiate("ifttt://WebHookID@EventID/?+Value3=%26")
+    hidden = obj.url_fields(privacy=True)
+    assert hidden["add_tokens"] == {"Value3": "&"}
 
 
 def test_privacy_fields_unloadable_url():
@@ -420,7 +528,7 @@ def test_fields_refused(fields):
 
 
 @pytest.mark.parametrize(
-    "schema", ("dbus", "glib", "gnome", "macosx", "windows")
+    "schema", ("dbus", "glib", "gnome", "macosx", "swiftdialog", "windows")
 )
 def test_desktop_unreadable_url(schema):
     """A URL a desktop service cannot read gives nothing back.
@@ -565,24 +673,24 @@ def test_unreadable_own_url():
 def test_typed_values():
     """Values are converted to the type their entry describes."""
     # Sets have no order, so they come back sorted
-    assert _typed({"b", "a"}, {"type": "list:string"}) == ["a", "b"]
+    assert to_field_type({"b", "a"}, {"type": "list:string"}) == ["a", "b"]
 
     # A set read as text is sorted too, even when it mixes types
-    assert _typed({"b", 2, "a"}, {"type": "string"}) == "2,a,b"
+    assert to_field_type({"b", 2, "a"}, {"type": "string"}) == "2,a,b"
 
     # Lists split text on commas and drop empty entries
-    assert _typed("a, ,b", {"type": "list:string"}) == ["a", "b"]
+    assert to_field_type("a, ,b", {"type": "list:string"}) == ["a", "b"]
 
     # Anything that is not plain data is left out
-    assert _typed(object(), {"type": "list:string"}) is None
-    assert _typed(object(), {"type": "string"}) is None
+    assert to_field_type(object(), {"type": "list:string"}) is None
+    assert to_field_type(object(), {"type": "string"}) is None
 
     # Text that is not a number is kept as written
-    assert _typed("abc", {"type": "int"}) == "abc"
-    assert _typed(8080.7, {"type": "int"}) == "8080.7"
-    assert _typed("1.5", {"type": "float"}) == 1.5
-    assert _typed(5, {"type": "string"}) == "5"
-    assert _typed("yes", {"type": "bool"}) is True
+    assert to_field_type("abc", {"type": "int"}) == "abc"
+    assert to_field_type(8080.7, {"type": "int"}) == "8080.7"
+    assert to_field_type("1.5", {"type": "float"}) == 1.5
+    assert to_field_type(5, {"type": "string"}) == "5"
+    assert to_field_type("yes", {"type": "bool"}) is True
 
 
 def test_ntfy_topics_without_host():
@@ -794,7 +902,7 @@ def test_multi_token_alias(token, filled):
 
 def test_unread_alias_fills_first():
     """When the plugin reads none of the tokens, the first one gets it."""
-    from apprise.fields import _aliased
+    from apprise.fields import resolve_alias
 
     info = {
         "tokens": {"a": {"map_to": "a"}, "b": {"map_to": "b"}},
@@ -802,7 +910,7 @@ def test_unread_alias_fills_first():
         "kwargs": {},
     }
     plugin = mock.Mock(parse_url=mock.Mock(return_value=None))
-    assert _aliased("both", "x", plugin, "test", info) == {"a": "x"}
+    assert resolve_alias("both", "x", plugin, "test", info) == {"a": "x"}
     plugin.parse_url.assert_called_once_with("test://?both=x")
 
 
@@ -1078,16 +1186,16 @@ def test_invalid_recipients_not_sender(recipients, targets):
 
 def test_list_split_keeps_quotes_and_is_fast():
     """Text lists split on commas outside quotes, in linear time."""
-    from apprise.fields import _as_list
+    from apprise.fields import to_list
 
-    assert _as_list('"Doe, Jane" <j@x.ca>,bob@x.ca,,') == [
+    assert to_list('"Doe, Jane" <j@x.ca>,bob@x.ca,,') == [
         '"Doe, Jane" <j@x.ca>',
         "bob@x.ca",
     ]
 
     # One very long entry is cut out once, not rebuilt for each character
     start = time.monotonic()
-    assert _as_list("x" * 2_000_000) == ["x" * 2_000_000]
+    assert to_list("x" * 2_000_000) == ["x" * 2_000_000]
     assert time.monotonic() - start < 3.0
 
 
@@ -1287,6 +1395,17 @@ def test_missing_without_templates():
         "apprise.fields.details", return_value={**info, "templates": ()}
     ):
         assert missing_fields({"schema": "json"}) == []
+
+
+def test_dropped_value_names_its_template():
+    """A value the closest template can't hold names what its template needs.
+
+    - A password alone leaves no URL, so the login it belongs to asks for
+      its user.
+    """
+    assert missing_fields(
+        {"schema": "mailto", "host": "example.com", "password": "abc"}
+    ) == ["user"]
 
 
 def test_path_alone_needs_only_host():
@@ -1508,7 +1627,7 @@ def test_unjoined_options_keep_last():
         "name": "reply@example.net",
         "targets": ["to@example.org"],
     }
-    with mock.patch("apprise.fields._parsed", return_value={}):
+    with mock.patch("apprise.fields.parse_options", return_value={}):
         url = fields_to_url(fields)
     assert parse_fields(url)["from_addr"] == "reply@example.net"
 

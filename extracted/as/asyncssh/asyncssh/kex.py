@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -22,7 +22,7 @@
 
 import binascii
 from hashlib import md5
-from typing import TYPE_CHECKING, Dict, List, Sequence, Tuple, Type
+from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple, Type
 
 from .logging import SSHLogger
 from .misc import HashType
@@ -35,7 +35,8 @@ if TYPE_CHECKING:
 
 
 _KexAlgList = List[bytes]
-_KexAlgMap = Dict[bytes, Tuple[Type['Kex'], HashType, Tuple]]
+_KexAlgMap = Dict[bytes, Tuple[Type['Kex'], HashType,
+                               Tuple[Any, ...]]]
 
 
 _kex_algs: _KexAlgList = []
@@ -90,7 +91,7 @@ class Kex(SSHPacketHandler):
 
 
 def register_kex_alg(alg: bytes, handler: Type[Kex], hash_alg: HashType,
-                     args: Tuple, default: bool) -> None:
+                     args: Tuple[Any, ...], default: bool) -> None:
     """Register a key exchange algorithm"""
 
     _kex_algs.append(alg)
@@ -102,7 +103,7 @@ def register_kex_alg(alg: bytes, handler: Type[Kex], hash_alg: HashType,
 
 
 def register_gss_kex_alg(alg: bytes, handler: Type[Kex], hash_alg: HashType,
-                         args: Tuple, default: bool) -> None:
+                         args: Tuple[Any, ...], default: bool) -> None:
     """Register a GSSAPI key exchange algorithm"""
 
     _gss_kex_algs.append(alg)
@@ -122,7 +123,15 @@ def get_kex_algs() -> List[bytes]:
 def get_default_kex_algs() -> List[bytes]:
     """Return default key exchange algorithms"""
 
-    return _default_gss_kex_algs + _default_kex_algs
+    # Prefer post-quantum algorithms, followed by GSS and then the others
+    return sorted(_default_gss_kex_algs + _default_kex_algs,
+                  key=lambda alg: not alg.startswith((b'mlkem', b'sntrup')))
+
+
+def prefer_gss_kex_algs(kex_algs: Sequence[bytes]) -> List[bytes]:
+    """Move GSS key exchange algorithms first, otherwise keeping the order"""
+
+    return sorted(kex_algs, key=lambda alg: not alg.startswith(b'gss-'))
 
 
 def expand_kex_algs(kex_algs: Sequence[bytes], mechs: Sequence[bytes],

@@ -6,15 +6,16 @@ from cyclopts._markup import extract_text
 from cyclopts.docs.base import (
     adjust_filters_for_subcommand,
     extract_description,
-    extract_usage,
     generate_anchor,
     get_app_info,
+    has_commands,
     is_all_builtin_flags,
     iterate_commands,
+    match_single_filter,
     normalize_command_filters,
+    render_usage,
     should_include_command,
     should_show_usage,
-    usage_display_chain,
 )
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ def _build_command_map(app: "App", include_hidden: bool = True) -> dict[str, "Ap
         Mapping of command names to App instances.
     """
     command_map = {}
-    if app._commands:
+    if has_commands(app):
         for name, subapp in iterate_commands(app, include_hidden):
             command_map[name] = subapp
     return command_map
@@ -317,6 +318,8 @@ def generate_rst_docs(
         lines.append("")
 
     help_format = app.app_stack.resolve("help_format", fallback="restructuredtext")
+    # Preserve markup when help_format matches output format (RST)
+    preserve = help_format in ("restructuredtext", "rst")
 
     # Add usage section first if appropriate (skip if skip_preamble is True)
     if not skip_preamble and should_show_usage(app):
@@ -329,26 +332,7 @@ def generate_rst_docs(
         # nowhere else. See #923.
         suppressed_root = no_root_title and not command_chain
         if not suppressed_root or app.default_command is not None:
-            usage = extract_usage(app)
-            usage_text = None
-            if usage:
-                if isinstance(usage, str):
-                    usage_text = usage
-                else:
-                    usage_text = extract_text(usage, None, preserve_markup=False)
-
-                # Root Usage-line name substitution; None leaves a custom app.usage intact. See #910.
-                root_name = app_name if app.usage is None else None
-                display_chain = usage_display_chain(command_chain, usage_name, root_name)
-
-                # Format usage with the display chain when one is present
-                if display_chain:
-                    parts = usage_text.split(None, 1)
-                    if len(parts) > 1:
-                        usage_text = f"{' '.join(display_chain)} {parts[1]}"
-                    else:
-                        usage_text = " ".join(display_chain)
-
+            usage_text = render_usage(app, command_chain, usage_name, app_name)
             if usage_text:
                 # Use literal block with double colon
                 lines.append("::")
@@ -362,16 +346,13 @@ def generate_rst_docs(
     if not skip_preamble:
         description = extract_description(app, help_format)
         if description:
-            # Extract plain text from description
-            # Preserve markup when help_format matches output format (RST)
-            preserve = help_format in ("restructuredtext", "rst")
             desc_text = extract_text(description, None, preserve_markup=preserve)
             if desc_text:
                 lines.append(desc_text.strip())
                 lines.append("")
 
     # Generate table of contents at root level only
-    if generate_toc and not command_chain and app._commands:
+    if generate_toc and not command_chain and has_commands(app):
         _generate_toc(lines)
 
     # Get help panels for the current app
@@ -427,15 +408,14 @@ def generate_rst_docs(
             if panel.title:
                 lines.append(f"**{panel.title}:**")
                 lines.append("")
-
-            # Render commands as RST definition list
-            for entry in filtered_entries:
-                primary_name = entry.names[0] if entry.names else ""
-                desc = extract_text(entry.description, None)
-                lines.append(f"``{primary_name}``")
-                if desc:
-                    lines.append(f"    {desc}")
+            if panel_desc := extract_text(panel.description, None, preserve_markup=preserve):
+                lines.append(panel_desc)
                 lines.append("")
+
+            formatter.reset()
+            formatter(None, None, panel.copy(title="", description=None, entries=filtered_entries))
+            lines.append(formatter.get_output().rstrip())
+            lines.append("")
 
         # Render parameter panels as-is
         elif panel.format == "parameter":
@@ -466,7 +446,7 @@ def generate_rst_docs(
                 lines.append(output)
                 lines.append("")
 
-    if recursive and app._commands:
+    if recursive and has_commands(app):
         normalized_commands_filter, normalized_exclude_commands = normalize_command_filters(
             commands_filter, exclude_commands
         )
@@ -493,21 +473,10 @@ def generate_rst_docs(
             )
 
             # Determine if this subcommand should skip its preamble
-            # Skip preamble when: we're at root, skip_preamble is True, and this is the single target command
+            # Skip preamble when: skip_preamble is True and this is the single target command
             # OR this is an intermediate command on the path to a nested target
-            is_single_target = (
-                not command_chain
-                and skip_preamble
-                and commands_filter is not None
-                and len(commands_filter) == 1
-                and name == commands_filter[0]
-            )
-            is_intermediate_path = (
-                not command_chain
-                and skip_preamble
-                and commands_filter is not None
-                and len(commands_filter) == 1
-                and commands_filter[0].startswith(name + ".")
+            is_single_target, is_intermediate_path = (
+                match_single_filter(name, commands_filter) if skip_preamble else (False, False)
             )
 
             # Push subapp onto app_stack - context will stack with recursive call's app_stack([app])

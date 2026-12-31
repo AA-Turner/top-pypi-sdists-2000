@@ -23,13 +23,14 @@
 import asyncio
 import binascii
 import codecs
+from collections import deque
 import inspect
 import re
 import signal as _signal
 import sys
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, AnyStr, Awaitable, Callable
-from typing import Dict, Generic, Iterable, List, Mapping, Optional
+from typing import Deque, Dict, Generic, Iterable, List, Mapping, Optional
 from typing import Sequence, Set, Tuple, Union, cast
 
 from . import constants
@@ -44,12 +45,14 @@ from .constants import OPEN_REQUEST_PTY_FAILED, OPEN_REQUEST_SESSION_FAILED
 
 from .editor import SSHLineEditorChannel, SSHLineEditorSession
 
+from .forward import SSHForwarder
+
 from .logging import SSHLogger
 
 from .misc import ChannelOpenError, EnvMap, MaybeAwait, ProtocolError
 from .misc import TermModes, TermSize, TermSizeArg
 from .misc import decode_env, encode_env, get_symbol_names, map_handler_name
-from .misc import match_env
+from .misc import MAX_MERGE_LEN, match_env
 
 from .packet import Boolean, Byte, String, UInt32, SSHPacket, SSHPacketHandler
 
@@ -83,6 +86,9 @@ _signal_names = {v: k for (k, v) in _signal_numbers.items()}
 # Limit on channel requests queued while an earlier request completes
 _MAX_QUEUED_REQUESTS = 256
 
+# Limit on queued data packets sent before letting other tasks run
+_MAX_CONSECUTIVE_PACKETS = 64
+
 _ExitSignal = Tuple[str, bool, str, str]
 _RequestHandler = Optional[Callable[[SSHPacket], Optional[bool]]]
 
@@ -94,6 +100,9 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
 
     _read_datatypes: Set[int] = set()
     _write_datatypes: Set[int] = set()
+
+    # Whether each data packet must be sent and delivered separately
+    _preserve_packets = False
 
     def __init__(self, conn: 'SSHConnection',
                  loop: asyncio.AbstractEventLoop, encoding: Optional[str],
@@ -132,15 +141,19 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         self._send_window: int = 0
         self._send_pktsize: int = 0
         self._send_paused = False
-        self._send_buf: List[Tuple[bytearray, DataType]] = []
+        self._send_buf: Deque[Tuple[bytearray, DataType]] = deque()
         self._send_buf_len = 0
+        self._send_deferred = False
+        self._send_waiter: Optional[asyncio.Future[None]] = None
 
         self._recv_state = 'closed'
         self._init_recv_window = window
         self._recv_window = window
         self._recv_pktsize = max_pktsize
         self._recv_paused: Union[bool, str] = 'starting'
-        self._recv_buf: List[Tuple[bytes, DataType]] = []
+        self._recv_buf: Deque[Tuple[bytes, DataType]] = deque()
+        self._recv_deferred = False
+        self._recv_limited = False
 
         self._request_queue: List[Tuple[str, SSHPacket, bool]] = []
         self._servicing_requests = False
@@ -148,6 +161,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         self._open_waiter: Optional[asyncio.Future[SSHPacket]] = None
         self._request_waiters: List[asyncio.Future[bool]] = []
 
+        self._conn_closed = False
         self._close_event = asyncio.Event()
 
         self._recv_chan: Optional[int] = conn.add_channel(self)
@@ -186,14 +200,19 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         self._encoding = encoding
         self._errors = errors
 
+        # Each data type is an independent stream, so partial characters
+        # and other codec state must be tracked separately for each one
+        self._encoders: Dict[DataType, codecs.IncrementalEncoder] = {}
+        self._decoders: Dict[DataType, codecs.IncrementalDecoder] = {}
+
         if encoding:
-            self._encoder: Optional[codecs.IncrementalEncoder] = \
-                codecs.getincrementalencoder(encoding)(errors)
-            self._decoder: Optional[codecs.IncrementalDecoder] = \
-                codecs.getincrementaldecoder(encoding)(errors)
-        else:
-            self._encoder = None
-            self._decoder = None
+            encoder = codecs.getincrementalencoder(encoding)
+            decoder = codecs.getincrementaldecoder(encoding)
+
+            self._encoders = {datatype: encoder(errors) for datatype in
+                              (None, *self._write_datatypes)}
+            self._decoders = {datatype: decoder(errors) for datatype in
+                              (None, *self._read_datatypes)}
 
     def get_recv_window(self) -> int:
         """Return the configured receive window for this channel"""
@@ -214,7 +233,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         """Clean up this channel"""
 
         if self._open_waiter:
-            if not self._open_waiter.cancelled(): # pragma: no branch
+            if not self._open_waiter.cancelled():
                 self._open_waiter.set_exception(
                     ChannelOpenError(OPEN_CONNECT_FAILED,
                                      'SSH connection closed'))
@@ -243,7 +262,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
 
         self._close_event.set()
 
-        if self._conn: # pragma: no branch
+        if self._conn:
             self.logger.info('Channel closed%s',
                              ': ' + str(exc) if exc else '')
 
@@ -274,7 +293,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         """Discard unsent data and close the channel for sending"""
 
         # Discard unsent data
-        self._send_buf = []
+        self._send_buf.clear()
         self._send_buf_len = 0
 
         if self._send_state != 'closed':
@@ -282,11 +301,19 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
             self._send_chan = None
             self._send_state = 'closed'
 
+        self._wake_send_waiter()
+
+    def _wake_send_waiter(self) -> None:
+        """Wake up a task waiting for unsent data to be sent or discarded"""
+
+        if self._send_waiter and not self._send_waiter.done():
+            self._send_waiter.set_result(None)
+
     def _discard_recv(self) -> None:
         """Discard unreceived data and clean up if close received"""
 
         # Discard unreceived data
-        self._recv_buf = []
+        self._recv_buf.clear()
         self._recv_paused = False
 
         # If recv is close_pending, we know send is already closed
@@ -305,6 +332,46 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
             self._recv_paused = False
             self._flush_recv_buf()
 
+    def defer_reading(self, handler: Callable[[], None]) -> None:
+        """Hold incoming data until other tasks have had a chance to run
+
+           The handler is called on the next pass of the event loop to
+           finish processing data which was already delivered. If writing
+           is paused, this doesn't happen until it is resumed. The handler
+           can call this method again if it still has more to do.
+
+        """
+
+        assert self._conn is not None
+
+        self._recv_deferred = True
+        self._recv_limited = True
+
+        self._conn.create_task(self._finish_deferred(handler), self.logger)
+
+    async def _finish_deferred(self, handler: Callable[[], None]) -> None:
+        """Finish processing deferred data and resume delivery of new data"""
+
+        if self._send_paused and self._send_state != 'closed':
+            self._send_waiter = self._loop.create_future()
+            await self._send_waiter
+            self._send_waiter = None
+
+        self._recv_deferred = False
+
+        if self._session is None:
+            return
+
+        if self._send_state not in {'close_pending', 'closed'}:
+            handler()
+
+        self._flush_recv_buf()
+
+    def is_writing_paused(self) -> bool:
+        """Return whether there's too much unsent data to write more"""
+
+        return self._send_paused
+
     def _pause_resume_writing(self) -> None:
         """Pause or resume writing based on send buffer low/high water marks"""
 
@@ -313,6 +380,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
                 self.logger.debug2('Writing from session resumed')
 
                 self._send_paused = False
+                self._wake_send_waiter()
                 assert self._session is not None
                 self._session.resume_writing()
         else:
@@ -326,7 +394,19 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
     def _flush_send_buf(self) -> None:
         """Flush as much data in send buffer as the send window allows"""
 
-        while self._send_buf and self._send_window:
+        packets = 0
+
+        while self._send_buf and self._send_window and \
+                not self._send_deferred:
+            if packets == _MAX_CONSECUTIVE_PACKETS:
+                assert self._conn is not None
+
+                self._send_deferred = True
+                self._conn.create_task(self._finish_send(), self.logger)
+                break
+
+            packets += 1
+
             pktsize = min(self._send_window, self._send_pktsize)
             buf, datatype = self._send_buf[0]
 
@@ -335,7 +415,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
                 del buf[:pktsize]
             else:
                 data = buf
-                del self._send_buf[0]
+                self._send_buf.popleft()
 
             self._send_buf_len -= len(data)
             self._send_window -= len(data)
@@ -355,27 +435,39 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
             elif self._send_state == 'close_pending':
                 self._close_send()
 
+    async def _finish_send(self) -> None:
+        """Send more queued data after letting other tasks run"""
+
+        self._send_deferred = False
+
+        if self._send_buf:
+            self._flush_send_buf()
+
     def _flush_recv_buf(self, exc: Optional[Exception] = None) -> None:
         """Flush as much data in the recv buffer as the application allows"""
 
-        while self._recv_buf and not self._recv_paused:
-            self._deliver_data(*self._recv_buf.pop(0))
+        while self._recv_buf and not self._recv_paused and \
+                not self._recv_deferred:
+            self._deliver_data(*self._recv_buf.popleft())
+
+        if self._recv_deferred:
+            return
 
         if not self._recv_buf and self._recv_paused != 'starting':
             if self._encoding and not exc and \
                     self._recv_state in ('eof_pending', 'close_pending'):
                 try:
-                    assert self._decoder is not None
-                    self._decoder.decode(b'', True)
+                    for decoder in self._decoders.values():
+                        decoder.decode(b'', True)
                 except UnicodeDecodeError as unicode_exc:
                     raise ProtocolError(str(unicode_exc)) from None
 
             if self._recv_state == 'eof_pending':
                 self._recv_state = 'eof'
 
-                assert self._session is not None
-
-                if (not self._session.eof_received() and
+                # There's no session if opening the channel was cancelled
+                if (self._session is not None and
+                        not self._session.eof_received() and
                         self._send_state == 'open'):
                     self.write_eof()
 
@@ -386,7 +478,10 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
     def _deliver_data(self, data: bytes, datatype: DataType) -> None:
         """Deliver incoming data to the session"""
 
-        if self._recv_window < self._init_recv_window / 2:
+        # If delivery of data has been deferred, don't let the peer send
+        # more until everything which was queued has been delivered
+        if self._recv_window < self._init_recv_window / 2 and \
+                not (self._recv_limited and self._recv_buf):
             adjust = self._init_recv_window - self._recv_window
 
             self.logger.debug2('Sending window adjust of %d bytes, '
@@ -397,8 +492,8 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
 
         if self._encoding:
             try:
-                assert self._decoder is not None
-                decoded_data = cast(AnyStr, self._decoder.decode(data))
+                decoded_data = cast(AnyStr,
+                                    self._decoders[datatype].decode(data))
             except UnicodeDecodeError as unicode_exc:
                 raise ProtocolError(str(unicode_exc)) from None
         else:
@@ -427,7 +522,15 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
 
         self._recv_window -= len(data)
 
-        if self._recv_paused:
+        if self._recv_paused or self._recv_deferred:
+            if self._recv_buf and not self._preserve_packets:
+                last_data, last_datatype = self._recv_buf[-1]
+
+                if last_datatype == datatype and \
+                        len(last_data) + len(data) <= MAX_MERGE_LEN:
+                    self._recv_buf.pop()
+                    data = last_data + data
+
             self._recv_buf.append((data, datatype))
         else:
             self._deliver_data(data, datatype)
@@ -485,11 +588,17 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         if self._request_queue:
             self._service_requests()
 
+    def is_connection_closed(self) -> bool:
+        """Return whether the SSH connection closed before this channel did"""
+
+        return self._conn_closed
+
     def process_connection_close(self, exc: Optional[Exception]) -> None:
         """Process the SSH connection closing"""
 
         self.logger.info('Closing channel due to connection close')
 
+        self._conn_closed = True
         self._send_state = 'closed'
         self._close_send()
         self._cleanup(exc)
@@ -527,8 +636,14 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
                 session = cast(SSHSession[AnyStr], result)
 
             if not self._conn:
-                raise ChannelOpenError(OPEN_CONNECT_FAILED,
+                exc = ChannelOpenError(OPEN_CONNECT_FAILED,
                                        'SSH connection closed')
+
+                # Close the other end of a forwarded connection
+                if isinstance(session, SSHForwarder):
+                    session.connection_lost(exc)
+
+                raise exc
 
             chan, self._session = self._wrap_session(session)
 
@@ -574,7 +689,10 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         self._send_state = 'open'
         self._recv_state = 'open'
 
-        if not self._open_waiter.cancelled(): # pragma: no branch
+        if self._open_waiter.cancelled():
+            # The task opening this channel is gone, so nothing will use it
+            self.abort()
+        else:
             self._open_waiter.set_result(packet)
 
         self._open_waiter = None
@@ -585,7 +703,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         if not self._open_waiter:
             raise ProtocolError('Channel not being opened')
 
-        if not self._open_waiter.cancelled(): # pragma: no branch
+        if not self._open_waiter.cancelled():
             self._open_waiter.set_exception(
                 ChannelOpenError(code, reason, lang))
 
@@ -724,7 +842,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
 
         if self._request_waiters:
             waiter = self._request_waiters.pop(0)
-            if not waiter.cancelled(): # pragma: no branch
+            if not waiter.cancelled():
                 waiter.set_result(pkttype == MSG_CHANNEL_SUCCESS)
         else:
             raise ProtocolError('Unexpected channel response')
@@ -768,7 +886,25 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
                                UInt32(self._recv_window),
                                UInt32(self._recv_pktsize), *args, handler=self)
 
-        return await self._open_waiter
+        try:
+            packet = await self._open_waiter
+        except asyncio.CancelledError:
+            # Close the channel if the open confirmation already arrived
+            self.abort()
+            raise
+
+        # The connection may have closed after the open confirmation
+        # arrived but before this task resumed
+        self._check_conn_open()
+
+        return packet
+
+    def _check_conn_open(self) -> None:
+        """Raise an error if the connection closed while opening a channel"""
+
+        if self._conn_closed:
+            raise ChannelOpenError(OPEN_CONNECT_FAILED,
+                                   'SSH connection closed')
 
     def send_packet(self, pkttype: int, *args: bytes) -> None:
         """Send a packet on the channel"""
@@ -983,8 +1119,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
             return
 
         if self._encoding:
-            assert self._encoder is not None
-            encoded_data = self._encoder.encode(cast(str, data))
+            encoded_data = self._encoders[datatype].encode(cast(str, data))
         else:
             encoded_data = cast(bytes, data)
 
@@ -998,7 +1133,13 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         self.logger.debug2('Sending %d data byte%s%s', datalen,
                            's' if datalen > 1 else '', typename)
 
-        self._send_buf.append((bytearray(encoded_data), datatype))
+        if self._send_buf and not self._preserve_packets and \
+                self._send_buf[-1][1] == datatype and \
+                len(self._send_buf[-1][0]) + datalen <= MAX_MERGE_LEN:
+            self._send_buf[-1][0].extend(encoded_data)
+        else:
+            self._send_buf.append((bytearray(encoded_data), datatype))
+
         self._send_buf_len += datalen
         self._flush_send_buf()
 
@@ -1179,7 +1320,7 @@ class SSHChannel(Generic[AnyStr], SSHPacketHandler):
         return self._subsystem
 
 
-class SSHClientChannel(SSHChannel, Generic[AnyStr]):
+class SSHClientChannel(SSHChannel[AnyStr]):
     """SSH client channel"""
 
     _conn: 'SSHClientConnection'
@@ -1260,12 +1401,16 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
 
             modes += Byte(PTY_OP_END)
 
-            if not (await self._make_request(b'pty-req',
-                                             String(term_type or ''),
-                                             UInt32(width), UInt32(height),
-                                             UInt32(pixwidth),
-                                             UInt32(pixheight),
-                                             String(modes))):
+            result = await self._make_request(b'pty-req',
+                                              String(term_type or ''),
+                                              UInt32(width), UInt32(height),
+                                              UInt32(pixwidth),
+                                              UInt32(pixheight),
+                                              String(modes))
+
+            self._check_conn_open()
+
+            if not result:
                 self.close()
                 raise ChannelOpenError(OPEN_REQUEST_PTY_FAILED,
                                        'PTY request failed')
@@ -1273,9 +1418,14 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
         if x11_forwarding:
             self.logger.debug1('  X11 forwarding enabled')
 
+            # Keep the connection, so the listener can still be detached
+            # if this channel is cleaned up while X11 is being set up
+            conn = self._conn
+            assert conn is not None
+
             try:
                 attach_result: Optional[Tuple[bytes, bytes, int]] = \
-                    await self._conn.attach_x11_listener(
+                    await conn.attach_x11_listener(
                         self, x11_display, x11_auth_path, x11_single_connection)
             except ValueError as exc:
                 if x11_forwarding != 'ignore_failure':
@@ -1295,8 +1445,11 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
                     UInt32(screen))
 
                 if not result:
-                    if self._conn: # pragma: no branch
-                        self._conn.detach_x11_listener(self)
+                    # If this channel was cleaned up during the attach,
+                    # its cleanup ran too early to detach it
+                    conn.detach_x11_listener(self)
+
+                    self._check_conn_open()
 
                     if x11_forwarding != 'ignore_failure':
                         self.close()
@@ -1309,7 +1462,7 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
 
         if agent_forwarding:
             self.logger.debug1('  Agent forwarding enabled')
-            self._send_request(b'auth-agent-req@openssh.com')
+            self._send_request(self._conn.get_agent_request())
 
         if command:
             self.logger.info('  Command: %s', command)
@@ -1320,6 +1473,8 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
         else:
             self.logger.info('  Interactive shell requested')
             result = await self._make_request(b'shell')
+
+        self._check_conn_open()
 
         if not result:
             self.close()
@@ -1559,7 +1714,7 @@ class SSHClientChannel(SSHChannel, Generic[AnyStr]):
         self.send_signal('KILL')
 
 
-class SSHServerChannel(SSHChannel, Generic[AnyStr]):
+class SSHServerChannel(SSHChannel[AnyStr]):
     """SSH server channel"""
 
     _conn: 'SSHServerConnection'
@@ -1734,18 +1889,28 @@ class SSHServerChannel(SSHChannel, Generic[AnyStr]):
             self.logger.debug1('  X11 forwarding failed')
             self._report_response(False)
 
-    def _process_auth_agent_req_at_openssh_dot_com_request(
-            self, packet: SSHPacket) -> None:
+    def _process_agent_req_request(self, packet: SSHPacket) -> None:
         """Process a request to enable ssh-agent forwarding"""
 
         packet.check_end()
 
-        self._conn.create_task(self._finish_agent_req_request(), self.logger)
+        self._conn.create_task(
+            self._finish_agent_req_request(b'agent-connect'), self.logger)
 
-    async def _finish_agent_req_request(self) -> None:
+    def _process_auth_agent_req_at_openssh_dot_com_request(
+            self, packet: SSHPacket) -> None:
+        """Process an OpenSSH request to enable ssh-agent forwarding"""
+
+        packet.check_end()
+
+        self._conn.create_task(
+            self._finish_agent_req_request(b'auth-agent@openssh.com'),
+            self.logger)
+
+    async def _finish_agent_req_request(self, chantype: bytes) -> None:
         """Finish processing request to enable agent forwarding"""
 
-        if await self._conn.create_agent_listener():
+        if await self._conn.create_agent_listener(chantype):
             self.logger.debug1('  Agent forwarding enabled')
             self._report_response(True)
         else:
@@ -2131,14 +2296,14 @@ class SSHServerChannel(SSHChannel, Generic[AnyStr]):
             self.close()
 
 
-class SSHForwardChannel(SSHChannel, Generic[AnyStr]):
+class SSHForwardChannel(SSHChannel[AnyStr]):
     """SSH channel for forwarding TCP and UNIX domain connections"""
 
     async def _finish_open_request(
             self, result: MaybeAwait[SSHSession[AnyStr]]) -> None:
         """Finish processing a forward channel open request"""
 
-        await super()._finish_open_request(result)
+        await super()._finish_open_request(result) # type: ignore[arg-type]
 
         if self._session is not None:
             self._session.session_started()
@@ -2151,20 +2316,25 @@ class SSHForwardChannel(SSHChannel, Generic[AnyStr]):
 
         packet = await super()._open(chantype, *args)
 
-        # Forward channels should have no extra data in the open confirmation
-        packet.check_end()
+        try:
+            # Forward channels should have no extra data in the open
+            # confirmation
+            packet.check_end()
 
-        self._session = session_factory()
-        self._session.connection_made(self)
-        self._session.session_started()
+            self._session = session_factory()
+            self._session.connection_made(self)
+            self._session.session_started()
 
-        assert self._conn is not None
-        self._conn.create_task(self._start_reading(), self.logger)
+            assert self._conn is not None
+            self._conn.create_task(self._start_reading(), self.logger)
 
-        return self._session
+            return self._session
+        except BaseException:
+            self.abort()
+            raise
 
 
-class SSHTCPChannel(SSHForwardChannel, Generic[AnyStr]):
+class SSHTCPChannel(SSHForwardChannel[AnyStr]):
     """SSH TCP channel"""
 
     async def _open_tcp(self, session_factory: SSHTCPSessionFactory[AnyStr],
@@ -2207,7 +2377,7 @@ class SSHTCPChannel(SSHForwardChannel, Generic[AnyStr]):
                             remote_peername=(orig_host, orig_port))
 
 
-class SSHUNIXChannel(SSHForwardChannel, Generic[AnyStr]):
+class SSHUNIXChannel(SSHForwardChannel[AnyStr]):
     """SSH UNIX channel"""
 
     async def _open_unix(self, session_factory: SSHUNIXSessionFactory[AnyStr],
@@ -2248,6 +2418,8 @@ class SSHUNIXChannel(SSHForwardChannel, Generic[AnyStr]):
 
 class SSHTunTapChannel(SSHForwardChannel[bytes]):
     """SSH TunTap channel"""
+
+    _preserve_packets = True
 
     def __init__(self, conn: 'SSHConnection',
                  loop: asyncio.AbstractEventLoop, encoding: Optional[str],
@@ -2319,10 +2491,9 @@ class SSHX11Channel(SSHForwardChannel[bytes]):
 class SSHAgentChannel(SSHForwardChannel[bytes]):
     """SSH agent channel"""
 
-    async def open(self, session_factory: SSHUNIXSessionFactory[bytes]) -> \
-            SSHUNIXSession[bytes]:
+    async def open(self, session_factory: SSHUNIXSessionFactory[bytes],
+                   chantype: bytes) -> SSHUNIXSession[bytes]:
         """Open an SSH agent channel"""
 
         return cast(SSHUNIXSession[bytes],
-                    await self._open_forward(session_factory,
-                                             b'auth-agent@openssh.com'))
+                    await self._open_forward(session_factory, chantype))

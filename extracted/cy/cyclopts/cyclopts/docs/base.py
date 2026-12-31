@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -10,6 +11,7 @@ if TYPE_CHECKING:
 
 from cyclopts.command_spec import CommandSpec
 from cyclopts.help import format_doc, format_usage
+from cyclopts.loader import SCRIPT_MODULE_NAME
 
 
 def should_show_usage(app: "App") -> bool:
@@ -105,6 +107,11 @@ def is_all_builtin_flags(app: "App", names: Sequence[str]) -> bool:
     return all(_is_builtin_flag(app, name) for name in names)
 
 
+def _normalize_command_name(name: str) -> str:
+    """Make ``name`` comparable with the output of :func:`normalize_command_filters`."""
+    return name.replace("_", "-")
+
+
 def normalize_command_filters(
     commands_filter: list[str] | None = None,
     exclude_commands: list[str] | None = None,
@@ -125,11 +132,11 @@ def normalize_command_filters(
     """
     normalized_include = None
     if commands_filter is not None:
-        normalized_include = {cmd.replace("_", "-") for cmd in commands_filter}
+        normalized_include = {_normalize_command_name(cmd) for cmd in commands_filter}
 
     normalized_exclude = None
     if exclude_commands:
-        normalized_exclude = {cmd.replace("_", "-") for cmd in exclude_commands}
+        normalized_exclude = {_normalize_command_name(cmd) for cmd in exclude_commands}
 
     return normalized_include, normalized_exclude
 
@@ -161,6 +168,9 @@ def should_include_command(
     bool
         True if the command should be included, False otherwise.
     """
+    # The filters are normalized, so an explicit name like ``name="run_all"`` must be too.
+    name = _normalize_command_name(name)
+    parent_path = [_normalize_command_name(segment) for segment in parent_path]
     full_path = ".".join(parent_path + [name]) if parent_path else name
 
     if normalized_exclude_commands:
@@ -180,7 +190,7 @@ def should_include_command(
             if parent_segment in normalized_commands_filter:
                 return True
 
-        if hasattr(subapp, "_commands") and subapp._commands:
+        if hasattr(subapp, "_commands") and has_commands(subapp):
             for filter_cmd in normalized_commands_filter:
                 if filter_cmd.startswith(full_path + "."):
                     return True
@@ -211,6 +221,8 @@ def adjust_filters_for_subcommand(
     tuple[list[str] | None, list[str] | None]
         Adjusted commands_filter and exclude_commands lists (denormalized).
     """
+    name = _normalize_command_name(name)
+
     sub_commands_filter = None
     if normalized_commands_filter is not None:
         sub_commands_filter = []
@@ -238,6 +250,28 @@ def adjust_filters_for_subcommand(
     return sub_commands_filter, sub_exclude_commands
 
 
+def match_single_filter(name: str, commands_filter: list[str] | None) -> tuple[bool, bool]:
+    """Compare a command with a ``commands_filter`` that selects a single command.
+
+    Parameters
+    ----------
+    name : str
+        The command name.
+    commands_filter : list[str] | None
+        List of commands to include.
+
+    Returns
+    -------
+    tuple[bool, bool]
+        Whether the command is the selected one, and whether it is a parent of it.
+    """
+    if commands_filter is None or len(commands_filter) != 1:
+        return False, False
+    target = commands_filter[0].replace("_", "-")
+    name = name.replace("_", "-")
+    return name == target, target.startswith(name + ".")
+
+
 def resolve_doc_root_name(app: "App") -> str:
     """Resolve the root command name to use in generated documentation.
 
@@ -251,8 +285,9 @@ def resolve_doc_root_name(app: "App") -> str:
     ``_instantiating_module_name``), which is a much better default than the
     generator's name -- though for a ``package.module`` layout it may still
     differ from the actual console-script name (users wanting an exact name
-    should pass ``name=``). Explicit names and the ``default_command``
-    function-name fallback are left untouched.
+    should pass ``name=``). A script loaded from its path uses its root package's
+    name, or its own file name when it is not in a package. Explicit names and the
+    ``default_command`` function-name fallback are left untouched.
 
     Parameters
     ----------
@@ -269,6 +304,14 @@ def resolve_doc_root_name(app: "App") -> str:
         return app.name[0]
 
     module_name = app._instantiating_module_name
+    module = app._instantiating_module
+    if module_name == SCRIPT_MODULE_NAME and module and module.__file__:
+        path = Path(module.__file__)
+        if path.stem == "__main__":
+            path = path.parent
+        while (path.parent / "__init__.py").is_file():
+            path = path.parent
+        return path.name.removesuffix(".py")
     if module_name:
         root_package = module_name.split(".")[0]
         if root_package and root_package != "__main__":
@@ -498,26 +541,6 @@ def extract_description(app: "App", help_format: str) -> Any | None:
     return description
 
 
-def extract_usage(app: "App") -> Any | None:
-    """Extract usage string.
-
-    Parameters
-    ----------
-    app : App
-        The App instance.
-
-    Returns
-    -------
-    Optional[Any]
-        The extracted usage object, or None.
-    """
-    if app.usage is not None:
-        return app.usage if app.usage else None
-
-    # The docs formatters always render row metavars, so the usage line must too.
-    return format_usage(app, [], show_metavar=True)
-
-
 def format_usage_line(usage_text: str, command_chain: list[str], prefix: str = "") -> str:
     """Format usage line with proper command path.
 
@@ -552,6 +575,48 @@ def format_usage_line(usage_text: str, command_chain: list[str], prefix: str = "
         usage_line = f"{prefix} {usage_text}" if prefix else usage_text
 
     return usage_line.strip()
+
+
+def render_usage(
+    app: "App",
+    command_chain: list[str],
+    usage_name: str | None,
+    root_name: str | None = None,
+    prefix: str = "",
+) -> str:
+    """Render the usage line of an app for generated documentation.
+
+    Parameters
+    ----------
+    app : App
+        The App instance.
+    command_chain : list[str]
+        The logical command chain (root app name first); empty at the root.
+    usage_name : str | None
+        Explicit root override; see :func:`usage_display_chain`.
+    root_name : str | None
+        Documentation name of the root app. Ignored for a custom ``app.usage``,
+        whose first word is not necessarily the app name.
+    prefix : str
+        Optional prefix for the usage line (e.g., "$").
+
+    Returns
+    -------
+    str
+        The usage line; empty if the app suppresses it.
+    """
+    if app.usage is not None:
+        return format_usage_line(app.usage, usage_display_chain(command_chain, usage_name), prefix)
+
+    display_name = " ".join(usage_display_chain(command_chain, usage_name, root_name))
+    # The docs formatters always render row metavars, so the usage line must too.
+    usage = format_usage(app, [], show_metavar=True, app_name=display_name or None)
+    return f"{prefix} {usage.plain}".strip()
+
+
+def has_commands(app: "App") -> bool:
+    """Return whether ``app`` has any registered commands, including flattened subapps."""
+    return bool(app._commands) or any(has_commands(sub) for sub in app._flattened_subapps)
 
 
 def iterate_commands(app: "App", include_hidden: bool = False, resolve_lazy: bool = True):

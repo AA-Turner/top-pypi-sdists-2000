@@ -425,10 +425,13 @@ def resolve_slot(app: "App", words: list[str]) -> Slot | None:
             debug(f"assembling arguments failed: {_exc(e)}")
             return None
         active = None
+        end_of_options_delimiter = app.app_stack.resolve("end_of_options_delimiter", fallback="--")
+        if end_of_options_delimiter and end_of_options_delimiter in prior:
+            # Every word after the delimiter is a positional value, whatever it looks like.
+            incomplete, prefix, parse_token, option_name = words[-1], "", _ACTIVE_SENTINEL, False
         if option_name:
             debug("completing an option name; no value slot to resolve")
         else:
-            end_of_options_delimiter = app.app_stack.resolve("end_of_options_delimiter", fallback="--")
             active = _resolve_active_argument(arguments, [*unused, parse_token], end_of_options_delimiter)
             if active is None:
                 debug("no argument occupies this slot")
@@ -561,7 +564,8 @@ def static_candidates(slot: Slot) -> list[tuple[str, "Argument | RegisteredComma
         ]
 
     candidates: list[tuple[str, Argument | RegisteredCommand | None]] = []
-    if not slot.unused:
+    # After ``--opt=`` only a value fits, not a command.
+    if not slot.unused and not slot.prefix:
         candidates += [(name, rc) for rc in commands for name in rc.names if not name.startswith("-")]
         if not slot.prior and root.app_stack.overrides.get("remap_flags"):
             # ``interactive_shell`` accepts the bare word (``help`` for ``--help``) at the root.

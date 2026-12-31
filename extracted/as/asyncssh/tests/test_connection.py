@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -21,11 +21,13 @@
 """Unit tests for AsyncSSH connection API"""
 
 import asyncio
+from collections import Counter
 from copy import copy
 import os
 from pathlib import Path
 import socket
 import sys
+from typing import Any, List
 import unittest
 from unittest.mock import patch
 
@@ -40,11 +42,14 @@ from asyncssh.constants import MSG_USERAUTH_FIRST
 from asyncssh.constants import MSG_GLOBAL_REQUEST, MSG_REQUEST_SUCCESS
 from asyncssh.constants import MSG_CHANNEL_OPEN, MSG_CHANNEL_OPEN_CONFIRMATION
 from asyncssh.constants import MSG_CHANNEL_OPEN_FAILURE, MSG_CHANNEL_DATA
+from asyncssh.constants import MSG_CHANNEL_EXTENDED_DATA
 from asyncssh.compression import get_compression_algs
 from asyncssh.connection import _SSHStartupLimiter, _expand_sig_algs
 from asyncssh.connection import _get_auth_alg, _get_server_sig_algs
+from asyncssh.connection import _prefer_pq_algs
 from asyncssh.connection import _parse_max_startups, _parse_net_block_size
 from asyncssh.connection import _parse_per_source_max_startups
+from asyncssh.crypto import mldsa_available
 from asyncssh.crypto.cipher import GCMCipher
 from asyncssh.encryption import get_encryption_algs
 from asyncssh.kex import get_kex_algs
@@ -169,7 +174,7 @@ class _BadHostKeyServerConnection(asyncssh.SSHServerConnection):
     def get_server_host_key(self):
         """Return the chosen server host key"""
 
-        result = copy(super().get_server_host_key())
+        result: Any = copy(super().get_server_host_key())
         result.public_data = b'xxx'
         return result
 
@@ -182,7 +187,7 @@ class _MismatchHostKeyServerConnection(asyncssh.SSHServerConnection):
     def get_server_host_key(self):
         """Return the chosen server host key"""
 
-        result = copy(super().get_server_host_key())
+        result: Any = copy(super().get_server_host_key())
         result.public_data = self.host_key_data
         return result
 
@@ -193,7 +198,7 @@ class _MismatchSigAlgServerConnection(asyncssh.SSHServerConnection):
     def get_server_host_key(self):
         """Return the chosen server host key"""
 
-        result = copy(super().get_server_host_key())
+        result: Any = copy(super().get_server_host_key())
         result.set_sig_algorithm(b'rsa-sha2-512')
         return result
 
@@ -204,7 +209,7 @@ class _ExtInfoServerConnection(asyncssh.SSHServerConnection):
     def _send_ext_info(self):
         """Send extension information"""
 
-        self._extensions_to_send['xxx'] = b''
+        self._extensions_to_send[b'xxx'] = b''
         super()._send_ext_info()
 
 
@@ -371,7 +376,7 @@ class _PreAuthRequestClient(asyncssh.SSHClient):
     """Test sending a request prior to auth complete"""
 
     def __init__(self):
-        self._conn = None
+        self._conn: Any = None
 
     def connection_made(self, conn):
         """Save connection for use later"""
@@ -521,6 +526,51 @@ class _VersionReportingServer(Server):
         return False
 
 
+class _TestDefaultCallbacks(unittest.TestCase):
+    """Unit test for default client, server, and session callbacks"""
+
+    def test_client_defaults(self):
+        """Test default client callbacks decline authentication"""
+
+        client = asyncssh.SSHClient()
+
+        self.assertIs(client.password_change_requested('', ''),
+                      NotImplemented)
+        self.assertIsNone(client.kbdint_challenge_received('', '', '', []))
+
+    def test_server_defaults(self):
+        """Test default server callbacks reject requests"""
+
+        server = asyncssh.SSHServer()
+
+        for method, args in (
+                ('validate_password', ('user', 'pw')),
+                ('change_password', ('user', 'pw', 'new_pw')),
+                ('get_kbdint_challenge', ('user', '', '')),
+                ('validate_kbdint_response', ('user', [])),
+                ('session_requested', ()),
+                ('connection_requested', ('host', 1, 'orig', 2)),
+                ('server_requested', ('host', 1)),
+                ('unix_connection_requested', ('path',)),
+                ('unix_server_requested', ('path',)),
+                ('tun_requested', (None,)),
+                ('tap_requested', (None,))):
+            with self.subTest(method=method):
+                self.assertIs(getattr(server, method)(*args), False)
+
+    def test_session_defaults(self):
+        """Test default server session callbacks reject requests"""
+
+        session = asyncssh.SSHServerSession()
+
+        for method, args in (('shell_requested', ()),
+                             ('exec_requested', ('cmd',)),
+                             ('subsystem_requested', ('sftp',)),
+                             ('break_received', (0,))):
+            with self.subTest(method=method):
+                self.assertIs(getattr(session, method)(*args), False)
+
+
 @patch_gss
 @patch('asyncssh.connection.SSHClientConnection', _CheckAlgsClientConnection)
 class _TestConnection(ServerTestCase):
@@ -585,7 +635,8 @@ class _TestConnection(ServerTestCase):
 
         proc = await asyncio.create_subprocess_exec(
             'nc', str(self._server_addr), str(self._server_port),
-            stdin=sock1, stdout=sock1, stderr=sock1)
+            stdin=sock1, stdout=sock1, # type: ignore[arg-type]
+            stderr=sock1) # type: ignore[arg-type]
 
         async with asyncssh.connect(
                 self._server_addr, self._server_port, sock=sock2):
@@ -639,9 +690,8 @@ class _TestConnection(ServerTestCase):
         """Test default signature algorithms"""
 
         default_algs = list(_expand_sig_algs(get_default_public_key_algs()))
-        x509_default_algs = list(_expand_sig_algs(
-            get_default_x509_certificate_algs() +
-            get_default_public_key_algs()))
+        x509_default_algs = _prefer_pq_algs(
+            get_default_x509_certificate_algs() + default_algs)
 
         def no_ssh_com(algs):
             return [alg for alg in algs if not alg.endswith(b'@ssh.com')]
@@ -820,8 +870,8 @@ class _TestConnection(ServerTestCase):
             has_x509_chain = False
 
         self.assertEqual(_get_auth_alg(
-            _CertKeyPair(), b'webauthn-sk-ecdsa-sha2-nistp256@openssh.com'),
-            cert_alg)
+            _CertKeyPair(), # type: ignore[arg-type]
+            b'webauthn-sk-ecdsa-sha2-nistp256@openssh.com'), cert_alg)
 
     def test_server_sig_algs(self):
         """Test signature algorithms advertised in server-sig-algs"""
@@ -1087,6 +1137,28 @@ class _TestConnection(ServerTestCase):
             os.rename(os.path.join('.ssh', 'known_hosts.save'),
                       os.path.join('.ssh', 'known_hosts'))
 
+    def test_identity_file_none_in_config(self):
+        """Test disabling default identity files in a config file"""
+
+        with open('config_none', 'w', encoding='utf-8') as f:
+            f.write('IdentityFile none\nForwardAgent yes\n')
+
+        options = asyncssh.SSHClientConnectionOptions(
+            config='config_none', agent_path='agent')
+
+        self.assertEqual(options.client_keys, [])
+        self.assertEqual(options.agent_path, 'agent')
+
+        with open('config_none', 'a', encoding='utf-8') as f:
+            f.write('IdentitiesOnly yes\n')
+
+        options = asyncssh.SSHClientConnectionOptions(
+            config='config_none', agent_path='agent')
+
+        self.assertEqual(options.client_keys, [])
+        self.assertIsNone(options.agent_path)
+        self.assertEqual(options.agent_forward_path, 'agent')
+
     @unittest.skipIf(sys.platform == 'win32', 'skip chmod tests on Windows')
     @asynctest
     async def test_known_hosts_not_readable(self):
@@ -1122,6 +1194,61 @@ class _TestConnection(ServerTestCase):
             pass
 
     @asynctest
+    async def test_known_hosts_missing_in_config(self):
+        """Test skipping missing known hosts files listed in config file"""
+
+        known_hosts = os.path.join('.ssh', 'known_hosts').replace('\\', '/')
+
+        for config in (f'UserKnownHostsFile missing {known_hosts}\n',
+                       f'UserKnownHostsFile {known_hosts} missing\n',
+                       f'UserKnownHostsFile {known_hosts}\n'
+                       'GlobalKnownHostsFile missing\n',
+                       'UserKnownHostsFile missing\n'
+                       f'GlobalKnownHostsFile {known_hosts}\n'):
+            with self.subTest(config=config):
+                with open('config', 'w') as f:
+                    f.write(config)
+
+                async with self.connect(config='config'):
+                    pass
+
+    @asynctest
+    async def test_known_hosts_all_missing_in_config(self):
+        """Test host key check with only missing files in config file"""
+
+        with open('config', 'w') as f:
+            f.write('UserKnownHostsFile missing1 missing2\n')
+
+        with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+            await self.connect(config='config')
+
+    @unittest.skipIf(sys.platform == 'win32', 'skip chmod tests on Windows')
+    @asynctest
+    async def test_known_hosts_not_readable_in_config(self):
+        """Test unreadable known hosts file listed in config file"""
+
+        with open('config', 'w') as f:
+            f.write('UserKnownHostsFile unreadable\n')
+
+        Path('unreadable').touch(mode=0)
+
+        try:
+            with self.assertRaises(PermissionError):
+                await self.connect(config='config')
+        finally:
+            os.remove('unreadable')
+
+    @asynctest
+    async def test_known_hosts_missing_argument(self):
+        """Test missing known hosts files passed as an argument"""
+
+        for known_hosts in ('missing', ['missing'],
+                            [os.path.join('.ssh', 'known_hosts'), 'missing']):
+            with self.subTest(known_hosts=known_hosts):
+                with self.assertRaises(FileNotFoundError):
+                    await self.connect(known_hosts=known_hosts)
+
+    @asynctest
     async def test_known_hosts_none_without_x509(self):
         """Test connecting with known hosts checking and X.509 disabled"""
 
@@ -1143,6 +1270,77 @@ class _TestConnection(ServerTestCase):
                                 known_hosts=(['skey.pub', 'skey.pub'],
                                              [], [])) as conn:
             self.assertEqual(conn.get_server_host_key_algs(), rsa_algs)
+
+    @unittest.skipUnless(mldsa_available, 'mldsa not available')
+    @asynctest
+    async def test_known_hosts_prefer_post_quantum(self):
+        """Test known post-quantum host keys being preferred"""
+
+        keys = [asyncssh.generate_private_key(alg).convert_to_public()
+                for alg in ('ecdsa-sha2-nistp256', 'ssh-mldsa87-p384')]
+
+        async with self.connect(x509_trusted_certs=None,
+                                known_hosts=(['skey.pub', *keys],
+                                             [], [])) as conn:
+            algs = conn.get_server_host_key_algs()
+
+            self.assertEqual(algs[0], b'ssh-mldsa87-p384')
+            self.assertEqual(algs[-1], b'ecdsa-sha2-nistp256')
+
+    @unittest.skipUnless(mldsa_available and x509_available,
+                         'mldsa or X.509 not available')
+    @asynctest
+    async def test_post_quantum_and_x509_host_keys(self):
+        """Test selecting between post-quantum and X.509 host keys"""
+
+        ca_key = asyncssh.generate_private_key('ecdsa-sha2-nistp256')
+        ca_cert = ca_key.generate_x509_ca_certificate(
+            ca_key.convert_to_public(), 'CN=CA')
+
+        x509_key = asyncssh.generate_private_key('ecdsa-sha2-nistp256')
+        x509_cert = ca_key.generate_x509_host_certificate(
+            x509_key.convert_to_public(), 'CN=127.0.0.1', 'CN=CA',
+            principals=['127.0.0.1'])
+
+        hybrid_key = asyncssh.generate_private_key('ssh-mldsa87-p384')
+
+        x509 = b'x509v3-ecdsa-sha2-nistp256'
+        hybrid = b'ssh-mldsa87-p384'
+
+        host_keys = {x509: (x509_key, x509_cert), hybrid: hybrid_key}
+
+        for offered, trusted, expected in (
+                ((hybrid,), (hybrid,), hybrid),
+                ((hybrid,), (x509,), None),
+                ((hybrid,), (hybrid, x509), hybrid),
+                ((x509,), (hybrid,), None),
+                ((x509,), (x509,), x509),
+                ((x509,), (hybrid, x509), x509),
+                ((hybrid, x509), (hybrid,), hybrid),
+                ((hybrid, x509), (x509,), x509),
+                ((hybrid, x509), (hybrid, x509), hybrid)):
+            with self.subTest(offered=offered, trusted=trusted):
+                known_keys = [hybrid_key.convert_to_public()] \
+                    if hybrid in trusted else []
+                trusted_certs = [ca_cert] if x509 in trusted else []
+
+                async with asyncssh.listen(
+                        '127.0.0.1', 0, server_factory=Server, gss_host=None,
+                        server_host_keys=[host_keys[alg]
+                                          for alg in offered]) as server:
+                    connect = asyncssh.connect(
+                        '127.0.0.1', server.get_port(), username='guest',
+                        gss_host=None, known_hosts=(known_keys, [], []),
+                        x509_trusted_certs=trusted_certs)
+
+                    if expected:
+                        async with connect as conn:
+                            # pylint: disable-next=protected-access
+                            self.assertEqual(conn._server_host_key_alg,
+                                             expected)
+                    else:
+                        with self.assertRaises(asyncssh.DisconnectError):
+                            await connect
 
     @asynctest
     async def test_known_hosts_no_sha1(self):
@@ -1179,8 +1377,9 @@ class _TestConnection(ServerTestCase):
 
         async with self.connect(known_hosts=([], ['skey.pub'], [])) as conn:
             self.assertEqual(conn.get_server_host_key_algs(),
-                             get_default_x509_certificate_algs() +
-                             get_default_certificate_algs())
+                             _prefer_pq_algs(
+                                 get_default_x509_certificate_algs() +
+                                 get_default_certificate_algs()))
 
     @asynctest
     async def test_known_hosts_bytes(self):
@@ -1345,8 +1544,9 @@ class _TestConnection(ServerTestCase):
     async def test_mismatched_server_host_key(self):
         """Test server host key not matching negotiated algorithm"""
 
-        host_keys = [asyncssh.read_public_key('skey_ecdsa.pub'),
-                     asyncssh.read_certificate('skey_ecdsa-cert.pub')]
+        host_keys: List[Any] = [
+            asyncssh.read_public_key('skey_ecdsa.pub'),
+            asyncssh.read_certificate('skey_ecdsa-cert.pub')]
 
         if x509_available: # pragma: no branch
             host_keys.append(asyncssh.load_keypairs('skey_x509_self')[0])
@@ -1392,8 +1592,8 @@ class _TestConnection(ServerTestCase):
     async def test_kex_algs(self):
         """Test connecting with different key exchange algorithms"""
 
-        for kex in get_kex_algs():
-            kex = kex.decode('ascii')
+        for kex_alg in get_kex_algs():
+            kex = kex_alg.decode('ascii')
 
             if kex.startswith('gss-') and not gss_available: # pragma: no cover
                 continue
@@ -1643,8 +1843,8 @@ class _TestConnection(ServerTestCase):
     async def test_encryption_algs(self):
         """Test connecting with different encryption algorithms"""
 
-        for enc in get_encryption_algs():
-            enc = enc.decode('ascii')
+        for enc_alg in get_encryption_algs():
+            enc = enc_alg.decode('ascii')
             with self.subTest(encryption_alg=enc):
                 async with self.connect(encryption_algs=[enc]):
                     pass
@@ -1667,8 +1867,8 @@ class _TestConnection(ServerTestCase):
     async def test_mac_algs(self):
         """Test connecting with different MAC algorithms"""
 
-        for mac in get_mac_algs():
-            mac = mac.decode('ascii')
+        for mac_alg in get_mac_algs():
+            mac = mac_alg.decode('ascii')
             with self.subTest(mac_alg=mac):
                 async with self.connect(encryption_algs=['aes128-ctr'],
                                         mac_algs=[mac]):
@@ -1845,8 +2045,8 @@ class _TestConnection(ServerTestCase):
     async def test_compression_algs(self):
         """Test connecting with different compression algorithms"""
 
-        for cmp in get_compression_algs():
-            cmp = cmp.decode('ascii')
+        for cmp_alg in get_compression_algs():
+            cmp = cmp_alg.decode('ascii')
             with self.subTest(cmp_alg=cmp):
                 async with self.connect(compression_algs=[cmp]):
                     pass
@@ -2124,6 +2324,46 @@ class _TestConnection(ServerTestCase):
             conn = await self.connect(keepalive_interval=0.1)
             await conn.wait_closed()
 
+    @asynctest
+    async def test_keepalive_partial_packet(self):
+        """Test that a partial packet doesn't delay a keepalive failure"""
+
+        conn = await self.connect(keepalive_interval=0.1,
+                                  keepalive_count_max=1)
+
+        # Slowly receive a packet which is never completed
+        # pylint: disable=protected-access
+        conn._inpbuf += conn._recv_blocksize * b'\0'
+        conn._pktlen = 32768
+        conn._recv_handler = conn._recv_packet
+
+        for _ in range(100):
+            if conn.is_closed():
+                break
+
+            conn.data_received(b'\0')
+            await asyncio.sleep(0.02)
+
+        closed = conn.is_closed()
+        conn.abort()
+
+        self.assertTrue(closed)
+
+    @asynctest
+    async def test_keepalive_other_packets(self):
+        """Test that any packet from the peer counts as a response"""
+
+        async with self.listen(keepalive_interval=0.2,
+                               keepalive_count_max=1) as server:
+            with patch('asyncssh.connection.SSHClientConnection',
+                       _KeepaliveClientConnectionFailure):
+                async with self.connect(port=server.get_port()) as conn:
+                    for _ in range(5):
+                        await asyncio.sleep(0.3)
+                        conn.send_debug('test')
+
+                    self.assertFalse(conn.is_closed())
+
     async def _check_rekey(self, **kwargs):
         """Check that sending data triggers re-keying"""
 
@@ -2236,6 +2476,762 @@ class _TestConnection(ServerTestCase):
                                    encryptions=encryptions:
                             sender._recv_encryption is not encryptions[0] and
                             receiver._recv_encryption is not encryptions[1])
+
+    async def _check_unsent_limit(self, start_rekey):
+        """Check a connection closes with too much unsent data"""
+
+        server_conns = []
+        closed = asyncio.get_running_loop().create_future()
+
+        class _RecordingServer(Server):
+            """Server which records its connection and why it closed"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+            def connection_lost(self, exc):
+                """Record why the connection closed"""
+
+                super().connection_lost(exc)
+                closed.set_result(exc)
+
+        async def send_messages(conn):
+            """Send messages until the connection is closed"""
+
+            while not closed.done():
+                for _ in range(10):
+                    conn.send_debug(32768*'x')
+
+                await asyncio.sleep(0)
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                # pylint: disable=protected-access
+                conn._transport.pause_reading()
+
+                if start_rekey:
+                    server_conns[0]._send_kexinit()
+                    server_conns[0]._kexinit_sent = True
+
+                with patch('asyncssh.connection._MAX_UNSENT_BYTES', 1048576):
+                    await asyncio.wait_for(send_messages(server_conns[0]), 10)
+
+                conn.abort()
+
+        exc = closed.result()
+        self.assertIsInstance(exc, asyncssh.ConnectionLost)
+        self.assertEqual(exc.reason, 'Too much unsent data')
+
+    @asynctest
+    async def test_unsent_limit(self):
+        """Test closing a connection when a peer stops reading"""
+
+        await self._check_unsent_limit(False)
+
+    @asynctest
+    async def test_unsent_limit_rekey(self):
+        """Test closing a connection when a peer stalls a re-key"""
+
+        await self._check_unsent_limit(True)
+
+    @asynctest
+    async def test_unsent_limit_preauth(self):
+        """Test closing a connection which doesn't read replies before auth"""
+
+        class _PreauthServer(Server):
+            """Server which stops sending and records why it closed"""
+
+            def __init__(self):
+                super().__init__()
+                self._conn: Any = None
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                self._conn = conn
+
+            def connection_lost(self, exc):
+                """Record why the connection closed"""
+
+                super().connection_lost(exc)
+                closed.set_result(exc)
+
+            def begin_auth(self, username):
+                """Act as if the client isn't reading"""
+
+                self._conn.pause_writing()
+                return True
+
+            def public_key_auth_supported(self):
+                """Return that public key auth isn't supported"""
+
+                return False
+
+            def password_auth_supported(self):
+                """Return that password auth is supported"""
+
+                return True
+
+        class _PreauthClient(asyncssh.SSHClient):
+            """Client which sends unknown packets during auth"""
+
+            def __init__(self):
+                self._conn: Any = None
+
+            def connection_made(self, conn):
+                """Record the client connection"""
+
+                self._conn = conn
+
+            async def password_auth_requested(self):
+                """Send unknown packets which each request a reply"""
+
+                while not closed.done():
+                    for _ in range(100):
+                        self._conn.send_packet(MSG_KEX_FIRST - 1)
+
+                    await asyncio.sleep(0)
+
+        closed = asyncio.get_running_loop().create_future()
+
+        async with self.listen(server_factory=_PreauthServer) as server:
+            with self.assertRaises(asyncssh.DisconnectError):
+                await asyncio.wait_for(
+                    self.connect(port=server.get_port(), username='user',
+                                 client_keys=None, agent_path=None,
+                                 client_factory=_PreauthClient), 5)
+
+        self.assertEqual(closed.result().reason, 'Too much unsent data')
+
+    @asynctest
+    async def test_receive_limit(self):
+        """Test limiting data received while an async callback is running"""
+
+        class _WaitingServer(Server):
+            """Server which waits before allowing a client to log in"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+            async def begin_auth(self, username):
+                """Wait for the client to send more data"""
+
+                waiting.set()
+                await release.wait()
+                return False
+
+        class _SendingClient(asyncssh.SSHClient):
+            """Client which records its connection"""
+
+            def connection_made(self, conn):
+                """Record the client connection"""
+
+                client_conns.append(conn)
+
+        server_conns: List[Any] = []
+        client_conns: List[Any] = []
+        waiting = asyncio.Event()
+        release = asyncio.Event()
+
+        async with self.listen(server_factory=_WaitingServer) as server:
+            task = asyncio.ensure_future(
+                self.connect(port=server.get_port(), username='user',
+                             client_factory=_SendingClient))
+
+            await waiting.wait()
+
+            for _ in range(500):
+                client_conns[0].send_packet(MSG_IGNORE, String(32768*b'x'))
+
+            # pylint: disable=protected-access
+            await wait_for_condition(lambda: server_conns[0]._recv_held)
+            await asyncio.sleep(0.1)
+
+            self.assertLess(len(server_conns[0]._inpbuf), 1048576)
+
+            release.set()
+
+            async with await task as conn:
+                await sync_with_server(conn)
+
+            self.assertFalse(server_conns[0]._recv_held)
+
+    async def _check_unsent_limit_client(self, **kwargs):
+        """Check a client connection closes with too much unsent data"""
+
+        class _RecordingServer(Server):
+            """Server which records its connection"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+        class _RecordingClient(asyncssh.SSHClient):
+            """Client which records why its connection closed"""
+
+            def connection_lost(self, exc):
+                """Record why the connection closed"""
+
+                closed.set_result(exc)
+
+        async def send_messages(conn):
+            """Send messages until the connection is closed"""
+
+            while not closed.done():
+                for _ in range(10):
+                    conn.send_debug(32768*'x')
+
+                await asyncio.sleep(0)
+
+        server_conns: List[Any] = []
+        closed = asyncio.get_running_loop().create_future()
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            port = server.get_port()
+
+            if 'proxy_command' in kwargs:
+                kwargs['proxy_command'] = ('nc', self._server_addr, str(port))
+
+            async with self.connect(port=port, client_factory=_RecordingClient,
+                                    **kwargs) as conn:
+                # pylint: disable=protected-access
+                server_conns[0]._transport.pause_reading()
+
+                with patch('asyncssh.connection._MAX_UNSENT_BYTES', 1048576):
+                    await asyncio.wait_for(send_messages(conn), 10)
+
+            server_conns[0].abort()
+
+        exc = closed.result()
+        self.assertIsInstance(exc, asyncssh.ConnectionLost)
+        self.assertEqual(exc.reason, 'Too much unsent data')
+
+    @asynctest
+    async def test_unsent_limit_tunnel(self):
+        """Test closing a tunneled connection when a peer stops reading"""
+
+        async with self.connect() as conn:
+            await self._check_unsent_limit_client(tunnel=conn)
+
+    @unittest.skipUnless(nc_available, 'Netcat not available')
+    @asynctest
+    async def test_unsent_limit_proxy(self):
+        """Test closing a proxied connection when a peer stops reading"""
+
+        await self._check_unsent_limit_client(proxy_command=True)
+
+    @asynctest
+    async def test_unsent_limit_unimplemented(self):
+        """Test the unsent data limit applies to unimplemented replies"""
+
+        server_conns = []
+
+        class _RecordingServer(Server):
+            """Server which records its connection"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+        async with self.listen(server_factory=_RecordingServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                # pylint: disable=protected-access
+                server_conn = server_conns[0]
+                server_conn.pause_writing()
+
+                with patch('asyncssh.connection._MAX_UNSENT_BYTES', 65536):
+                    for _ in range(500):
+                        conn.send_packet(MSG_USERAUTH_FIRST + 142)
+
+                    await asyncio.wait_for(server_conn.wait_closed(), 10)
+
+    async def _check_deferred_order(self, rekey_bytes):
+        """Check deferred packets are sent in order and in batches"""
+
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        loop_passes = 0
+        messages: List[str] = []
+        sent: List[int] = []
+        kexinits: List[int] = []
+
+        class _DebugServer(Server):
+            """Server which records debug messages"""
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Record a debug message"""
+
+                messages.append(msg)
+
+                if len(messages) == 501:
+                    done.set_result(None)
+
+        def send_packet(pkttype, *args):
+            """Record which event loop pass messages were sent in"""
+
+            if pkttype == MSG_DEBUG:
+                sent.append(loop_passes)
+            elif pkttype == MSG_KEXINIT:
+                kexinits.append(len(sent))
+
+            orig_send_packet(pkttype, *args)
+
+        def count_passes():
+            """Count passes of the event loop"""
+
+            nonlocal loop_passes
+
+            loop_passes += 1
+
+            if not done.done():
+                loop.call_soon(count_passes)
+
+        async with self.listen(server_factory=_DebugServer) as server:
+            async with self.connect(port=server.get_port(),
+                                    rekey_bytes=rekey_bytes) as conn:
+                # pylint: disable=protected-access
+                orig_send_packet = conn._send_packet
+
+                with patch.object(conn, '_send_packet', send_packet):
+                    # Queue messages as if a key exchange was in progress
+                    conn._kex_complete = False
+
+                    for i in range(500):
+                        conn.send_debug(str(i))
+
+                    self.assertEqual(sent, [])
+
+                    loop.call_soon(count_passes)
+
+                    conn._kex_complete = True
+                    conn._send_deferred_packets()
+
+                    # This needs to wait for the messages already queued
+                    conn.send_debug('500')
+
+                    await asyncio.wait_for(done, 10)
+
+                self.assertEqual(conn._deferred_bytes, 0)
+
+        self.assertEqual(messages, [str(i) for i in range(501)])
+        self.assertLessEqual(max(Counter(sent).values()), 50)
+
+        return kexinits
+
+    @asynctest
+    async def test_deferred_order(self):
+        """Test sending packets deferred by a key exchange"""
+
+        kexinits = await self._check_deferred_order(1024*1024*1024)
+        self.assertEqual(kexinits, [])
+
+    @asynctest
+    async def test_deferred_order_rekey(self):
+        """Test key exchanges starting while deferred packets are sent"""
+
+        kexinits = await self._check_deferred_order(4096)
+        self.assertGreater(len(kexinits), 1)
+
+    @asynctest
+    async def test_deferred_error(self):
+        """Test an error when sending deferred packets"""
+
+        async with self.connect() as conn:
+            # pylint: disable=protected-access
+            conn.pause_writing()
+            conn.send_debug('deferred')
+
+            with patch.object(conn, '_send_packet',
+                              side_effect=asyncssh.ProtocolError('error')):
+                conn.resume_writing()
+                await asyncio.wait_for(conn.wait_closed(), 10)
+
+    @asynctest
+    async def test_auth_while_deferred(self):
+        """Test auth isn't blocked by deferred packets"""
+
+        class _PausedServer(Server):
+            """Server which can't send all of its data during auth"""
+
+            def begin_auth(self, username):
+                """Pause writing and queue a message"""
+
+                server_conns.append(self._conn)
+                self._conn.pause_writing()
+                self._conn.send_debug('deferred')
+                return super().begin_auth(username)
+
+        class _DebugClient(asyncssh.SSHClient):
+            """Client which records debug messages"""
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Record a debug message"""
+
+                received.set_result(msg)
+
+        server_conns: List[Any] = []
+        received = asyncio.get_running_loop().create_future()
+
+        async with self.listen(server_factory=_PausedServer) as server:
+            async with self.connect(port=server.get_port(),
+                                    client_factory=_DebugClient):
+                self.assertFalse(received.done())
+
+                server_conns[0].resume_writing()
+
+                self.assertEqual(await asyncio.wait_for(received, 10),
+                                 'deferred')
+
+    @asynctest
+    async def test_resume_writing(self):
+        """Test data held while a peer isn't reading is sent in order"""
+
+        async def handle_client(process):
+            """Send small and large writes after the peer stops reading"""
+
+            await process.stdin.readline()
+
+            for i in range(2000):
+                process.stdout.write(b'%d\n' % i)
+
+            process.stdout.write(large)
+            process.exit(0)
+
+        large = os.urandom(1024*1024)
+        expected = b''.join(b'%d\n' % i for i in range(2000)) + large
+
+        async with self.listen(process_factory=handle_client,
+                               encoding=None) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                # pylint: disable=protected-access
+                async with conn.create_process(encoding=None) as process:
+                    process.stdin.write(b'\n')
+                    conn._transport.pause_reading()
+                    await asyncio.sleep(0.2)
+                    conn._transport.resume_reading()
+
+                    result = await process.wait()
+
+        self.assertEqual(result.stdout, expected)
+        self.assertEqual(result.exit_status, 0)
+
+    @asynctest
+    async def test_yield_receiving(self):
+        """Test other tasks can run while many packets are received"""
+
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        loop_passes = 0
+        messages: List[Any] = []
+
+        class _DebugServer(Server):
+            """Server which records when it receives debug messages"""
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Record which event loop pass a message arrived in"""
+
+                messages.append((msg, loop_passes))
+
+                if len(messages) == 500:
+                    done.set_result(None)
+
+        def count_passes():
+            """Count passes of the event loop"""
+
+            nonlocal loop_passes
+
+            loop_passes += 1
+
+            if not done.done():
+                loop.call_soon(count_passes)
+
+        async with self.listen(server_factory=_DebugServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                data: List[bytes] = []
+
+                with patch.object(conn, '_send', data.append):
+                    for i in range(500):
+                        conn.send_debug(str(i))
+
+                loop.call_soon(count_passes)
+                conn._send(b''.join(data)) # pylint: disable=protected-access
+
+                await asyncio.wait_for(done, 10)
+
+        self.assertEqual([msg for msg, _ in messages],
+                         [str(i) for i in range(500)])
+
+        counts = Counter(loop_pass for _, loop_pass in messages)
+        self.assertLessEqual(max(counts.values()), 50)
+
+    async def _check_debug_messages(self, send_messages):
+        """Check debug messages sent to a server all arrive in order"""
+
+        done = asyncio.get_running_loop().create_future()
+        messages: List[str] = []
+        server_conns: List[Any] = []
+
+        class _DebugServer(Server):
+            """Server which records its connection and debug messages"""
+
+            def connection_made(self, conn):
+                """Record the server connection"""
+
+                super().connection_made(conn)
+                server_conns.append(conn)
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Record a debug message"""
+
+                messages.append(msg)
+
+                if len(messages) == 500:
+                    done.set_result(None)
+
+        async with self.listen(server_factory=_DebugServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                send_messages(conn, server_conns[0])
+                await asyncio.wait_for(done, 10)
+
+        self.assertEqual(messages, [str(i) for i in range(500)])
+
+    @asynctest
+    async def test_data_received_while_yielded(self):
+        """Test receiving data while letting other tasks run"""
+
+        def send_messages(conn, server_conn):
+            """Deliver more data after the server stops to let tasks run"""
+
+            # pylint: disable=protected-access
+            data: List[bytes] = []
+
+            with patch.object(conn, '_send', data.append):
+                for i in range(500):
+                    conn.send_debug(str(i))
+
+            split = len(data) // 2
+
+            server_conn.data_received(b''.join(data[:split]))
+            self.assertTrue(server_conn._recv_yielded)
+            server_conn.data_received(b''.join(data[split:]))
+
+        await self._check_debug_messages(send_messages)
+
+    @asynctest
+    async def test_resume_writing_while_yielded(self):
+        """Test resuming writing again while letting other tasks run"""
+
+        def send_messages(conn, _server_conn):
+            """Pause and resume writing before queued packets are sent"""
+
+            # pylint: disable=protected-access
+            conn.pause_writing()
+
+            for i in range(500):
+                conn.send_debug(str(i))
+
+            conn.resume_writing()
+            self.assertTrue(conn._send_yielded)
+            conn.pause_writing()
+            conn.resume_writing()
+
+        await self._check_debug_messages(send_messages)
+
+    @asynctest
+    async def test_close_while_receiving(self):
+        """Test closing a connection while many packets are received"""
+
+        class _ClosingServer(Server):
+            """Server which closes after receiving some debug messages"""
+
+            def debug_msg_received(self, msg, lang, always_display):
+                """Close the connection after other messages are received"""
+
+                messages.append(msg)
+
+                if len(messages) == 10:
+                    loop.call_soon(self._conn.abort)
+
+        loop = asyncio.get_running_loop()
+        messages: List[str] = []
+
+        async with self.listen(server_factory=_ClosingServer) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                data: List[bytes] = []
+
+                with patch.object(conn, '_send', data.append):
+                    for i in range(500):
+                        conn.send_debug(str(i))
+
+                conn._send(b''.join(data)) # pylint: disable=protected-access
+
+                await asyncio.wait_for(conn.wait_closed(), 10)
+
+        self.assertGreaterEqual(len(messages), 10)
+        self.assertLessEqual(len(messages), 50)
+
+    async def _check_receive_before_close(self, **kwargs):
+        """Check all data is received when a peer sends it and closes"""
+
+        def handle_client(process):
+            """Send many small packets and close the connection"""
+
+            for i in range(2000):
+                process.stdout.write(f'{i}\n')
+                process.stderr.write(f'{i}\n')
+
+            process.exit(0)
+            close_when_sent(process.get_extra_info('connection'))
+
+        def close_when_sent(conn):
+            """Close the connection once everything has been sent"""
+
+            # pylint: disable=protected-access
+            if conn._deferred_packets:
+                conn._loop.call_later(0.01, close_when_sent, conn)
+            else:
+                conn._loop.call_later(0.1, conn._transport.close)
+
+        expected = ''.join(f'{i}\n' for i in range(2000))
+
+        async with self.listen(process_factory=handle_client) as server:
+            port = server.get_port()
+
+            if 'proxy_command' in kwargs:
+                kwargs['proxy_command'] = ('nc', self._server_addr, str(port))
+
+            async with self.connect(port=port, **kwargs) as conn:
+                result = await asyncio.wait_for(conn.run(), 10)
+
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, expected)
+                self.assertEqual(result.exit_status, 0)
+
+    @asynctest
+    async def test_receive_before_close(self):
+        """Test receiving many packets before a connection closes"""
+
+        await self._check_receive_before_close()
+
+    @asynctest
+    async def test_receive_before_close_tunnel(self):
+        """Test receiving many packets before a tunnel closes"""
+
+        async with self.connect() as conn:
+            await self._check_receive_before_close(tunnel=conn)
+
+    @unittest.skipUnless(nc_available, 'Netcat not available')
+    @asynctest
+    async def test_receive_before_close_proxy(self):
+        """Test receiving many packets before a proxy command exits"""
+
+        await self._check_receive_before_close(proxy_command=True)
+
+    @asynctest
+    async def test_yield_sending(self):
+        """Test other tasks can run while queued data is sent"""
+
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        loop_passes = 0
+        packets: List[int] = []
+        unsent: List[int] = []
+        large = os.urandom(512*1024)
+
+        async def handle_client(process):
+            """Send data which needs many packets and then more data"""
+
+            def send_packet(pkttype, *args, **kwargs):
+                """Record which event loop pass data was sent in"""
+
+                if pkttype in (MSG_CHANNEL_DATA, MSG_CHANNEL_EXTENDED_DATA):
+                    packets.append(loop_passes)
+
+                orig_send_packet(pkttype, *args, **kwargs)
+
+            chan = process.channel
+            orig_send_packet = chan.send_packet
+
+            with patch.object(chan, 'send_packet', send_packet):
+                process.stdout.write(large)
+                process.stderr.write(b'err')
+                process.stdout.write(b'more')
+
+                unsent.append(chan.get_write_buffer_size())
+                await process.stdout.drain()
+                unsent.append(chan.get_write_buffer_size())
+
+                process.stdout.write(large)
+                process.exit(0)
+                await process.wait_closed()
+
+            done.set_result(None)
+
+        def count_passes():
+            """Count passes of the event loop"""
+
+            nonlocal loop_passes
+
+            loop_passes += 1
+
+            if not done.done():
+                loop.call_soon(count_passes)
+
+        async with self.listen(process_factory=handle_client,
+                               encoding=None, line_editor=False) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                loop.call_soon(count_passes)
+
+                result = await asyncio.wait_for(
+                    conn.run(encoding=None, max_pktsize=1024), 10)
+
+                await asyncio.wait_for(done, 10)
+
+        self.assertEqual(result.stdout, large + b'more' + large)
+        self.assertEqual(result.stderr, b'err')
+        self.assertEqual(result.exit_status, 0)
+
+        # Make sure draining waits for data which is still queued
+        self.assertGreater(unsent[0], 256*1024)
+        self.assertLessEqual(unsent[1], 64*1024)
+
+        self.assertGreater(len(packets), 1024)
+        self.assertLessEqual(max(Counter(packets).values()), 2*64)
+
+    @asynctest
+    async def test_close_while_sending(self):
+        """Test closing a channel while queued data is sent"""
+
+        async def handle_client(process):
+            """Send data which needs many packets and abort the channel"""
+
+            process.stdout.write(512*1024*b'x')
+            process.channel.abort()
+
+        async with self.listen(process_factory=handle_client,
+                               encoding=None) as server:
+            async with self.connect(port=server.get_port()) as conn:
+                result = await asyncio.wait_for(
+                    conn.run(encoding=None, max_pktsize=1024), 10)
+
+                self.assertLess(len(result.stdout), 512*1024)
+
+                # Make sure the connection still works
+                result = await asyncio.wait_for(
+                    conn.run(encoding=None, max_pktsize=1024), 10)
+
+                self.assertLess(len(result.stdout), 512*1024)
 
     @asynctest
     async def test_rekey_small_block_cipher(self):
@@ -2447,7 +3443,7 @@ class _TestConnection(ServerTestCase):
 
         options = asyncssh.SSHServerConnectionOptions(
             server_host_keys=['skey'], gss_host=None, max_startups=5)
-        limiter = options.startup_limiter
+        limiter: Any = options.startup_limiter
 
         self.assertIs(asyncssh.SSHServerConnectionOptions(
             options).startup_limiter, limiter)
@@ -2476,7 +3472,7 @@ class _TestConnection(ServerTestCase):
 
         limiter = _SSHStartupLimiter(((2, 50, 4), None, (32, 128)))
 
-        slots = [limiter.claim('') for _ in range(2)]
+        slots: List[Any] = [limiter.claim('') for _ in range(2)]
         self.assertTrue(all(slots))
 
         with patch('secrets.randbelow', return_value=50):
@@ -2508,7 +3504,7 @@ class _TestConnection(ServerTestCase):
         self.assertIsNone(limiter.claim(''))
 
         limiter.set_limits(((1, 100, 1), None, (32, 128)))
-        slot.release()
+        slot.release() # type: ignore[union-attr]
         self.assertIsNone(limiter.claim(''))
 
     def test_per_source_startup_limiter(self):
@@ -2516,7 +3512,7 @@ class _TestConnection(ServerTestCase):
 
         limiter = _SSHStartupLimiter((None, 1, (24, 64)))
 
-        slot = limiter.claim('10.0.0.1')
+        slot: Any = limiter.claim('10.0.0.1')
         self.assertIsNotNone(slot)
         self.assertIsNone(limiter.claim('10.0.0.2'))
         self.assertIsNone(limiter.claim('::ffff:10.0.0.3'))
@@ -2531,7 +3527,7 @@ class _TestConnection(ServerTestCase):
 
         limiter = _SSHStartupLimiter((None, 2, (32, 128)))
 
-        slots = [limiter.claim('10.0.0.1') for _ in range(2)]
+        slots: List[Any] = [limiter.claim('10.0.0.1') for _ in range(2)]
         self.assertIsNone(limiter.claim('10.0.0.1'))
 
         slots[0].release()
@@ -2569,7 +3565,7 @@ class _TestConnection(ServerTestCase):
         for value in ('x', '1:2:3', 33, '24:129', (1,)):
             with self.subTest(net_block_size=value):
                 with self.assertRaises(ValueError):
-                    _parse_net_block_size(value)
+                    _parse_net_block_size(value) # type: ignore[arg-type]
 
     @asynctest
     async def test_startup_limits_in_config(self):
@@ -2579,7 +3575,7 @@ class _TestConnection(ServerTestCase):
             f.write('MaxStartups 1\nPerSourceMaxStartups 1\n'
                     'PerSourceNetBlockSize 24:64\n')
 
-        options = asyncssh.SSHServerConnectionOptions(
+        options: Any = asyncssh.SSHServerConnectionOptions(
             server_host_keys=['skey'], gss_host=None, config='sshd_config')
 
         self.assertEqual(options.startup_limiter.limits,
@@ -2657,8 +3653,10 @@ class _TestConnection(ServerTestCase):
     async def test_invalid_rekey_seconds(self):
         """Test invalid rekey seconds"""
 
-        with self.assertRaises(ValueError):
-            await self.connect(rekey_seconds=-1)
+        for rekey_seconds in (-1, ''):
+            with self.subTest(rekey_seconds=rekey_seconds):
+                with self.assertRaises(ValueError):
+                    await self.connect(rekey_seconds=rekey_seconds)
 
     @asynctest
     async def test_kex_in_progress(self):
@@ -3200,8 +4198,8 @@ class _TestConnectionHostKeysHandler(ServerTestCase):
             sig_algs.append(sig_algorithm)
             return orig_verify_ssh(key, data, sig_algorithm, packet)
 
-        added_keys = []
-        sig_algs = []
+        added_keys: List[Any] = []
+        sig_algs: List[Any] = []
         orig_verify_ssh = RSAKey.verify_ssh
 
         get_test_key('ssh-rsa', 2).write_private_key('skey_rsa2')
@@ -3294,7 +4292,7 @@ class _TestConnectionHostKeysHandler(ServerTestCase):
         def host_keys_handler(*_results): # pragma: no cover
             """Server host keys handler which shouldn't be called"""
 
-            nonlocal called
+            nonlocal called # type: ignore[misc]
             called = True
 
         called = False
@@ -3489,7 +4487,7 @@ class _TestConnectionReverse(ServerTestCase):
 
             reports.append([len(r) for r in results])
 
-        reports = []
+        reports: List[Any] = []
 
         listener = await self.listen_reverse(
             server_host_keys_handler=host_keys_handler)
@@ -3641,7 +4639,7 @@ class _TestConnectionAbort(ServerTestCase):
 class _TestDuringAuth(ServerTestCase):
     """Unit test for operations during auth"""
 
-    _auth_started = None
+    _auth_started: Any = None
 
     @classmethod
     async def start_server(cls):
@@ -4509,6 +5507,29 @@ class _TestCustomServerVersion(ServerTestCase):
             await self.create_server(server_version='xxx\0')
 
 
+class _TestCiscoServerVersion(ServerTestCase):
+    """Unit test for Cisco SSH server workaround"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which reports a Cisco version"""
+
+        def send_empty_ignore(conn):
+            """Send an ignore message without its data field"""
+
+            conn.send_packet(MSG_IGNORE)
+
+        return await cls.create_server(server_version='Cisco-1.25',
+                                       acceptor=send_empty_ignore)
+
+    @asynctest
+    async def test_empty_ignore(self):
+        """Test receiving an ignore message with no data"""
+
+        async with self.connect() as conn:
+            await sync_with_server(conn)
+
+
 @patch_getnameinfo
 class _TestReverseDNS(ServerTestCase):
     """Unit test for reverse DNS lookup of client address"""
@@ -4602,7 +5623,7 @@ class _StubServerConnection:
 
     # pylint: disable=protected-access
 
-    _resolve_peer_host = \
+    _resolve_peer_host: Any = \
         asyncssh.connection.SSHServerConnection._resolve_peer_host
 
     def __init__(self, peer_addr):
@@ -4739,6 +5760,58 @@ class _TestCanonicalizeHost(ServerTestCase):
             self.assertEqual(conn.get_extra_info('host'), 'testhost.test')
 
     @asynctest
+    async def test_canonicalize_keeps_config(self):
+        """Test config for the original host after canonicalization"""
+
+        with open('config', 'w') as f:
+            f.write('UserKnownHostsFile none\n'
+                    'CanonicalizeHostname yes\n'
+                    'CanonicalDomains test\n'
+                    'Host alias\n'
+                    '  Hostname testhost\n'
+                    '  User guest\n'
+                    f'  Port {self._server_port}\n'
+                    'Host *.test\n'
+                    '  User user2\n'
+                    '  ServerAliveInterval 30\n')
+
+        options = asyncssh.SSHClientConnectionOptions(config='config',
+                                                      host='alias')
+
+        for desc, kwargs in (('Config argument', {'config': 'config'}),
+                             ('Options argument', {'options': options})):
+            with self.subTest(desc):
+                async with asyncssh.connect('alias', client_keys=None,
+                                            **kwargs) as conn:
+                    self.assertEqual(conn.get_extra_info('host'),
+                                     'testhost.test')
+                    self.assertEqual(conn.get_extra_info('port'),
+                                     self._server_port)
+                    self.assertEqual(conn.get_extra_info('username'), 'guest')
+
+    @asynctest
+    async def test_match_final_host(self):
+        """Test a match block for a host name set later in a config"""
+
+        with open('config', 'w') as f:
+            f.write('UserKnownHostsFile none\n'
+                    'Match final host testhost.test\n'
+                    f'  Port {self._server_port}\n'
+                    'Host alias\n'
+                    '  Hostname testhost.test\n')
+
+        options = asyncssh.SSHClientConnectionOptions(config='config',
+                                                      host='alias')
+
+        for desc, kwargs in (('Config argument', {'config': 'config'}),
+                             ('Options argument', {'options': options})):
+            with self.subTest(desc):
+                async with asyncssh.connect('alias', client_keys='ckey',
+                                            **kwargs) as conn:
+                    self.assertEqual(conn.get_extra_info('port'),
+                                     self._server_port)
+
+    @asynctest
     async def test_canonicalize_max_dots(self):
         """Test hostname canonicalization exceeding max_dots"""
 
@@ -4747,6 +5820,48 @@ class _TestCanonicalizeHost(ServerTestCase):
                                 canonicalize_max_dots=0,
                                 canonical_domains=['test']) as conn:
             self.assertEqual(conn.get_extra_info('host'), 'testhost.test')
+
+    @asynctest
+    async def test_canonicalize_host_unchanged(self):
+        """Test parsing config again when canonicalization changes nothing"""
+
+        for desc, canon_config in (
+                ('No domains', ''),
+                ('Exceeds max dots', 'CanonicalDomains test\n'
+                                     'CanonicalizeMaxDots 0\n'),
+                ('Not found', 'CanonicalDomains xxx\n')):
+            with self.subTest(desc):
+                with open('config', 'w') as f:
+                    f.write('UserKnownHostsFile none\n'
+                            'CanonicalizeHostname yes\n'
+                            f'{canon_config}'
+                            'Host alias\n'
+                            '  Hostname testhost.test\n'
+                            'Host *.test\n'
+                            '  User guest\n'
+                            'Match canonical\n'
+                            f'  Port {self._server_port}\n')
+
+                async with asyncssh.connect('alias', config='config',
+                                            client_keys=None) as conn:
+                    self.assertEqual(conn.get_extra_info('host'),
+                                     'testhost.test')
+                    self.assertEqual(conn.get_extra_info('username'), 'guest')
+                    self.assertEqual(conn.get_extra_info('port'),
+                                     self._server_port)
+
+    @asynctest
+    async def test_canonicalize_fully_qualified(self):
+        """Test hostname canonicalization with a trailing dot in Hostname"""
+
+        with open('config', 'w') as f:
+            f.write('UserKnownHostsFile none\n'
+                    'Hostname localhost.\n')
+
+        async with self.connect('testhost', config='config',
+                                canonicalize_hostname=True,
+                                canonical_domains=['test']) as conn:
+            self.assertEqual(conn.get_extra_info('host'), 'localhost.')
 
     @asynctest
     async def test_canonicalize_ip_address(self):

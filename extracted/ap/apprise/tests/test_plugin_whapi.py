@@ -98,7 +98,7 @@ apprise_url_tests = (
             "instance": NotifyWhapi,
             "requests_response_text": OK_RESPONSE,
             "privacy_url": f"whapi://A...9/15551234567/{GROUP}@g.us/"
-            "abc@newsletter?preview=no",
+            "abc@newsletter/?preview=no",
         },
     ),
     (
@@ -476,6 +476,13 @@ def test_plugin_whapi_markdown_dialect():
 
     # Headings become bold
     assert f("# Heading\nbody") == "*Heading*\nbody"
+
+    # Escapes are removed, but a backslash that escapes nothing is kept
+    assert f("5 \\* 3") == "5 * 3"
+    assert f("# C:\\Temp\\") == "*C:\\Temp\\*"
+
+    # A backslash at the end of a line only marks a line break
+    assert f("a\\\nb") == "a\nb"
 
     # Unmatched and oversized backtick runs
     assert f("text ``unterminated") == "text ``unterminated"

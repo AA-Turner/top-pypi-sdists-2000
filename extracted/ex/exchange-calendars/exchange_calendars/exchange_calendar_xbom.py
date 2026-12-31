@@ -467,6 +467,17 @@ precomputed_bse_holidays = pd.to_datetime(
         "2026-11-10",
         "2026-11-24",
         "2026-12-25",
+        # https://www.bseindia.com/downloads/UploadDocs/Notices/20261222-8/20261222-8.pdf
+        "2027-01-26",  # Republic Day
+        "2027-03-10",  # Ramzan Id (Id-Ul-Fitr)
+        "2027-03-22",  # Holi
+        "2027-03-26",  # Good Friday
+        "2027-04-14",  # Dr. Babasaheb Ambedkar Jayanti
+        "2027-04-15",  # Shri Ram Navami
+        "2027-04-19",  # Shri Mahavir Jayanti
+        "2027-05-17",  # Bakri Id
+        "2027-06-16",  # Muharram
+        "2027-10-29",  # Diwali Laxmi Pujan
     ]
 )
 
@@ -479,7 +490,7 @@ class XBOMExchangeCalendar(PrecomputedExchangeCalendar):
     Close Time: 3:30 PM, Asia/Kolkata
 
     Due to the complexity around the BSE holidays, we are hardcoding a list
-    of holidays back to 1997, and forward through 2025. There are no known
+    of holidays back to 1997, and forward through 2027. There are no known
     early closes or late opens.
     """
 

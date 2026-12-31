@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: aws-cdk-lib
-Version: 2.280.0
+Version: 2.280.1
 Summary: Version 2 of the AWS Cloud Development Kit library
 Home-page: https://github.com/aws/aws-cdk
 Author: Amazon Web Services
@@ -196,10 +196,10 @@ These options are available via the `DefaultStackSynthesizer` properties:
 
 ```python
 class MyStack(Stack):
-    def __init__(self, scope, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
+    def __init__(self, scope, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
         super().__init__(scope, id,
             (SpreadAssignment ...props
-              description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors),
+              description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors),
             synthesizer=DefaultStackSynthesizer(
                 deploy_role_external_id="",
                 deploy_role_additional_options={},
@@ -226,10 +226,10 @@ You can pass session tags for each [role created during bootstrap](https://docs.
 
 ```python
 class MyStack(Stack):
-    def __init__(self, parent, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
+    def __init__(self, parent, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
         super().__init__(parent, id,
             (SpreadAssignment ...props
-              description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors),
+              description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors),
             synthesizer=DefaultStackSynthesizer(
                 deploy_role_additional_options={
                     "Tags": [{"Key": "Department", "Value": "Engineering"}]
@@ -267,14 +267,14 @@ The following example will define a single top-level stack that contains two nes
 
 ```python
 class MyNestedStack(NestedStack):
-    def __init__(self, scope, id, *, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-        super().__init__(scope, id, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+    def __init__(self, scope, id, *, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+        super().__init__(scope, id, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
 
         s3.Bucket(self, "NestedBucket")
 
 class MyParentStack(Stack):
-    def __init__(self, scope, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
-        super().__init__(scope, id, description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
+        super().__init__(scope, id, description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors)
 
         MyNestedStack(self, "Nested1")
         MyNestedStack(self, "Nested2")
@@ -2145,7 +2145,7 @@ Use this to ensure a certain property is met at end of an app's execution.
 
 ```python
 class MyEncryptionAtRest(Mixin):
-    def __init__(self, *, bucketKey=None, algorithm=None):
+    def __init__(self, *, bucket_key=None, algorithm=None):
         super().__init__()
         # Validate Mixin props at construction time
         if bucket_key && algorithm == "aws:kms:dsse": throw new Error("Cannot use S3 Bucket Key and DSSE together");

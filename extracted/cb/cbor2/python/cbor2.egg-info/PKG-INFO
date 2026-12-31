@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: cbor2
-Version: 6.3.0
+Version: 6.4.0
 Summary: CBOR (de)serializer with extensive tag support
 Author-email: Alex Grönholm <alex.gronholm@nextday.fi>
 License-Expression: MIT
@@ -17,13 +17,12 @@ Classifier: Programming Language :: Python :: Free Threading :: 2 - Beta
 Classifier: Programming Language :: Rust
 Classifier: Programming Language :: Python
 Classifier: Programming Language :: Python :: 3
-Classifier: Programming Language :: Python :: 3.10
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
 Classifier: Programming Language :: Python :: 3.15
-Requires-Python: >=3.10
+Requires-Python: >=3.11
 Description-Content-Type: text/x-rst
 License-File: LICENSE.txt
 Dynamic: license-file
@@ -40,9 +39,6 @@ Dynamic: license-file
 .. image:: https://readthedocs.org/projects/cbor2/badge/?version=latest
   :target: https://cbor2.readthedocs.io/en/latest/?badge=latest
   :alt: Documentation Status
-.. image:: https://tidelift.com/badges/package/pypi/cbor2
-  :target: https://tidelift.com/subscription/pkg/pypi-cbor2
-  :alt: Tidelift
 
 About
 =====
@@ -96,7 +92,7 @@ Build requirements
 If you wish to compile the code yourself, or are installing on a yet unsupported Python version
 or platform where there are no wheels available, you need the following pre-requisites:
 
-* Python >= 3.10 (or `PyPy3`_ 3.11+)
+* Python >= 3.11 (or `PyPy3`_ 3.11+)
 * `Rust toolchain`_ (tested with v1.93.0)
 
 .. _PyPy3: https://www.pypy.org/

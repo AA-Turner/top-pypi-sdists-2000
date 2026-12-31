@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: aioquic
-Version: 1.10.0
+Version: 1.11.0
 Summary: An implementation of QUIC and HTTP/3
 Author-email: Jeremy Lainé <jeremy.laine@m4x.org>
 License-Expression: BSD-3-Clause
@@ -24,10 +24,8 @@ Requires-Python: >=3.10
 Description-Content-Type: text/x-rst
 License-File: LICENSE
 Requires-Dist: certifi
-Requires-Dist: cryptography>=48.0.0
+Requires-Dist: cryptography>=51.0.0
 Requires-Dist: pylsqpack<2.0.0,>=1.1.1
-Requires-Dist: pyopenssl>=24
-Requires-Dist: service-identity>=24.1.0
 Dynamic: license-file
 
 aioquic

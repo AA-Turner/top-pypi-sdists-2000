@@ -820,6 +820,23 @@ def test_bool_in_inline_image():
     assert piim.image_mask
 
 
+@pytest.mark.parametrize(
+    'decode, first_two_pixels',
+    [(b'', (255, 0)), (b'/D [1 0]', (0, 255))],
+    ids=['default', 'inverted'],
+)
+def test_inline_stencil_mask_extracts(decode, first_two_pixels):
+    """An inline image may be a stencil mask (ISO 32000-2, 8.9.6.2 and 8.9.7)."""
+    data = b'\xaa' * 8
+    iimage, pdf = _inline_image(b'/IM true /W 8 /H 8 ' + decode, data)
+    with pdf:
+        im = iimage.as_pil_image()
+        assert (im.mode, im.size) == ('1', (8, 8))
+        assert (im.getpixel((0, 0)), im.getpixel((1, 0))) == first_two_pixels
+        assert iimage.read_bytes().startswith(data)
+        assert iimage.extract_to(stream=BytesIO()) == '.png'
+
+
 def _inline_image(dict_fragment: bytes, data: bytes = b'\x00' * 48):
     """Build an inline image from raw content stream tokens and parse it back."""
     pdf = Pdf.new()
@@ -1429,22 +1446,62 @@ def _approx(actual, expected, tol=12):
     return all(abs(a - e) <= tol for a, e in zip(actual, expected, strict=True))
 
 
-def test_decode_array_not_applied_to_dct():
-    # /Decode is deferred to the JPEG codec (which carries its own color
-    # semantics, e.g. the Adobe APP14 inverted-CMYK marker). pikepdf must not
-    # re-apply it: extract_to stays a direct .jpg and the pixels are not
-    # double-inverted, regardless of the flag.
+def _make_dct_xobject(pdf, samples, *, adobe_marker=True, decode=None):
+    """Make a JPEG image XObject whose data holds these sample values."""
+    mode, colorspace = {
+        1: ('L', Name.DeviceGray),
+        3: ('RGB', Name.DeviceRGB),
+        4: ('CMYK', Name.DeviceCMYK),
+    }[len(samples)]
+    if mode == 'CMYK':
+        samples = tuple(255 - v for v in samples)  # Pillow writes them reversed
+    xobj = _make_dct_rgb_xobject(pdf, Image.new(mode, (8, 8), samples), decode)
+    xobj.ColorSpace = colorspace
+    if mode == 'CMYK' and not adobe_marker:
+        data = xobj.read_raw_bytes()
+        start = data.index(b'\xff\xee')
+        end = start + 2 + int.from_bytes(data[start + 2 : start + 4], 'big')
+        xobj.write(data[:start] + data[end:], filter=Name.DCTDecode)
+    return xobj
+
+
+@pytest.mark.parametrize(
+    'samples, adobe_marker',
+    [
+        ((60,), False),
+        ((200, 50, 100), False),
+        ((10, 220, 200, 5), True),
+        ((10, 220, 200, 5), False),
+    ],
+)
+@pytest.mark.parametrize('reverse', [False, True])
+def test_dct_as_pil_image_applies_decode(samples, adobe_marker, reverse):
+    # PDF viewers use the samples of a JPEG as they are and remap them with
+    # /Decode like those of any other image. An Adobe marker changes nothing.
     pdf = Pdf.new()
-    src = Image.new('RGB', (8, 8), (200, 50, 100))
-    pim = PdfImage(_make_dct_rgb_xobject(pdf, src, decode=[1, 0, 1, 0, 1, 0]))
+    decode = [1, 0] * len(samples) if reverse else None
+    pim = PdfImage(
+        _make_dct_xobject(pdf, samples, adobe_marker=adobe_marker, decode=decode)
+    )
+    shown = tuple(255 - v for v in samples) if reverse else samples
 
-    assert _approx(pim.as_pil_image().getpixel((4, 4)), (200, 50, 100))
+    assert _approx(pim.as_pil_image().tobytes()[: len(samples)], shown)
+    raw = pim.as_pil_image(apply_decode_array=False)
+    assert _approx(raw.tobytes()[: len(samples)], samples)
 
-    for flag in (True, False):
+
+@pytest.mark.parametrize('samples', [(60,), (200, 50, 100)])
+def test_dct_extract_to_applies_decode(samples):
+    pdf = Pdf.new()
+    pim = PdfImage(_make_dct_xobject(pdf, samples, decode=[1, 0] * len(samples)))
+    for flag, extension, expected in [
+        (True, '.png', tuple(255 - v for v in samples)),
+        (False, '.jpg', samples),
+    ]:
         bio = BytesIO()
-        assert pim.extract_to(stream=bio, apply_decode_array=flag) == '.jpg'
+        assert pim.extract_to(stream=bio, apply_decode_array=flag) == extension
         bio.seek(0)
-        assert _approx(Image.open(bio).convert('RGB').getpixel((4, 4)), (200, 50, 100))
+        assert _approx(Image.open(bio).tobytes()[: len(samples)], expected)
 
 
 def test_decode_array_ccitt_respects_flag(sandwich):
@@ -2512,6 +2569,28 @@ def test_truncated_1bit_image_raises_with_pixel_limit_disabled(restore_pixel_lim
         img.as_pil_image()
 
 
+@pytest.mark.parametrize('indexed', [False, True])
+def test_truncated_8bit_image_raises(indexed):
+    # Pillow older than 12.3.0 accepts a stride shorter than a row, and returned
+    # memory from beyond the end of the buffer (CVE-2026-54058).
+    pdf = pikepdf.new()
+    gray = Name.DeviceGray
+    img = PdfImage(
+        _image_stream(
+            pdf,
+            bpc=8,
+            colorspace=Array([Name.Indexed, gray, 255, bytes(range(256))])
+            if indexed
+            else gray,
+            width=4096,
+            height=1,
+            imbytes=b'\x00' * 1024,
+        )
+    )
+    with pytest.raises(ImageDecompressionError, match='buffer is not large enough'):
+        img.as_pil_image()
+
+
 @pytest.mark.parametrize('width,height', [(1, 1), (5, 3), (16, 16)])
 def test_exact_length_1bit_image_extracts(width, height):
     pdf = pikepdf.new()
@@ -2881,6 +2960,24 @@ def test_smask_produces_rgba():
     assert im.getpixel((1, 0)) == (255, 0, 0, 0x55)
     assert im.getpixel((0, 1)) == (255, 0, 0, 0xAA)
     assert im.getpixel((1, 1)) == (255, 0, 0, 255)
+
+
+def test_16bit_smask_preserves_partial_opacity():
+    pim = _image_with_smask(
+        Name.DeviceRGB, b'\xff\x00\x00' * 3, 3, 1, b'\x00\x00\x80\x00\xff\xff'
+    )
+    pim.obj.SMask.BitsPerComponent = 16
+    im = pim.as_pil_image()
+    assert im.getchannel('A').tobytes() == b'\x00\x80\xff'
+
+
+def test_16bit_gray_with_smask_preserves_gray_levels():
+    pim = _image_with_smask(Name.DeviceGray, b'\x40\x00\xc0\x00', 2, 1, b'\xff\x80')
+    pim.obj.BitsPerComponent = 16
+    with pytest.warns(UserWarning, match='converting to RGBA'):
+        im = pim.as_pil_image()
+    assert im.getpixel((0, 0)) == (64, 64, 64, 255)
+    assert im.getpixel((1, 0)) == (192, 192, 192, 128)
 
 
 def test_smask_gray_produces_la():

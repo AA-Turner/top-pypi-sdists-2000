@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: openai
-Version: 3.76.1
+Version: 3.77.0
 Summary: The official Python library for the openai API
 Project-URL: Homepage, https://github.com/openai/openai-python
 Project-URL: Repository, https://github.com/openai/openai-python
@@ -562,6 +562,11 @@ while True:
 With `AsyncOpenAI`, use `page = await client.files.list(limit=20)` and
 `page = await page.get_next_page()`. You can also inspect the next request
 with `page.next_page_info()` before fetching it.
+
+For `client.models.list()`, use `page.next_page_info(include_cursor=True)` to
+inspect the next request with either client. It returns `None` on the last
+page. For compatibility, calling `page.next_page_info()` without arguments on
+a models page always returns `None`.
 
 ## Nested params
 

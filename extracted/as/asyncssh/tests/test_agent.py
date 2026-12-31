@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -24,6 +24,8 @@ import asyncio
 import functools
 import os
 from pathlib import Path
+import time
+from typing import Any, Dict, Optional, cast
 import unittest
 from unittest.mock import patch
 
@@ -31,19 +33,28 @@ import asyncssh
 
 from asyncssh.agent import SSHAgentBindForwarder, encode_session_bind
 from asyncssh.agent import SSH_AGENTC_ADD_IDENTITY, SSH_AGENTC_EXTENSION
+from asyncssh.agent import SSH_AGENTC_ADD_ID_CONSTRAINED
 from asyncssh.agent import SSH_AGENTC_REMOVE_IDENTITY
+from asyncssh.agent import SSH_AGENT_CONSTRAIN_LIFETIME
 from asyncssh.agent import SSH_AGENT_SUCCESS, SSH_AGENT_FAILURE
 from asyncssh.agent import SSH_AGENT_IDENTITIES_ANSWER
 from asyncssh.agent import SSH_AGENT_EXTENSION_FAILURE
 from asyncssh.agent import SSH_AGENT_EXTENSION_RESPONSE
-from asyncssh.crypto import ed25519_available
+from asyncssh.crypto import ed25519_available, mldsa_available
 from asyncssh.forward import SSHForwarder
 from asyncssh.packet import Byte, String, UInt32, SSHPacket
 from asyncssh.public_key import get_signature_alg
 
 from .sk_stub import sk_available, patch_sk
 from .util import AsyncTestCase, asynctest, get_test_key, try_remove
-from .util import start_ssh_agent, x509_available
+from .util import openssh_key_algs, start_ssh_agent, x509_available
+
+
+_agent_mldsa44_ed25519 = (mldsa_available and ed25519_available and
+                          b'ssh-mldsa44-ed25519-cert' in openssh_key_algs)
+
+_agent_mldsa87_p384 = (mldsa_available and
+                       b'ssh-mldsa87-p384-cert' in openssh_key_algs)
 
 
 def agent_test(func):
@@ -67,7 +78,7 @@ class _Agent:
     def __init__(self, response):
         self._response = b'' if response is None else String(response)
         self._path = None
-        self._server = None
+        self._server: Any = None
 
     async def start(self, path):
         """Start a new mock SSH agent"""
@@ -75,7 +86,8 @@ class _Agent:
         self._path = path
 
         self._server = \
-            await asyncio.start_unix_server(self.process_request, path)
+            await cast(Any, asyncio).start_unix_server(
+                self.process_request, path)
 
     async def process_request(self, reader, writer):
         """Process a request sent to the mock SSH agent"""
@@ -99,7 +111,7 @@ class _RecordingAgent:
     def __init__(self):
         self.requests = []
         self._path = None
-        self._server = None
+        self._server: Any = None
 
     async def start(self, path):
         """Start a new recording SSH agent"""
@@ -107,7 +119,8 @@ class _RecordingAgent:
         self._path = path
 
         self._server = \
-            await asyncio.start_unix_server(self.process_requests, path)
+            await cast(Any, asyncio).start_unix_server(
+                self.process_requests, path)
 
     async def process_requests(self, reader, writer):
         """Record requests sent to the mock SSH agent"""
@@ -135,7 +148,7 @@ class _TestAgent(AsyncTestCase):
     """Unit tests for AsyncSSH API"""
 
     _agent_pid = None
-    _public_keys = {}
+    _public_keys: Dict[str, asyncssh.SSHKey] = {}
 
     @staticmethod
     def set_askpass(status):
@@ -216,6 +229,12 @@ class _TestAgent(AsyncTestCase):
         if ed25519_available: # pragma: no branch
             algs.append('ssh-ed25519')
 
+        if _agent_mldsa44_ed25519: # pragma: no cover
+            algs.append('ssh-mldsa44-ed25519')
+
+        if _agent_mldsa87_p384: # pragma: no cover
+            algs.append('ssh-mldsa87-p384')
+
         for alg_name in algs:
             key = get_test_key(alg_name)
             pubkey = key.convert_to_public()
@@ -253,7 +272,8 @@ class _TestAgent(AsyncTestCase):
 
         for cert in certs:
             local_keypair = asyncssh.load_keypairs([(key, cert)])[0]
-            agent_keypair = asyncssh.load_keypairs([(agent_key, cert)])[0]
+            agent_keypair: Any = \
+                asyncssh.load_keypairs([(agent_key, cert)])[0]
 
             for alg in agent_keypair.host_key_algorithms:
                 with self.subTest(alg=alg):
@@ -387,6 +407,166 @@ class _TestAgent(AsyncTestCase):
             os.remove(os.path.join('.ssh', 'id_rsa'))
             os.rmdir('.ssh')
 
+    async def _get_lifetimes(self, *args, **kwargs):
+        """Return the algorithms and lifetimes of keys added to an agent"""
+
+        mock_agent = _RecordingAgent()
+        await mock_agent.start('mock_agent')
+
+        try:
+            async with asyncssh.connect_agent('mock_agent') as agent:
+                await agent.add_keys(*args, **kwargs)
+        finally:
+            await mock_agent.stop()
+
+        result: Dict[bytes, Optional[int]] = {}
+
+        for request in mock_agent.requests:
+            packet = SSHPacket(request)
+            msgtype = packet.get_byte()
+            algorithm = packet.get_string()
+
+            if msgtype == SSH_AGENTC_ADD_ID_CONSTRAINED:
+                self.assertEqual(request[-5], SSH_AGENT_CONSTRAIN_LIFETIME)
+                result[algorithm] = int.from_bytes(request[-4:], 'big')
+            else:
+                self.assertEqual(msgtype, SSH_AGENTC_ADD_IDENTITY)
+                result[algorithm] = None
+
+        return result
+
+    @asynctest
+    async def test_add_expiring_certs(self):
+        """Test the lifetime set when adding certificates to an agent"""
+
+        def _openssh_cert(**kwargs):
+            """Generate an OpenSSH certificate"""
+
+            return key.generate_user_certificate(key, 'name', **kwargs)
+
+        def _x509_cert(**kwargs):
+            """Generate an X.509 certificate"""
+
+            return key.generate_x509_user_certificate(key, 'OU=name', **kwargs)
+
+        key = get_test_key('ecdsa-sha2-nistp256')
+        now = int(time.time())
+
+        cert_types = [_openssh_cert]
+
+        if x509_available: # pragma: no branch
+            cert_types.append(_x509_cert)
+
+        for generate in cert_types:
+            for offset, lifetime, expire_certs, plain, expected in (
+                    (3600, None, True, None, 3900),
+                    (3600, 0, True, None, 3900),
+                    (3600, 60, True, 60, 60),
+                    (3600, 7200, True, 7200, 3900),
+                    (3600, None, False, None, None),
+                    (3600, 7200, False, 7200, 7200),
+                    (-60, None, True, None, 240),
+                    (-299, None, True, None, 1),
+                    (-300, None, False, None, None),
+                    (2**32, None, True, None, 2**31 - 1),
+                    (None, None, True, None, None),
+                    (None, 60, True, 60, 60)):
+                with self.subTest(cert_type=generate.__name__, offset=offset,
+                                  lifetime=lifetime,
+                                  expire_certs=expire_certs):
+                    cert = generate() if offset is None else \
+                        generate(valid_before=now + offset)
+
+                    with patch('time.time', return_value=now):
+                        result = await self._get_lifetimes(
+                            [(key, cert)], lifetime=lifetime,
+                            expire_certs=expire_certs)
+
+                    cert_alg = asyncssh.load_keypairs([(key, cert)])[0]
+
+                    self.assertEqual(result, {key.algorithm: plain,
+                                              cert_alg.algorithm: expected})
+
+    @asynctest
+    async def test_add_x509_chain_expiry(self):
+        """Test only the first certificate in a chain setting the lifetime"""
+
+        if not x509_available: # pragma: no cover
+            self.skipTest('X.509 not available')
+
+        key = get_test_key('ecdsa-sha2-nistp256')
+        ca_key = get_test_key('ecdsa-sha2-nistp256', 1)
+        now = int(time.time())
+
+        ca_cert = ca_key.generate_x509_ca_certificate(
+            ca_key, 'OU=ca', valid_before=now + 60)
+        cert = ca_key.generate_x509_user_certificate(
+            key, 'OU=name', 'OU=ca', valid_before=now + 3600)
+
+        with patch('time.time', return_value=now):
+            result = await self._get_lifetimes([(key, [cert, ca_cert])])
+
+        self.assertEqual(result, {key.algorithm: None,
+                                  b'x509v3-' + key.algorithm: 3900})
+
+    @asynctest
+    async def test_add_expired_certs(self):
+        """Test adding certificates which have already expired"""
+
+        key = get_test_key('ecdsa-sha2-nistp256')
+        cert = key.generate_user_certificate(
+            key, 'name', valid_before=int(time.time()) - 3600)
+
+        mock_agent = _RecordingAgent()
+        await mock_agent.start('mock_agent')
+
+        try:
+            async with asyncssh.connect_agent('mock_agent') as agent:
+                with self.assertRaises(ValueError):
+                    await agent.add_keys([(key, cert)])
+        finally:
+            await mock_agent.stop()
+
+        self.assertEqual(mock_agent.requests, [])
+
+        os.mkdir('.ssh', 0o700)
+
+        try:
+            key.write_private_key(Path('.ssh', 'id_ecdsa'))
+            cert.write_certificate(Path('.ssh', 'id_ecdsa-cert.pub'))
+
+            self.assertEqual(await self._get_lifetimes(),
+                             {key.algorithm: None})
+
+            self.assertEqual(await self._get_lifetimes(expire_certs=False),
+                             {key.algorithm: None, cert.algorithm: None})
+        finally:
+            os.remove(os.path.join('.ssh', 'id_ecdsa'))
+            os.remove(os.path.join('.ssh', 'id_ecdsa-cert.pub'))
+            os.rmdir('.ssh')
+
+    @agent_test
+    async def test_cert_expiry(self, agent):
+        """Test an agent deleting a certificate after it expires"""
+
+        key = get_test_key('ecdsa-sha2-nistp256')
+        cert = key.generate_user_certificate(
+            key, 'name', valid_before=int(time.time()) - 298)
+
+        await agent.add_keys([(key, cert)])
+
+        async def _wait_for_expiry():
+            """Wait for the agent to remove the certificate"""
+
+            while len(await agent.get_keys()) > 1:
+                await asyncio.sleep(0.05)
+
+        await asyncio.wait_for(_wait_for_expiry(), 5)
+
+        agent_keys = await agent.get_keys()
+        self.assertEqual([agent_key.algorithm for agent_key in agent_keys],
+                         [key.algorithm])
+
     @unittest.skipUnless(sk_available, 'security key support not available')
     @patch_sk([2])
     @asynctest
@@ -402,7 +582,8 @@ class _TestAgent(AsyncTestCase):
         async with asyncssh.connect_agent('mock_agent') as agent:
             for keypair in asyncssh.load_keypairs([key, (key, cert)]):
                 async with agent:
-                    self.assertIsNone(await agent.add_keys([keypair]))
+                    self.assertIsNone(
+                        await cast(Any, agent).add_keys([keypair]))
 
             with self.assertRaises(asyncssh.KeyExportError):
                 await agent.add_keys([key.convert_to_public()])
@@ -428,6 +609,44 @@ class _TestAgent(AsyncTestCase):
             await agent.get_keys()
 
         await mock_agent.stop()
+
+    @asynctest
+    async def test_get_certs(self):
+        """Test getting keys with OpenSSH certificates"""
+
+        algs = ['ecdsa-sha2-nistp256']
+
+        if mldsa_available: # pragma: no branch
+            algs.append('ssh-mldsa87-p384')
+
+            if ed25519_available: # pragma: no branch
+                algs.append('ssh-mldsa44-ed25519')
+
+        for alg_name in algs:
+            with self.subTest(alg_name=alg_name):
+                key = get_test_key(alg_name)
+                cert = key.generate_user_certificate(key, 'test')
+
+                mock_agent = _Agent(Byte(SSH_AGENT_IDENTITIES_ANSWER) +
+                                    UInt32(2) + String(key.public_data) +
+                                    String('') + String(cert.public_data) +
+                                    String(''))
+
+                await mock_agent.start('mock_agent')
+
+                async with asyncssh.connect_agent('mock_agent') as agent:
+                    plain_key, cert_key = await agent.get_keys()
+
+                await mock_agent.stop()
+
+                self.assertFalse(plain_key.has_cert)
+                self.assertEqual(plain_key.sig_algorithm, key.algorithm)
+
+                self.assertTrue(cert_key.has_cert)
+                self.assertEqual(cert_key.algorithm, cert.algorithm)
+                self.assertEqual(cert_key.sig_algorithms, (key.algorithm,))
+                self.assertEqual(cert_key.host_key_algorithms,
+                                 (cert.algorithm,))
 
     @unittest.skipUnless(x509_available, 'X.509 not available')
     @asynctest
@@ -538,7 +757,8 @@ class _TestAgent(AsyncTestCase):
         await mock_agent.start('mock_agent')
 
         async with asyncssh.connect_agent('mock_agent') as agent:
-            result = await agent.add_smartcard_keys('provider')
+            result = \
+                await cast(Any, agent).add_smartcard_keys('provider')
             self.assertIsNone(result)
 
         await mock_agent.stop()
@@ -547,7 +767,8 @@ class _TestAgent(AsyncTestCase):
         await mock_agent.start('mock_agent')
 
         async with asyncssh.connect_agent('mock_agent') as agent:
-            result = await agent.remove_smartcard_keys('provider')
+            result = \
+                await cast(Any, agent).remove_smartcard_keys('provider')
             self.assertIsNone(result)
 
         await mock_agent.stop()
@@ -735,7 +956,7 @@ class _TestAgent(AsyncTestCase):
                 forwarder = SSHAgentBindForwarder(bind_request)
                 peer = _Peer()
                 forwarder.set_peer(peer)
-                forwarder.connection_made(transport)
+                forwarder.connection_made(transport) # type: ignore[arg-type]
 
                 self.assertEqual(transport.data,
                                  String(Byte(SSH_AGENTC_EXTENSION) +

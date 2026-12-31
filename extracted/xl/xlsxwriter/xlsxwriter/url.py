@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 
@@ -166,14 +166,10 @@ class Url:
             if "#" in self._link:
                 self._link, self._anchor = self._link.split("#", 1)
 
-            # Set up the relationship link. This doesn't usually contain the
-            # anchor unless it is a link from an object like an image.
-            if self._is_object_link:
-                if self._is_relative_path(link_path):
-                    self._relationship_link = self._link.replace("\\", "/")
-                else:
-                    self._relationship_link = file_url
-
+            # Set up the relationship link. For links from an object like an
+            # image the anchor is added after escaping, in _escape_strings().
+            if self._is_object_link and self._is_relative_path(link_path):
+                self._relationship_link = self._link.replace("\\", "/")
             else:
                 self._relationship_link = self._link
 
@@ -213,6 +209,32 @@ class Url:
         self._parse_url()
         self._escape_strings()
 
+    def _to_cell_link(self) -> "Url":
+        """
+        Get a copy of an object link, such as an image link, as a cell link.
+        Embedded images store their links as cell hyperlinks so the anchor is
+        written separately and not in the relationship target.
+
+        """
+        url = Url(self._original_url)
+        url._text = self._text
+        url._tip = self._tip
+
+        return url
+
+    def _to_object_link(self) -> "Url":
+        """
+        Get a copy of a cell link as an object link, such as an image or
+        textbox link, where the anchor is part of the relationship target.
+
+        """
+        url = Url(self._original_url)
+        url._text = self._text
+        url._tip = self._tip
+        url._set_object_link()
+
+        return url
+
     def _escape_strings(self) -> None:
         """Escape special characters in the URL strings."""
 
@@ -223,6 +245,12 @@ class Url:
         # Excel additionally escapes # to %23 in file paths.
         if self._link_type == UrlTypes.EXTERNAL:
             self._relationship_link = self._relationship_link.replace("#", "%23")
+
+            # Links from objects like images store the anchor in the target,
+            # after an unescaped #. Excel doesn't escape characters like spaces
+            # in the anchor.
+            if self._is_object_link and self._anchor:
+                self._relationship_link = f"{self._relationship_link}#{self._anchor}"
 
     def _target(self) -> str:
         """Get the target for relationship IDs."""

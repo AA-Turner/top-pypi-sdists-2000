@@ -34,6 +34,8 @@ from ._read_common import (
     HEADER_SCHEMA,
     missing_codec_lib,
     reader_union_candidates,
+    takes_no_bytes,
+    union_default_branch,
 )
 from .const import NAMED_TYPES, AVRO_TYPES
 
@@ -373,40 +375,16 @@ def read_array(
     reader_schema=None,
     options={},
 ):
-    if reader_schema:
-
-        def item_reader(decoder, w_schema, r_schema, options):
-            return read_data(
-                decoder,
-                w_schema["items"],
-                named_schemas,
-                r_schema["items"],
-                options,
-            )
-
-    else:
-
-        def item_reader(decoder, w_schema, r_schema, options):
-            return read_data(
-                decoder,
-                w_schema["items"],
-                named_schemas,
-                None,
-                options,
-            )
+    items = writer_schema["items"]
+    reader_items = reader_schema["items"] if reader_schema else None
 
     read_items = []
 
     decoder.read_array_start()
 
-    for item in decoder.iter_array():
+    for item in decoder.iter_array(takes_no_bytes(items, named_schemas)):
         read_items.append(
-            item_reader(
-                decoder,
-                writer_schema,
-                reader_schema,
-                options,
-            )
+            read_data(decoder, items, named_schemas, reader_items, options)
         )
 
     decoder.read_array_end()
@@ -415,10 +393,12 @@ def read_array(
 
 
 def skip_array(decoder, writer_schema, named_schemas):
+    items = writer_schema["items"]
+
     decoder.read_array_start()
 
-    for item in decoder.iter_array():
-        skip_data(decoder, writer_schema["items"], named_schemas)
+    for item in decoder.iter_array(takes_no_bytes(items, named_schemas)):
+        skip_data(decoder, items, named_schemas)
 
     decoder.read_array_end()
 
@@ -597,8 +577,8 @@ def _read_default_value(schema, default, named_schemas):
             for key, value in default.items()
         }
     elif record_type == "union":
-        # The default value of a union corresponds to its first schema
-        return _read_default_value(schema[0], default, named_schemas)
+        branch = union_default_branch(schema, default, named_schemas["reader"])
+        return _read_default_value(branch, default, named_schemas)
     elif record_type in ("record", "error"):
         result = {}
         for field in schema["fields"]:
@@ -715,7 +695,6 @@ READERS = {
     "error_union": read_union,
     "record": read_record,
     "error": read_record,
-    "request": read_record,
 }
 
 SKIPS = {
@@ -735,7 +714,6 @@ SKIPS = {
     "error_union": skip_union,
     "record": skip_record,
     "error": skip_record,
-    "request": skip_record,
 }
 
 

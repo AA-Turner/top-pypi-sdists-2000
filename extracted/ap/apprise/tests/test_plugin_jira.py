@@ -1,7 +1,7 @@
 # BSD 2-Clause License
 #
 # Apprise - Push Notification Library.
-# Copyright (c) 2025, Chris Caron <lead2gold@gmail.com>
+# Copyright (c) 2026, Chris Caron <lead2gold@gmail.com>
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are met:
@@ -25,7 +25,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-from json import dumps
+from json import dumps, loads
 
 # Disable logging for a cleaner testing output
 import logging
@@ -43,6 +43,11 @@ logging.disable(logging.CRITICAL)
 
 # a test UUID we can use
 UUID4 = "8b799edf-6f98-4d3a-9be7-2862fb4e5752"
+
+# Targets as they are sent to the service
+ALICE = {"type": "user", "username": "alice"}
+BOB = {"type": "user", "username": "bob"}
+OPS_TEAM = {"type": "team", "name": "Ops Team"}
 
 JIRA_GOOD_RESPONSE = dumps(
     {
@@ -112,7 +117,7 @@ apprise_url_tests = (
             "notify_type": NotifyType.FAILURE,
             # Our response expected server response
             "requests_response_text": JIRA_GOOD_RESPONSE,
-            "privacy_url": "jira://a...y/%40user",
+            "privacy_url": "jira://a...y/@user",
         },
     ),
     (
@@ -391,11 +396,11 @@ def test_plugin_jira_config_files(mock_post):
     content = """
     urls:
       - jira://apikey/user:
-          - priority: 1
+          - priority: 5
             tag: jira_int low
-          - priority: "1"
+          - priority: "5"
             tag: jira_str_int low
-          - priority: "p1"
+          - priority: "p5"
             tag: jira_pstr_int low
           - priority: low
             tag: jira_str low
@@ -405,11 +410,11 @@ def test_plugin_jira_config_files(mock_post):
             tag: jira_invalid
 
       - jira://apikey2/user2:
-          - priority: 5
+          - priority: 1
             tag: jira_int emerg
-          - priority: "5"
+          - priority: "1"
             tag: jira_str_int emerg
-          - priority: "p5"
+          - priority: "p1"
             tag: jira_pstr_int emerg
           - priority: emergency
             tag: jira_str emerg
@@ -599,3 +604,185 @@ def test_plugin_jira_action_case():
     assert isinstance(obj2, NotifyJira)
     assert obj2.action == "map"
     assert obj2.mapping == obj.mapping
+
+
+def test_plugin_jira_target_slash_round_trip():
+    """NotifyJira() keeps a slash inside of a target name in its URL."""
+    obj = apprise.Apprise.instantiate(
+        "jira://apikey/%23Ops%2FInfra/%2ANights%2FWeekends/%5ETier1%2F2"
+    )
+    assert isinstance(obj, NotifyJira)
+    assert obj.targets == [
+        {"type": "team", "name": "Ops/Infra"},
+        {"type": "schedule", "name": "Nights/Weekends"},
+        {"type": "escalation", "name": "Tier1/2"},
+    ]
+
+    # The slash must not split a target into two when the URL is loaded again
+    obj2 = apprise.Apprise.instantiate(obj.url())
+    assert isinstance(obj2, NotifyJira)
+    assert obj2.targets == obj.targets
+
+
+@mock.patch("requests.post")
+def test_plugin_jira_target_spaces(mock_post):
+    """NotifyJira() keeps the spaces inside of a target name."""
+    mock_post.return_value = mock.Mock(
+        status_code=requests.codes.ok, content=JIRA_GOOD_RESPONSE
+    )
+
+    # Both the path and to= accept names with spaces; a comma still separates
+    obj = apprise.Apprise.instantiate(
+        "jira://apikey/%2AFirst%20Responders%20Schedule"
+        "?to=%23Ops%20Team,%20%5ENight%20Watch&batch=yes"
+    )
+    assert isinstance(obj, NotifyJira)
+    expected = [
+        {"type": "team", "name": "Ops Team"},
+        {"type": "schedule", "name": "First Responders Schedule"},
+        {"type": "escalation", "name": "Night Watch"},
+    ]
+    assert obj.targets == expected
+
+    # The names are unchanged when the URL is loaded again
+    obj2 = apprise.Apprise.instantiate(obj.url())
+    assert isinstance(obj2, NotifyJira)
+    assert obj2.targets == expected
+
+    # The alert is addressed to the full names
+    assert obj2.notify(body="body", notify_type=NotifyType.WARNING) is True
+    assert loads(mock_post.call_args[1]["data"])["responders"] == expected
+
+
+def test_plugin_jira_space_separated():
+    """NotifyJira() accepts several targets separated by spaces."""
+    targets = (
+        "#Ops Team  @alice bob@example.com *Night Watch ^Tier 1 #Ops Team"
+    )
+    expected = [
+        {"type": "team", "name": "Ops Team"},
+        {"type": "schedule", "name": "Night Watch"},
+        {"type": "user", "username": "alice"},
+        {"type": "escalation", "name": "Tier 1"},
+        {"type": "user", "username": "bob@example.com"},
+    ]
+
+    # Each target is found once, however the list is provided
+    assert NotifyJira(apikey="abc", targets=targets).targets == expected
+    obj = apprise.Apprise.instantiate(
+        "jira://apikey/?to=" + NotifyJira.quote(targets)
+    )
+    assert obj.targets == expected
+
+
+@pytest.mark.parametrize(
+    "targets,expected",
+    [
+        # Users never contain spaces, with or without their prefix
+        ("alice bob", [ALICE, BOB]),
+        ("@alice bob", [ALICE, BOB]),
+        (f"{UUID4} bob", [{"type": "user", "id": UUID4}, BOB]),
+        # A line break, tab or comma always separates, even after a name
+        ("alice\r\nbob", [ALICE, BOB]),
+        ("#Ops Team\nbob", [OPS_TEAM, BOB]),
+        ("#Ops Team\tbob", [OPS_TEAM, BOB]),
+        ("#Ops Team, bob", [OPS_TEAM, BOB]),
+        # A UUID is never part of a name
+        (f"#{UUID4} bob", [{"type": "team", "id": UUID4}, BOB]),
+        (f"#Ops Team {UUID4}", [OPS_TEAM, {"type": "user", "id": UUID4}]),
+    ],
+)
+def test_plugin_jira_bare_users(targets, expected):
+    """NotifyJira() separates users that have no prefix."""
+    for obj in (
+        NotifyJira(apikey="abc", targets=targets),
+        apprise.Apprise.instantiate(
+            "jira://apikey/?to=" + NotifyJira.quote(targets)
+        ),
+    ):
+        assert obj.targets == expected
+
+
+@mock.patch("requests.post")
+def test_plugin_jira_priority_levels(mock_post):
+    """NotifyJira() sends the P1 (critical) to P5 alert levels."""
+    mock_post.return_value = requests.Request()
+    mock_post.return_value.status_code = requests.codes.ok
+    mock_post.return_value.content = JIRA_GOOD_RESPONSE
+
+    # P1 is the most critical level and P5 the least
+    for priority, expected in (
+        ("emergency", "P1"),
+        ("high", "P2"),
+        ("normal", "P3"),
+        ("moderate", "P4"),
+        ("low", "P5"),
+        ("1", "P1"),
+        ("p1", "P1"),
+        ("2", "P2"),
+        ("p2", "P2"),
+        ("3", "P3"),
+        ("p3", "P3"),
+        ("4", "P4"),
+        ("p4", "P4"),
+        ("5", "P5"),
+        ("p5", "P5"),
+    ):
+        mock_post.reset_mock()
+        obj = apprise.Apprise.instantiate(
+            f"jira://apikey/@user?priority={priority}"
+        )
+        assert isinstance(obj, NotifyJira)
+        assert obj.notify("body", "title", NotifyType.FAILURE) is True
+        assert mock_post.call_count == 1
+        payload = loads(mock_post.call_args[1]["data"])
+        assert payload["priority"] == expected
+
+        # The level survives a url() round trip
+        obj2 = apprise.Apprise.instantiate(obj.url())
+        assert obj2.priority == obj.priority
+
+
+def test_plugin_jira_user_round_trip():
+    """NotifyJira() keeps an email address as the user in its URL."""
+    obj = apprise.Apprise.instantiate("jira://joe%40example.com@apikey/@user")
+    assert isinstance(obj, NotifyJira)
+    assert obj.user == "joe@example.com"
+    assert obj.apikey == "apikey"
+
+    # The @ in the user must not be taken as the end of the credentials
+    obj2 = apprise.Apprise.instantiate(obj.url())
+    assert isinstance(obj2, NotifyJira)
+    assert obj2.user == "joe@example.com"
+    assert obj2.apikey == "apikey"
+    assert obj2.url_identifier == obj.url_identifier
+
+
+@mock.patch("requests.post")
+def test_plugin_jira_deep_reply(mock_post):
+    """NotifyJira() sends the next batch when a reply is too deep."""
+
+    mock_post.side_effect = [
+        mock.Mock(content=content, status_code=requests.codes.ok)
+        for content in (b"[" * 200000, JIRA_GOOD_RESPONSE)
+    ]
+
+    obj = apprise.Apprise.instantiate("jira://apikey/@alice/@bob?batch=no")
+    assert isinstance(obj, NotifyJira)
+
+    # The first alert has no id to confirm it, but the second is still sent
+    assert obj.send(body="body", notify_type=NotifyType.FAILURE) is False
+    assert mock_post.call_count == 2
+
+
+@mock.patch("requests.post")
+def test_plugin_jira_list_reply(mock_post):
+    """NotifyJira() treats a reply that is not an object as unconfirmed."""
+
+    mock_post.return_value = mock.Mock(
+        content=b"[]", status_code=requests.codes.ok
+    )
+
+    obj = apprise.Apprise.instantiate("jira://apikey/@alice")
+    assert isinstance(obj, NotifyJira)
+    assert obj.send(body="body", notify_type=NotifyType.FAILURE) is False

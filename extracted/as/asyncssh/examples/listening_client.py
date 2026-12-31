@@ -1,6 +1,6 @@
 #!/usr/bin/env python3.10
 #
-# Copyright (c) 2013-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -26,7 +26,7 @@ class MySSHTCPSession(asyncssh.SSHTCPSession):
     def connection_made(self, chan: asyncssh.SSHTCPChannel) -> None:
         self._chan = chan
 
-    def data_received(self, data: bytes, datatype: asyncssh.DataType):
+    def data_received(self, data: str, datatype: asyncssh.DataType) -> None:
         self._chan.write(data)
 
 def connection_requested(orig_host: str,
@@ -38,11 +38,7 @@ async def run_client() -> None:
     async with asyncssh.connect('localhost') as conn:
         server = await conn.create_server(connection_requested, '', 8888,
                                           encoding='utf-8')
-
-        if server:
-            await server.wait_closed()
-        else:
-            print("Listener couldn't be opened.", file=sys.stderr)
+        await server.wait_closed()
 
 try:
     asyncio.run(run_client())

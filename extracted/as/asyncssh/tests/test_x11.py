@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2022 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -24,12 +24,16 @@ import asyncio
 import contextlib
 import os
 import socket
+from typing import Any, List
 import unittest
 
 from unittest.mock import Mock, patch
 
 import asyncssh
 
+from asyncssh.constants import OPEN_CONNECT_FAILED
+from asyncssh.constants import OPEN_REQUEST_X11_FORWARDING_FAILED
+from asyncssh.listener import create_tcp_forward_listener
 from asyncssh.misc import maybe_wait_closed
 from asyncssh.packet import Boolean, String, UInt32
 
@@ -43,7 +47,7 @@ from asyncssh.x11 import walk_xauth, lookup_xauth, update_xauth
 from asyncssh.x11 import create_x11_server_listener
 
 from .server import Server, ServerTestCase
-from .util import asynctest, patch_rdns
+from .util import asynctest, cancel_during, patch_rdns, wait_for_condition
 
 
 def _failing_bind(self, address):
@@ -71,7 +75,7 @@ class _X11Peer:
     """Peer representing X server to forward connections to"""
 
     expected_auth = b''
-    received = []
+    received: List[bytes] = []
 
     @classmethod
     async def connect(cls, session_factory, host, port):
@@ -85,7 +89,7 @@ class _X11Peer:
             raise OSError('Connection refused')
 
     def __init__(self):
-        self._peer = None
+        self._peer: Any = None
         self._check_auth = True
 
     def set_peer(self, peer):
@@ -554,6 +558,57 @@ class _TestX11(ServerTestCase):
                               x11_display='test:0.9')
 
     @asynctest
+    async def test_connection_close_during_attach(self):
+        """Test the connection closing while attaching to an X11 display"""
+
+        attach = asyncssh.SSHClientConnection.attach_x11_listener
+
+        async def _attach(conn, chan, *args):
+            """Close the connection before the attach completes"""
+
+            chan.process_connection_close(None)
+            return await attach(conn, chan, *args)
+
+        with patch('asyncssh.connection.SSHClientConnection.'
+                   'attach_x11_listener', _attach):
+            async with self.connect() as conn:
+                with self.assertRaises(asyncssh.ChannelOpenError) as exc:
+                    await _create_x11_process(conn)
+
+                self.assertEqual(exc.exception.code, OPEN_CONNECT_FAILED)
+
+                # pylint: disable-next=protected-access
+                self.assertIsNone(conn._x11_listener)
+
+    @asynctest
+    async def test_channel_close_before_reply(self):
+        """Test the server closing only the channel instead of replying"""
+
+        with patch('asyncssh.channel.SSHServerChannel.'
+                   '_process_x11_req_request', lambda chan, _: chan.close()):
+            async with self.connect() as conn:
+                with self.assertRaises(asyncssh.ChannelOpenError) as exc:
+                    await _create_x11_process(conn)
+
+                self.assertEqual(exc.exception.code,
+                                 OPEN_REQUEST_X11_FORWARDING_FAILED)
+                self.assertFalse(conn.is_closed())
+
+    @asynctest
+    async def test_cancel_open(self):
+        """Test the X11 listener detaching when an open is cancelled"""
+
+        async with self.connect() as conn:
+            await cancel_during(
+                _create_x11_process(conn),
+                'asyncssh.channel.SSHServerChannel._process_x11_req_request')
+
+            # pylint: disable-next=protected-access
+            await wait_for_condition(lambda: not conn._x11_listener)
+
+            self.assertFalse(conn.is_closed())
+
+    @asynctest
     async def test_xauth_environment(self):
         """Test getting Xauthority path from the environment"""
 
@@ -660,7 +715,7 @@ class _TestX11(ServerTestCase):
             listeners.append(listener)
             return listener
 
-        listeners = []
+        listeners: List[Any] = []
 
         with patch('asyncssh.connection.create_x11_server_listener',
                    _create_listener):
@@ -710,7 +765,7 @@ class _TestX11(ServerTestCase):
 
             return listener
 
-        listeners = []
+        listeners: List[Any] = []
 
         with patch('asyncssh.connection.create_x11_server_listener',
                    _delayed_create_listener):
@@ -797,6 +852,82 @@ class _TestX11(ServerTestCase):
             await self._check_x11('connect l', exc=asyncssh.ChannelOpenError)
 
         os.unlink('.Xauthority-c')
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _record_tcp_listeners():
+        """Record the TCP listeners created for X11 forwarding"""
+
+        async def _create_listener(*args):
+            """Create a TCP listener and record it"""
+
+            listener = await create_tcp_forward_listener(*args)
+            listeners.append(listener)
+            return listener
+
+        listeners: List[Any] = []
+
+        with patch('asyncssh.x11.create_tcp_forward_listener',
+                   _create_listener):
+            yield listeners
+
+    def _check_tcp_listener_closed(self, listeners):
+        """Check that exactly one TCP listener was created and then closed"""
+
+        self.assertEqual(len(listeners), 1)
+
+        # pylint: disable=protected-access
+        self.assertFalse(any(server.is_serving()
+                             for server in listeners[0]._servers))
+
+    @asynctest
+    async def test_attach_auth_too_long(self):
+        """Test X11 listener attach with auth values which are too long"""
+
+        with patch('asyncssh.connection.SSHClientChannel', _X11ClientChannel):
+            async with self.connect() as conn:
+                for proto, data in (('', 65536 * '00'), (65536 * 'a', '')):
+                    with self.subTest(proto=len(proto), data=len(data)):
+                        with self._record_tcp_listeners() as listeners:
+                            stdin, _, _ = await conn.open_session('hold')
+
+                            chan = stdin.channel
+                            result = await chan.make_x11_forwarding_request(
+                                proto, data, 0)
+
+                            self.assertFalse(result)
+                            self._check_tcp_listener_closed(listeners)
+                            self.assertFalse(os.path.exists('.Xauthority-c'))
+
+                # The connection should still be usable
+                proc = await _create_x11_process(conn, 'connect l')
+                await proc.wait()
+                self.assertEqual(proc.exit_status, 1)
+
+    @asynctest
+    async def test_attach_xauth_update_error(self):
+        """Test X11 listener attach when Xauthority can't be updated"""
+
+        with self._record_tcp_listeners() as listeners:
+            with patch('os.replace', side_effect=PermissionError):
+                await self._check_x11('connect l',
+                                      exc=asyncssh.ChannelOpenError)
+
+        self._check_tcp_listener_closed(listeners)
+        self.assertFalse(os.path.exists('.Xauthority-c'))
+
+    @asynctest
+    async def test_attach_cancelled(self):
+        """Test X11 listener attach being cancelled during setup"""
+
+        with self._record_tcp_listeners() as listeners:
+            with patch('asyncssh.x11.update_xauth',
+                       side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await create_x11_server_listener(
+                        Mock(), asyncio.get_running_loop(), None, b'', b'')
+
+        self._check_tcp_listener_closed(listeners)
 
     @asynctest
     async def test_open_failure(self):

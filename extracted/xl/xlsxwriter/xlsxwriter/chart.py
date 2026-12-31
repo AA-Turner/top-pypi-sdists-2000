@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 import copy
@@ -3522,6 +3522,7 @@ class Chart(xmlwriter.XMLwriter):
             # Write the c:dispEq element.
             self._write_c_disp_eq()
 
+        if trendline.get("display_r_squared") or trendline.get("display_equation"):
             # Write the c:trendlineLbl element.
             self._write_c_trendline_lbl(trendline)
 

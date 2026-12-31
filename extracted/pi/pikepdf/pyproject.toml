@@ -18,7 +18,7 @@ sdist.exclude = ["qpdf"]
 
 [project]
 name = "pikepdf"
-version = "10.20.1"
+version = "10.21.0"
 description = "Read, write, repair, and transform PDFs in Python, powered by qpdf"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -45,7 +45,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries",
   "Programming Language :: Python :: Free Threading :: 3 - Stable",
 ]
-dependencies = ["Pillow>=10.0.1", "lxml>=4.8", "packaging"]
+dependencies = ["Pillow>=13.0.0", "lxml>=4.8", "packaging"]
 
 [project.optional-dependencies]
 pdfa = ["jsonschema>=4.18", "referencing", "fonttools>=4.40"]

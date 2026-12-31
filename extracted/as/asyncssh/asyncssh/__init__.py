@@ -39,6 +39,7 @@ from .client import SSHClient
 from .config import ConfigParseError
 
 from .forward import SSHForwarder
+from .forward import SSHPathForwardTracker, SSHPortForwardTracker
 
 from .connection import SSHAcceptor, SSHClientConnection, SSHServerConnection
 from .connection import SSHClientConnectionOptions, SSHServerConnectionOptions
@@ -121,10 +122,16 @@ from .subprocess import SSHSubprocessReadPipe, SSHSubprocessWritePipe
 from .subprocess import SSHSubprocessProtocol, SSHSubprocessTransport
 
 # Register public key and key exchange algorithms, in order of preference
-for _module_name in ('sk_eddsa', 'sk_ecdsa', 'eddsa', 'ecdsa', 'rsa', 'dsa',
-                     'kex_dh', 'kex_rsa'):
+for _module_name, *_args in (('hybrid',), ('sk_ecdsa', 'nistp384'),
+                             ('sk_eddsa',), ('sk_ecdsa', 'nistp256'),
+                             ('eddsa', 'ed448'),
+                             ('ecdsa', b'nistp384', b'nistp521'),
+                             ('eddsa', 'ed25519'),
+                             ('ecdsa', b'nistp256', b'1.3.132.0.10'),
+                             ('rsa',), ('dsa',),
+                             ('kex_dh',), ('kex_rsa',)):
     _module = importlib.import_module('.' + _module_name, __name__)
-    _module.register_algorithms()
+    _module.register_algorithms(*_args)
 
 __all__ = [
     '__author__', '__author_email__', '__url__', '__version__',
@@ -153,8 +160,9 @@ __all__ = [
     'SSHClientChannel', 'SSHClientConnection', 'SSHClientConnectionOptions',
     'SSHClientProcess', 'SSHClientSession', 'SSHCompletedProcess',
     'SSHForwarder', 'SSHKey', 'SSHKeyPair', 'SSHKnownHosts',
-    'SSHLineEditorChannel', 'SSHListener', 'SSHReader', 'SSHServer',
-    'SSHServerChannel', 'SSHServerConnection',
+    'SSHLineEditorChannel', 'SSHListener', 'SSHPathForwardTracker',
+    'SSHPortForwardTracker', 'SSHReader', 'SSHServer', 'SSHServerChannel',
+    'SSHServerConnection',
     'SSHServerConnectionOptions', 'SSHServerProcess',
     'SSHServerProcessFactory', 'SSHServerSession',
     'SSHServerSessionFactory', 'SSHSocketSessionFactory',

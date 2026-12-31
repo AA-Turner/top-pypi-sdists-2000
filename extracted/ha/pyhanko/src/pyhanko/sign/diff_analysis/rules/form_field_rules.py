@@ -25,6 +25,7 @@ from ..form_rules_api import (
 )
 from ..policy_api import ModificationLevel, SuspiciousModification
 from ..rules_api import Context, ReferenceUpdate, RelativeContext, WhitelistRule
+from ..usage_ledger import summarise_usages
 
 __all__ = [
     'BaseFieldModificationRule',
@@ -238,12 +239,24 @@ class DSSCompareRule(WhitelistRule):
 
 def is_annot_visible(annot_dict):
     try:
-        x1, y1, x2, y2 = annot_dict['/Rect']
-        area = abs(x1 - x2) * abs(y1 - y2)
-    except (TypeError, ValueError, KeyError):
-        area = 0
+        rect = annot_dict['/Rect']
+    except (KeyError, TypeError):
+        # no /Rect, or not a dictionary to begin with
+        return False
+    if not isinstance(rect, generic.ArrayObject):
+        return False
 
-    return bool(area)
+    try:
+        # the coordinates may be indirect objects
+        x1, y1, x2, y2 = (
+            v.get_object() if isinstance(v, generic.IndirectObject) else v
+            for v in rect
+        )
+        return bool(abs(x1 - x2) * abs(y1 - y2))
+    except (TypeError, ValueError):
+        # Viewers disagree on malformed rectangles, and some of them do draw
+        # such an annotation, so we can't assume that it is invisible.
+        return True
 
 
 def is_field_visible(field_dict):
@@ -842,16 +855,14 @@ def _allow_appearance_update(
             old_ap_raw = old_field.raw_get('/AP')
             if isinstance(old_ap_raw, generic.IndirectObject):
                 # reference count
-                contexts = {
-                    Context.from_absolute(old, path).relative_view
-                    for path in old._get_usages_of_ref(old_ap_raw.reference)
-                }
-                if len(contexts) > 1:
+                usages = old.usage_map.usages_of(old_ap_raw.reference)
+                if len(usages) > 1:
                     raise SuspiciousModification(
                         "Attempted to update an appearance "
                         "stream in an annotation appearance dictionary, "
                         "but that appearance dictionary is used in "
-                        f"multiple contexts: {contexts}."
+                        "multiple contexts: "
+                        f"{summarise_usages(old.usage_map, usages)}."
                     )
             checked_ap_references = True
 

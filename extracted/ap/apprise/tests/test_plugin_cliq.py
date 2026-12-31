@@ -76,7 +76,7 @@ apprise_url_tests = (
             # A channel without its optional "#"
             "instance": NotifyCliq,
             "requests_response_code": requests.codes.no_content,
-            "privacy_url": "cliq://1...d/%23general",
+            "privacy_url": "cliq://1...d/#general",
         },
     ),
     (
@@ -178,7 +178,7 @@ def test_plugin_cliq_init():
     assert len(obj) == 3
 
     # Invalid targets are kept in the URL so nothing is silently lost
-    assert "bad%21channel" in obj.url()
+    assert "bad!channel" in obj.url()
 
     # Defaults apply when nothing else is given
     obj = NotifyCliq(token=TOKEN)
@@ -404,6 +404,12 @@ def test_plugin_cliq_dialect():
 
     # Escapes are removed
     assert f("5 \\* 3 \\_") == "5 * 3 _"
+
+    # A backslash that escapes nothing is kept
+    assert f("C:\\Temp\\\\*x*\\") == "C:\\Temp\\_x_\\"
+
+    # A backslash at the end of a line only marks a line break
+    assert f("a\\\nb") == "a\nb"
 
     # Other formats are not converted
     obj = NotifyCliq(token=TOKEN)

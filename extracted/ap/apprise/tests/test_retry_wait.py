@@ -3294,9 +3294,12 @@ class TestPartialStatus:
         N_MGR["slow"] = _SlowNotify
 
         try:
-            asset = AppriseAsset(async_mode=True, service_timeout=0.05)
+            # The fast service must start and finish inside the timeout.
+            # 50ms was too short on busy Windows runners, where even it
+            # timed out, so allow 0.5s and keep the slow one well past it
+            asset = AppriseAsset(async_mode=True, service_timeout=0.5)
             s_ok = _FailThenSucceedNotify(host="ok", asset=asset, fail_times=0)
-            s_slow = _SlowNotify(host="slow", asset=asset, delay=0.3)
+            s_slow = _SlowNotify(host="slow", asset=asset, delay=2.0)
 
             a = Apprise(asset=asset)
             a.add(s_ok)
@@ -4581,7 +4584,7 @@ class TestServiceTimeout:
                 """Simulate slow work so queued futures can be cancelled."""
                 with lock:
                     started.append(idx)
-                time.sleep(0.3)
+                time.sleep(1.0)
                 with lock:
                     finished.append(idx)
                 return True
@@ -4589,7 +4592,9 @@ class TestServiceTimeout:
             return _send
 
         try:
-            asset = AppriseAsset(async_mode=True, service_timeout=0.05)
+            # At least one worker must start before the timeout. 50ms was
+            # too short on busy Windows runners, where none had started yet
+            asset = AppriseAsset(async_mode=True, service_timeout=0.5)
             a = Apprise(asset=asset)
             services = []
             for i in range(n_services):
@@ -4604,8 +4609,9 @@ class TestServiceTimeout:
             with lock:
                 started_at_return = len(started)
 
-            # Give uncancelled queued work enough time to reveal itself.
-            time.sleep(1.0)
+            # Give uncancelled queued work enough time to reveal itself. It
+            # could only start once a worker frees up, after its 1s send
+            time.sleep(2.0)
             with lock:
                 started_later = len(started)
                 finished_later = len(finished)
@@ -4760,7 +4766,9 @@ class TestServiceTimeout:
             asset = AppriseAsset(async_mode=True, service_timeout=0.05)
             a = Apprise(asset=asset)
             for i in range(n_services):
-                service = _SlowNotify(host=f"host{i}", asset=asset, delay=0.3)
+                # Far longer than the time limit, so that no service can
+                # finish first when the computer running this is slow
+                service = _SlowNotify(host=f"host{i}", asset=asset, delay=2.0)
                 a.add(service)
 
             result = a.notify(body="test")
@@ -4769,7 +4777,8 @@ class TestServiceTimeout:
             # Queued futures are cancelled before they ever touch the tracked
             # abandoned-call list; any running work should settle quickly.
             wait_until(
-                lambda: not apprise_module.any_abandoned_calls_still_running()
+                lambda: not apprise_module.any_abandoned_calls_still_running(),
+                timeout=15.0,
             )
             assert apprise_module.any_abandoned_calls_still_running() is False
         finally:
@@ -4888,9 +4897,12 @@ class TestDeadlineExpiresDuringAttempt:
         N_MGR["slowfail"] = _SlowFailNotify
 
         try:
-            asset = AppriseAsset(async_mode=False, service_timeout=0.05)
+            # An attempt that has not started by the deadline is never made,
+            # so give a busy machine time to start it, and keep it running
+            # well past the timeout.
+            asset = AppriseAsset(async_mode=False, service_timeout=0.5)
             service = _SlowFailNotify(
-                host="x", asset=asset, retry=1, wait=1.0, delay=1.0
+                host="x", asset=asset, retry=1, wait=1.0, delay=2.0
             )
             a = Apprise(asset=asset)
             a.add(service)
@@ -4901,8 +4913,8 @@ class TestDeadlineExpiresDuringAttempt:
 
             # The result returns nowhere near the full blocking send()
             # delay -- generous slack here for loaded CI runners, since
-            # only the *relative* gap to the 1.0s delay matters.
-            assert wall < 0.6
+            # only the *relative* gap to the 2.0s delay matters.
+            assert wall < 1.5
             assert result.status == AppriseResultStatus.TIMEOUT
             # The first attempt started, but no retry was launched.
             assert service.calls == 1

@@ -363,6 +363,33 @@ def test_custom_parse_value_error():
     assert "invalid literal for int()" in result.output
 
 
+@pytest.mark.parametrize(
+    ("option", "bounds", "valid", "invalid"),
+    [
+        (typer.Option(gt=0, le=10), "0<x<=10", "10", "0"),
+        (typer.Option(ge=0, lt=10), "0<=x<10", "0", "10"),
+    ],
+)
+def test_mixed_number_bounds(option, bounds, valid, invalid):
+    app = typer.Typer(rich_markup_mode=None)
+
+    @app.command()
+    def main(values: Annotated[list[int], option]):
+        print(values)
+
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert bounds in result.output
+
+    result = runner.invoke(app, ["--values", valid])
+    assert result.exit_code == 0
+    assert result.stdout == f"[{valid}]\n"
+
+    result = runner.invoke(app, ["--values", valid, "--values", invalid])
+    assert result.exit_code == 2
+    assert "Invalid value for '--values'" in result.output
+
+
 def test_custom_parser_range():
     app = typer.Typer()
 
@@ -370,16 +397,54 @@ def test_custom_parser_range():
         pass
 
     @app.command()
-    def main(port: Annotated[Port, typer.Option(parser=Port, min=1)]):
+    def main(port: Annotated[Port, typer.Option(parser=Port, gt=0)]):
         assert isinstance(port, Port)
         assert port == 1
+
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "<Port range>" in result.output
 
     result = runner.invoke(app, ["--port", "1"])
     assert result.exit_code == 0
 
     result = runner.invoke(app, ["--port", "0"])
     assert result.exit_code == 2
-    assert "greater than or equal to 1" in result.output
+    assert "greater than 0" in result.output
+
+
+class Name(str):
+    pass
+
+
+@pytest.mark.parametrize("name_type", [str, Name])
+def test_optional_custom_parser_string(name_type):
+    from pydantic import AfterValidator, BeforeValidator, Field
+
+    app = typer.Typer()
+
+    def parse_name(value: str) -> str | None:
+        return None if value == "auto" else name_type(value)
+
+    @app.command()
+    def main(
+        name: Annotated[
+            name_type | None,
+            BeforeValidator(lambda value: value.strip()),
+            Field(min_length=3),
+            typer.Option(parser=parse_name, pattern="^[a-z]+$"),
+            AfterValidator(lambda value: value or name_type("default")),
+        ] = None,
+    ):
+        assert isinstance(name, name_type)
+        print(name)
+
+    for value, expected in [(" auto ", "default"), (" rick ", "rick")]:
+        result = runner.invoke(app, ["--name", value])
+        assert result.exit_code == 0
+        assert result.stdout == f"{expected}\n"
+    for value in [" a ", "RICK"]:
+        assert runner.invoke(app, ["--name", value]).exit_code == 2
 
 
 @pytest.mark.parametrize("clamp", [False, True])
@@ -392,7 +457,7 @@ def test_optional_custom_parser_range(clamp):
     @app.command()
     def main(
         workers: Annotated[
-            int | None, typer.Option(parser=parse_workers, min=1, clamp=clamp)
+            int | None, typer.Option(parser=parse_workers, ge=1, clamp=clamp)
         ] = None,
     ):
         print(workers)
@@ -780,7 +845,7 @@ def test_argv_encoding_fallback(
         pytest.param(Annotated[int, typer.Argument(...)], "<int>"),
         pytest.param(Annotated[float, typer.Option(...)], "<float>"),
         pytest.param(
-            Annotated[float, typer.Option(..., min=0.666, max=3.42)], "<float range>"
+            Annotated[float, typer.Option(..., ge=0.666, le=3.42)], "<float range>"
         ),
         pytest.param(Annotated[bytes, typer.Option(...)], "<bytes>"),
         pytest.param(Annotated[list[str], typer.Option(...)], "<list[str]>"),

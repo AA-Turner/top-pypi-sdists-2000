@@ -5,10 +5,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image
-from tokenizers import Encoding, Tokenizer
+from tokenizers import Encoding
 
 from fastembed.common import ImageInput, OnnxProvider
+from fastembed.common._tokenizers_compat import CompatTokenizer
 from fastembed.common.onnx_model import EmbeddingWorker, OnnxModel, OnnxOutputContext, T
 from fastembed.common.preprocessor_utils import load_preprocessor, load_tokenizer
 from fastembed.common.types import Device, NumpyArray
@@ -22,7 +24,7 @@ class OnnxMultimodalModel(OnnxModel[T]):
 
     def __init__(self) -> None:
         super().__init__()
-        self.tokenizer: Tokenizer | None = None
+        self.tokenizer: CompatTokenizer | None = None
         self.processor: Compose | None = None
         self.special_token_to_id: dict[str, int] = {}
 
@@ -120,10 +122,12 @@ class OnnxMultimodalModel(OnnxModel[T]):
 
         onnx_input = self._preprocess_onnx_text_input(onnx_input, **kwargs)
         model_output = self._run_model_with_shrinkage(self.ONNX_OUTPUT_NAMES, onnx_input)
+        mask: NDArray[Any] = onnx_input.get("attention_mask", attention_mask)
+        ids: NDArray[Any] = onnx_input.get("input_ids", input_ids)
         return OnnxOutputContext(
             model_output=model_output[0],
-            attention_mask=onnx_input.get("attention_mask", attention_mask),
-            input_ids=onnx_input.get("input_ids", input_ids),
+            attention_mask=mask,
+            input_ids=ids,
         )
 
     def _embed_documents(

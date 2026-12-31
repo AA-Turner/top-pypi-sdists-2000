@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -28,7 +28,7 @@ from .misc import MaybeAwait, plural
 
 
 _LoggedPacket = Union[bytes, 'SSHPacket']
-_PacketHandler = Callable[[Any, int, int, 'SSHPacket'], MaybeAwait[None]]
+PacketHandler = Callable[[Any, int, int, 'SSHPacket'], MaybeAwait[None]]
 
 
 class PacketDecodeError(ValueError):
@@ -222,7 +222,7 @@ class SSHPacketLogger:
 class SSHPacketHandler(SSHPacketLogger):
     """Parent class for SSH packet handlers"""
 
-    _packet_handlers: Mapping[int, _PacketHandler] = {}
+    _packet_handlers: Mapping[int, PacketHandler] = {}
 
     @property
     def logger(self) -> SSHLogger:

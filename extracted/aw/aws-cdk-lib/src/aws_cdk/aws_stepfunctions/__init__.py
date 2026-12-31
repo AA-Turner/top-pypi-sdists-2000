@@ -1284,7 +1284,7 @@ import aws_cdk.aws_stepfunctions as sfn
 
 class MyJob(sfn.StateMachineFragment):
 
-    def __init__(self, parent, id, *, jobFlavor):
+    def __init__(self, parent, id, *, job_flavor):
         super().__init__(parent, id)
 
         choice = sfn.Choice(self, "Choice").when(sfn.Condition.string_equals("$.branch", "left"), sfn.Pass(self, "Left Branch")).when(sfn.Condition.string_equals("$.branch", "right"), sfn.Pass(self, "Right Branch"))
@@ -12963,7 +12963,7 @@ class StateMachineFragment(
         
         class MyJob(sfn.StateMachineFragment):
         
-            def __init__(self, parent, id, *, jobFlavor):
+            def __init__(self, parent, id, *, job_flavor):
                 super().__init__(parent, id)
         
                 choice = sfn.Choice(self, "Choice").when(sfn.Condition.string_equals("$.branch", "left"), sfn.Pass(self, "Left Branch")).when(sfn.Condition.string_equals("$.branch", "right"), sfn.Pass(self, "Right Branch"))
@@ -23284,7 +23284,7 @@ class Parallel(
         
         class MyJob(sfn.StateMachineFragment):
         
-            def __init__(self, parent, id, *, jobFlavor):
+            def __init__(self, parent, id, *, job_flavor):
                 super().__init__(parent, id)
         
                 choice = sfn.Choice(self, "Choice").when(sfn.Condition.string_equals("$.branch", "left"), sfn.Pass(self, "Left Branch")).when(sfn.Condition.string_equals("$.branch", "right"), sfn.Pass(self, "Right Branch"))

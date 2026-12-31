@@ -29,12 +29,9 @@ from .rules.form_field_rules import (
     SigFieldModificationRule,
 )
 from .rules.metadata_rules import DocInfoRule, MetadataUpdateRule
-from .rules_api import (
-    ApprovalType,
-    Context,
-    QualifiedWhitelistRule,
-    ReferenceUpdate,
-)
+from .rules_api import QualifiedWhitelistRule, ReferenceUpdate
+from .update_coverage import check_update_coverage
+from .usage_ledger import UsageLedger
 
 logger = logging.getLogger(__name__)
 
@@ -52,16 +49,14 @@ def _find_orphans(hist_rev: HistoricalResolver):
     older ones.
     """
 
-    # Note: this function assumes that there is no shady behaviour with older
-    #  revisions referring to as-of-yet-undefined references in future
-    #  revisions.
-    # TODO I might want to put a failsafe in the PdfFileReader class's
-    #  dereferencing logic to prevent that.
+    # Note: references that older revisions make to objects that they don't
+    #  define are not considered here. The caller has to reject updates that
+    #  define those.
 
-    # This assumption makes finding orphans relatively cheap: we only need to
-    # pull up the dependencies of the older objects that were overwritten
-    # in this exact revision, and we only have to recurse into branches that
-    # pass through new objects themselves.
+    # This makes finding orphans relatively cheap: we only need to pull up
+    # the dependencies of the older objects that were overwritten in this
+    # exact revision, and we only have to recurse into branches that pass
+    # through new objects themselves.
 
     new_refs = hist_rev.explicit_refs_in_revision()
 
@@ -176,6 +171,35 @@ class StandardDiffPolicy(DiffPolicy):
     :param ignore_orphaned_objects:
         Some PDF writers overwrite objects with identical copies.
         Pointless and annoying, but also more or less harmless.
+    :param reject_uncovered_data:
+        Reject files where not all data after the signed revision is accounted
+        for by the cross-reference sections of the updates. Default is ``True``.
+
+        This requires all of the following.
+
+        * All cross-reference entries for objects that are in use point to the
+          object that they claim to point to.
+        * All bytes are part of an object listed by the update that they belong
+          to, or part of a cross-reference section. The only exceptions are
+          whitespace and ``%%EOF`` markers. Other comments are not allowed,
+          neither between objects nor inside them.
+        * It is unambiguous where each of those objects ends.
+        * All objects in newly added object streams are listed as such.
+
+        .. warning::
+            All other checks only consider objects that are listed in
+            a cross-reference section. Other PDF software may search the file
+            for objects if the cross-reference data is damaged. If this setting
+            is ``False``, an attacker can exploit that to change what is
+            displayed without invalidating the signature, by appending objects
+            that are not listed.
+
+        .. note::
+            This is a property of the file, not of a pair of revisions.
+            Hence, the check is part of :meth:`review_file`, and is not
+            performed when calling :meth:`apply` directly.
+
+        .. versionadded:: 0.38.3
     """
 
     def __init__(
@@ -185,12 +209,14 @@ class StandardDiffPolicy(DiffPolicy):
         reject_object_freeing=True,
         ignore_orphaned_objects=True,
         ignore_identical_objects=True,
+        reject_uncovered_data=True,
     ):
         self.global_rules = global_rules
         self.form_rule = form_rule
         self.reject_object_freeing = reject_object_freeing
         self.ignore_orphaned_objects = ignore_orphaned_objects
         self.ignore_identical_objects = ignore_identical_objects
+        self.reject_uncovered_data = reject_uncovered_data
 
     def apply(
         self,
@@ -220,60 +246,39 @@ class StandardDiffPolicy(DiffPolicy):
 
         explained = defaultdict(set)
 
-        # prepare LUT for refs that are used multiple times in the old revision
-        # (this reads all objects in the signed revision, but only enumerates
-        #  the paths to the overridden refs)
-        def _init_multi_lut():
-            old._load_reverse_xref_cache(targets=new_xrefs)
-            for new_ref in new_xrefs:
-                usages = old._get_usages_of_ref(new_ref)
-                if usages:
-                    contexts = {Context.from_absolute(old, p) for p in usages}
-                    yield new_ref, (ModificationLevel.NONE, contexts)
+        # If the signed revision refers to an object without defining it, then
+        # defining it later changes the signed content. There's no good reason
+        # to do so, and the rules can't be relied upon to catch it: they assume
+        # that new objects were not in use before.
+        # Finding these references requires a full traversal, so only do it if
+        # this revision defines something that the signed one doesn't.
+        newly_defined = {
+            ref
+            for ref in new_xrefs
+            if old.reader.xrefs.get_historical_ref(ref, old.revision) is None
+        }
+        if newly_defined:
+            dangling = newly_defined & old._get_undefined_refs()
+            if dangling:
+                raise SuspiciousModification(
+                    f"The refs {dangling} were used but left undefined in "
+                    f"revision {old.revision}, and revision {new.revision} "
+                    f"assigns them."
+                )
 
         # orphaned objects are cleared at LTA update level
         if self.ignore_orphaned_objects:
             for _ref in _find_orphans(new):
                 explained[ModificationLevel.LTA_UPDATES].add(_ref)
 
-        # This table records all the overridden refs that already existed
-        # in the old revision, together with the different ways they can be
-        # reached from the document trailer.
-        # Unlike fresh refs, these need to be cleared together with the paths
-        # through which they are accessed.
-        old_usages_to_clear = dict(_init_multi_lut())
+        # Overridden refs that already existed in the old revision need to be
+        # cleared together with the different ways in which they are used.
+        ledger = UsageLedger(old.usage_map, new_xrefs)
 
         def ingest_ref(_level: ModificationLevel, _upd: ReferenceUpdate):
-            ref = _upd.updated_ref
-            try:
-                current_max_level, usages = old_usages_to_clear[ref]
-                upd_type = _upd.approval_type
-                if upd_type == ApprovalType.BLANKET_APPROVE:
-                    # approve all usages at once
-                    usages = set()
-                elif upd_type == ApprovalType.APPROVE_RELATIVE_CONTEXT:
-                    # approve all usages that match the relative context,
-                    # keep the rest
-                    usages = {
-                        ctx
-                        for ctx in usages
-                        if ctx.relative_view != _upd.context_checked
-                    }
-                else:
-                    # Last case: path-level approval
-                    # remove the path that has just been cleared from
-                    # the checklist
-                    usages.discard(_upd.context_checked)
-                # bump the modification level for this reference if necessary
-                _level = max(current_max_level, _level)
-                old_usages_to_clear[ref] = _level, usages
-                if usages:
-                    # not all paths/usages have been cleared, so we can't
-                    # approve the reference yet
-                    return
-            except KeyError:
-                pass
-            explained[_level].add(ref)
+            explained_level = ledger.ingest(_level, _upd)
+            if explained_level is not None:
+                explained[explained_level].add(_upd.updated_ref)
 
         for rule in self.global_rules:
             for level, upd in rule.apply_qualified(old, new):
@@ -344,13 +349,7 @@ class StandardDiffPolicy(DiffPolicy):
             logger.debug(
                 "Unexplained xrefs in revision %d:\n%s", new.revision, msg
             )
-            unexplained_overrides = [
-                f" - {ref!r} is also used in "
-                f"{', '.join(str(p) for p in paths_remaining)} in the prior "
-                f"revision."
-                for ref, (_, paths_remaining) in old_usages_to_clear.items()
-                if paths_remaining
-            ]
+            unexplained_overrides = ledger.report(unexplained_annot)
             err_msg = (
                 f"There are unexplained xrefs in revision {new.revision}: "
                 f"{', '.join(repr(x) for x in unexplained_annot)}."
@@ -359,7 +358,7 @@ class StandardDiffPolicy(DiffPolicy):
                 unchecked_paths_msg = (
                     f"Some objects from revision {old.revision} were replaced "
                     f"in revision {new.revision} without precise "
-                    "justification:\n" + '\n'.join(unexplained_overrides)
+                    "justification:\n" + unexplained_overrides
                 )
                 err_msg = f"{err_msg}\n{unchecked_paths_msg}"
                 logger.debug(unchecked_paths_msg)
@@ -387,6 +386,9 @@ class StandardDiffPolicy(DiffPolicy):
         Implementation of :meth:`.DiffPolicy.review_file` that reviews
         each intermediate revision between the base revision and the current one
         individually.
+
+        Unless ``reject_uncovered_data`` is ``False``, this also verifies that
+        all data after the base revision is accounted for.
         """
 
         changed_form_fields = set()
@@ -399,6 +401,16 @@ class StandardDiffPolicy(DiffPolicy):
         else:
             base_rev_resolver = base_revision
             base_revision_no = base_rev_resolver.revision
+
+        if self.reject_uncovered_data:
+            try:
+                check_update_coverage(reader, base_rev_resolver)
+            except SuspiciousModification as e:
+                logger.warning(
+                    f'Unaccounted data after revision {base_revision_no}',
+                    exc_info=e,
+                )
+                return e
 
         # Note: there's a pragmatic reason why we iterate over all revisions
         # instead of just asking for all updated objects between the signed

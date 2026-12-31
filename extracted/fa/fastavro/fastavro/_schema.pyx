@@ -81,6 +81,8 @@ cpdef inline str extract_logical_type(schema):
         return None
     rt = schema["type"]
     lt = schema.get("logicalType")
+    if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
+        return None
     if lt:
         # TODO: Building this string every time is going to be relatively slow.
         return f"{rt}-{lt}"
@@ -88,6 +90,12 @@ cpdef inline str extract_logical_type(schema):
 
 
 cpdef fullname(schema):
+    if isinstance(schema, str) and schema in PRIMITIVES:
+        return schema
+    if isinstance(schema, dict) and "name" not in schema:
+        schema_type = schema.get("type")
+        if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+            return schema_type
     return schema_name(schema, "")[1]
 
 
@@ -459,16 +467,7 @@ cdef _parse_schema(
         elif schema_type in PRIMITIVES:
             parsed_schema["type"] = schema_type
             if default is not NO_DEFAULT:
-                if (
-                    (schema_type == "null" and default is not None)
-                    or (schema_type == "boolean" and not isinstance(default, bool))
-                    or (schema_type == "string" and not isinstance(default, str))
-                    or (schema_type == "bytes" and not isinstance(default, str))
-                    or (schema_type == "double" and not isinstance(default, float))
-                    or (schema_type == "float" and not isinstance(default, float))
-                    or (schema_type == "int" and not isinstance(default, int))
-                    or (schema_type == "long" and not isinstance(default, int))
-                ):
+                if not _default_matches_schema(default, schema_type):
                     _raise_default_value_error(
                         default, schema_type, ignore_default_error
                     )
@@ -553,7 +552,8 @@ def load_schema(
 
 cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
     try:
-        schema = repo.load(schema_name)
+        # Injection edits the schema, while a repository may return a cached object.
+        schema = deepcopy(repo.load(schema_name))
         return _parse_schema_with_repo(
             schema,
             repo,

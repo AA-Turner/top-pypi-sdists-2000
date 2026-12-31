@@ -3,6 +3,7 @@
 import math
 import secrets
 import uuid as _uu
+from typing import Dict
 from typing import List
 from typing import Optional
 
@@ -26,30 +27,43 @@ def int_to_string(
     return output[::-1]
 
 
-def string_to_int(string: str, alphabet: List[str]) -> int:
+def string_to_int(
+    string: str,
+    alphabet: List[str],
+    alphabet_index: Optional[Dict[str, int]] = None,
+) -> int:
     """
     Convert a string to a number, using the given alphabet.
 
     The input is assumed to have the most significant digit first.
+
+    The alphabet_index, if provided, should map each character to its index:
+    ``{char: idx for idx, char in enumerate(alphabet)}``. This avoids rebuilding
+    the index on each call when decoding multiple strings with the same alphabet.
+    If this is passed, `alphabet` is ignored.
     """
+    if alphabet_index is None:
+        alphabet_index = {char: idx for idx, char in enumerate(alphabet)}
     number = 0
-    alpha_len = len(alphabet)
+    # Derive the radix from the index so `alphabet` is truly ignored when
+    # alphabet_index is passed, as documented above.
+    alpha_len = len(alphabet_index)
     for char in string:
-        number = number * alpha_len + alphabet.index(char)
+        try:
+            number = number * alpha_len + alphabet_index[char]
+        except KeyError:
+            raise ValueError("'{}' is not in alphabet".format(char))
     return number
 
 
 class ShortUUID(object):
-    def __init__(self, alphabet: Optional[str] = None) -> None:
+    def __init__(
+        self, alphabet: Optional[str] = None, dont_sort_alphabet: bool = False
+    ) -> None:
         if alphabet is None:
             alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" "abcdefghijkmnopqrstuvwxyz"
 
-        self.set_alphabet(alphabet)
-
-    @property
-    def _length(self) -> int:
-        """Return the necessary length to fit the entire UUID given the current alphabet."""
-        return int(math.ceil(math.log(2**128, self._alpha_len)))
+        self.set_alphabet(alphabet, dont_sort_alphabet=dont_sort_alphabet)
 
     def encode(self, uuid: _uu.UUID, pad_length: Optional[int] = None) -> str:
         """
@@ -67,7 +81,8 @@ class ShortUUID(object):
         """
         Decode a string according to the current alphabet into a UUID.
 
-        Raises ValueError when encountering illegal characters or a too-long string.
+        Raises ValueError when encountering illegal characters, or when the decoded
+        value does not fit in 128 bits. Extra leading padding characters are accepted.
 
         If string too short, fills leftmost (MSB) bits with 0.
 
@@ -78,7 +93,7 @@ class ShortUUID(object):
             raise ValueError("Input `string` must be a str.")
         if legacy:
             string = string[::-1]
-        return _uu.UUID(int=string_to_int(string, self._alphabet))
+        return _uu.UUID(int=string_to_int(string, self._alphabet, self._alphabet_index))
 
     def uuid(self, name: Optional[str] = None, pad_length: Optional[int] = None) -> str:
         """
@@ -108,23 +123,34 @@ class ShortUUID(object):
 
     def get_alphabet(self) -> str:
         """Return the current alphabet used for new UUIDs."""
-        return "".join(self._alphabet)
+        return self._alphabet_str
 
-    def set_alphabet(self, alphabet: str) -> None:
+    def set_alphabet(self, alphabet: str, dont_sort_alphabet: bool = False) -> None:
         """Set the alphabet to be used for new UUIDs."""
         # Turn the alphabet into a set and sort it to prevent duplicates
         # and ensure reproducibility.
-        new_alphabet = list(sorted(set(alphabet)))
+        new_alphabet = (
+            list(dict.fromkeys(alphabet))
+            if dont_sort_alphabet
+            else list(sorted(set(alphabet)))
+        )
         if len(new_alphabet) > 1:
             self._alphabet = new_alphabet
+            self._alphabet_str = "".join(new_alphabet)
             self._alpha_len = len(self._alphabet)
+            # Precomputed here rather than on each call, because this is the only
+            # place the alphabet changes and uuid()/encode()/random() all need it.
+            self._length = int(math.ceil(math.log(2**128, self._alpha_len)))
+            # Cache char->index mapping for O(1) lookups in decode()
+            self._alphabet_index = {
+                char: idx for idx, char in enumerate(self._alphabet)
+            }
         else:
             raise ValueError("Alphabet with more than " "one unique symbols required.")
 
     def encoded_length(self, num_bytes: int = 16) -> int:
         """Return the string length of the shortened UUID."""
-        factor = math.log(256) / math.log(self._alpha_len)
-        return int(math.ceil(factor * num_bytes))
+        return int(math.ceil(8 * num_bytes / math.log2(self._alpha_len)))
 
 
 # For backwards compatibility

@@ -3,16 +3,20 @@ This module tests the functionality of shapefile.py.
 """
 
 import codecs
+import collections
 import contextlib
 import datetime
 import io
 import json
+import logging
+import math
 import os.path
 import shutil
 import struct
+from collections.abc import Sequence
 from encodings.aliases import aliases
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 from unittest.mock import patch
 
 # third party deps
@@ -442,6 +446,82 @@ geo_interface_tests = [
     ),
 ]
 
+geojson_misorientation_tests = [
+    (
+        shapefile.POLYGON,  # single polygon with hole, points in wrong order
+        [
+            (2, 2),
+            (2, 4),
+            (4, 4),
+            (4, 2),
+            (2, 2),  # hole 1
+            (1, 1),
+            (9, 1),
+            (9, 9),
+            (1, 9),
+            (1, 1),  # exterior
+        ],
+        [0, 5],
+        {
+            "type": "Polygon",
+            "coordinates": [
+                [(1, 1), (1, 9), (9, 9), (9, 1), (1, 1)],  # exterior
+                [(2, 2), (2, 4), (4, 4), (4, 2), (2, 2)],  # hole 1
+            ],
+        },
+    ),
+    (
+        shapefile.POLYGON,  # Just an orphaned hole.  Should get reversed in _from_geojson
+        [
+            (95, 95),
+            (97, 95),
+            (97, 97),
+            (95, 97),
+            (95, 95),
+        ],
+        [0],
+        {
+            "type": "Polygon",
+            "coordinates": [
+                [(95, 95), (97, 95), (97, 97), (95, 97), (95, 95)],  # exterior
+            ],
+        },
+    ),
+    (
+        shapefile.POLYGON,  # multi polygon, exterior and hole with wrong orientation (be nice and interpret as such), should raise warning
+        [
+            (1, 1),
+            (9, 1),
+            (9, 9),
+            (1, 9),
+            (1, 1),  # exterior with hole-orientation
+            (2, 2),
+            (2, 4),
+            (4, 4),
+            (4, 2),
+            (2, 2),  # hole with exterior-orientation
+            (11, 11),
+            (11, 19),
+            (19, 19),
+            (19, 11),
+            (11, 11),  # exterior
+        ],
+        [0, 5, 5 + 5],
+        {
+            "type": "MultiPolygon",
+            "coordinates": [
+                [  # poly 1
+                    [(1, 1), (9, 1), (9, 9), (1, 9), (1, 1)],  # ext
+                    [(2, 2), (2, 4), (4, 4), (4, 2), (2, 2)],  # hole 1
+                ],
+                [  # poly 2
+                    [(11, 11), (11, 19), (19, 19), (19, 11), (11, 11)],
+                ],
+            ],
+        },
+    ),
+]
+
 
 def test_empty_shape_geo_interface() -> None:
     """
@@ -450,8 +530,61 @@ def test_empty_shape_geo_interface() -> None:
     raises an Exception.
     """
     shape = shapefile.Shape()
-    with pytest.raises(Exception):
+    with pytest.raises(shapefile.GeoJSON_Error):
         getattr(shape, "__geo_interface__")
+
+
+T = TypeVar("T")
+
+
+def _clear(seq: Sequence[T]) -> None:
+    pop = getattr(seq, "pop", None)
+    if pop is None:
+        return
+    while seq:
+        try:
+            pop()
+        except IndexError:
+            return
+
+
+def test_empty_point_geo_interface() -> None:
+    for Shape in [shapefile.Point, shapefile.PointM, shapefile.PointZ]:
+        point = Shape(x=0, y=0)
+        # Using this method to test this will not be
+        # possible if Shape becomes frozen and Point.points
+        # becomes immutable in future
+        _clear(point.points)
+        assert point.__geo_interface__ == shapefile.GeoJSONPoint(
+            type="Point", coordinates=()
+        )
+
+
+def test_empty_multipoint_geo_interface() -> None:
+    for Shape in [shapefile.MultiPoint, shapefile.MultiPointM, shapefile.MultiPointZ]:
+        multipoint = Shape(points=[(0, 0)])
+        _clear(multipoint.points)
+        assert multipoint.__geo_interface__ == shapefile.GeoJSONMultiPoint(
+            type="MultiPoint", coordinates=[]
+        )
+
+
+def test_empty_polyline_geo_interface() -> None:
+    for Shape in [shapefile.Polyline, shapefile.PolylineM, shapefile.PolylineZ]:
+        polyline = Shape(lines=[[(0, 0), (1, 1)]])
+        _clear(polyline.parts)
+        assert polyline.__geo_interface__ == shapefile.GeoJSONLineString(
+            type="LineString", coordinates=[]
+        )
+
+
+def test_empty_polygon_geo_interface() -> None:
+    for Shape in [shapefile.Polygon, shapefile.PolygonM, shapefile.PolygonZ]:
+        polygon = Shape(lines=[[(0, 0), (1, 1), (1, 0), (0, 0)]])
+        _clear(polygon.parts)
+        assert polygon.__geo_interface__ == shapefile.GeoJSONPolygon(
+            type="Polygon", coordinates=[]
+        )
 
 
 @pytest.mark.parametrize("typ,points,parts,expected", geo_interface_tests)
@@ -465,9 +598,68 @@ def test_expected_shape_geo_interface(
     Assert that calling __geo_interface__
     on arbitrary input Shape works as expected.
     """
-    shape = shapefile.Shape(typ, points, parts)  # type: ignore[arg-type]
+    shape = shapefile.Shape(typ, points, parts)
     geoj = shape.__geo_interface__
     assert geoj == expected
+
+
+@pytest.mark.parametrize(
+    "typ,points,parts,geoj",
+    geo_interface_tests + geojson_misorientation_tests,  # type: ignore[operator]
+)
+def test_shapes_from_geojson_equals_normal(
+    typ: int,
+    points: list[tuple[float, float]],
+    parts: list[int],
+    geoj: shapefile.GeoJSONHomogeneousGeometryObject,
+) -> None:
+
+    normal = shapefile.Shape(typ, points, parts)
+    actual = shapefile.Shape._from_geojson(geoj)
+    assert actual.shapeType == normal.shapeType
+    assert actual.oid == normal.oid
+    for attr_name in ["m", "z", "bbox", "zbox", "mbox"]:
+        attr = getattr(normal, attr_name, None)
+        if attr is not None:
+            assert getattr(actual, attr_name, None) == attr, (
+                f"{actual}'s .{attr_name} != {attr}"
+            )
+    if typ == shapefile.POLYGON:
+        # Use a Counter, as unlike for GeoJSON, for Shapefile Polygons:
+        # "The order of rings in the points array is not significant." (p9)
+        # Note: _from_geojson calls rewind(ext_or_hole) e.g. on orphan_holes
+        actual_lines_counts = collections.Counter(
+            tuple(ring) for ring in actual.lines_2D
+        )
+        normal_lines_counts = collections.Counter(
+            tuple(ring) for ring in normal.lines_2D
+        )
+        d_1 = actual_lines_counts - normal_lines_counts
+        d_2 = normal_lines_counts - actual_lines_counts
+        for diff_1, diff_2 in [(d_1, d_2), (d_2, d_1)]:
+            for line, freq in diff_1.items():
+                reversed_ = tuple(reversed(line))
+                # This could fail if a ring and
+                # its reverse are both in the test data
+                # with different multiplicities
+                assert diff_2[reversed_] == freq
+        return
+    assert actual.points_3D == normal.points_3D
+    assert actual.parts == normal.parts
+
+
+def test_Shapes_from_geojson_raises_on_junk() -> None:
+    with pytest.raises(shapefile.GeoJSON_Error):
+        shapefile.Shape._from_geojson({"type": "not a valid type"})  # type: ignore[arg-type]
+
+
+def test_Null_Shape_from_geojson() -> None:
+    actuals = [
+        shapefile.Shape._from_geojson({"type": "Null"}),  # type: ignore[arg-type]
+        shapefile.Shape._from_geojson({"type": "Point", "coordinates": ()}),
+    ]
+    for actual in actuals:
+        assert isinstance(actual, shapefile.NullShape)
 
 
 def test_reader_geo_interface() -> None:
@@ -588,6 +780,12 @@ def test_reader_urls() -> None:
             {},  # type: ignore[arg-type]
             None,
         )
+
+
+def test_reader_shz(tmp_path: Path) -> None:
+    shz = shutil.copyfile(shapefiles_dir / "blockgroups.zip", tmp_path / "test.shz")
+    with shapefile.Reader(shz) as sf:
+        assert len(sf) == 663
 
 
 def test_reader_zip() -> None:
@@ -1698,6 +1896,25 @@ def test_write_field_names_above_limit_strict(tmp_path: Path) -> None:
                 writer.field("a" * length, "C")
 
 
+def _test_writer_shp_only(shp: Any) -> shapefile.Writer:
+    with shapefile.Writer(shp=shp) as writer:
+        writer.point(1, 1)
+    assert writer.shp and not writer._shx and not writer._dbf
+    assert writer.shpNum == 1
+    assert len(writer) == 1
+    return writer
+
+
+def _test_writer_shp_only_using_reader(shp: Any) -> None:
+    # test that can read shapes
+    with shapefile.Reader(shp=shp) as reader:
+        assert reader._shp and not reader._shx and not reader._dbf
+        assert (reader.numRecords, reader.numShapes) == (None, 0)
+        # numShapes is unknown in the absence of shx file
+        assert len(reader.shapes()) == 1
+    return None
+
+
 def test_write_shp_only(tmp_path: Path) -> None:
     """
     Assert that specifying just the
@@ -1705,28 +1922,30 @@ def test_write_shp_only(tmp_path: Path) -> None:
     creates just a shp file.
     """
     filename = str(tmp_path / "test")
-    with shapefile.Writer(shp=filename + ".shp") as writer:
-        writer.point(1, 1)
-    assert writer.shp and not writer._shx and not writer._dbf
-    assert writer.shpNum == 1
-    assert len(writer) == 1
-    assert writer.shp.closed is True
+    writer = _test_writer_shp_only(filename + ".shp")
 
+    assert writer.shp.closed is True
     # assert test.shp exists
     assert os.path.exists(filename + ".shp")
-
-    # test that can read shapes
-    with shapefile.Reader(shp=filename + ".shp") as reader:
-        assert reader._shp and not reader._shx and not reader._dbf
-        assert (reader.numRecords, reader.numShapes) == (None, 0)
-        # numShapes is unknown in the absence of shx file
-        assert len(reader.shapes()) == 1
+    _test_writer_shp_only_using_reader(filename + ".shp")
 
     # assert test.shx does not exist
     assert not os.path.exists(filename + ".shx")
 
     # assert test.dbf does not exist
     assert not os.path.exists(filename + ".dbf")
+
+
+def test_write_shp_only_to_write_only_file_obj(tmp_path: Path) -> None:
+
+    file_path = tmp_path / "test.shp"
+    assert not file_path.is_file()
+
+    file_like_obj_wo = file_path.open("wb")
+    _test_writer_shp_only(file_like_obj_wo)
+
+    file_like_obj_ro = file_path.open("rb")
+    _test_writer_shp_only_using_reader(file_like_obj_ro)
 
 
 def test_write_shp_shx_only(tmp_path: Path) -> None:
@@ -2424,10 +2643,11 @@ def test_strict_DbfWriter_wont_write_corrupt_short_file() -> None:
 
 def test_strict_ShpWriter_wont_write_corrupt_short_file() -> None:
     stream = io.BytesIO()
-    stream.write(b"9" * 300)  # Header is 100 bytes, so need more than dbf.
 
     with pytest.raises(shapefile.ShapefileException):
         w = shapefile.ShpWriter(shp=stream, strict=True)
+        stream.seek(0)
+        stream.write(b"9" * 300)  # Header is 100 bytes, so need more than dbf.
         w.shape(
             shapefile.Polygon(lines=[[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0)]])
         )
@@ -2436,12 +2656,12 @@ def test_strict_ShpWriter_wont_write_corrupt_short_file() -> None:
 
 def test_strict_ShxWriter_wont_write_corrupt_short_file() -> None:
     stream = io.BytesIO()
-    stream.write(b"9" * 200)  # Header is 100 bytes, so need more than dbf.
     shp_writer = shapefile.ShpWriter(io.BytesIO())
     shp_writer.shape(shapefile.PointZ(0, 0, 0, 0, 0))
 
     with pytest.raises(shapefile.ShapefileException):
         w = shapefile.ShxWriter(shx=stream, shp_writer=shp_writer, strict=True)
+        stream.write(b"9" * 200)  # Header is 100 bytes, so need more than dbf.
         w._shx_record(100, (8 + 4 + 4 * 8) // 2)  # Content length of a PointZ
         w.close()
 
@@ -2615,3 +2835,325 @@ def test_encode_dbf_string_trimmed_endswith_suffix(args: Any) -> None:
                     assert num_warnings == 1
                 else:
                     assert num_warnings == 2
+
+
+def test_non_strict_decode_C_or_M_field() -> None:
+    assert (
+        shapefile._decode_C_or_M_field(b=b"abcdefghijklm", strict=False)
+        == "abcdefghijklm"
+    )
+
+
+def test_Field_decode_name() -> None:
+    b = b" \0 \0 \0 \0_\0"
+    with pytest.warns(shapefile.PossibleDataLoss):
+        assert shapefile.Field.decode_name(b, "utf_16_le", strict=False) == "_"
+
+
+def test_Field_from_unchecked() -> None:
+    s = "\0 \0 \0 \0 \0 "
+    with pytest.warns(shapefile.PossibleDataLoss) as emitted_warnings:
+        assert shapefile.Field.from_unchecked(s, strict=False) == shapefile.Field(
+            s.replace(" ", "_"), shapefile.FieldType.C, 50, 0
+        )
+        # Test separate warnings for ascii spaces as well as null bytes
+        assert len(emitted_warnings) == 2
+
+
+def test_Field_from_unchecked_bad_field_type() -> None:
+    with pytest.raises(shapefile.dbfFileException):
+        shapefile.Field.from_unchecked("abc", field_type="Z")
+
+
+def test_Field_repr() -> None:
+    # Test null bytes visible in name
+    s = "\0" * 10
+    assert s in repr(shapefile.Field(s, "C", 1, 0))
+
+
+def test_Array_repr() -> None:
+    N = 5
+    assert f"[{', '.join(str(i) for i in range(N))}]" == repr(
+        shapefile._Array[int]("i", range(N))
+    )
+
+
+L = 3.456
+L_SQUARE = [(0, 0), (0, L), (L, L), (L, 0), (0, 0)]
+
+
+def test_signed_area() -> None:
+    assert shapefile.signed_area(L_SQUARE) == -(L**2)
+
+
+def test_rewind() -> None:
+    assert shapefile.rewind([(0, 1), (0, 2), (0, 3)]) == [(0, 3), (0, 2), (0, 1)]
+
+
+def _centroid(points: Sequence[tuple[float, float]]) -> tuple[float, float]:
+    xs, ys = zip(*points)
+    N = len(points)
+    return sum(xs) / N, sum(ys) / N
+
+
+def _triangle() -> list[tuple[float, float]]:
+    triangle = []
+    for theta_deg in [0, 120, 240]:
+        theta_rad = 2 * math.pi * theta_deg / 360
+        triangle.append((math.cos(theta_rad), math.sin(theta_rad)))
+    triangle.append(triangle[0])
+    return triangle
+
+
+def test_triangle_ring_contains_point() -> None:
+
+    triangle = _triangle()
+    assert shapefile.ring_contains_point(triangle, _centroid(triangle))
+    assert shapefile.ring_contains_point(list(reversed(triangle)), _centroid(triangle))
+
+
+def test_square_ring_contains_point() -> None:
+    assert shapefile.ring_contains_point(L_SQUARE, (L / 2, L / 2))
+
+
+def _square_wave_topped_trapezium_containing_origin(
+    N: int,
+) -> list[tuple[float, float]]:
+    """To visualise:
+    pip install matplotlib, PyQt5
+
+    import matplotlib
+    matplotlib.use('QtAgg') #, 'MacOSX', 'WXAgg'
+    import matplotlib.pyplot as plt
+
+    x, y = zip(*ring)
+
+    plt.plot(x, y, marker='o')
+    plt.xlabel('X')
+    plt.ylabel('Y')
+    plt.title('Ring')
+    plt.grid(True)
+    plt.show()
+    """
+    ring: list[tuple[float, float]] = [(-2 * N - 5, -5)]
+    for i in range(-N, N):
+        ring.extend(
+            [(2 * i - 0.5, -1), (2 * i - 0.5, 1), (2 * i + 0.5, 1), (2 * i + 0.5, -1)]
+        )
+
+    ring.append((2 * N + 5, -5))
+    ring.append(ring[0])
+    return ring
+
+
+@pytest.mark.parametrize("N", range(1, 15))
+def test_ring_contains_point_square_wave_topped_trapezium(N: int) -> None:
+    origin = (0, 0)
+    point_outside = (-2 * N - 5, 0.02)
+    # Trapezium with a square wave top, containing the origin
+    ring = _square_wave_topped_trapezium_containing_origin(N)
+
+    assert shapefile.ring_contains_point(ring, origin)
+    assert not shapefile.ring_contains_point(ring, point_outside)
+
+
+def test_ring_sample_square_wrong_orientation() -> None:
+    with pytest.raises(shapefile.RingSamplingError):
+        shapefile.ring_sample(L_SQUARE, ccw=True)
+
+
+CONCAVE_QUADRILATERAL = [(1.0, 0.5), (0, 2), (0, 0), (2, 0)]
+LAST_TRIPLE = [
+    CONCAVE_QUADRILATERAL[-1],
+    *CONCAVE_QUADRILATERAL[:2],
+    CONCAVE_QUADRILATERAL[-1],
+]
+
+
+def test_ring_sample_concave_quad() -> None:
+    with pytest.raises(shapefile.RingSamplingError):
+        shapefile.ring_sample(CONCAVE_QUADRILATERAL)
+    shapefile.ring_sample(CONCAVE_QUADRILATERAL, ccw=True)
+
+
+def test_ring_sample_concave_triple_in_quad() -> None:
+    # assert sample point taken from the concave part,
+    # the only triple with clockwise orientation
+    last_triple_centroid = shapefile.ring_sample(LAST_TRIPLE, ccw=False)
+    assert last_triple_centroid == _centroid(LAST_TRIPLE[:-1])
+
+    assert not shapefile.ring_contains_point(
+        CONCAVE_QUADRILATERAL, last_triple_centroid
+    )
+
+
+def test_ring_contains_ring() -> None:
+    assert shapefile.ring_contains_ring(
+        [(-10, -10), (-10, 10), (10, 10), (10, -10), (-10, -10)], _triangle()
+    )
+    assert not shapefile.ring_contains_ring(CONCAVE_QUADRILATERAL, L_SQUARE)
+
+
+def test_organize_polygon_rings_raises_on_zero_area_ring() -> None:
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.organize_polygon_rings(
+            [L_SQUARE, [*((i, i) for i in range(5)), (0, 0)]]
+        )
+
+
+def test_Shape_raises_if_given_partTypes_and_not_multipatch() -> None:
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(shapeType=shapefile.POLYGON, partTypes=list(range(8)))
+
+
+def test_Shape_raises_if_given_points_and_lines() -> None:
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(
+            shapeType=shapefile.MULTIPATCH,
+            points=L_SQUARE,
+            lines=[_triangle(), CONCAVE_QUADRILATERAL],
+        )
+
+
+def test_Shape_raises_if_not_given_points_or_lines() -> None:
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(
+            shapeType=shapefile.MULTIPOINTM,
+            points=[],
+            lines=[],
+        )
+
+
+def test_Null_Shape_raises_if_given_points_or_lines() -> None:
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(shapeType=shapefile.NULL, points=L_SQUARE)
+
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(
+            shapeType=shapefile.NULL, lines=[_triangle(), CONCAVE_QUADRILATERAL]
+        )
+
+
+@pytest.mark.parametrize(
+    "shape_type", [shapefile.POINT, shapefile.POINTZ, shapefile.POINTM]
+)
+def test_single_Point_shapes_need_one_point_only(shape_type: int) -> None:
+
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(shapeType=shape_type, points=[(0, 0), (1, 1)])
+
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(
+            shapeType=shape_type, lines=[_triangle(), CONCAVE_QUADRILATERAL]
+        )
+
+
+@pytest.mark.parametrize(
+    "shape_type", [shapefile.MULTIPOINT, shapefile.MULTIPOINTZ, shapefile.MULTIPOINTM]
+)
+def test_MultiPoint_shapes_need_points_or_one_line_only(shape_type: int) -> None:
+
+    shapefile.Shape(shapeType=shape_type, points=[(0, 0), (1, 1)])
+    shapefile.Shape(shapeType=shape_type, lines=[L_SQUARE])
+
+    with pytest.raises(shapefile.ShapefileException):
+        shapefile.Shape(
+            shapeType=shape_type, lines=[_triangle(), CONCAVE_QUADRILATERAL]
+        )
+
+
+def test_PointM_takes_m_from_points() -> None:
+    point_m = shapefile.Shape(shapeType=shapefile.POINTM, points=[(0.0, 0, 123)])
+    assert (123,) == point_m.m
+
+
+def test_PointZ_takes_m_and_z_from_points() -> None:
+    point_z = shapefile.Shape(shapeType=shapefile.POINTZ, points=[(0.0, 0, 123, 456)])
+    assert (123,) == point_z.z
+    assert (456,) == point_z.m
+
+
+def test_basic_Shape_repr() -> None:
+    polylinem = shapefile.Shape(
+        shapeType=shapefile.POLYLINEM, lines=[L_SQUARE], oid=123
+    )
+    s = repr(polylinem)
+    assert s.startswith("Shape")
+    assert "123" in s
+    assert s.endswith("POLYLINEM")
+
+
+def test_Shape_lines_3D() -> None:
+    polylinez = shapefile.PolylineZ(lines=[[point + (789.0,) for point in L_SQUARE]])
+    lines = polylinez.lines_3D
+    line = next(lines)
+    for point, (x, y, z) in zip(L_SQUARE, line):
+        assert (x, y) == point
+        assert z == 789.0
+    with pytest.raises(StopIteration):
+        next(lines)
+
+
+def _assert_returns_BytesIO(s: Any, tmp_dir: Path | None = None) -> None:
+    new_stream, path = shapefile._new_replacement_file_obj(s, tmp_dir)
+    assert isinstance(new_stream, io.BytesIO)
+    assert path is None
+
+
+def _assert_returns_NamedTemporaryFile(s: Any, tmp_dir: Path | None = None) -> None:
+    assert Path(s.name).exists()
+    # new_stream, path = shapefile._new_replacement_file_obj(s, tmp_dir)
+    # assert isinstance(new_stream, tempfile._TemporaryFileWrapper)
+    # assert path.is_file()
+
+
+def test_new_replacement_file_obj(tmp_path: Path) -> None:
+    s = io.BytesIO()
+    for dir_ in (None, tmp_path):
+        _assert_returns_BytesIO(s, dir_)
+        s.name = ""
+        _assert_returns_BytesIO(s, dir_)
+        s.name = (tmp_path / "not_a_file_12r3owb3ophi").as_posix()
+        _assert_returns_BytesIO(s, dir_)
+
+    path = tmp_path / "some_file.txt"
+    s.name = path
+    path.touch()
+    assert path.is_file()
+    _assert_returns_NamedTemporaryFile(s)
+    _assert_returns_NamedTemporaryFile(s, tmp_path)
+
+
+def test_new_replacement_file_warns_and_errs(caplog: Any, tmp_path: Path) -> None:
+    caplog.set_level(logging.ERROR)
+
+    class NotABytesIO:
+        name: str = ""
+
+    for s in (io.BytesIO(), NotABytesIO()):
+        s.name = ""
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            new_stream, path = shapefile._new_replacement_file_obj(
+                s,  # type: ignore[arg-type]
+                tmp_path,
+                _force_replace_file_obj=True,
+            )
+            assert len(caplog.records) == 1
+        s.name = (tmp_path / "not_a_file_12r3owb3ophi").as_posix()
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            new_stream, path = shapefile._new_replacement_file_obj(
+                s,  # type: ignore[arg-type]
+                tmp_path,
+                _force_replace_file_obj=True,
+            )
+            assert len(caplog.records) == 1
+    s = NotABytesIO()
+    with pytest.raises(NotImplementedError):
+        new_stream, path = shapefile._new_replacement_file_obj(s, tmp_path)  # type: ignore[arg-type]
+        assert len(caplog.records) == 1
+    s.name = (tmp_path / "not_a_file_12r3owb3ophi").as_posix()
+    with pytest.raises(NotImplementedError):
+        new_stream, path = shapefile._new_replacement_file_obj(s, tmp_path)  # type: ignore[arg-type]
+        assert len(caplog.records) == 1

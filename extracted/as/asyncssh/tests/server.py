@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -29,11 +29,13 @@ import socket
 import sys
 import tempfile
 
+from typing import Any
+
 import asyncssh
 from asyncssh.misc import async_context_manager
 
-from .util import AsyncTestCase, all_tasks, current_task, get_test_key
-from .util import start_ssh_agent, x509_available
+from .util import AsyncTestCase, get_test_key, start_ssh_agent
+from .util import x509_available
 
 
 def _create_test_files():
@@ -220,7 +222,7 @@ class Server(asyncssh.SSHServer):
     """Unit test SSH server"""
 
     def __init__(self):
-        self._conn = None
+        self._conn: Any = None
 
     def connection_made(self, conn):
         """Record connection object for later use"""
@@ -236,10 +238,10 @@ class Server(asyncssh.SSHServer):
 class ServerTestCase(AsyncTestCase):
     """Unit test class which starts an SSH server and agent"""
 
-    _server = None
+    _server: Any = None
     _server_addr = ''
     _server_port = 0
-    _agent_pid = None
+    _agent_pid: Any = None
 
     @classmethod
     @async_context_manager
@@ -357,8 +359,8 @@ class ServerTestCase(AsyncTestCase):
         cls._server.close()
         await cls._server.wait_closed()
 
-        tasks = all_tasks()
-        tasks.remove(current_task())
+        tasks = asyncio.all_tasks()
+        tasks.remove(asyncio.current_task()) # type: ignore[arg-type]
 
         await asyncio.gather(*tasks, return_exceptions=True)
 

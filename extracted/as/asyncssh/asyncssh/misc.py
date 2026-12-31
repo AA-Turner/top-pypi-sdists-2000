@@ -29,6 +29,7 @@ import os
 import re
 import shlex
 import socket
+import struct
 import sys
 import time
 
@@ -54,6 +55,7 @@ _pywin32_available = False
 if sys.platform == 'win32': # pragma: cover only win32
     try:
         import msvcrt
+        import pywintypes
         import win32file
         import winioctlcon
         _pywin32_available = True
@@ -61,7 +63,6 @@ if sys.platform == 'win32': # pragma: cover only win32
         pass
 else:
     import fcntl
-    import struct
     import termios
 
 
@@ -73,12 +74,16 @@ TermSize = Tuple[int, int, int, int]
 TermSizeArg = Union[None, Tuple[int, int], TermSize]
 
 
-_abs_time_pattern = re.compile(r'(\d{8,14})(Z?)')
+_abs_time_pattern = re.compile(r'(\d+)(Z?)')
 
 _DEFAULT_WRAP_LEN = 70
 
+# Received data is merged with the data queued before it when their combined
+# length is at most this, to limit the number of entries in receive queues
+MAX_MERGE_LEN = 4096
 
-class _Hash(Protocol):
+
+class HashObject(Protocol):
     """Protocol for hashing data"""
 
     @property
@@ -112,7 +117,7 @@ class _Hash(Protocol):
 class HashType(Protocol):
     """Protocol for returning the type of a hash function"""
 
-    def __call__(self, __data: bytes = ...) -> _Hash:
+    def __call__(self, __data: bytes = ...) -> HashObject:
         """Create a new hash object"""
         ...
 
@@ -194,7 +199,7 @@ def lookup_env(patterns: EnvSeq) -> Iterator[Tuple[bytes, bytes]]:
         if isinstance(pattern, str):
             pattern = pattern.encode('utf-8')
 
-        if os.supports_bytes_environ:
+        if sys.platform != 'win32':
             for key_bytes, value_bytes in os.environb.items():
                 if fnmatch.fnmatch(key_bytes, pattern):
                     yield key_bytes, value_bytes
@@ -356,14 +361,15 @@ def read_file(filename: FilePath, mode: Literal['rb']) -> bytes:
 def read_file(filename: FilePath, mode: Literal['r']) -> str:
     """Read from a text file with home directory expansion"""
 
-def read_file(filename, mode = 'rb'):
+def read_file(filename: FilePath,
+              mode: Literal['rb', 'r'] = 'rb') -> BytesOrStr:
     """Read from a file with home directory expansion"""
 
     with open_file(filename, mode) as f:
         return f.read()
 
 
-def write_file(filename: FilePath, data: bytes, mode: str = 'wb',
+def write_file(filename: FilePath, data: BytesOrStr, mode: str = 'wb',
                perms: int = 0o666) -> int:
     """Write or append to a file with home directory expansion
 
@@ -378,24 +384,54 @@ def write_file(filename: FilePath, data: bytes, mode: str = 'wb',
         return os.open(path, flags, perms)
 
     with open_file(filename, mode, opener=opener) as f:
-        return f.write(data)
+        return f.write(data) # type: ignore[arg-type]
 
 
 if sys.platform == 'win32' and _pywin32_available: # pragma: cover only win32
-    def make_sparse_file(file_obj: IO) -> None:
+    def make_sparse_file(file_obj: IO[bytes]) -> None:
         """Enable sparse file support on a file on Windows"""
 
         handle = msvcrt.get_osfhandle(file_obj.fileno())
 
         win32file.DeviceIoControl(handle, winioctlcon.FSCTL_SET_SPARSE,
                                   b'', 0, None)
+
+    def truncate_file(file: Union[int, bytes, FilePath], size: int) -> None:
+        """Set the size of a file, extending it without writing zeros"""
+
+        # On Windows, os.truncate() extends a file by writing zeros to it,
+        # which allocates space for them even when the file is sparse
+
+        if isinstance(file, int):
+            try:
+                win32file.SetFileInformationByHandle(
+                    msvcrt.get_osfhandle(file),
+                    win32file.FileEndOfFileInfo, size)
+            except pywintypes.error as exc:
+                raise OSError(0, exc.strerror, None, exc.winerror) from None
+        else:
+            fd = os.open(file, os.O_WRONLY)
+
+            try:
+                truncate_file(fd, size)
+            finally:
+                os.close(fd)
 else:
-    def make_sparse_file(_file_obj: IO) -> None:
+    # pylint: disable-next=unused-argument
+    def make_sparse_file(file_obj: IO[bytes]) -> None:
         """Sparse files are automatically enabled on non-Windows systems"""
+
+    def truncate_file(file: Union[int, bytes, FilePath], size: int) -> None:
+        """Set the size of a file"""
+
+        os.truncate(file, size)
 
 
 def _parse_units(value: str, suffixes: Mapping[str, int], label: str) -> float:
     """Parse a series of integers followed by unit suffixes"""
+
+    if not value:
+        raise ValueError('Invalid ' + label)
 
     matches = _unit_pattern.split(value)
 
@@ -433,7 +469,7 @@ def parse_abs_time(t: str) -> int:
 
     match = _abs_time_pattern.fullmatch(t)
 
-    if not match:
+    if not match or len(match.group(1)) not in (8, 12, 14):
         raise ValueError('Unrecognized absolute time value')
 
     dt = datetime.strptime(match.group(1).ljust(14, '0'), '%Y%m%d%H%M%S')
@@ -475,7 +511,7 @@ def split_args(command: str) -> Sequence[str]:
     lex.whitespace_split = True
 
     if sys.platform == 'win32': # pragma: cover only win32
-        lex.escape = []
+        lex.escape = ''
 
     return list(lex)
 
@@ -509,7 +545,7 @@ def wrap_base64(data: bytes, block_type: bytes, headers: bytes = b'',
            last_hyphen + b'----\n'
 
 
-_ACM_co = TypeVar('_ACM_co', bound=AsyncContextManager, covariant=True)
+_ACM_co = TypeVar('_ACM_co', bound=AsyncContextManager[Any], covariant=True)
 
 class _ACMWrapper(Generic[_ACM_co]):
     """Async context manager wrapper"""
@@ -592,11 +628,11 @@ async def run_in_executor(func: Callable[..., _T], *args: object) -> _T:
     return await loop.run_in_executor(None, func, *args)
 
 
-def set_terminal_size(tty: IO, width: int, height: int,
+def set_terminal_size(tty: IO[Any], width: int, height: int,
                       pixwidth: int, pixheight: int) -> None:
     """Set the terminal size of a TTY"""
 
-    fcntl.ioctl(tty, termios.TIOCSWINSZ,
+    fcntl.ioctl(tty, termios.TIOCSWINSZ, # type: ignore[name-defined]
                 struct.pack('hhhh', height, width, pixwidth, pixheight))
 
 

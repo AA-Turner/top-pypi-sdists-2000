@@ -9,8 +9,13 @@ from fastavro.schema import (
     SchemaParseException,
     UnknownType,
     parse_schema,
-    fullname,
     expand_schema,
+)
+
+# fastavro.schema is the compiled module when it is available, so the pure python
+# module needs to be tested explicitly
+both_implementations = pytest.mark.parametrize(
+    "schema_module", [fastavro.schema, _schema_py], ids=["default", "pure_python"]
 )
 
 
@@ -365,7 +370,8 @@ def test_doc_left_in_parse_schema():
     assert schema == parse_schema(schema, _write_hint=False)
 
 
-def test_schema_fullname_api():
+@both_implementations
+def test_schema_fullname_api(schema_module):
     schema = {
         "type": "record",
         "namespace": "namespace",
@@ -373,7 +379,29 @@ def test_schema_fullname_api():
         "fields": [],
     }
 
-    assert fullname(schema) == "namespace.test_schema_fullname_api"
+    assert schema_module.fullname(schema) == "namespace.test_schema_fullname_api"
+
+
+@both_implementations
+@pytest.mark.parametrize(
+    "schema,expected",
+    [
+        ("string", "string"),
+        ({"type": "string"}, "string"),
+        ({"type": "long", "logicalType": "timestamp-millis"}, "long"),
+        ({"type": "string", "namespace": "ns"}, "string"),
+        ({"type": "string", "name": "alias", "namespace": "ns"}, "ns.alias"),
+    ],
+)
+def test_schema_fullname_primitive(schema_module, schema, expected):
+    assert schema_module.fullname(schema) == expected
+
+
+@both_implementations
+@pytest.mark.parametrize("schema", [{"type": "record"}, {"type": ["null", "string"]}])
+def test_schema_fullname_missing_name(schema_module, schema):
+    with pytest.raises(SchemaParseException, match='"name" is a required field'):
+        schema_module.fullname(schema)
 
 
 def test_schema_expansion():
@@ -1097,6 +1125,38 @@ def test_load_schema_accepts_custom_repository():
     assert loaded_schema == expected_schema
 
 
+def test_load_schema_with_shared_dependency_across_loads():
+    class Repository(dict, AbstractSchemaRepository):
+        load = dict.__getitem__
+
+    cat = {"type": "record", "name": "Cat", "fields": []}
+    child = {
+        "type": "record",
+        "name": "Child",
+        "fields": [{"name": "cat", "type": "Cat"}],
+    }
+    parent = {
+        "type": "record",
+        "name": "Parent",
+        "fields": [
+            {"name": "child", "type": "Child"},
+            {"name": "grandchild", "type": "GrandChild"},
+        ],
+    }
+    grandchild = {
+        "type": "record",
+        "name": "GrandChild",
+        "fields": [{"name": "cat", "type": "Cat"}],
+    }
+    repo = Repository(Parent=parent, Child=child, GrandChild=grandchild, Cat=cat)
+    for name in ("Child", "GrandChild"):
+        fastavro.schema.load_schema(name, repo=repo)
+    loaded = fastavro.schema.load_schema("Parent", repo=repo)
+    assert loaded["fields"][0]["type"]["fields"][0]["type"] == cat
+    assert loaded["fields"][1]["type"]["fields"][0]["type"] == "Cat"
+    assert child["fields"][0]["type"] == "Cat"
+
+
 def test_schema_expansion_3():
     """https://github.com/fastavro/fastavro/issues/538"""
     references = {
@@ -1349,6 +1409,7 @@ def test_default_matches_none_of_union_type(field_type, default_value):
         ({"type": "fixed", "name": "somename", "size": 4}, 0),
         ({"type": "record", "name": "somename", "fields": []}, 0),
         ({"type": "string"}, 0),
+        ({"type": "double"}, "foo"),
     ),
 )
 def test_default_matches_type(field_type, default_value):
@@ -1406,8 +1467,12 @@ def test_correct_exception_text_for_default_value_test():
         fastavro.parse_schema(schema)
 
 
-@pytest.mark.parametrize("field_type,default_value", (("float", 0), ("double", 0)))
-def test_special_case_defaults(field_type, default_value):
+@both_implementations
+@pytest.mark.parametrize("default_value", (0, "NaN"))
+@pytest.mark.parametrize(
+    "field_type", ("float", "double", {"type": "float"}, {"type": "double"})
+)
+def test_special_case_defaults(schema_module, field_type, default_value):
     schema = {
         "type": "record",
         "name": "test_special_case_defaults",
@@ -1420,7 +1485,7 @@ def test_special_case_defaults(field_type, default_value):
         ],
     }
 
-    fastavro.parse_schema(schema)
+    schema_module.parse_schema(schema)
 
 
 def test_namespace_respected():
@@ -1451,13 +1516,6 @@ def _record(name, field_type, **kwargs):
         "fields": [{"name": "field", "type": field_type}],
         **kwargs,
     }
-
-
-# fastavro.schema is the compiled module when it is available, so the pure python
-# module needs to be tested explicitly
-both_implementations = pytest.mark.parametrize(
-    "schema_module", [fastavro.schema, _schema_py], ids=["default", "pure_python"]
-)
 
 
 @both_implementations

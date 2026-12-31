@@ -5,7 +5,7 @@ import operator
 import os
 import re
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from datetime import timedelta, timezone
 from functools import partial, reduce
@@ -16,8 +16,10 @@ from attrs import define, evolve, field
 from cyclopts._convert import (
     _UTC_OFFSET_RE,
     _abstract_to_concrete_type_mapping,
+    _accepts_any_str,
     _bool,
     _convert_entry,
+    _flatten_json_list,
     _timedelta,
     _validate_json_extra_keys,
     create_empty_instance,
@@ -62,6 +64,7 @@ from cyclopts.field_info import (
     _pydantic_field_infos,
     _typed_dict_field_infos,
     get_field_infos,
+    is_structured_type,
     signature_parameters,
 )
 from cyclopts.parameter import Parameter, get_parameters
@@ -117,35 +120,6 @@ def _is_json_list(value: str) -> bool:
         return isinstance(json.loads(value), list)
     except json.JSONDecodeError:
         return False
-
-
-def _contains_dict(value: Any) -> bool:
-    return isinstance(value, dict) or (isinstance(value, list) and any(_contains_dict(x) for x in value))
-
-
-def _json_tuple_values(hint: Any, value: list, count: int) -> list:
-    """Flatten the nested multi-token members of a JSON list into the ``count`` values that ``hint`` takes.
-
-    E.g. ``[[1, 2], 3]`` for ``tuple[tuple[int, int], int]``, or for a class with such fields.
-    """
-    if len(value) == count:
-        return value
-    hint = resolve(hint)
-    if get_origin(hint) is tuple:
-        members = get_args(hint)
-    else:
-        # The fields that ``token_count`` counts.
-        members = [field_info.hint for field_info in get_field_infos(hint).values() if field_info.required]
-    if ... in members or len(members) != len(value):
-        return value
-    out = []
-    for member, x in zip(members, value, strict=True):
-        tokens_per_element, consume_all = token_count(member)
-        if isinstance(x, list) and x and tokens_per_element > 1 and not consume_all:
-            out.extend(_json_tuple_values(member, x, tokens_per_element))
-        else:
-            out.append(x)
-    return out
 
 
 @define(kw_only=True)
@@ -522,7 +496,7 @@ class Argument:
         if self._accepts_keywords:
             if self.parameter.json_dict is not None:
                 return self.parameter.json_dict
-            if contains_hint(self.field_info.annotation, str):
+            if _accepts_any_str(self.field_info.annotation):
                 return False
             return True
 
@@ -555,9 +529,9 @@ class Argument:
             return False
         if self.parameter.json_list is not None:
             return self.parameter.json_list
-        hint = resolve_optional(self.hint)
+        hint = resolve(_hint_at_keys(self.hint, keys))
         for arg in get_args(hint) or (str,):
-            if contains_hint(arg, str):
+            if _accepts_any_str(arg):
                 return False
         if _accepts_type(hint, _TEXT_TYPES):
             # e.g. a file named ``[id].tsx``, or the regular expression ``[a-z]+``.
@@ -885,9 +859,18 @@ class Argument:
         for child in self.children_recursive:
             child._marked = True
 
-    def _keyless_and_keyed_error(self) -> CoercionError:
+    def _reject_value_with_subkeys(self, keyed_tokens: Iterable[tuple[tuple[str, ...], Token]]) -> None:
+        """A key's value (e.g. ``--x.a`` on ``dict[str, int]``) is its whole value; no ``--x.a.<field>`` may join it."""
+        tokens = dict(keyed_tokens)
+        for keys in tokens:
+            for i in range(1, len(keys)):
+                if (token := tokens.get(keys[:i])) is not None:
+                    raise self._keyless_and_keyed_error(token._option_name or token.keyword)
+
+    def _keyless_and_keyed_error(self, name: str | None = None) -> CoercionError:
+        name = name or self.name
         return CoercionError(
-            msg=f"Cannot combine a value for {self.name} with its {self.name}.<field> options.",
+            msg=f"Cannot combine a value for {name} with its {name}.<field> options.",
             argument=self,
             target_type=self.hint,
         )
@@ -969,6 +952,36 @@ class Argument:
                 return True
         return False
 
+    def _split_rejected_json_lists(self, locations: Iterable[tuple[int | str, ...]]) -> dict | None:
+        """Same as ``_json``, but JSON arrays at ``locations`` supply a list's elements; ``None`` if there are none.
+
+        Only for a retry, since a model may accept the array as a single element (e.g. of ``list[tuple[int, int]]``).
+        """
+        data = self._json()
+        arrays = {
+            (*argument.keys[len(self.keys) :], *token.keys)
+            for argument in self.children_recursive
+            for token in argument.tokens
+            # Only config tokens have an ``_option_name``; a config array already has one token per element.
+            if token._option_name is None and argument._should_attempt_json_list(token, token.keys)
+        }
+        split = False
+        for location in locations:
+            node = data
+            path: tuple[Any, ...] = ()
+            for key in location:
+                if not isinstance(node, dict) or key not in node:
+                    continue  # E.g. the tag of a union, or an index.
+                path += (key,)
+                if path in arrays and isinstance(node[key], list):
+                    arrays.remove(path)
+                    node[key] = [
+                        x for element in node[key] for x in (element if isinstance(element, list) else [element])
+                    ]
+                    split = True
+                node = node[key]
+        return data if split else None
+
     def _convert_pydantic(self):
         if self.has_tokens:
             import pydantic
@@ -1001,6 +1014,10 @@ class Argument:
                     pass
             if not isinstance(error, pydantic.ValidationError):
                 raise error
+            if keyless_value is UNSET:
+                with suppress(Exception):
+                    if data := self._split_rejected_json_lists(x["loc"] for x in error.errors()):
+                        return self._pydantic_validate(data)
             self._handle_pydantic_validation_error(error, value=keyless_value)
         else:
             return UNSET
@@ -1015,7 +1032,8 @@ class Argument:
                 _convert_entry,
                 name_transform=self.parameter.name_transform,
                 name=self.names[0] if self.names else None,
-                json_dict=self.parameter.json_dict is not False,
+                json_dict=self.parameter.json_dict,
+                single_value=True,
             )
 
         assert converter is not None  # Ensure converter is set at this point
@@ -1042,6 +1060,16 @@ class Argument:
                     else:
                         # Regular function - pass type and tokens
                         return converter(converter_hint, tokens)  # pyright: ignore[reportCallIssue]
+                except CoercionError as e:
+                    # Without a ``msg``, the generated message would blame this one token's value.
+                    if e.token is None and e.msg is not None:
+                        e.token = tokens[0]
+                    raise
+                except ValidationError as e:
+                    # An error from a nested class already names its own field.
+                    if e.token is None and e.argument is None:
+                        e.token = tokens[0]
+                    raise
                 except (AssertionError, ValueError, TypeError) as e:
                     token = tokens[0] if len(tokens) == 1 else None
                     raise CoercionError(
@@ -1069,6 +1097,7 @@ class Argument:
             expanded_tokens = self._expand_json_list_tokens(self.tokens)
             if self.parameter.choices:
                 expanded_tokens = self._validate_choices(expanded_tokens)
+            self._reject_value_with_subkeys((token.keys, token) for token in expanded_tokens)
             for token in expanded_tokens:
                 if self._is_whole_implicit_value(token):
                     assert len(expanded_tokens) == 1
@@ -1096,6 +1125,7 @@ class Argument:
                         raise CoercionError(
                             msg=f"Incorrect number of arguments: expected multiple of {tokens_per_element} "
                             f"but got {len(positional)}.",
+                            token=positional[0],
                             argument=self,
                         )
                     out = tuple(safe_converter(hint, values) for values in grouper(positional, tokens_per_element))
@@ -1296,6 +1326,7 @@ class Argument:
                 validator = getattr(hint, validator)
             return validator
 
+        invalid: dict[str, Any] = {}  # The entry of ``*args`` or ``**kwargs`` being validated.
         try:
             if (
                 not self.keys
@@ -1307,11 +1338,16 @@ class Argument:
                 for validator in self.parameter.validator:
                     validator = _resolve(validator, hint)
                     is_method = inspect.ismethod(validator)
-                    for val in value.values():
+                    for key, val in value.items():
+                        invalid = {
+                            "value": val,
+                            "token": next((token for token in self.tokens if token.keys[:1] == (key,)), None),
+                        }
                         if is_method:
                             validator(val)  # pyright: ignore[reportCallIssue]
                         else:
                             validator(hint, val)
+                invalid = {}
                 validate_pydantic(dict[str, self.field_info.annotation], value)
             elif self.field_info and self.field_info.kind is self.field_info.VAR_POSITIONAL:
                 hint = resolve_optional(get_args(self.hint)[0])
@@ -1319,10 +1355,12 @@ class Argument:
                     validator = _resolve(validator, hint)
                     is_method = inspect.ismethod(validator)
                     for val in value:
+                        invalid = {"value": val}
                         if is_method:
                             validator(val)  # pyright: ignore[reportCallIssue]
                         else:
                             validator(hint, val)
+                invalid = {}
                 validate_pydantic(tuple[self.field_info.annotation, ...], value)
             else:
                 # Validators, like custom converters, receive the Optional-stripped type.
@@ -1335,7 +1373,7 @@ class Argument:
                         validator(hint, value)
                 validate_pydantic(self.field_info.annotation, value)
         except (AssertionError, ValueError, TypeError) as e:
-            raise ValidationError(exception_message=e.args[0] if e.args else "", argument=self) from e
+            raise ValidationError(exception_message=e.args[0] if e.args else "", argument=self, **invalid) from e
 
     def convert_and_validate(self, converter: Callable | None = None):
         """Converts and validates :attr:`tokens` into :attr:`value`.
@@ -1397,7 +1435,9 @@ class Argument:
 
         if self._enum_flag_type and not keys:
             return 1, True
-        tokens_per_element, consume_all = token_count(hint, upcoming_tokens=upcoming_tokens)
+        tokens_per_element, consume_all = token_count(
+            hint, upcoming_tokens=upcoming_tokens, json_dict=self.parameter.json_dict
+        )
         if len(keys) > 1:
             # Only a first-level key is a flag for a bool; a deeper one takes a value (``--x.a.b true``).
             tokens_per_element = max(tokens_per_element, 1)
@@ -1476,6 +1516,10 @@ class Argument:
         """
         if self._should_attempt_json_dict([value]) or self._should_attempt_json_list([value], keys):
             return [value]
+        if keys:
+            # E.g. split by ``list[str]`` for a key of a ``dict[str, list[str]]``, not by the dict type.
+            hint = _hint_at_keys(self._type_hint_for_key(keys[0]), keys[1:])
+            return self.parameter.env_var_split(hint, value)
         return self.env_var_split(value)
 
     @property
@@ -1564,8 +1608,15 @@ class Argument:
     def _expand_json_list_tokens(self, tokens: Sequence[Token]) -> list[Token]:
         """Split JSON-list tokens into one token per element."""
         out = []
+        empty_lists = []
         for token in tokens:
-            if not self._should_attempt_json_list(token):
+            if _is_class_field(self.hint, token.keys) or not self._should_attempt_json_list(token, token.keys):
+                out.append(token)
+                continue
+            count, _ = self.token_count(token.keys)
+            # Only config tokens have an ``_option_name``; a config array already has one token per element.
+            is_element = token._option_name is not None
+            if is_element and token.keys and count <= 1:
                 out.append(token)
                 continue
             import json
@@ -1578,36 +1629,21 @@ class Argument:
                 raise CoercionError(token=token, target_type=self.hint)
             if not parsed_json:
                 out.append(token.evolve(value="", implicit_value=[]))
-            for element in self._json_list_values(token, parsed_json):
+                if not is_element and self.field_info.kind is not self.field_info.VAR_POSITIONAL:
+                    empty_lists.append(out[-1])
+            hint = _hint_at_keys(self.hint, token.keys)
+            for element in _flatten_json_list(hint, parsed_json, count, token, is_element=is_element):
                 if element is None:
                     out.append(token.evolve(value="", implicit_value=element))
                 elif isinstance(element, dict):
                     out.append(token.evolve(value=json.dumps(element)))
                 else:
                     out.append(token.evolve(value=str(element)))
+        for token in empty_lists:
+            # ``[]`` adds nothing to other values for the same key.
+            if sum(x.keys == token.keys for x in out) > 1:
+                out.remove(token)
         return out
-
-    def _json_list_values(self, token: Token, parsed_json: list) -> list:
-        """The value of each token that a JSON list expands into, e.g. 4 for ``[[1, 2], [3, 4]]`` as 2 pairs."""
-        count, _ = self.token_count(token.keys)
-        if count <= 1:
-            return parsed_json
-        elements = [parsed_json]
-        # Only config tokens have an ``_option_name``; a config array already has one token per element.
-        if (
-            token._option_name is None
-            and all(isinstance(x, list) for x in parsed_json)
-            and not _contains_dict(parsed_json)
-        ):
-            elements = parsed_json
-            if [] in elements:
-                raise CoercionError(
-                    msg=f"Incorrect number of arguments: expected multiple of {count} but got an empty list.",
-                    token=token,
-                    argument=self,
-                )
-        element_hint = next(iter(get_args(resolve(_hint_at_keys(self.hint, token.keys)))), Any)
-        return [value for element in elements for value in _json_tuple_values(element_hint, element, count)]
 
     def _validate_choices(self, tokens: Sequence[Token]) -> list[Token]:
         """Reject tokens outside ``Parameter.choices``; rewrite matches to the listed spelling.
@@ -1707,6 +1743,7 @@ class Argument:
                         keys = self.match(name)[0]
                 keyed_tokens.append((keys, token))
 
+        self._reject_value_with_subkeys(keyed_tokens)
         out: dict[str, Any] = {}
         for keys, token in sorted(keyed_tokens, key=lambda item: item[1]._order):
             node = out
@@ -1760,6 +1797,7 @@ class Argument:
                     out.update(self._decode_json_object(token))
                     continue
                 keyed_tokens.setdefault(token.keys, []).append(token)
+            self._reject_value_with_subkeys((keys, tokens[0]) for keys, tokens in keyed_tokens.items())
             for keys, tokens in keyed_tokens.items():
                 node = out
                 for key in keys[:-1]:
@@ -2040,3 +2078,8 @@ def _hint_at_keys(hint: Any, keys: tuple[str, ...]) -> Any:
         else:
             return Any
     return hint
+
+
+def _is_class_field(hint: Any, keys: tuple[str, ...]) -> bool:
+    """Whether ``keys`` lead to a field of a class below a dict key, whose own arguments expand its tokens."""
+    return any(is_structured_type(resolve(_hint_at_keys(hint, keys[:i]))) for i in range(1, len(keys)))

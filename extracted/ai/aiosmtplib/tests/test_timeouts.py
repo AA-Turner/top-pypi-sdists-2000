@@ -4,6 +4,7 @@ Timeout tests.
 
 import asyncio
 import ssl
+from typing import Any
 
 import pytest
 
@@ -16,14 +17,10 @@ from aiosmtplib import (
 from aiosmtplib.protocol import SMTPProtocol
 
 from .conftest import ConnectProtocol
-from .smtpd import (
-    mock_response_delayed_ok,
-    mock_response_delayed_read,
-    mock_response_start_data_stall,
-)
+from .smtpd import mock_response_start_data_stall, reply
 
 
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_EHLO=reply("250 all done", delay=1.0))
 async def test_command_timeout_error(smtp_client: SMTP) -> None:
     await smtp_client.connect()
 
@@ -31,7 +28,7 @@ async def test_command_timeout_error(smtp_client: SMTP) -> None:
         await smtp_client.ehlo(hostname="example.com", timeout=0.0)
 
 
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_EHLO=reply("250 all done", delay=1.0))
 async def test_command_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
 
@@ -49,7 +46,7 @@ async def test_command_timeout_closes_connection(smtp_client: SMTP) -> None:
         await smtp_client.noop()
 
 
-@pytest.mark.smtpd_mocks(smtp_DATA=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_DATA=reply("250 all done", delay=1.0))
 async def test_data_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
     await smtp_client.ehlo()
@@ -77,7 +74,7 @@ async def test_data_upload_stall_closes_connection(smtp_client: SMTP) -> None:
     assert not smtp_client.is_connected
 
 
-@pytest.mark.smtpd_mocks(_handle_client=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(_handle_client=reply("250 all done", delay=1.0))
 async def test_timeout_error_on_connect(smtp_client: SMTP) -> None:
     with pytest.raises(SMTPTimeoutError):
         await smtp_client.connect(timeout=0.0)
@@ -86,14 +83,14 @@ async def test_timeout_error_on_connect(smtp_client: SMTP) -> None:
     assert smtp_client.protocol is None
 
 
-@pytest.mark.smtpd_mocks(_handle_client=mock_response_delayed_read)
+@pytest.mark.smtpd_mocks(_handle_client=reply("220-hi"))
 async def test_timeout_on_initial_read(smtp_client: SMTP) -> None:
     with pytest.raises(SMTPTimeoutError):
         # We need to use a timeout > 0 here to avoid timing out on connect
         await smtp_client.connect(timeout=0.01)
 
 
-@pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_delayed_ok)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("250 all done", delay=1.0))
 async def test_starttls_timeout_closes_connection(smtp_client: SMTP) -> None:
     await smtp_client.connect()
     await smtp_client.ehlo()
@@ -190,3 +187,73 @@ async def test_protocol_connection_aborted_on_starttls(
         await protocol.start_tls(client_tls_context)
 
     transport.close()
+
+
+@pytest.mark.smtpd_mocks(smtp_EHLO=reply("250 all done", delay=1.0))
+@pytest.mark.parametrize(
+    "options",
+    ({"start_tls": None}, {"start_tls": True}, {"username": "test"}),
+    ids=("auto_starttls", "starttls", "login"),
+)
+async def test_connect_timeout_applies_to_whole_connect(
+    smtp_client: SMTP, options: dict[str, Any]
+) -> None:
+    smtp_client.timeout = None
+
+    with pytest.raises(SMTPTimeoutError):
+        await smtp_client.connect(timeout=0.1, **options)
+
+    assert not smtp_client.is_connected
+
+
+@pytest.mark.smtpd_mocks(smtp_EHLO=reply("250 all done", delay=1.0))
+@pytest.mark.parametrize(
+    "command, args",
+    (
+        ("noop", ()),
+        ("mail", ("j@example.com",)),
+        ("login", ("test", "test")),
+        ("starttls", ()),
+        ("sendmail", ("j@example.com", "test@example.com", "blah")),
+    ),
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+async def test_command_timeout_applies_to_initial_ehlo(
+    smtp_client: SMTP, command: str, args: tuple[str, ...]
+) -> None:
+    await smtp_client.connect()
+    smtp_client.timeout = None
+
+    with pytest.raises(SMTPTimeoutError):
+        await getattr(smtp_client, command)(*args, timeout=0.1)
+
+
+@pytest.mark.smtpd_mocks(smtp_DATA=mock_response_start_data_stall)
+@pytest.mark.parametrize("cancel", (False, True), ids=("timeout", "cancel"))
+async def test_data_upload_stall_releases_socket(
+    smtp_client: SMTP, cancel: bool
+) -> None:
+    """Closing must not wait to send data that the server isn't reading."""
+    await smtp_client.connect()
+    await smtp_client.mail("j@example.com")
+    await smtp_client.rcpt("test@example.com")
+    protocol = smtp_client.protocol
+    assert protocol is not None
+    closed = asyncio.Event()
+    original_callback = protocol._connection_lost_callback
+
+    def on_connection_lost(proto: SMTPProtocol) -> None:
+        if original_callback is not None:
+            original_callback(proto)
+        closed.set()
+
+    protocol._connection_lost_callback = on_connection_lost
+
+    message = b"x" * (8 * 1024 * 1024)
+    with pytest.raises(TimeoutError):
+        if cancel:
+            await asyncio.wait_for(smtp_client.data(message), 0.2)
+        else:
+            await smtp_client.data(message, timeout=0.2)
+
+    await asyncio.wait_for(closed.wait(), 1.0)

@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -59,7 +59,9 @@ class _ZLibCompress(Compressor):
     """Wrapper class to force a sync flush and handle exceptions"""
 
     def __init__(self) -> None:
-        self._comp = zlib.compressobj()
+        # Like OpenSSH, only use Huffman coding, as matching repeated strings
+        # can reveal data in one channel to someone sending data in another
+        self._comp = zlib.compressobj(strategy=zlib.Z_HUFFMAN_ONLY)
 
     def compress(self, data: bytes) -> Optional[bytes]:
         """Compress data using zlib compression with sync flush"""
@@ -82,7 +84,7 @@ class _ZLibDecompress(Decompressor):
 
         try:
             result = self._decomp.decompress(data, max_length + 1)
-        except zlib.error: # pragma: no cover
+        except zlib.error:
             return None
 
         return None if len(result) > max_length else result

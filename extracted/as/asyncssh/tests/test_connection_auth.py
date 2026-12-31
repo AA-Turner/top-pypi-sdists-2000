@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -25,6 +25,7 @@ import os
 import shutil
 import socket
 import sys
+from typing import Any, List
 import unittest
 
 from pathlib import Path
@@ -33,8 +34,9 @@ from unittest.mock import patch
 from cryptography.exceptions import UnsupportedAlgorithm
 
 import asyncssh
-from asyncssh.connection import _verify_auth_sig
+from asyncssh.connection import _rsa_size_allowed, _verify_auth_sig
 from asyncssh.constants import MSG_CHANNEL_OPEN
+from asyncssh.crypto import mlkem_available, sntrup_available
 from asyncssh.misc import async_context_manager, write_file
 from asyncssh.packet import String, UInt32
 from asyncssh.public_key import CERT_TYPE_USER, CERT_TYPE_HOST
@@ -90,7 +92,7 @@ class _BadAlgClientConnection(asyncssh.SSHClientConnection):
 class _RecordAlgClientConnection(asyncssh.SSHClientConnection):
     """Record the algorithms sent in key-based auth requests"""
 
-    algs = []
+    algs: List[bytes] = []
 
     async def public_key_auth_requested(self):
         """Return a client key to authenticate with"""
@@ -513,7 +515,7 @@ class _KbdintServer(Server):
 
         if self._kbdint_round == 0:
             if username == 'none':
-                result = ('', '', '', [])
+                result: Any = ('', '', '', [])
             elif username == 'pw':
                 result = ('', '', '', [('Password:', False)])
             elif username == 'pc':
@@ -595,9 +597,9 @@ class _TestNullAuth(ServerTestCase):
 class _TestAsyncAuthCompleted(ServerTestCase):
     """Unit tests for an async auth_completed callback"""
 
-    _events = []
-    _release = None
-    _action = None
+    _events: List[str] = []
+    _release: Any = None
+    _action: Any = None
 
     @classmethod
     async def start_server(cls):
@@ -774,6 +776,55 @@ class _TestGSSAuth(ServerTestCase):
         async with self.connect(kex_algs=['gss-gex-sha256'],
                                 username='user', gss_host='1'):
             pass
+
+    @asynctest
+    async def test_gss_kex_auth_wrong_user(self):
+        """Test GSS key exchange auth for a user not matching the principal"""
+
+        with self.assertRaises(asyncssh.PermissionDenied):
+            await self.connect(kex_algs=['gss-gex-sha256'],
+                               username='user1', gss_host='1',
+                               preferred_auth='gssapi-keyex')
+
+    @unittest.skipUnless(mlkem_available or sntrup_available,
+                         'post-quantum key exchange not available')
+    @asynctest
+    async def test_gss_kex_order(self):
+        """Test when GSS key exchange is preferred over post-quantum"""
+
+        no_hosts: Any = ([], [], [])
+
+        for testname, kwargs, gss_first in (
+                ('Trusted host key', {}, False),
+                ('Host key checking disabled', {'known_hosts': None}, False),
+                ('No trusted host key', {'known_hosts': no_hosts}, True),
+                ('No trusted host key, default order',
+                 {'known_hosts': no_hosts, 'kex_algs': 'default'}, True),
+                ('No trusted host key, algorithm removed',
+                 {'known_hosts': no_hosts,
+                  'kex_algs': '-diffie-hellman-group14-sha1'}, True)):
+            with self.subTest(testname):
+                # This auth method only works after a GSS key exchange
+                connect = self.connect(username='user', gss_host='1',
+                                       preferred_auth='gssapi-keyex', **kwargs)
+
+                if gss_first:
+                    async with connect:
+                        pass
+                else:
+                    with self.assertRaises(asyncssh.PermissionDenied):
+                        await connect
+
+    @unittest.skipUnless(mlkem_available or sntrup_available,
+                         'post-quantum key exchange not available')
+    @asynctest
+    async def test_gss_kex_explicit_order(self):
+        """Test an explicit key exchange order isn't changed"""
+
+        with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+            await self.connect(username='user', gss_host='1',
+                               known_hosts=([], [], []),
+                               kex_algs='mlkem*,sntrup*,gss-*')
 
     @asynctest
     async def test_gss_kex_auth_multiple_rounds(self):
@@ -1891,6 +1942,55 @@ class _TestPublicKeyAuth(ServerTestCase):
             pass
 
     @asynctest
+    async def test_encrypted_client_key_callable_no_public(self):
+        """Test callable passphrase on keys without a public key available"""
+
+        def _passphrase(filename):
+            self.assertEqual(filename, expected_filename)
+            return 'passphrase'
+
+        async def _async_passphrase(filename):
+            return _passphrase(filename)
+
+        ckey = asyncssh.read_private_key('ckey')
+
+        for fmt in ('pkcs1-pem', 'pkcs8-pem', 'openssh'):
+            keydata = ckey.export_private_key(fmt, passphrase='passphrase')
+
+            with open('ckey_no_public', 'wb') as f:
+                f.write(keydata)
+
+            for client_key, expected_filename in (
+                    ('ckey_no_public', 'ckey_no_public'), (keydata, '')):
+                for passphrase in (_passphrase, _async_passphrase):
+                    with self.subTest(format=fmt, filename=expected_filename,
+                                      passphrase=passphrase.__name__):
+                        async with self.connect(username='ckey',
+                                                client_keys=[client_key],
+                                                agent_path=None,
+                                                passphrase=passphrase):
+                            pass
+
+    @asynctest
+    async def test_encrypted_default_client_key_callable(self):
+        """Test callable passphrase on default client keys"""
+
+        def _passphrase(filename):
+            self.assertEqual(os.path.basename(filename), 'id_rsa')
+            return 'passphrase'
+
+        async def _async_passphrase(filename):
+            return _passphrase(filename)
+
+        for passphrase in (_passphrase, _async_passphrase):
+            with self.subTest(passphrase=passphrase.__name__):
+                with patch('asyncssh.public_key._DEFAULT_KEY_FILES',
+                           (('id_rsa', True),)):
+                    async with self.connect(username='ckey', agent_path=None,
+                                            passphrase=passphrase):
+                        pass
+
+    @asynctest
     async def test_encrypted_client_key_bad_passphrase(self):
         """Test wrong passphrase for encrypted client key"""
 
@@ -2109,6 +2209,50 @@ class _TestPublicKeyAuth(ServerTestCase):
             pass
 
     @asynctest
+    async def test_agent_identities_config_empty_client_keys(self):
+        """Test IdentitiesOnly allowing default keys with empty client keys"""
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        write_file('config', 'IdentitiesOnly True\n', 'w')
+
+        async with self.connect(username='ckey', config='config',
+                                client_keys=[]):
+            pass
+
+        options = asyncssh.SSHClientConnectionOptions(
+            config='config', client_keys=[], agent_path='agent')
+
+        self.assertEqual(options.agent_path, 'agent')
+        self.assertTrue(options.agent_identities)
+
+    @asynctest
+    async def test_agent_identities_config_none_usable(self):
+        """Test ssh-agent keys aren't used when IdentitiesOnly matches none"""
+
+        if not self.agent_available(): # pragma: no cover
+            self.skipTest('ssh-agent not available')
+
+        ckey = asyncssh.read_private_key('ckey')
+        ckey.write_private_key('ckey_encrypted.pem', 'pkcs8-pem',
+                               passphrase='passphrase')
+
+        for desc, config, home in (
+                ('No default keys', '', 'xxx'),
+                ('Encrypted key', 'IdentityFile ckey_encrypted.pem\n', '.'),
+                ('No identity file', 'IdentityFile none\n', '.')):
+            with self.subTest(desc):
+                write_file('config', 'IdentitiesOnly True\n' + config, 'w')
+
+                with patch.dict(os.environ, HOME=home, USERPROFILE=home):
+                    with self.assertRaises(asyncssh.PermissionDenied):
+                        async with self.connect(
+                                username='ckey', config='config',
+                                known_hosts='.ssh/known_hosts'):
+                            pass # pragma: no cover
+
+    @asynctest
     async def test_agent_signature_algs(self):
         """Test ssh-agent keys with specific signature algorithms"""
 
@@ -2140,6 +2284,28 @@ class _TestPublicKeyAuth(ServerTestCase):
             with self.assertRaises(asyncssh.PermissionDenied):
                 await self.connect(username='ckey',
                                    known_hosts='.ssh/known_hosts')
+
+    @asynctest
+    async def test_agent_disabled(self):
+        """Test an ssh-agent isn't contacted when it is disabled"""
+
+        write_file('config', 'IdentityAgent none\n', 'w')
+
+        for desc, kwargs, opened in (
+                ('Default agent', {}, True),
+                ('Agent path of None', {'agent_path': None}, False),
+                ('Identity agent of none', {'config': 'config'}, False)):
+            with self.subTest(desc):
+                with patch.dict(os.environ, HOME='xxx', USERPROFILE='xxx',
+                                SSH_AUTH_SOCK=''), \
+                        patch('asyncssh.agent.open_agent',
+                              side_effect=OSError) as open_agent:
+                    with self.assertRaises(asyncssh.PermissionDenied):
+                        await self.connect(username='ckey',
+                                           known_hosts='.ssh/known_hosts',
+                                           **kwargs)
+
+                self.assertEqual(open_agent.called, opened)
 
     @also_async
     @asynctest
@@ -2908,6 +3074,9 @@ class _CheckCertPrincipals:
 
     # pylint: disable=no-member
 
+    connect: Any
+    assertRaises: Any
+
     async def _connect_cert(self, principals):
         """Connect using a user certificate with the given principals"""
 
@@ -2952,6 +3121,53 @@ class _TestCertAuthorityPrincipals(_CheckCertPrincipals, ServerTestCase):
             return _PublicKeyServer(authorized_keys=authorized_keys)
 
         return await cls.create_server(server_factory)
+
+
+class _TestCertAuthorityCommand(ServerTestCase):
+    """Unit tests for cert-authority with a command option"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with a command in a cert-authority entry"""
+
+        def server_factory():
+            """Return an SSH server with a command in a cert-authority entry"""
+
+            with open('ckey.pub') as f:
+                authorized_keys = asyncssh.import_authorized_keys(
+                    'cert-authority,command="allowed" ' + f.read())
+
+            return _PublicKeyServer(authorized_keys=authorized_keys)
+
+        return await cls.create_server(server_factory)
+
+    async def _connect_cert(self, force_command):
+        """Connect using a user certificate with the given forced command"""
+
+        ckey = asyncssh.read_private_key('ckey')
+        key = asyncssh.generate_private_key('ecdsa-sha2-nistp256')
+        cert = ckey.generate_user_certificate(key, 'name', principals=['ckey'],
+                                              force_command=force_command)
+
+        return await self.connect(username='ckey', client_keys=[(key, cert)],
+                                  agent_path=None)
+
+    @asynctest
+    async def test_command_match(self):
+        """Test certificate with an identical or no forced command"""
+
+        for force_command in (None, 'allowed'):
+            with self.subTest(force_command=force_command):
+                async with await self._connect_cert(force_command):
+                    pass
+
+    @asynctest
+    async def test_command_mismatch(self):
+        """Test certificate with a different forced command being rejected"""
+
+        with self.assertRaises(asyncssh.PermissionDenied):
+            async with await self._connect_cert('other'):
+                pass # pragma: no cover
 
 
 class _TestValidateCAKeyPrincipals(_CheckCertPrincipals, ServerTestCase):
@@ -3324,6 +3540,161 @@ class _TestMaxAuthTries(ServerTestCase):
         with self.assertRaises(ValueError):
             asyncssh.SSHServerConnectionOptions(
                 server_host_keys=['skey'], gss_host=None, max_auth_tries=0)
+
+
+class _TestServerConfigLimits(ServerTestCase):
+    """Unit tests for refusing users and small RSA keys in server config"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which limits some of its users"""
+
+        write_file('sshd_config', 'Match user refused\n'
+                   '  RefuseConnection yes\n'
+                   'Match user ckey\n'
+                   '  RequiredRSASize 3072\n', 'w')
+
+        return await cls.create_server(
+            _PublicKeyServer, config='sshd_config',
+            authorized_client_keys='authorized_keys')
+
+    @asynctest
+    async def test_refuse_connection(self):
+        """Test refusing a connection based on the user"""
+
+        with self.assertRaises(asyncssh.PermissionDenied) as exc:
+            await self.connect(username='refused', client_keys='ckey_ecdsa')
+
+        self.assertEqual(exc.exception.reason, 'Connection refused')
+
+    @asynctest
+    async def test_required_rsa_size(self):
+        """Test the server rejecting RSA keys which are too small"""
+
+        for key in ('ckey', [('ckey', 'ckey-cert.pub')]):
+            with self.subTest(key=key):
+                with self.assertRaises(asyncssh.PermissionDenied):
+                    await self.connect(username='ckey', client_keys=key,
+                                       agent_path=None)
+
+        async with self.connect(username='ckey', client_keys='ckey_ecdsa'):
+            pass
+
+    @asynctest
+    async def test_required_rsa_size_ca(self):
+        """Test the server rejecting a small RSA CA key"""
+
+        key = asyncssh.generate_private_key('ecdsa-sha2-nistp256')
+        cert = make_certificate('ecdsa-sha2-nistp256-cert-v01@openssh.com',
+                                CERT_TYPE_USER, key,
+                                asyncssh.read_private_key('ckey'), ['ckey'])
+
+        with self.assertRaises(asyncssh.PermissionDenied):
+            await self.connect(username='ckey', client_keys=[(key, cert)],
+                               agent_path=None)
+
+
+class _TestRequiredRSASize(ServerTestCase):
+    """Unit tests for limiting the size of RSA keys used by a client"""
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server which supports multiple host key types"""
+
+        return await cls.create_server(
+            _HostBasedServer, server_host_keys=['skey', 'skey_ecdsa'],
+            known_client_hosts='known_hosts', trust_client_host=True,
+            authorized_client_keys='authorized_keys')
+
+    async def _connect(self, size, **kwargs):
+        """Connect to the server with a required RSA key size"""
+
+        write_file('ssh_config', f'RequiredRSASize {size}\n', 'w')
+        kwargs.setdefault('username', 'ckey')
+
+        async with self.connect(config='ssh_config', agent_path=None,
+                                **kwargs):
+            pass
+
+    @asynctest
+    async def test_client_host_key(self):
+        """Test the client rejecting a small RSA server host key"""
+
+        trusted: Any = (['skey.pub'], [], [])
+
+        for known_hosts in (trusted, None):
+            with self.subTest(known_hosts=known_hosts):
+                args = {'known_hosts': known_hosts, 'client_keys': 'ckey',
+                        'server_host_key_algs': ['rsa-sha2-256']}
+
+                await self._connect(2048, **args)
+
+                with self.assertRaises(asyncssh.HostKeyNotVerifiable):
+                    await self._connect(3072, **args)
+
+    @asynctest
+    async def test_client_key(self):
+        """Test the client skipping small RSA client keys"""
+
+        args: Any = {'known_hosts': (['skey_ecdsa.pub'], [], [])}
+
+        await self._connect(2048, client_keys='ckey', **args)
+        await self._connect(3072, client_keys=['ckey', 'ckey_ecdsa'], **args)
+
+        with self.assertRaises(asyncssh.PermissionDenied):
+            await self._connect(3072, client_keys='ckey', **args)
+
+    @asynctest
+    async def test_client_host_based(self):
+        """Test the client skipping small RSA keys in host-based auth"""
+
+        args: Any = {'known_hosts': (['skey_ecdsa.pub'], [], []),
+                     'username': 'user', 'client_keys': None,
+                     'client_host_keys': 'skey', 'client_host': '127.0.0.1',
+                     'client_username': 'user'}
+
+        await self._connect(2048, **args)
+
+        with self.assertRaises(asyncssh.PermissionDenied):
+            await self._connect(3072, **args)
+
+    @unittest.skipUnless(x509_available, 'X.509 not available')
+    def test_x509(self):
+        """Test checking the RSA key size in an X.509 certificate"""
+
+        key = asyncssh.read_private_key('ckey')
+        cert = key.generate_x509_user_certificate(key, 'OU=name')
+
+        keypair = asyncssh.load_keypairs([(key, cert)])[0]
+
+        self.assertEqual(keypair.algorithm, b'x509v3-ssh-rsa')
+        self.assertTrue(_rsa_size_allowed(keypair.public_data, 2048))
+        self.assertFalse(_rsa_size_allowed(keypair.public_data, 3072))
+
+    def test_unknown_key(self):
+        """Test that keys of an unknown type are left to other checks"""
+
+        self.assertTrue(_rsa_size_allowed(String('xxx'), 3072))
+
+    @asynctest
+    async def test_server_host_key(self):
+        """Test the server skipping its own small RSA host keys"""
+
+        write_file('sshd_config', 'RequiredRSASize 3072\n', 'w')
+
+        def get_options(keys):
+            """Return server options with a required RSA key size"""
+
+            return asyncssh.SSHServerConnectionOptions(
+                server_host_keys=keys, gss_host=None, config='sshd_config')
+
+        options = get_options(['skey', 'skey_ecdsa'])
+
+        self.assertIn(b'ecdsa-sha2-nistp256', options.server_host_keys)
+        self.assertNotIn(b'rsa-sha2-256', options.server_host_keys)
+
+        with self.assertRaises(ValueError):
+            get_options(['skey'])
 
 
 class _TestPasswordAuth(ServerTestCase):

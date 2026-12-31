@@ -70,6 +70,19 @@ def test_form_items(form):
     assert isinstance(d['Group4'], RadioButtonGroup)
 
 
+def test_form_items_radio_group_outside_field_tree(form, dd0293):
+    with pytest.warns(pikepdf.PageCopyWarning):
+        dd0293.pages.extend(form.pages)
+
+    f = Form(dd0293)
+    (group,) = [field for name, field in f.items() if name == 'Group4']
+    assert group is f['Group4']
+    assert [option.on_value for option in group.options] == [
+        Name('/Choice1'),
+        Name('/Choice2'),
+    ]
+
+
 def test_text(form):
     f = Form(form)
     field = f['Text1']
@@ -414,7 +427,10 @@ def test_extended_appearance_generator_multiline_text(dd0293):
     field.value = text
     assert field.value == text
     assert not f._acroform.needs_appearances
-    stream = field._field.obj.AP.N.read_bytes()
+    appearance = field._field.obj.AP.N
+    assert appearance.Type == Name.XObject
+    assert appearance.Subtype == Name.Form
+    stream = appearance.read_bytes()
     assert field._field.default_appearance in stream
     assert b"Manual" in stream
     assert b"nonsense" in stream
@@ -640,6 +656,82 @@ def _lines_drawn(appearance):
         b''.join(bytes(part) for part in inst.operands[0])
         for inst in pikepdf.parse_content_stream(appearance, 'TJ')
     ]
+
+
+@pytest.mark.parametrize(
+    'encoding, encoded_e_acute',
+    [
+        (Name.WinAnsiEncoding, b'\xe9'),
+        (Name.MacRomanEncoding, b'\x8e'),
+        (Name.PDFDocEncoding, b'\xe9'),
+    ],
+)
+def test_multiline_text_replaces_unencodable_characters(encoding, encoded_e_acute):
+    # None of these encodings has U+0105. Only that character is replaced.
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = encoding
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'A\u0105\u00e9\nB'
+        assert field.value == 'A\u0105\u00e9\nB'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'A?' + encoded_e_acute, b'B']
+
+
+def test_combed_text_replaces_unencodable_characters():
+    with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'A\u0105\u00e9B'
+        assert field.value == 'A\u0105\u00e9B'
+        [inst] = pikepdf.parse_content_stream(field._field.obj.AP.N, 'TJ')
+        drawn = [bytes(part) for part in inst.operands[0] if isinstance(part, String)]
+        assert drawn == [b'A', b'?', b'\xe9', b'B']
+
+
+@pytest.mark.parametrize(
+    'differences, expected',
+    [
+        ([65, Name.A], [b'A?', b'B']),
+        ([1, Name.question, 65, Name.A], [b'A\x01', b'B']),
+    ],
+    ids=['ascii', 'question-remapped'],
+)
+def test_multiline_text_replaces_characters_missing_from_differences(
+    differences, expected
+):
+    # Without a /BaseEncoding, encode() skips a character it cannot map
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding, Differences=differences
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'A\u0105\nB'
+        assert field.value == 'A\u0105\nB'
+        assert _lines_drawn(field._field.obj.AP.N) == expected
+
+
+def test_multiline_text_replaces_characters_whose_code_is_reassigned():
+    # Code 128 is the Euro sign in WinAnsiEncoding, but draws e-acute here
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding,
+            BaseEncoding=Name.WinAnsiEncoding,
+            Differences=[128, Name.eacute],
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = '10\u20ac'
+        assert field.value == '10\u20ac'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'10?']
+
+
+def test_combed_text_replaces_characters_missing_from_differences():
+    with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding, Differences=[65, Name.A]
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'A\u0105B'
+        [inst] = pikepdf.parse_content_stream(field._field.obj.AP.N, 'TJ')
+        drawn = [bytes(part) for part in inst.operands[0] if isinstance(part, String)]
+        assert drawn == [b'A', b'?', b'B']
 
 
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])

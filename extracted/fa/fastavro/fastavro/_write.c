@@ -1970,7 +1970,7 @@ union __pyx_t_8fastavro_6_write_double_ulong64 {
   __pyx_t_8fastavro_6_write_ulong64 n;
 };
 
-/* "fastavro/_write.pyx":483
+/* "fastavro/_write.pyx":502
  * 
  * 
  * cpdef write_data(bytearray fo, datum, schema, dict named_schemas, fname, dict options, bint union_branch=False):             # <<<<<<<<<<<<<<
@@ -1982,7 +1982,7 @@ struct __pyx_opt_args_8fastavro_6_write_write_data {
   int union_branch;
 };
 
-/* "fastavro/_write.pyx":708
+/* "fastavro/_write.pyx":727
  * 
  * 
  * cdef class MemoryIO:             # <<<<<<<<<<<<<<
@@ -1996,7 +1996,7 @@ struct __pyx_obj_8fastavro_6_write_MemoryIO {
 };
 
 
-/* "fastavro/_write.pyx":724
+/* "fastavro/_write.pyx":743
  * 
  * 
  * cdef class Writer:             # <<<<<<<<<<<<<<
@@ -2020,7 +2020,7 @@ struct __pyx_obj_8fastavro_6_write_Writer {
 };
 
 
-/* "fastavro/_write.pyx":849
+/* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
@@ -2033,7 +2033,7 @@ struct __pyx_defaults {
 };
 
 
-/* "fastavro/_write.pyx":338
+/* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
@@ -2047,7 +2047,7 @@ struct __pyx_obj_8fastavro_6_write___pyx_scope_struct__genexpr {
 };
 
 
-/* "fastavro/_write.pyx":377
+/* "fastavro/_write.pyx":379
  * 
  *                     candidate_fields = set(
  *                         f["name"] for f in candidate["fields"]             # <<<<<<<<<<<<<<
@@ -2061,7 +2061,7 @@ struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_1_genexpr {
 };
 
 
-/* "fastavro/_write.pyx":432
+/* "fastavro/_write.pyx":451
  *     fields = schema["fields"]
  * 
  *     extras = set(datum) - set(field["name"] for field in fields)             # <<<<<<<<<<<<<<
@@ -2075,7 +2075,7 @@ struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_2_genexpr {
 };
 
 
-/* "fastavro/_write.pyx":623
+/* "fastavro/_write.pyx":642
  * 
  * 
  * def _missing_dependency(codec, *libraries):             # <<<<<<<<<<<<<<
@@ -2166,7 +2166,7 @@ struct __pyx_memoryviewslice_obj {
 
 
 
-/* "fastavro/_write.pyx":708
+/* "fastavro/_write.pyx":727
  * 
  * 
  * cdef class MemoryIO:             # <<<<<<<<<<<<<<
@@ -3173,6 +3173,9 @@ static CYTHON_INLINE int __Pyx_PyDict_ContainsTF(PyObject* item, PyObject* dict,
     return unlikely(result < 0) ? result : (result == (eq == Py_EQ));
 }
 
+/* ExceptionGetProperty.proto */
+static CYTHON_INLINE PyObject* __Pyx_PyBaseException_get_cause(PyObject *exception);
+
 /* pybytes_as_double.proto (used by pynumber_float) */
 static double __Pyx_SlowPyString_AsDouble(PyObject *obj);
 static double __Pyx__PyBytes_AsDouble(PyObject *obj, const char* start, Py_ssize_t length);
@@ -3558,16 +3561,6 @@ static CYTHON_INLINE int __Pyx_PyObject_SetSlice(
         PyObject* obj, PyObject* value, Py_ssize_t cstart, Py_ssize_t cstop,
         PyObject** py_start, PyObject** py_stop, PyObject** py_slice,
         int has_cstart, int has_cstop, int wraparound);
-
-/* PyObjectCompare.proto */
-static CYTHON_INLINE int __Pyx_PyObject_CompareBoolNe_object_str(PyObject *op1, PyObject *op2, int pyop);
-
-/* ListAppend.proto */
-#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
-static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x);
-#else
-#define __Pyx_PyList_Append(L,x) PyList_Append(L,x)
-#endif
 
 /* PyKeyError_Check.proto */
 #define __Pyx_PyExc_KeyError_Check(obj)  __Pyx_TypeCheck(obj, PyExc_KeyError)
@@ -5062,43 +5055,43 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_n_u_Writer_write_block __pyx_string_tab[101]
 #define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[102]
 #define __pyx_n_u_annotate __pyx_string_tab[103]
-#define __pyx_n_u_class __pyx_string_tab[104]
-#define __pyx_n_u_class_getitem __pyx_string_tab[105]
-#define __pyx_n_u_dict __pyx_string_tab[106]
-#define __pyx_n_u_fastavro_parsed __pyx_string_tab[107]
+#define __pyx_n_u_cause __pyx_string_tab[104]
+#define __pyx_n_u_class __pyx_string_tab[105]
+#define __pyx_n_u_class_getitem __pyx_string_tab[106]
+#define __pyx_n_u_dict __pyx_string_tab[107]
 #define __pyx_n_u_func __pyx_string_tab[108]
 #define __pyx_n_u_getstate __pyx_string_tab[109]
 #define __pyx_n_u_import __pyx_string_tab[110]
 #define __pyx_n_u_main __pyx_string_tab[111]
 #define __pyx_n_u_module __pyx_string_tab[112]
 #define __pyx_n_u_name_2 __pyx_string_tab[113]
-#define __pyx_n_u_named_schemas_2 __pyx_string_tab[114]
-#define __pyx_n_u_new __pyx_string_tab[115]
-#define __pyx_n_u_pyx_checksum __pyx_string_tab[116]
-#define __pyx_n_u_pyx_result __pyx_string_tab[117]
-#define __pyx_n_u_pyx_state __pyx_string_tab[118]
-#define __pyx_n_u_pyx_type __pyx_string_tab[119]
-#define __pyx_n_u_pyx_unpickle_Enum __pyx_string_tab[120]
-#define __pyx_n_u_pyx_unpickle_MemoryIO __pyx_string_tab[121]
-#define __pyx_n_u_pyx_unpickle_Writer __pyx_string_tab[122]
-#define __pyx_n_u_pyx_vtable __pyx_string_tab[123]
-#define __pyx_n_u_qualname __pyx_string_tab[124]
-#define __pyx_n_u_reduce __pyx_string_tab[125]
-#define __pyx_n_u_reduce_cython __pyx_string_tab[126]
-#define __pyx_n_u_reduce_ex __pyx_string_tab[127]
-#define __pyx_n_u_set_name __pyx_string_tab[128]
-#define __pyx_n_u_setstate __pyx_string_tab[129]
-#define __pyx_n_u_setstate_cython __pyx_string_tab[130]
-#define __pyx_n_u_test __pyx_string_tab[131]
-#define __pyx_n_u_dict_2 __pyx_string_tab[132]
-#define __pyx_n_u_header __pyx_string_tab[133]
-#define __pyx_n_u_is_appendable __pyx_string_tab[134]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[135]
-#define __pyx_n_u_logical_writers __pyx_string_tab[136]
-#define __pyx_n_u_missing_dependency __pyx_string_tab[137]
-#define __pyx_n_u_missing_dependency_locals_missi __pyx_string_tab[138]
-#define __pyx_n_u_read __pyx_string_tab[139]
-#define __pyx_n_u_schema_2 __pyx_string_tab[140]
+#define __pyx_n_u_new __pyx_string_tab[114]
+#define __pyx_n_u_pyx_checksum __pyx_string_tab[115]
+#define __pyx_n_u_pyx_result __pyx_string_tab[116]
+#define __pyx_n_u_pyx_state __pyx_string_tab[117]
+#define __pyx_n_u_pyx_type __pyx_string_tab[118]
+#define __pyx_n_u_pyx_unpickle_Enum __pyx_string_tab[119]
+#define __pyx_n_u_pyx_unpickle_MemoryIO __pyx_string_tab[120]
+#define __pyx_n_u_pyx_unpickle_Writer __pyx_string_tab[121]
+#define __pyx_n_u_pyx_vtable __pyx_string_tab[122]
+#define __pyx_n_u_qualname __pyx_string_tab[123]
+#define __pyx_n_u_reduce __pyx_string_tab[124]
+#define __pyx_n_u_reduce_cython __pyx_string_tab[125]
+#define __pyx_n_u_reduce_ex __pyx_string_tab[126]
+#define __pyx_n_u_set_name __pyx_string_tab[127]
+#define __pyx_n_u_setstate __pyx_string_tab[128]
+#define __pyx_n_u_setstate_cython __pyx_string_tab[129]
+#define __pyx_n_u_test __pyx_string_tab[130]
+#define __pyx_n_u_dict_2 __pyx_string_tab[131]
+#define __pyx_n_u_header __pyx_string_tab[132]
+#define __pyx_n_u_is_appendable __pyx_string_tab[133]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[134]
+#define __pyx_n_u_logical_writers __pyx_string_tab[135]
+#define __pyx_n_u_missing_dependency __pyx_string_tab[136]
+#define __pyx_n_u_missing_dependency_locals_missi __pyx_string_tab[137]
+#define __pyx_n_u_read __pyx_string_tab[138]
+#define __pyx_n_u_schema_2 __pyx_string_tab[139]
+#define __pyx_n_u_schema_for_header __pyx_string_tab[140]
 #define __pyx_n_u_validate __pyx_string_tab[141]
 #define __pyx_n_u_validate_common __pyx_string_tab[142]
 #define __pyx_n_u_validation __pyx_string_tab[143]
@@ -22745,7 +22738,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_map(PyObject *__pyx_v_fo, PyObj
 }
 static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_CoroutineObject *__pyx_generator, CYTHON_UNUSED PyThreadState *__pyx_tstate, PyObject *__pyx_sent_value); /* proto */
 
-/* "fastavro/_write.pyx":338
+/* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
@@ -22765,7 +22758,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_11write_union_genexpr(CYTHON_UNUSED 
   if (unlikely(!__pyx_cur_scope)) {
     __pyx_cur_scope = ((struct __pyx_obj_8fastavro_6_write___pyx_scope_struct__genexpr *)Py_None);
     __Pyx_INCREF(Py_None);
-    __PYX_ERR(0, 338, __pyx_L1_error)
+    __PYX_ERR(0, 340, __pyx_L1_error)
   } else {
     __Pyx_GOTREF((PyObject *)__pyx_cur_scope);
   }
@@ -22773,7 +22766,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_11write_union_genexpr(CYTHON_UNUSED 
   __Pyx_INCREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   __Pyx_GIVEREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   {
-    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_11write_union_2generator, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_union_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 338, __pyx_L1_error)
+    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_11write_union_2generator, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_union_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 340, __pyx_L1_error)
     __Pyx_DECREF(__pyx_cur_scope);
     __Pyx_RefNannyFinishContext();
     return (PyObject *) gen;
@@ -22813,24 +22806,24 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
     return NULL;
   }
   __pyx_L3_first_run:;
-  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 338, __pyx_L1_error)
+  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 340, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":339
+  /* "fastavro/_write.pyx":341
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES
  *                     for other in schema             # <<<<<<<<<<<<<<
  *                 )
  *             ):
 */
-  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 339, __pyx_L1_error) }
+  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 341, __pyx_L1_error) }
   if (likely(PyList_CheckExact(__pyx_cur_scope->__pyx_genexpr_arg_0)) || PyTuple_CheckExact(__pyx_cur_scope->__pyx_genexpr_arg_0)) {
     __pyx_t_1 = __pyx_cur_scope->__pyx_genexpr_arg_0; __Pyx_INCREF(__pyx_t_1);
     __pyx_t_2 = 0;
     __pyx_t_3 = NULL;
   } else {
-    __pyx_t_2 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_cur_scope->__pyx_genexpr_arg_0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 339, __pyx_L1_error)
+    __pyx_t_2 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_cur_scope->__pyx_genexpr_arg_0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 341, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_3 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 339, __pyx_L1_error)
+    __pyx_t_3 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 341, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_3)) {
@@ -22838,7 +22831,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 339, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 341, __pyx_L1_error)
           #endif
           if (__pyx_t_2 >= __pyx_temp) break;
         }
@@ -22848,7 +22841,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 339, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 341, __pyx_L1_error)
           #endif
           if (__pyx_t_2 >= __pyx_temp) break;
         }
@@ -22859,13 +22852,13 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
         #endif
         ++__pyx_t_2;
       }
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 339, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 341, __pyx_L1_error)
     } else {
       __pyx_t_4 = __pyx_t_3(__pyx_t_1);
       if (unlikely(!__pyx_t_4)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 339, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 341, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -22877,7 +22870,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
     __Pyx_GIVEREF(__pyx_t_4);
     __pyx_t_4 = 0;
 
-    /* "fastavro/_write.pyx":338
+    /* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
@@ -22885,7 +22878,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
  *                 )
 */
     __pyx_t_5 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 338, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 340, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __pyx_t_7 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -22904,18 +22897,18 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
       __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_7, (2-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 338, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 340, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
     }
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 338, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 340, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_t_4, __pyx_t_6, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 338, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_t_4, __pyx_t_6, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 340, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     if (__pyx_t_8) {
 
 
-      /* "fastavro/_write.pyx":337
+      /* "fastavro/_write.pyx":339
  *                 isinstance(datum, datetime.datetime)
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(             # <<<<<<<<<<<<<<
@@ -22934,7 +22927,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
       __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_write.pyx":338
+      /* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
@@ -22943,7 +22936,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
 */
     }
 
-    /* "fastavro/_write.pyx":339
+    /* "fastavro/_write.pyx":341
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES
  *                     for other in schema             # <<<<<<<<<<<<<<
@@ -22954,7 +22947,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   /*else*/ {
 
-    /* "fastavro/_write.pyx":338
+    /* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
@@ -22997,7 +22990,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_2generator(__pyx_Corou
 }
 static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_CoroutineObject *__pyx_generator, CYTHON_UNUSED PyThreadState *__pyx_tstate, PyObject *__pyx_sent_value); /* proto */
 
-/* "fastavro/_write.pyx":377
+/* "fastavro/_write.pyx":379
  * 
  *                     candidate_fields = set(
  *                         f["name"] for f in candidate["fields"]             # <<<<<<<<<<<<<<
@@ -23017,7 +23010,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_11write_union_3genexpr(CYTHON_UNUSED
   if (unlikely(!__pyx_cur_scope)) {
     __pyx_cur_scope = ((struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_1_genexpr *)Py_None);
     __Pyx_INCREF(Py_None);
-    __PYX_ERR(0, 377, __pyx_L1_error)
+    __PYX_ERR(0, 379, __pyx_L1_error)
   } else {
     __Pyx_GOTREF((PyObject *)__pyx_cur_scope);
   }
@@ -23025,7 +23018,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_11write_union_3genexpr(CYTHON_UNUSED
   __Pyx_INCREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   __Pyx_GIVEREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   {
-    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_11write_union_5generator1, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_union_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 377, __pyx_L1_error)
+    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_11write_union_5generator1, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_union_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 379, __pyx_L1_error)
     __Pyx_DECREF(__pyx_cur_scope);
     __Pyx_RefNannyFinishContext();
     return (PyObject *) gen;
@@ -23061,18 +23054,18 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_Coro
     return NULL;
   }
   __pyx_L3_first_run:;
-  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 377, __pyx_L1_error)
-  __pyx_r = PySet_New(NULL); if (unlikely(!__pyx_r)) __PYX_ERR(0, 377, __pyx_L1_error)
+  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 379, __pyx_L1_error)
+  __pyx_r = PySet_New(NULL); if (unlikely(!__pyx_r)) __PYX_ERR(0, 379, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_r);
-  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 377, __pyx_L1_error) }
+  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 379, __pyx_L1_error) }
   if (likely(PyList_CheckExact(__pyx_cur_scope->__pyx_genexpr_arg_0)) || PyTuple_CheckExact(__pyx_cur_scope->__pyx_genexpr_arg_0)) {
     __pyx_t_1 = __pyx_cur_scope->__pyx_genexpr_arg_0; __Pyx_INCREF(__pyx_t_1);
     __pyx_t_2 = 0;
     __pyx_t_3 = NULL;
   } else {
-    __pyx_t_2 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_cur_scope->__pyx_genexpr_arg_0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 377, __pyx_L1_error)
+    __pyx_t_2 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_cur_scope->__pyx_genexpr_arg_0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 379, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_3 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 377, __pyx_L1_error)
+    __pyx_t_3 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 379, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_3)) {
@@ -23080,7 +23073,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_Coro
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 377, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 379, __pyx_L1_error)
           #endif
           if (__pyx_t_2 >= __pyx_temp) break;
         }
@@ -23090,7 +23083,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_Coro
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_1);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 377, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 379, __pyx_L1_error)
           #endif
           if (__pyx_t_2 >= __pyx_temp) break;
         }
@@ -23101,13 +23094,13 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_Coro
         #endif
         ++__pyx_t_2;
       }
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 377, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 379, __pyx_L1_error)
     } else {
       __pyx_t_4 = __pyx_t_3(__pyx_t_1);
       if (unlikely(!__pyx_t_4)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 377, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 379, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -23118,9 +23111,9 @@ static PyObject *__pyx_gb_8fastavro_6_write_11write_union_5generator1(__pyx_Coro
     __Pyx_XDECREF_SET(__pyx_cur_scope->__pyx_v_f, __pyx_t_4);
     __Pyx_GIVEREF(__pyx_t_4);
     __pyx_t_4 = 0;
-    __pyx_t_4 = __Pyx_PyObject_Dict_GetItem(__pyx_cur_scope->__pyx_v_f, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 377, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_Dict_GetItem(__pyx_cur_scope->__pyx_v_f, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 379, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    if (unlikely(PySet_Add(__pyx_r, __pyx_t_4))) __PYX_ERR(0, 377, __pyx_L1_error)
+    if (unlikely(PySet_Add(__pyx_r, __pyx_t_4))) __PYX_ERR(0, 379, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   }
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
@@ -23170,6 +23163,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
   PyObject *__pyx_v_field = NULL;
   PyObject *__pyx_v_msg = NULL;
   PyTypeObject *__pyx_v_pytype = NULL;
+  PyObject *__pyx_v_exact_record = NULL;
   PyObject *__pyx_v_conversion_error = NULL;
   PyObject *__pyx_v_candidate_type = NULL;
   PyObject *__pyx_v_is_valid = NULL;
@@ -23201,19 +23195,20 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
   PyObject *__pyx_t_16 = NULL;
   PyObject *__pyx_t_17 = NULL;
   PyObject *__pyx_t_18 = NULL;
-  int __pyx_t_19;
-  char const *__pyx_t_20;
-  PyObject *__pyx_t_21 = NULL;
-  PyObject *__pyx_t_22 = NULL;
+  Py_ssize_t __pyx_t_19;
+  Py_ssize_t __pyx_t_20;
+  int __pyx_t_21;
+  char const *__pyx_t_22;
   PyObject *__pyx_t_23 = NULL;
   PyObject *__pyx_t_24 = NULL;
   PyObject *__pyx_t_25 = NULL;
   PyObject *__pyx_t_26 = NULL;
-  Py_ssize_t __pyx_t_27;
+  PyObject *__pyx_t_27 = NULL;
   PyObject *__pyx_t_28 = NULL;
-  PyObject *__pyx_t_29[7];
-  PyObject *__pyx_t_30 = NULL;
-  struct __pyx_opt_args_8fastavro_6_write_write_data __pyx_t_31;
+  PyObject *__pyx_t_29 = NULL;
+  PyObject *__pyx_t_30[7];
+  PyObject *__pyx_t_31 = NULL;
+  struct __pyx_opt_args_8fastavro_6_write_write_data __pyx_t_32;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
@@ -23726,22 +23721,32 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *             isinstance(datum, numbers.Integral) and not isinstance(datum, bool)
  *         )
  *         most_fields = -1             # <<<<<<<<<<<<<<
- *         # first logical type conversion error, reported if no branch matches
- *         conversion_error = None
+ *         # whether the chosen record declares exactly the keys of the datum
+ *         exact_record = False
 */
     __pyx_v_most_fields = -1;
 
     /* "fastavro/_write.pyx":291
  *         most_fields = -1
+ *         # whether the chosen record declares exactly the keys of the datum
+ *         exact_record = False             # <<<<<<<<<<<<<<
+ *         # first logical type conversion error, reported if no branch matches
+ *         conversion_error = None
+*/
+    __Pyx_INCREF(Py_False);
+    __pyx_v_exact_record = Py_False;
+
+    /* "fastavro/_write.pyx":293
+ *         exact_record = False
  *         # first logical type conversion error, reported if no branch matches
  *         conversion_error = None             # <<<<<<<<<<<<<<
  * 
  *         # All of Python's floating point values are doubles, so to
 */
     __Pyx_INCREF(Py_None);
-    __pyx_v_conversion_error = ((PyObject*)Py_None);
+    __pyx_v_conversion_error = Py_None;
 
-    /* "fastavro/_write.pyx":300
+    /* "fastavro/_write.pyx":302
  *         # 'int'/'long' branch over lossy 'float'/'double' numeric promotion,
  *         # falling back to 'double' (or 'float') only if no integer branch fits.
  *         matched_float = False             # <<<<<<<<<<<<<<
@@ -23750,7 +23755,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
     __pyx_v_matched_float = 0;
 
-    /* "fastavro/_write.pyx":301
+    /* "fastavro/_write.pyx":303
  *         # falling back to 'double' (or 'float') only if no integer branch fits.
  *         matched_float = False
  *         matched_double = False             # <<<<<<<<<<<<<<
@@ -23759,7 +23764,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
     __pyx_v_matched_double = 0;
 
-    /* "fastavro/_write.pyx":302
+    /* "fastavro/_write.pyx":304
  *         matched_float = False
  *         matched_double = False
  *         for index, candidate in enumerate(schema):             # <<<<<<<<<<<<<<
@@ -23773,9 +23778,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       __pyx_t_9 = 0;
       __pyx_t_10 = NULL;
     } else {
-      __pyx_t_9 = -1; __pyx_t_11 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 302, __pyx_L1_error)
+      __pyx_t_9 = -1; __pyx_t_11 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 304, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_11);
-      __pyx_t_10 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_11); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 302, __pyx_L1_error)
+      __pyx_t_10 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_11); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 304, __pyx_L1_error)
     }
     for (;;) {
       if (likely(!__pyx_t_10)) {
@@ -23783,7 +23788,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           {
             Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_11);
             #if !CYTHON_ASSUME_SAFE_SIZE
-            if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 302, __pyx_L1_error)
+            if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
             #endif
             if (__pyx_t_9 >= __pyx_temp) break;
           }
@@ -23793,7 +23798,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           {
             Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_11);
             #if !CYTHON_ASSUME_SAFE_SIZE
-            if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 302, __pyx_L1_error)
+            if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
             #endif
             if (__pyx_t_9 >= __pyx_temp) break;
           }
@@ -23804,13 +23809,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           #endif
           ++__pyx_t_9;
         }
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 302, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 304, __pyx_L1_error)
       } else {
         __pyx_t_6 = __pyx_t_10(__pyx_t_11);
         if (unlikely(!__pyx_t_6)) {
           PyObject* exc_type = PyErr_Occurred();
           if (exc_type) {
-            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 302, __pyx_L1_error)
+            if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 304, __pyx_L1_error)
             PyErr_Clear();
           }
           break;
@@ -23822,7 +23827,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       __pyx_v_index = __pyx_t_8;
       __pyx_t_8 = (__pyx_t_8 + 1);
 
-      /* "fastavro/_write.pyx":304
+      /* "fastavro/_write.pyx":306
  *         for index, candidate in enumerate(schema):
  * 
  *             if matched_float or matched_double:             # <<<<<<<<<<<<<<
@@ -23841,7 +23846,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":305
+        /* "fastavro/_write.pyx":307
  * 
  *             if matched_float or matched_double:
  *                 candidate_type = extract_record_type(candidate)             # <<<<<<<<<<<<<<
@@ -23849,7 +23854,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                     is_integral
 */
         __pyx_t_3 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 305, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 307, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
         __pyx_t_12 = 1;
         #if CYTHON_UNPACK_METHODS
@@ -23868,13 +23873,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 305, __pyx_L1_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 307, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_6);
         }
         __Pyx_XDECREF_SET(__pyx_v_candidate_type, __pyx_t_6);
         __pyx_t_6 = 0;
 
-        /* "fastavro/_write.pyx":307
+        /* "fastavro/_write.pyx":309
  *                 candidate_type = extract_record_type(candidate)
  *                 if (
  *                     is_integral             # <<<<<<<<<<<<<<
@@ -23888,7 +23893,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           goto __pyx_L23_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":308
+        /* "fastavro/_write.pyx":310
  *                 if (
  *                     is_integral
  *                     and candidate_type in ("int", "long")             # <<<<<<<<<<<<<<
@@ -23897,7 +23902,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
         __Pyx_INCREF(__pyx_v_candidate_type);
         __pyx_t_6 = __pyx_v_candidate_type;
-        __pyx_t_4 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
+        __pyx_t_4 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 310, __pyx_L1_error)
         if (!__pyx_t_4) {
 
         } else {
@@ -23906,7 +23911,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 
           goto __pyx_L26_bool_binop_done;
         }
-        __pyx_t_4 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
+        __pyx_t_4 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 310, __pyx_L1_error)
 
         __pyx_t_2 = __pyx_t_4;
 
@@ -23924,7 +23929,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           goto __pyx_L23_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":309
+        /* "fastavro/_write.pyx":311
  *                     is_integral
  *                     and candidate_type in ("int", "long")
  *                     and not extract_logical_type(candidate)             # <<<<<<<<<<<<<<
@@ -23932,7 +23937,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                     if _validate(
 */
         __pyx_t_5 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 309, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 311, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __pyx_t_12 = 1;
         #if CYTHON_UNPACK_METHODS
@@ -23951,10 +23956,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 309, __pyx_L1_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 311, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_6);
         }
-        __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_6); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 309, __pyx_L1_error)
+        __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_6); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 311, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __pyx_t_2 = (!__pyx_t_4);
 
@@ -23964,7 +23969,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 
         __pyx_L23_bool_binop_done:;
 
-        /* "fastavro/_write.pyx":306
+        /* "fastavro/_write.pyx":308
  *             if matched_float or matched_double:
  *                 candidate_type = extract_record_type(candidate)
  *                 if (             # <<<<<<<<<<<<<<
@@ -23974,7 +23979,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":311
+          /* "fastavro/_write.pyx":313
  *                     and not extract_logical_type(candidate)
  *                 ):
  *                     if _validate(             # <<<<<<<<<<<<<<
@@ -23982,10 +23987,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                         candidate,
 */
           __pyx_t_3 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 311, __pyx_L1_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 313, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_5);
 
-          /* "fastavro/_write.pyx":317
+          /* "fastavro/_write.pyx":319
  *                         field="",
  *                         raise_errors=False,
  *                         options=options,             # <<<<<<<<<<<<<<
@@ -23994,7 +23999,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           #if CYTHON_VECTORCALL
 
-          /* "fastavro/_write.pyx":311
+          /* "fastavro/_write.pyx":313
  *                     and not extract_logical_type(candidate)
  *                 ):
  *                     if _validate(             # <<<<<<<<<<<<<<
@@ -24018,13 +24023,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             PyObject *__pyx_callargs[7] = {__pyx_t_3, __pyx_v_datum, __pyx_v_candidate, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__5, Py_False, __pyx_v_options};
             #if CYTHON_VECTORCALL
             __pyx_t_15 = __pyx_mstate_global->__pyx_tuple[2];
-            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 311, __pyx_L1_error)
+            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 313, __pyx_L1_error)
             __Pyx_INCREF(__pyx_t_15);
             #else
             {
               PyObject *__pyx_temp[3] = {__pyx_mstate_global->__pyx_n_u_field, __pyx_mstate_global->__pyx_n_u_raise_errors, __pyx_mstate_global->__pyx_n_u_options};
               __pyx_t_15 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+4, 3);
-              if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 311, __pyx_L1_error)
+              if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 313, __pyx_L1_error)
               __Pyx_GOTREF(__pyx_t_15);
             }
             #endif
@@ -24034,15 +24039,15 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             #endif
             __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
             __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-            if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 311, __pyx_L1_error)
+            if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 313, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_6);
           }
-          __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_6); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 311, __pyx_L1_error)
+          __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_6); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 313, __pyx_L1_error)
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           if (__pyx_t_1) {
 
 
-            /* "fastavro/_write.pyx":319
+            /* "fastavro/_write.pyx":321
  *                         options=options,
  *                     ):
  *                         best_match_index = index             # <<<<<<<<<<<<<<
@@ -24051,7 +24056,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             __pyx_v_best_match_index = __pyx_v_index;
 
-            /* "fastavro/_write.pyx":320
+            /* "fastavro/_write.pyx":322
  *                     ):
  *                         best_match_index = index
  *                         break             # <<<<<<<<<<<<<<
@@ -24060,7 +24065,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             goto __pyx_L18_break;
 
-            /* "fastavro/_write.pyx":311
+            /* "fastavro/_write.pyx":313
  *                     and not extract_logical_type(candidate)
  *                 ):
  *                     if _validate(             # <<<<<<<<<<<<<<
@@ -24069,7 +24074,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           }
 
-          /* "fastavro/_write.pyx":306
+          /* "fastavro/_write.pyx":308
  *             if matched_float or matched_double:
  *                 candidate_type = extract_record_type(candidate)
  *                 if (             # <<<<<<<<<<<<<<
@@ -24079,7 +24084,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           goto __pyx_L22;
         }
 
-        /* "fastavro/_write.pyx":322
+        /* "fastavro/_write.pyx":324
  *                         break
  *                 elif (
  *                     matched_float             # <<<<<<<<<<<<<<
@@ -24093,7 +24098,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           goto __pyx_L29_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":323
+        /* "fastavro/_write.pyx":325
  *                 elif (
  *                     matched_float
  *                     and not matched_double             # <<<<<<<<<<<<<<
@@ -24111,20 +24116,20 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           goto __pyx_L29_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":324
+        /* "fastavro/_write.pyx":326
  *                     matched_float
  *                     and not matched_double
  *                     and candidate_type == "double"             # <<<<<<<<<<<<<<
  *                 ):
  *                     best_match_index = index
 */
-        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_candidate_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 324, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_candidate_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 326, __pyx_L1_error)
 
         __pyx_t_1 = __pyx_t_2;
 
         __pyx_L29_bool_binop_done:;
 
-        /* "fastavro/_write.pyx":321
+        /* "fastavro/_write.pyx":323
  *                         best_match_index = index
  *                         break
  *                 elif (             # <<<<<<<<<<<<<<
@@ -24134,7 +24139,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":326
+          /* "fastavro/_write.pyx":328
  *                     and candidate_type == "double"
  *                 ):
  *                     best_match_index = index             # <<<<<<<<<<<<<<
@@ -24143,7 +24148,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           __pyx_v_best_match_index = __pyx_v_index;
 
-          /* "fastavro/_write.pyx":327
+          /* "fastavro/_write.pyx":329
  *                 ):
  *                     best_match_index = index
  *                     matched_double = True             # <<<<<<<<<<<<<<
@@ -24152,7 +24157,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           __pyx_v_matched_double = 1;
 
-          /* "fastavro/_write.pyx":328
+          /* "fastavro/_write.pyx":330
  *                     best_match_index = index
  *                     matched_double = True
  *                     if not is_integral:             # <<<<<<<<<<<<<<
@@ -24164,7 +24169,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           if (__pyx_t_1) {
 
 
-            /* "fastavro/_write.pyx":329
+            /* "fastavro/_write.pyx":331
  *                     matched_double = True
  *                     if not is_integral:
  *                         break             # <<<<<<<<<<<<<<
@@ -24173,7 +24178,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             goto __pyx_L18_break;
 
-            /* "fastavro/_write.pyx":328
+            /* "fastavro/_write.pyx":330
  *                     best_match_index = index
  *                     matched_double = True
  *                     if not is_integral:             # <<<<<<<<<<<<<<
@@ -24182,7 +24187,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           }
 
-          /* "fastavro/_write.pyx":321
+          /* "fastavro/_write.pyx":323
  *                         best_match_index = index
  *                         break
  *                 elif (             # <<<<<<<<<<<<<<
@@ -24192,7 +24197,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         }
         __pyx_L22:;
 
-        /* "fastavro/_write.pyx":330
+        /* "fastavro/_write.pyx":332
  *                     if not is_integral:
  *                         break
  *                 continue             # <<<<<<<<<<<<<<
@@ -24201,7 +24206,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
         goto __pyx_L17_continue;
 
-        /* "fastavro/_write.pyx":304
+        /* "fastavro/_write.pyx":306
  *         for index, candidate in enumerate(schema):
  * 
  *             if matched_float or matched_double:             # <<<<<<<<<<<<<<
@@ -24210,19 +24215,19 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       }
 
-      /* "fastavro/_write.pyx":335
+      /* "fastavro/_write.pyx":337
  *             # and drop the time of day. Leave it for the timestamp branch.
  *             if (
  *                 isinstance(datum, datetime.datetime)             # <<<<<<<<<<<<<<
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 335, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 337, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
-      __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 335, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_datetime); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 337, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      __pyx_t_2 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_5); if (unlikely(__pyx_t_2 == ((int)-1))) __PYX_ERR(0, 335, __pyx_L1_error)
+      __pyx_t_2 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_5); if (unlikely(__pyx_t_2 == ((int)-1))) __PYX_ERR(0, 337, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       if (__pyx_t_2) {
 
@@ -24233,7 +24238,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         goto __pyx_L34_bool_binop_done;
       }
 
-      /* "fastavro/_write.pyx":336
+      /* "fastavro/_write.pyx":338
  *             if (
  *                 isinstance(datum, datetime.datetime)
  *                 and extract_logical_type(candidate) == "int-date"             # <<<<<<<<<<<<<<
@@ -24241,7 +24246,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES
 */
       __pyx_t_6 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 336, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 338, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_15);
       __pyx_t_12 = 1;
       #if CYTHON_UNPACK_METHODS
@@ -24260,10 +24265,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         __pyx_t_5 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_15, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 336, __pyx_L1_error)
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 338, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
       }
-      __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_date, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 336, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_int_date, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 338, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       if (__pyx_t_2) {
 
@@ -24274,26 +24279,26 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         goto __pyx_L34_bool_binop_done;
       }
 
-      /* "fastavro/_write.pyx":338
+      /* "fastavro/_write.pyx":340
  *                 and extract_logical_type(candidate) == "int-date"
  *                 and any(
  *                     extract_logical_type(other) in DATETIME_LOGICAL_TYPES             # <<<<<<<<<<<<<<
  *                     for other in schema
  *                 )
 */
-      __pyx_t_5 = __pyx_pf_8fastavro_6_write_11write_union_genexpr(NULL, __pyx_v_schema); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 338, __pyx_L1_error)
+      __pyx_t_5 = __pyx_pf_8fastavro_6_write_11write_union_genexpr(NULL, __pyx_v_schema); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 340, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
-      __pyx_t_15 = __Pyx_Generator_GetInlinedResult(__pyx_t_5); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 338, __pyx_L1_error)
+      __pyx_t_15 = __Pyx_Generator_GetInlinedResult(__pyx_t_5); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 340, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_15);
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      __pyx_t_2 = __Pyx_PyObject_IsTrue(__pyx_t_15); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 338, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_IsTrue(__pyx_t_15); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 340, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
 
       __pyx_t_1 = __pyx_t_2;
 
       __pyx_L34_bool_binop_done:;
 
-      /* "fastavro/_write.pyx":334
+      /* "fastavro/_write.pyx":336
  *             # datetime is a subclass of date, so a "date" branch would accept it
  *             # and drop the time of day. Leave it for the timestamp branch.
  *             if (             # <<<<<<<<<<<<<<
@@ -24303,7 +24308,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":342
+        /* "fastavro/_write.pyx":344
  *                 )
  *             ):
  *                 continue             # <<<<<<<<<<<<<<
@@ -24312,7 +24317,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
         goto __pyx_L17_continue;
 
-        /* "fastavro/_write.pyx":334
+        /* "fastavro/_write.pyx":336
  *             # datetime is a subclass of date, so a "date" branch would accept it
  *             # and drop the time of day. Leave it for the timestamp branch.
  *             if (             # <<<<<<<<<<<<<<
@@ -24321,7 +24326,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       }
 
-      /* "fastavro/_write.pyx":347
+      /* "fastavro/_write.pyx":349
  *             # belongs to another branch (e.g. a plain string checked against
  *             # an int-date branch), which just means this branch does not match.
  *             try:             # <<<<<<<<<<<<<<
@@ -24337,7 +24342,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         __Pyx_XGOTREF(__pyx_t_18);
         /*try:*/ {
 
-          /* "fastavro/_write.pyx":348
+          /* "fastavro/_write.pyx":350
  *             # an int-date branch), which just means this branch does not match.
  *             try:
  *                 is_valid = _validate(             # <<<<<<<<<<<<<<
@@ -24345,10 +24350,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                     candidate,
 */
           __pyx_t_5 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 348, __pyx_L37_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 350, __pyx_L37_error)
           __Pyx_GOTREF(__pyx_t_6);
 
-          /* "fastavro/_write.pyx":354
+          /* "fastavro/_write.pyx":356
  *                     field="",
  *                     raise_errors=False,
  *                     options=options,             # <<<<<<<<<<<<<<
@@ -24357,7 +24362,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           #if CYTHON_VECTORCALL
 
-          /* "fastavro/_write.pyx":348
+          /* "fastavro/_write.pyx":350
  *             # an int-date branch), which just means this branch does not match.
  *             try:
  *                 is_valid = _validate(             # <<<<<<<<<<<<<<
@@ -24381,13 +24386,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             PyObject *__pyx_callargs[7] = {__pyx_t_5, __pyx_v_datum, __pyx_v_candidate, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__5, Py_False, __pyx_v_options};
             #if CYTHON_VECTORCALL
             __pyx_t_3 = __pyx_mstate_global->__pyx_tuple[2];
-            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 348, __pyx_L37_error)
+            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 350, __pyx_L37_error)
             __Pyx_INCREF(__pyx_t_3);
             #else
             {
               PyObject *__pyx_temp[3] = {__pyx_mstate_global->__pyx_n_u_field, __pyx_mstate_global->__pyx_n_u_raise_errors, __pyx_mstate_global->__pyx_n_u_options};
               __pyx_t_3 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+4, 3);
-              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 348, __pyx_L37_error)
+              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 350, __pyx_L37_error)
               __Pyx_GOTREF(__pyx_t_3);
             }
             #endif
@@ -24397,13 +24402,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             #endif
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
             __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 348, __pyx_L37_error)
+            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 350, __pyx_L37_error)
             __Pyx_GOTREF(__pyx_t_15);
           }
           __Pyx_XDECREF_SET(__pyx_v_is_valid, __pyx_t_15);
           __pyx_t_15 = 0;
 
-          /* "fastavro/_write.pyx":347
+          /* "fastavro/_write.pyx":349
  *             # belongs to another branch (e.g. a plain string checked against
  *             # an int-date branch), which just means this branch does not match.
  *             try:             # <<<<<<<<<<<<<<
@@ -24421,7 +24426,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-        /* "fastavro/_write.pyx":356
+        /* "fastavro/_write.pyx":358
  *                     options=options,
  *                 )
  *             except ValueError as e:             # <<<<<<<<<<<<<<
@@ -24431,7 +24436,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         __pyx_t_14 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ValueError))));
         if (__pyx_t_14) {
           __Pyx_AddTraceback("fastavro._write.write_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
-          if (__Pyx_GetException(&__pyx_t_15, &__pyx_t_6, &__pyx_t_3) < 0) __PYX_ERR(0, 356, __pyx_L39_except_error)
+          if (__Pyx_GetException(&__pyx_t_15, &__pyx_t_6, &__pyx_t_3) < 0) __PYX_ERR(0, 358, __pyx_L39_except_error)
           __Pyx_XGOTREF(__pyx_t_15);
           __Pyx_XGOTREF(__pyx_t_6);
           __Pyx_XGOTREF(__pyx_t_3);
@@ -24439,31 +24444,28 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __pyx_v_e = ((PyObject*)__pyx_t_6);
           /*try:*/ {
 
-            /* "fastavro/_write.pyx":357
+            /* "fastavro/_write.pyx":359
  *                 )
  *             except ValueError as e:
  *                 if conversion_error is None:             # <<<<<<<<<<<<<<
  *                     conversion_error = e
  *                 is_valid = False
 */
-            __pyx_t_1 = (__pyx_v_conversion_error == ((PyObject*)Py_None));
+            __pyx_t_1 = (__pyx_v_conversion_error == Py_None);
             if (__pyx_t_1) {
 
 
-              /* "fastavro/_write.pyx":358
+              /* "fastavro/_write.pyx":360
  *             except ValueError as e:
  *                 if conversion_error is None:
  *                     conversion_error = e             # <<<<<<<<<<<<<<
  *                 is_valid = False
  * 
 */
-              __pyx_t_5 = __pyx_v_e;
-              __Pyx_INCREF(__pyx_t_5);
-              if (!(likely(__Pyx_PyExc_BaseException_Check(__pyx_t_5))||((__pyx_t_5) == Py_None) || __Pyx_RaiseUnexpectedTypeError("BaseException", __pyx_t_5))) __PYX_ERR(0, 358, __pyx_L50_error)
-              __Pyx_DECREF_SET(__pyx_v_conversion_error, ((PyObject*)__pyx_t_5));
-              __pyx_t_5 = 0;
+              __Pyx_INCREF(__pyx_v_e);
+              __Pyx_DECREF_SET(__pyx_v_conversion_error, __pyx_v_e);
 
-              /* "fastavro/_write.pyx":357
+              /* "fastavro/_write.pyx":359
  *                 )
  *             except ValueError as e:
  *                 if conversion_error is None:             # <<<<<<<<<<<<<<
@@ -24472,7 +24474,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             }
 
-            /* "fastavro/_write.pyx":359
+            /* "fastavro/_write.pyx":361
  *                 if conversion_error is None:
  *                     conversion_error = e
  *                 is_valid = False             # <<<<<<<<<<<<<<
@@ -24483,7 +24485,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             __Pyx_XDECREF_SET(__pyx_v_is_valid, Py_False);
           }
 
-          /* "fastavro/_write.pyx":356
+          /* "fastavro/_write.pyx":358
  *                     options=options,
  *                 )
  *             except ValueError as e:             # <<<<<<<<<<<<<<
@@ -24495,36 +24497,6 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
               __Pyx_DECREF(__pyx_v_e); __pyx_v_e = 0;
               goto __pyx_L51;
             }
-            __pyx_L50_error:;
-            /*exception exit:*/{
-              __Pyx_PyThreadState_declare
-              __Pyx_PyThreadState_assign
-              __pyx_t_21 = 0; __pyx_t_22 = 0; __pyx_t_23 = 0; __pyx_t_24 = 0; __pyx_t_25 = 0; __pyx_t_26 = 0;
-              __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-               __Pyx_ExceptionSwap(&__pyx_t_24, &__pyx_t_25, &__pyx_t_26);
-              if ( unlikely(__Pyx_GetException(&__pyx_t_21, &__pyx_t_22, &__pyx_t_23) < 0)) __Pyx_ErrFetch(&__pyx_t_21, &__pyx_t_22, &__pyx_t_23);
-              __Pyx_XGOTREF(__pyx_t_21);
-              __Pyx_XGOTREF(__pyx_t_22);
-              __Pyx_XGOTREF(__pyx_t_23);
-              __Pyx_XGOTREF(__pyx_t_24);
-              __Pyx_XGOTREF(__pyx_t_25);
-              __Pyx_XGOTREF(__pyx_t_26);
-              __pyx_t_14 = __pyx_lineno; __pyx_t_19 = __pyx_clineno; __pyx_t_20 = __pyx_filename;
-              {
-                __Pyx_DECREF(__pyx_v_e); __pyx_v_e = 0;
-              }
-              __Pyx_XGIVEREF(__pyx_t_24);
-              __Pyx_XGIVEREF(__pyx_t_25);
-              __Pyx_XGIVEREF(__pyx_t_26);
-              __Pyx_ExceptionReset(__pyx_t_24, __pyx_t_25, __pyx_t_26);
-              __Pyx_XGIVEREF(__pyx_t_21);
-              __Pyx_XGIVEREF(__pyx_t_22);
-              __Pyx_XGIVEREF(__pyx_t_23);
-              __Pyx_ErrRestore(__pyx_t_21, __pyx_t_22, __pyx_t_23);
-              __pyx_t_21 = 0; __pyx_t_22 = 0; __pyx_t_23 = 0; __pyx_t_24 = 0; __pyx_t_25 = 0; __pyx_t_26 = 0;
-              __pyx_lineno = __pyx_t_14; __pyx_clineno = __pyx_t_19; __pyx_filename = __pyx_t_20;
-              goto __pyx_L39_except_error;
-            }
             __pyx_L51:;
           }
           __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
@@ -24534,7 +24506,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         }
         goto __pyx_L39_except_error;
 
-        /* "fastavro/_write.pyx":347
+        /* "fastavro/_write.pyx":349
  *             # belongs to another branch (e.g. a plain string checked against
  *             # an int-date branch), which just means this branch does not match.
  *             try:             # <<<<<<<<<<<<<<
@@ -24555,18 +24527,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         __pyx_L44_try_end:;
       }
 
-      /* "fastavro/_write.pyx":361
+      /* "fastavro/_write.pyx":363
  *                 is_valid = False
  * 
  *             if is_valid:             # <<<<<<<<<<<<<<
  *                 record_type = extract_record_type(candidate)
  * 
 */
-      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_is_valid); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 361, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_is_valid); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 363, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":362
+        /* "fastavro/_write.pyx":364
  * 
  *             if is_valid:
  *                 record_type = extract_record_type(candidate)             # <<<<<<<<<<<<<<
@@ -24574,7 +24546,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                 if record_type in named_schemas:
 */
         __pyx_t_6 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 362, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 364, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_15);
         __pyx_t_12 = 1;
         #if CYTHON_UNPACK_METHODS
@@ -24593,13 +24565,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_15, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 362, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 364, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_XDECREF_SET(__pyx_v_record_type, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":364
+        /* "fastavro/_write.pyx":366
  *                 record_type = extract_record_type(candidate)
  * 
  *                 if record_type in named_schemas:             # <<<<<<<<<<<<<<
@@ -24608,13 +24580,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
         if (unlikely(__pyx_v_named_schemas == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-          __PYX_ERR(0, 364, __pyx_L1_error)
+          __PYX_ERR(0, 366, __pyx_L1_error)
         }
-        __pyx_t_1 = (__Pyx_PyDict_ContainsTF(__pyx_v_record_type, __pyx_v_named_schemas, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 364, __pyx_L1_error)
+        __pyx_t_1 = (__Pyx_PyDict_ContainsTF(__pyx_v_record_type, __pyx_v_named_schemas, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 366, __pyx_L1_error)
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":366
+          /* "fastavro/_write.pyx":368
  *                 if record_type in named_schemas:
  *                     # Convert named record types into their full schema so that we can check most_fields
  *                     candidate = named_schemas[record_type]             # <<<<<<<<<<<<<<
@@ -24623,14 +24595,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           if (unlikely(__pyx_v_named_schemas == Py_None)) {
             PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-            __PYX_ERR(0, 366, __pyx_L1_error)
+            __PYX_ERR(0, 368, __pyx_L1_error)
           }
-          __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 366, __pyx_L1_error)
+          __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 368, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
           __Pyx_DECREF_SET(__pyx_v_candidate, __pyx_t_3);
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":367
+          /* "fastavro/_write.pyx":369
  *                     # Convert named record types into their full schema so that we can check most_fields
  *                     candidate = named_schemas[record_type]
  *                     record_type = extract_record_type(candidate)             # <<<<<<<<<<<<<<
@@ -24638,7 +24610,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                 if record_type == "record":
 */
           __pyx_t_15 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 367, __pyx_L1_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 369, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_6);
           __pyx_t_12 = 1;
           #if CYTHON_UNPACK_METHODS
@@ -24657,13 +24629,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
             __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 367, __pyx_L1_error)
+            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 369, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_3);
           }
           __Pyx_DECREF_SET(__pyx_v_record_type, __pyx_t_3);
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":364
+          /* "fastavro/_write.pyx":366
  *                 record_type = extract_record_type(candidate)
  * 
  *                 if record_type in named_schemas:             # <<<<<<<<<<<<<<
@@ -24672,18 +24644,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
         }
 
-        /* "fastavro/_write.pyx":369
+        /* "fastavro/_write.pyx":371
  *                     record_type = extract_record_type(candidate)
  * 
  *                 if record_type == "record":             # <<<<<<<<<<<<<<
  *                     logical_type = extract_logical_type(candidate)
  *                     if logical_type:
 */
-        __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 369, __pyx_L1_error)
+        __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 371, __pyx_L1_error)
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":370
+          /* "fastavro/_write.pyx":372
  * 
  *                 if record_type == "record":
  *                     logical_type = extract_logical_type(candidate)             # <<<<<<<<<<<<<<
@@ -24691,7 +24663,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                         prepare = LOGICAL_WRITERS.get(logical_type)
 */
           __pyx_t_6 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 370, __pyx_L1_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 372, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_15);
           __pyx_t_12 = 1;
           #if CYTHON_UNPACK_METHODS
@@ -24710,24 +24682,24 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_15, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
             __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 370, __pyx_L1_error)
+            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 372, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_3);
           }
           __Pyx_XDECREF_SET(__pyx_v_logical_type, __pyx_t_3);
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":371
+          /* "fastavro/_write.pyx":373
  *                 if record_type == "record":
  *                     logical_type = extract_logical_type(candidate)
  *                     if logical_type:             # <<<<<<<<<<<<<<
  *                         prepare = LOGICAL_WRITERS.get(logical_type)
  *                         if prepare:
 */
-          __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_logical_type); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 371, __pyx_L1_error)
+          __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_logical_type); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 373, __pyx_L1_error)
           if (__pyx_t_1) {
 
 
-            /* "fastavro/_write.pyx":372
+            /* "fastavro/_write.pyx":374
  *                     logical_type = extract_logical_type(candidate)
  *                     if logical_type:
  *                         prepare = LOGICAL_WRITERS.get(logical_type)             # <<<<<<<<<<<<<<
@@ -24735,9 +24707,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                             datum = prepare(datum, candidate)
 */
             __pyx_t_15 = NULL;
-            __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 372, __pyx_L1_error)
+            __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 374, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_6);
-            __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 372, __pyx_L1_error)
+            __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 374, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_5);
             __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
             __pyx_t_12 = 1;
@@ -24757,24 +24729,24 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
               __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
               __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
               __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 372, __pyx_L1_error)
+              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 374, __pyx_L1_error)
               __Pyx_GOTREF(__pyx_t_3);
             }
             __Pyx_XDECREF_SET(__pyx_v_prepare, __pyx_t_3);
             __pyx_t_3 = 0;
 
-            /* "fastavro/_write.pyx":373
+            /* "fastavro/_write.pyx":375
  *                     if logical_type:
  *                         prepare = LOGICAL_WRITERS.get(logical_type)
  *                         if prepare:             # <<<<<<<<<<<<<<
  *                             datum = prepare(datum, candidate)
  * 
 */
-            __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 373, __pyx_L1_error)
+            __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 375, __pyx_L1_error)
             if (__pyx_t_1) {
 
 
-              /* "fastavro/_write.pyx":374
+              /* "fastavro/_write.pyx":376
  *                         prepare = LOGICAL_WRITERS.get(logical_type)
  *                         if prepare:
  *                             datum = prepare(datum, candidate)             # <<<<<<<<<<<<<<
@@ -24801,13 +24773,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
                 __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_15, __pyx_callargs+__pyx_t_12, (3-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
                 __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
                 __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-                if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 374, __pyx_L1_error)
+                if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 376, __pyx_L1_error)
                 __Pyx_GOTREF(__pyx_t_3);
               }
               __Pyx_DECREF_SET(__pyx_v_datum, __pyx_t_3);
               __pyx_t_3 = 0;
 
-              /* "fastavro/_write.pyx":373
+              /* "fastavro/_write.pyx":375
  *                     if logical_type:
  *                         prepare = LOGICAL_WRITERS.get(logical_type)
  *                         if prepare:             # <<<<<<<<<<<<<<
@@ -24816,7 +24788,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             }
 
-            /* "fastavro/_write.pyx":371
+            /* "fastavro/_write.pyx":373
  *                 if record_type == "record":
  *                     logical_type = extract_logical_type(candidate)
  *                     if logical_type:             # <<<<<<<<<<<<<<
@@ -24825,59 +24797,59 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           }
 
-          /* "fastavro/_write.pyx":377
+          /* "fastavro/_write.pyx":379
  * 
  *                     candidate_fields = set(
  *                         f["name"] for f in candidate["fields"]             # <<<<<<<<<<<<<<
  *                     )
  *                     datum_fields = set(datum)
 */
-          __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_candidate, __pyx_mstate_global->__pyx_n_u_fields); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 377, __pyx_L1_error)
+          __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_candidate, __pyx_mstate_global->__pyx_n_u_fields); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 379, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
-          __pyx_t_15 = __pyx_pf_8fastavro_6_write_11write_union_3genexpr(NULL, __pyx_t_3); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 377, __pyx_L1_error)
+          __pyx_t_15 = __pyx_pf_8fastavro_6_write_11write_union_3genexpr(NULL, __pyx_t_3); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 379, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_15);
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":376
+          /* "fastavro/_write.pyx":378
  *                             datum = prepare(datum, candidate)
  * 
  *                     candidate_fields = set(             # <<<<<<<<<<<<<<
  *                         f["name"] for f in candidate["fields"]
  *                     )
 */
-          __pyx_t_3 = __Pyx_Generator_GetInlinedResult(__pyx_t_15); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 376, __pyx_L1_error)
+          __pyx_t_3 = __Pyx_Generator_GetInlinedResult(__pyx_t_15); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 378, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
           __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
           __Pyx_XDECREF_SET(__pyx_v_candidate_fields, ((PyObject*)__pyx_t_3));
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":379
+          /* "fastavro/_write.pyx":381
  *                         f["name"] for f in candidate["fields"]
  *                     )
  *                     datum_fields = set(datum)             # <<<<<<<<<<<<<<
  *                     fields = len(candidate_fields.intersection(datum_fields))
  *                     if fields > most_fields:
 */
-          __pyx_t_3 = PySet_New(__pyx_v_datum); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 379, __pyx_L1_error)
+          __pyx_t_3 = PySet_New(__pyx_v_datum); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 381, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
           __Pyx_XDECREF_SET(__pyx_v_datum_fields, ((PyObject*)__pyx_t_3));
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":380
+          /* "fastavro/_write.pyx":382
  *                     )
  *                     datum_fields = set(datum)
  *                     fields = len(candidate_fields.intersection(datum_fields))             # <<<<<<<<<<<<<<
  *                     if fields > most_fields:
  *                         best_match_index = index
 */
-          __pyx_t_3 = __Pyx_CallUnboundCMethod1(&__pyx_mstate_global->__pyx_umethod_PySet_Type__intersection, __pyx_v_candidate_fields, __pyx_v_datum_fields); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 380, __pyx_L1_error)
+          __pyx_t_3 = __Pyx_CallUnboundCMethod1(&__pyx_mstate_global->__pyx_umethod_PySet_Type__intersection, __pyx_v_candidate_fields, __pyx_v_datum_fields); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 382, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
-          if (!(likely(PySet_CheckExact(__pyx_t_3)) || __Pyx_RaiseUnexpectedTypeError("set", __pyx_t_3))) __PYX_ERR(0, 380, __pyx_L1_error)
-          __pyx_t_27 = __Pyx_PySet_GET_SIZE(__pyx_t_3); if (unlikely(__pyx_t_27 == ((Py_ssize_t)-1))) __PYX_ERR(0, 380, __pyx_L1_error)
+          if (!(likely(PySet_CheckExact(__pyx_t_3)) || __Pyx_RaiseUnexpectedTypeError("set", __pyx_t_3))) __PYX_ERR(0, 382, __pyx_L1_error)
+          __pyx_t_19 = __Pyx_PySet_GET_SIZE(__pyx_t_3); if (unlikely(__pyx_t_19 == ((Py_ssize_t)-1))) __PYX_ERR(0, 382, __pyx_L1_error)
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-          __pyx_v_fields = __pyx_t_27;
+          __pyx_v_fields = __pyx_t_19;
 
-          /* "fastavro/_write.pyx":381
+          /* "fastavro/_write.pyx":383
  *                     datum_fields = set(datum)
  *                     fields = len(candidate_fields.intersection(datum_fields))
  *                     if fields > most_fields:             # <<<<<<<<<<<<<<
@@ -24889,25 +24861,50 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           if (__pyx_t_1) {
 
 
-            /* "fastavro/_write.pyx":382
+            /* "fastavro/_write.pyx":384
  *                     fields = len(candidate_fields.intersection(datum_fields))
  *                     if fields > most_fields:
  *                         best_match_index = index             # <<<<<<<<<<<<<<
  *                         most_fields = fields
- *                 elif record_type == "float":
+ *                         exact_record = (
 */
             __pyx_v_best_match_index = __pyx_v_index;
 
-            /* "fastavro/_write.pyx":383
+            /* "fastavro/_write.pyx":385
  *                     if fields > most_fields:
  *                         best_match_index = index
  *                         most_fields = fields             # <<<<<<<<<<<<<<
- *                 elif record_type == "float":
- *                     best_match_index = index
+ *                         exact_record = (
+ *                             fields == len(datum_fields) == len(candidate_fields)
 */
             __pyx_v_most_fields = __pyx_v_fields;
 
-            /* "fastavro/_write.pyx":381
+            /* "fastavro/_write.pyx":387
+ *                         most_fields = fields
+ *                         exact_record = (
+ *                             fields == len(datum_fields) == len(candidate_fields)             # <<<<<<<<<<<<<<
+ *                         )
+ *                 elif record_type == "float":
+*/
+            __pyx_t_19 = __Pyx_PySet_GET_SIZE(__pyx_v_datum_fields); if (unlikely(__pyx_t_19 == ((Py_ssize_t)-1))) __PYX_ERR(0, 387, __pyx_L1_error)
+            __pyx_t_1 = (__pyx_v_fields == __pyx_t_19);
+            if (__pyx_t_1) {
+              if (unlikely(__pyx_v_candidate_fields == Py_None)) {
+                PyErr_SetString(PyExc_TypeError, "object of type \047NoneType\047 has no len()");
+                __PYX_ERR(0, 387, __pyx_L1_error)
+              }
+              __pyx_t_20 = __Pyx_PySet_GET_SIZE(__pyx_v_candidate_fields); if (unlikely(__pyx_t_20 == ((Py_ssize_t)-1))) __PYX_ERR(0, 387, __pyx_L1_error)
+              __pyx_t_1 = (__pyx_t_19 == __pyx_t_20);
+
+            }
+
+            __pyx_t_3 = __Pyx_PyBool_FromLong(__pyx_t_1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 387, __pyx_L1_error)
+            __Pyx_GOTREF(__pyx_t_3);
+
+            __Pyx_DECREF_SET(__pyx_v_exact_record, __pyx_t_3);
+            __pyx_t_3 = 0;
+
+            /* "fastavro/_write.pyx":383
  *                     datum_fields = set(datum)
  *                     fields = len(candidate_fields.intersection(datum_fields))
  *                     if fields > most_fields:             # <<<<<<<<<<<<<<
@@ -24916,29 +24913,29 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           }
 
-          /* "fastavro/_write.pyx":369
+          /* "fastavro/_write.pyx":371
  *                     record_type = extract_record_type(candidate)
  * 
  *                 if record_type == "record":             # <<<<<<<<<<<<<<
  *                     logical_type = extract_logical_type(candidate)
  *                     if logical_type:
 */
-          goto __pyx_L59;
+          goto __pyx_L55;
         }
 
-        /* "fastavro/_write.pyx":384
- *                         best_match_index = index
- *                         most_fields = fields
+        /* "fastavro/_write.pyx":389
+ *                             fields == len(datum_fields) == len(candidate_fields)
+ *                         )
  *                 elif record_type == "float":             # <<<<<<<<<<<<<<
  *                     best_match_index = index
  *                     # Continue in the loop in case a later 'double' (or exact
 */
-        __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 384, __pyx_L1_error)
+        __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 389, __pyx_L1_error)
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":385
- *                         most_fields = fields
+          /* "fastavro/_write.pyx":390
+ *                         )
  *                 elif record_type == "float":
  *                     best_match_index = index             # <<<<<<<<<<<<<<
  *                     # Continue in the loop in case a later 'double' (or exact
@@ -24946,7 +24943,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           __pyx_v_best_match_index = __pyx_v_index;
 
-          /* "fastavro/_write.pyx":388
+          /* "fastavro/_write.pyx":393
  *                     # Continue in the loop in case a later 'double' (or exact
  *                     # 'int'/'long' for integral values) avoids precision loss.
  *                     matched_float = True             # <<<<<<<<<<<<<<
@@ -24955,39 +24952,39 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           __pyx_v_matched_float = 1;
 
-          /* "fastavro/_write.pyx":384
- *                         best_match_index = index
- *                         most_fields = fields
+          /* "fastavro/_write.pyx":389
+ *                             fields == len(datum_fields) == len(candidate_fields)
+ *                         )
  *                 elif record_type == "float":             # <<<<<<<<<<<<<<
  *                     best_match_index = index
  *                     # Continue in the loop in case a later 'double' (or exact
 */
-          goto __pyx_L59;
+          goto __pyx_L55;
         }
 
-        /* "fastavro/_write.pyx":389
+        /* "fastavro/_write.pyx":394
  *                     # 'int'/'long' for integral values) avoids precision loss.
  *                     matched_float = True
  *                 elif record_type == "double" and is_integral:             # <<<<<<<<<<<<<<
  *                     best_match_index = index
  *                     # Continue in case a later in-range 'int'/'long' avoids
 */
-        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 389, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 394, __pyx_L1_error)
         if (__pyx_t_2) {
 
         } else {
 
           __pyx_t_1 = __pyx_t_2;
 
-          goto __pyx_L63_bool_binop_done;
+          goto __pyx_L59_bool_binop_done;
         }
 
         __pyx_t_1 = __pyx_v_is_integral;
-        __pyx_L63_bool_binop_done:;
+        __pyx_L59_bool_binop_done:;
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":390
+          /* "fastavro/_write.pyx":395
  *                     matched_float = True
  *                 elif record_type == "double" and is_integral:
  *                     best_match_index = index             # <<<<<<<<<<<<<<
@@ -24996,27 +24993,125 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           __pyx_v_best_match_index = __pyx_v_index;
 
-          /* "fastavro/_write.pyx":393
+          /* "fastavro/_write.pyx":398
  *                     # Continue in case a later in-range 'int'/'long' avoids
  *                     # float64 rounding of exact 64-bit integers.
  *                     matched_double = True             # <<<<<<<<<<<<<<
- *                 else:
- *                     best_match_index = index
+ *                 elif record_type == "array" and isinstance(datum, (bytes, bytearray)):
+ *                     # bytes are a sequence of ints too. Continue in case a later
 */
           __pyx_v_matched_double = 1;
 
-          /* "fastavro/_write.pyx":389
+          /* "fastavro/_write.pyx":394
  *                     # 'int'/'long' for integral values) avoids precision loss.
  *                     matched_float = True
  *                 elif record_type == "double" and is_integral:             # <<<<<<<<<<<<<<
  *                     best_match_index = index
  *                     # Continue in case a later in-range 'int'/'long' avoids
 */
-          goto __pyx_L59;
+          goto __pyx_L55;
         }
 
-        /* "fastavro/_write.pyx":395
+        /* "fastavro/_write.pyx":399
+ *                     # float64 rounding of exact 64-bit integers.
  *                     matched_double = True
+ *                 elif record_type == "array" and isinstance(datum, (bytes, bytearray)):             # <<<<<<<<<<<<<<
+ *                     # bytes are a sequence of ints too. Continue in case a later
+ *                     # 'bytes' or 'fixed' keeps them as they are.
+*/
+        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 399, __pyx_L1_error)
+        if (__pyx_t_2) {
+
+        } else {
+
+          __pyx_t_1 = __pyx_t_2;
+
+          goto __pyx_L61_bool_binop_done;
+        }
+        __pyx_t_4 = PyBytes_Check(__pyx_v_datum); 
+        if (!__pyx_t_4) {
+
+        } else {
+
+          __pyx_t_2 = __pyx_t_4;
+
+          goto __pyx_L63_bool_binop_done;
+        }
+        __pyx_t_4 = PyByteArray_Check(__pyx_v_datum); 
+
+        __pyx_t_2 = __pyx_t_4;
+
+        __pyx_L63_bool_binop_done:;
+
+        __pyx_t_1 = __pyx_t_2;
+
+        __pyx_L61_bool_binop_done:;
+        if (__pyx_t_1) {
+
+
+          /* "fastavro/_write.pyx":402
+ *                     # bytes are a sequence of ints too. Continue in case a later
+ *                     # 'bytes' or 'fixed' keeps them as they are.
+ *                     best_match_index = index             # <<<<<<<<<<<<<<
+ *                 elif record_type == "map" and exact_record:
+ *                     # A dict also validates as a map, which must not replace the record
+*/
+          __pyx_v_best_match_index = __pyx_v_index;
+
+          /* "fastavro/_write.pyx":399
+ *                     # float64 rounding of exact 64-bit integers.
+ *                     matched_double = True
+ *                 elif record_type == "array" and isinstance(datum, (bytes, bytearray)):             # <<<<<<<<<<<<<<
+ *                     # bytes are a sequence of ints too. Continue in case a later
+ *                     # 'bytes' or 'fixed' keeps them as they are.
+*/
+          goto __pyx_L55;
+        }
+
+        /* "fastavro/_write.pyx":403
+ *                     # 'bytes' or 'fixed' keeps them as they are.
+ *                     best_match_index = index
+ *                 elif record_type == "map" and exact_record:             # <<<<<<<<<<<<<<
+ *                     # A dict also validates as a map, which must not replace the record
+ *                     continue
+*/
+        __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 403, __pyx_L1_error)
+        if (__pyx_t_2) {
+
+        } else {
+
+          __pyx_t_1 = __pyx_t_2;
+
+          goto __pyx_L65_bool_binop_done;
+        }
+        __pyx_t_2 = __Pyx_PyObject_IsTrue(__pyx_v_exact_record); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 403, __pyx_L1_error)
+
+        __pyx_t_1 = __pyx_t_2;
+
+        __pyx_L65_bool_binop_done:;
+        if (__pyx_t_1) {
+
+
+          /* "fastavro/_write.pyx":405
+ *                 elif record_type == "map" and exact_record:
+ *                     # A dict also validates as a map, which must not replace the record
+ *                     continue             # <<<<<<<<<<<<<<
+ *                 else:
+ *                     best_match_index = index
+*/
+          goto __pyx_L17_continue;
+
+          /* "fastavro/_write.pyx":403
+ *                     # 'bytes' or 'fixed' keeps them as they are.
+ *                     best_match_index = index
+ *                 elif record_type == "map" and exact_record:             # <<<<<<<<<<<<<<
+ *                     # A dict also validates as a map, which must not replace the record
+ *                     continue
+*/
+        }
+
+        /* "fastavro/_write.pyx":407
+ *                     continue
  *                 else:
  *                     best_match_index = index             # <<<<<<<<<<<<<<
  *                     break
@@ -25025,7 +25120,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
         /*else*/ {
           __pyx_v_best_match_index = __pyx_v_index;
 
-          /* "fastavro/_write.pyx":396
+          /* "fastavro/_write.pyx":408
  *                 else:
  *                     best_match_index = index
  *                     break             # <<<<<<<<<<<<<<
@@ -25034,9 +25129,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
           goto __pyx_L18_break;
         }
-        __pyx_L59:;
+        __pyx_L55:;
 
-        /* "fastavro/_write.pyx":361
+        /* "fastavro/_write.pyx":363
  *                 is_valid = False
  * 
  *             if is_valid:             # <<<<<<<<<<<<<<
@@ -25045,7 +25140,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       }
 
-      /* "fastavro/_write.pyx":302
+      /* "fastavro/_write.pyx":304
  *         matched_float = False
  *         matched_double = False
  *         for index, candidate in enumerate(schema):             # <<<<<<<<<<<<<<
@@ -25055,13 +25150,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       __pyx_L17_continue:;
     }
     __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-    goto __pyx_L65_for_end;
+    goto __pyx_L67_for_end;
     __pyx_L18_break:;
     __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-    goto __pyx_L65_for_end;
-    __pyx_L65_for_end:;
+    goto __pyx_L67_for_end;
+    __pyx_L67_for_end:;
 
-    /* "fastavro/_write.pyx":398
+    /* "fastavro/_write.pyx":410
  *                     break
  * 
  *         if best_match_index == -1:             # <<<<<<<<<<<<<<
@@ -25073,18 +25168,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_write.pyx":399
+      /* "fastavro/_write.pyx":411
  * 
  *         if best_match_index == -1:
  *             if conversion_error is None:             # <<<<<<<<<<<<<<
  *                 try:
  *                     _validate(
 */
-      __pyx_t_1 = (__pyx_v_conversion_error == ((PyObject*)Py_None));
+      __pyx_t_1 = (__pyx_v_conversion_error == Py_None);
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":400
+        /* "fastavro/_write.pyx":412
  *         if best_match_index == -1:
  *             if conversion_error is None:
  *                 try:             # <<<<<<<<<<<<<<
@@ -25100,7 +25195,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __Pyx_XGOTREF(__pyx_t_16);
           /*try:*/ {
 
-            /* "fastavro/_write.pyx":401
+            /* "fastavro/_write.pyx":413
  *             if conversion_error is None:
  *                 try:
  *                     _validate(             # <<<<<<<<<<<<<<
@@ -25108,28 +25203,28 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
  *                         schema,
 */
             __pyx_t_3 = NULL;
-            __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 401, __pyx_L68_error)
+            __Pyx_GetModuleGlobalName(__pyx_t_15, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 413, __pyx_L70_error)
             __Pyx_GOTREF(__pyx_t_15);
 
-            /* "fastavro/_write.pyx":405
+            /* "fastavro/_write.pyx":417
  *                         schema,
  *                         named_schemas,
  *                         field=fname or "",             # <<<<<<<<<<<<<<
  *                         raise_errors=True,
  *                         options=options,
 */
-            __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 405, __pyx_L68_error)
+            __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 417, __pyx_L70_error)
             if (!__pyx_t_1) {
             } else {
               __Pyx_INCREF(__pyx_v_fname);
               __pyx_t_5 = __pyx_v_fname;
-              goto __pyx_L74_bool_binop_done;
+              goto __pyx_L76_bool_binop_done;
             }
             __Pyx_INCREF(__pyx_mstate_global->__pyx_kp_u__5);
             __pyx_t_5 = __pyx_mstate_global->__pyx_kp_u__5;
-            __pyx_L74_bool_binop_done:;
+            __pyx_L76_bool_binop_done:;
 
-            /* "fastavro/_write.pyx":407
+            /* "fastavro/_write.pyx":419
  *                         field=fname or "",
  *                         raise_errors=True,
  *                         options=options,             # <<<<<<<<<<<<<<
@@ -25138,7 +25233,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
             #if CYTHON_VECTORCALL
 
-            /* "fastavro/_write.pyx":401
+            /* "fastavro/_write.pyx":413
  *             if conversion_error is None:
  *                 try:
  *                     _validate(             # <<<<<<<<<<<<<<
@@ -25162,13 +25257,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
               PyObject *__pyx_callargs[7] = {__pyx_t_3, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_t_5, Py_True, __pyx_v_options};
               #if CYTHON_VECTORCALL
               __pyx_t_6 = __pyx_mstate_global->__pyx_tuple[2];
-              if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 401, __pyx_L68_error)
+              if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 413, __pyx_L70_error)
               __Pyx_INCREF(__pyx_t_6);
               #else
               {
                 PyObject *__pyx_temp[3] = {__pyx_mstate_global->__pyx_n_u_field, __pyx_mstate_global->__pyx_n_u_raise_errors, __pyx_mstate_global->__pyx_n_u_options};
                 __pyx_t_6 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+4, 3);
-                if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 401, __pyx_L68_error)
+                if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 413, __pyx_L70_error)
                 __Pyx_GOTREF(__pyx_t_6);
               }
               #endif
@@ -25179,12 +25274,12 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
               __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
               __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
               __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-              if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 401, __pyx_L68_error)
+              if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 413, __pyx_L70_error)
               __Pyx_GOTREF(__pyx_t_11);
             }
             __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
 
-            /* "fastavro/_write.pyx":400
+            /* "fastavro/_write.pyx":412
  *         if best_match_index == -1:
  *             if conversion_error is None:
  *                 try:             # <<<<<<<<<<<<<<
@@ -25195,31 +25290,31 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
           __Pyx_XDECREF(__pyx_t_18); __pyx_t_18 = 0;
           __Pyx_XDECREF(__pyx_t_17); __pyx_t_17 = 0;
           __Pyx_XDECREF(__pyx_t_16); __pyx_t_16 = 0;
-          goto __pyx_L73_try_end;
-          __pyx_L68_error:;
+          goto __pyx_L75_try_end;
+          __pyx_L70_error:;
           __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
           __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-          /* "fastavro/_write.pyx":409
+          /* "fastavro/_write.pyx":421
  *                         options=options,
  *                     )
  *                 except (ValidationError, ValueError) as e:             # <<<<<<<<<<<<<<
- *                     conversion_error = e
- *             field = f"on field {fname}" if fname else ""
+ *                     # Keep a logical type conversion failure (kept as the
+ *                     # ValidationError's cause) as the direct cause.
 */
           __Pyx_ErrFetch(&__pyx_t_11, &__pyx_t_15, &__pyx_t_6);
-          __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 409, __pyx_L70_except_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 421, __pyx_L72_except_error)
           __Pyx_GOTREF(__pyx_t_5);
-          __pyx_t_19 = __Pyx_PyErr_GivenExceptionMatches2(__pyx_t_11, __pyx_t_5, ((PyObject *)(((PyTypeObject*)PyExc_ValueError))));
+          __pyx_t_14 = __Pyx_PyErr_GivenExceptionMatches2(__pyx_t_11, __pyx_t_5, ((PyObject *)(((PyTypeObject*)PyExc_ValueError))));
           __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_ErrRestore(__pyx_t_11, __pyx_t_15, __pyx_t_6);
           __pyx_t_11 = 0; __pyx_t_15 = 0; __pyx_t_6 = 0;
-          if (__pyx_t_19) {
+          if (__pyx_t_14) {
             __Pyx_AddTraceback("fastavro._write.write_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
-            if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_15, &__pyx_t_11) < 0) __PYX_ERR(0, 409, __pyx_L70_except_error)
+            if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_15, &__pyx_t_11) < 0) __PYX_ERR(0, 421, __pyx_L72_except_error)
             __Pyx_XGOTREF(__pyx_t_6);
             __Pyx_XGOTREF(__pyx_t_15);
             __Pyx_XGOTREF(__pyx_t_11);
@@ -25227,60 +25322,162 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
             __pyx_v_e = __pyx_t_15;
             /*try:*/ {
 
-              /* "fastavro/_write.pyx":410
- *                     )
- *                 except (ValidationError, ValueError) as e:
- *                     conversion_error = e             # <<<<<<<<<<<<<<
+              /* "fastavro/_write.pyx":424
+ *                     # Keep a logical type conversion failure (kept as the
+ *                     # ValidationError's cause) as the direct cause.
+ *                     if isinstance(e, ValidationError) and isinstance(             # <<<<<<<<<<<<<<
+ *                         e.__cause__, ValueError
+ *                     ):
+*/
+              __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_ValidationError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 424, __pyx_L83_error)
+              __Pyx_GOTREF(__pyx_t_5);
+              __pyx_t_2 = PyObject_IsInstance(__pyx_v_e, __pyx_t_5); if (unlikely(__pyx_t_2 == ((int)-1))) __PYX_ERR(0, 424, __pyx_L83_error)
+              __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+              if (__pyx_t_2) {
+
+              } else {
+
+                __pyx_t_1 = __pyx_t_2;
+
+                goto __pyx_L86_bool_binop_done;
+              }
+
+              /* "fastavro/_write.pyx":425
+ *                     # ValidationError's cause) as the direct cause.
+ *                     if isinstance(e, ValidationError) and isinstance(
+ *                         e.__cause__, ValueError             # <<<<<<<<<<<<<<
+ *                     ):
+ *                         conversion_error = e.__cause__
+*/
+              __pyx_t_5 = __Pyx_PyBaseException_get_cause(__pyx_v_e); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 425, __pyx_L83_error)
+              __Pyx_GOTREF(__pyx_t_5);
+              __pyx_t_2 = __Pyx_PyExc_ValueError_Check(__pyx_t_5); 
+              __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+
+              __pyx_t_1 = __pyx_t_2;
+
+              __pyx_L86_bool_binop_done:;
+
+              /* "fastavro/_write.pyx":424
+ *                     # Keep a logical type conversion failure (kept as the
+ *                     # ValidationError's cause) as the direct cause.
+ *                     if isinstance(e, ValidationError) and isinstance(             # <<<<<<<<<<<<<<
+ *                         e.__cause__, ValueError
+ *                     ):
+*/
+              if (__pyx_t_1) {
+
+
+                /* "fastavro/_write.pyx":427
+ *                         e.__cause__, ValueError
+ *                     ):
+ *                         conversion_error = e.__cause__             # <<<<<<<<<<<<<<
+ *                     else:
+ *                         conversion_error = e
+*/
+                __pyx_t_5 = __Pyx_PyBaseException_get_cause(__pyx_v_e); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 427, __pyx_L83_error)
+                __Pyx_GOTREF(__pyx_t_5);
+                __Pyx_DECREF_SET(__pyx_v_conversion_error, __pyx_t_5);
+                __pyx_t_5 = 0;
+
+                /* "fastavro/_write.pyx":424
+ *                     # Keep a logical type conversion failure (kept as the
+ *                     # ValidationError's cause) as the direct cause.
+ *                     if isinstance(e, ValidationError) and isinstance(             # <<<<<<<<<<<<<<
+ *                         e.__cause__, ValueError
+ *                     ):
+*/
+                goto __pyx_L85;
+              }
+
+              /* "fastavro/_write.pyx":429
+ *                         conversion_error = e.__cause__
+ *                     else:
+ *                         conversion_error = e             # <<<<<<<<<<<<<<
  *             field = f"on field {fname}" if fname else ""
  *             raise ValueError(
 */
-              __Pyx_INCREF(__pyx_v_e);
-              __Pyx_DECREF_SET(__pyx_v_conversion_error, __pyx_v_e);
+              /*else*/ {
+                __Pyx_INCREF(__pyx_v_e);
+                __Pyx_DECREF_SET(__pyx_v_conversion_error, __pyx_v_e);
+              }
+              __pyx_L85:;
             }
 
-            /* "fastavro/_write.pyx":409
+            /* "fastavro/_write.pyx":421
  *                         options=options,
  *                     )
  *                 except (ValidationError, ValueError) as e:             # <<<<<<<<<<<<<<
- *                     conversion_error = e
- *             field = f"on field {fname}" if fname else ""
+ *                     # Keep a logical type conversion failure (kept as the
+ *                     # ValidationError's cause) as the direct cause.
 */
             /*finally:*/ {
               /*normal exit:*/{
                 __Pyx_DECREF(__pyx_v_e); __pyx_v_e = 0;
-                goto __pyx_L82;
+                goto __pyx_L84;
               }
-              __pyx_L82:;
+              __pyx_L83_error:;
+              /*exception exit:*/{
+                __Pyx_PyThreadState_declare
+                __Pyx_PyThreadState_assign
+                __pyx_t_23 = 0; __pyx_t_24 = 0; __pyx_t_25 = 0; __pyx_t_26 = 0; __pyx_t_27 = 0; __pyx_t_28 = 0;
+                __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
+                __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
+                 __Pyx_ExceptionSwap(&__pyx_t_26, &__pyx_t_27, &__pyx_t_28);
+                if ( unlikely(__Pyx_GetException(&__pyx_t_23, &__pyx_t_24, &__pyx_t_25) < 0)) __Pyx_ErrFetch(&__pyx_t_23, &__pyx_t_24, &__pyx_t_25);
+                __Pyx_XGOTREF(__pyx_t_23);
+                __Pyx_XGOTREF(__pyx_t_24);
+                __Pyx_XGOTREF(__pyx_t_25);
+                __Pyx_XGOTREF(__pyx_t_26);
+                __Pyx_XGOTREF(__pyx_t_27);
+                __Pyx_XGOTREF(__pyx_t_28);
+                __pyx_t_14 = __pyx_lineno; __pyx_t_21 = __pyx_clineno; __pyx_t_22 = __pyx_filename;
+                {
+                  __Pyx_DECREF(__pyx_v_e); __pyx_v_e = 0;
+                }
+                __Pyx_XGIVEREF(__pyx_t_26);
+                __Pyx_XGIVEREF(__pyx_t_27);
+                __Pyx_XGIVEREF(__pyx_t_28);
+                __Pyx_ExceptionReset(__pyx_t_26, __pyx_t_27, __pyx_t_28);
+                __Pyx_XGIVEREF(__pyx_t_23);
+                __Pyx_XGIVEREF(__pyx_t_24);
+                __Pyx_XGIVEREF(__pyx_t_25);
+                __Pyx_ErrRestore(__pyx_t_23, __pyx_t_24, __pyx_t_25);
+                __pyx_t_23 = 0; __pyx_t_24 = 0; __pyx_t_25 = 0; __pyx_t_26 = 0; __pyx_t_27 = 0; __pyx_t_28 = 0;
+                __pyx_lineno = __pyx_t_14; __pyx_clineno = __pyx_t_21; __pyx_filename = __pyx_t_22;
+                goto __pyx_L72_except_error;
+              }
+              __pyx_L84:;
             }
             __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
             __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
             __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
-            goto __pyx_L69_exception_handled;
+            goto __pyx_L71_exception_handled;
           }
-          goto __pyx_L70_except_error;
+          goto __pyx_L72_except_error;
 
-          /* "fastavro/_write.pyx":400
+          /* "fastavro/_write.pyx":412
  *         if best_match_index == -1:
  *             if conversion_error is None:
  *                 try:             # <<<<<<<<<<<<<<
  *                     _validate(
  *                         datum,
 */
-          __pyx_L70_except_error:;
+          __pyx_L72_except_error:;
           __Pyx_XGIVEREF(__pyx_t_18);
           __Pyx_XGIVEREF(__pyx_t_17);
           __Pyx_XGIVEREF(__pyx_t_16);
           __Pyx_ExceptionReset(__pyx_t_18, __pyx_t_17, __pyx_t_16);
           goto __pyx_L1_error;
-          __pyx_L69_exception_handled:;
+          __pyx_L71_exception_handled:;
           __Pyx_XGIVEREF(__pyx_t_18);
           __Pyx_XGIVEREF(__pyx_t_17);
           __Pyx_XGIVEREF(__pyx_t_16);
           __Pyx_ExceptionReset(__pyx_t_18, __pyx_t_17, __pyx_t_16);
-          __pyx_L73_try_end:;
+          __pyx_L75_try_end:;
         }
 
-        /* "fastavro/_write.pyx":399
+        /* "fastavro/_write.pyx":411
  * 
  *         if best_match_index == -1:
  *             if conversion_error is None:             # <<<<<<<<<<<<<<
@@ -25289,18 +25486,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       }
 
-      /* "fastavro/_write.pyx":411
- *                 except (ValidationError, ValueError) as e:
- *                     conversion_error = e
+      /* "fastavro/_write.pyx":430
+ *                     else:
+ *                         conversion_error = e
  *             field = f"on field {fname}" if fname else ""             # <<<<<<<<<<<<<<
  *             raise ValueError(
  *                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
 */
-      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 411, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 430, __pyx_L1_error)
       if (__pyx_t_1) {
-        __pyx_t_15 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 411, __pyx_L1_error)
+        __pyx_t_15 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 430, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_15);
-        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_on_field, __pyx_t_15); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 411, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_on_field, __pyx_t_15); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 430, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
         __pyx_t_11 = __pyx_t_6;
@@ -25313,8 +25510,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
       __pyx_v_field = ((PyObject*)__pyx_t_11);
       __pyx_t_11 = 0;
 
-      /* "fastavro/_write.pyx":412
- *                     conversion_error = e
+      /* "fastavro/_write.pyx":431
+ *                         conversion_error = e
  *             field = f"on field {fname}" if fname else ""
  *             raise ValueError(             # <<<<<<<<<<<<<<
  *                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
@@ -25322,63 +25519,63 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       __pyx_t_6 = NULL;
 
-      /* "fastavro/_write.pyx":413
+      /* "fastavro/_write.pyx":432
  *             field = f"on field {fname}" if fname else ""
  *             raise ValueError(
  *                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"             # <<<<<<<<<<<<<<
  *             ) from conversion_error
  *         index = best_match_index
 */
-      __pyx_t_15 = PyObject_Repr(__pyx_v_datum); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 413, __pyx_L1_error)
+      __pyx_t_15 = PyObject_Repr(__pyx_v_datum); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 432, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_15);
-      __pyx_t_5 = __Pyx_PyUnicode_Unicode(__pyx_t_15); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 413, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyUnicode_Unicode(__pyx_t_15); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 432, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-      __pyx_t_15 = __Pyx_PyObject_FormatSimple(((PyObject *)__pyx_v_pytype), __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 413, __pyx_L1_error)
+      __pyx_t_15 = __Pyx_PyObject_FormatSimple(((PyObject *)__pyx_v_pytype), __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 432, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_15);
-      __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_schema, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 413, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_schema, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 432, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
-      __pyx_t_28 = __Pyx_PyUnicode_Unicode(__pyx_v_field); if (unlikely(!__pyx_t_28)) __PYX_ERR(0, 413, __pyx_L1_error)
-      __Pyx_GOTREF(__pyx_t_28);
-      __pyx_t_29[0] = __pyx_t_5;
-      __pyx_t_29[1] = __pyx_mstate_global->__pyx_kp_u_type;
-      __pyx_t_29[2] = __pyx_t_15;
-      __pyx_t_29[3] = __pyx_mstate_global->__pyx_kp_u_do_not_match;
-      __pyx_t_29[4] = __pyx_t_3;
-      __pyx_t_29[5] = __pyx_mstate_global->__pyx_kp_u__6;
-      __pyx_t_29[6] = __pyx_t_28;
+      __pyx_t_29 = __Pyx_PyUnicode_Unicode(__pyx_v_field); if (unlikely(!__pyx_t_29)) __PYX_ERR(0, 432, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_29);
+      __pyx_t_30[0] = __pyx_t_5;
+      __pyx_t_30[1] = __pyx_mstate_global->__pyx_kp_u_type;
+      __pyx_t_30[2] = __pyx_t_15;
+      __pyx_t_30[3] = __pyx_mstate_global->__pyx_kp_u_do_not_match;
+      __pyx_t_30[4] = __pyx_t_3;
+      __pyx_t_30[5] = __pyx_mstate_global->__pyx_kp_u__6;
+      __pyx_t_30[6] = __pyx_t_29;
       __pyx_t_9 = 23;
       #if __Pyx_PyUnicode_Join_CAN_USE_KIND_AND_LENGTH
       for (Py_ssize_t i=0; i <= 6; i += 2) {
-        Py_ssize_t l = __Pyx_PyUnicode_GET_LENGTH(__pyx_t_29[i]);
+        Py_ssize_t l = __Pyx_PyUnicode_GET_LENGTH(__pyx_t_30[i]);
         __pyx_t_9 += l;
       }
       #endif
-      __pyx_t_19 = 0;
+      __pyx_t_21 = 0;
       #if __Pyx_PyUnicode_Join_CAN_USE_KIND_AND_LENGTH
       for (Py_ssize_t i=0; i <= 6; i += 2) {
-        int l = __Pyx_PyUnicode_KIND_04(__pyx_t_29[i]);
-        __pyx_t_19 |= l;
+        int l = __Pyx_PyUnicode_KIND_04(__pyx_t_30[i]);
+        __pyx_t_21 |= l;
       }
       #endif
-      __pyx_t_30 = __Pyx_PyUnicode_Join(__pyx_t_29, 7, __pyx_t_9, __pyx_t_19);
-      if (unlikely(!__pyx_t_30)) __PYX_ERR(0, 413, __pyx_L1_error)
-      __Pyx_GOTREF(__pyx_t_30);
+      __pyx_t_31 = __Pyx_PyUnicode_Join(__pyx_t_30, 7, __pyx_t_9, __pyx_t_21);
+      if (unlikely(!__pyx_t_31)) __PYX_ERR(0, 432, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_31);
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-      __Pyx_DECREF(__pyx_t_28); __pyx_t_28 = 0;
+      __Pyx_DECREF(__pyx_t_29); __pyx_t_29 = 0;
       __pyx_t_12 = 1;
       {
-        PyObject *__pyx_callargs[2] = {__pyx_t_6, __pyx_t_30};
+        PyObject *__pyx_callargs[2] = {__pyx_t_6, __pyx_t_31};
         __pyx_t_11 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-        __Pyx_DECREF(__pyx_t_30); __pyx_t_30 = 0;
-        if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 412, __pyx_L1_error)
+        __Pyx_DECREF(__pyx_t_31); __pyx_t_31 = 0;
+        if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 431, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_11);
       }
 
-      /* "fastavro/_write.pyx":414
+      /* "fastavro/_write.pyx":433
  *             raise ValueError(
  *                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
  *             ) from conversion_error             # <<<<<<<<<<<<<<
@@ -25387,9 +25584,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
       __Pyx_Raise(__pyx_t_11, 0, 0, __pyx_v_conversion_error);
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-      __PYX_ERR(0, 412, __pyx_L1_error)
+      __PYX_ERR(0, 431, __pyx_L1_error)
 
-      /* "fastavro/_write.pyx":398
+      /* "fastavro/_write.pyx":410
  *                     break
  * 
  *         if best_match_index == -1:             # <<<<<<<<<<<<<<
@@ -25398,7 +25595,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 */
     }
 
-    /* "fastavro/_write.pyx":415
+    /* "fastavro/_write.pyx":434
  *                 f"{repr(datum)} (type {pytype}) do not match {schema} {field}"
  *             ) from conversion_error
  *         index = best_match_index             # <<<<<<<<<<<<<<
@@ -25409,34 +25606,34 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
   }
   __pyx_L3:;
 
-  /* "fastavro/_write.pyx":418
+  /* "fastavro/_write.pyx":437
  * 
  *     # write data
  *     write_long(fo, index)             # <<<<<<<<<<<<<<
  *     write_data(fo, datum, schema[index], named_schemas, fname, options, True)
  * 
 */
-  __pyx_t_11 = __Pyx_PyLong_From_int(__pyx_v_index); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 418, __pyx_L1_error)
+  __pyx_t_11 = __Pyx_PyLong_From_int(__pyx_v_index); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 437, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_11);
-  __pyx_t_30 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_t_11); if (unlikely(!__pyx_t_30)) __PYX_ERR(0, 418, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_30);
+  __pyx_t_31 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_t_11); if (unlikely(!__pyx_t_31)) __PYX_ERR(0, 437, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_31);
   __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-  __Pyx_DECREF(__pyx_t_30); __pyx_t_30 = 0;
+  __Pyx_DECREF(__pyx_t_31); __pyx_t_31 = 0;
 
-  /* "fastavro/_write.pyx":419
+  /* "fastavro/_write.pyx":438
  *     # write data
  *     write_long(fo, index)
  *     write_data(fo, datum, schema[index], named_schemas, fname, options, True)             # <<<<<<<<<<<<<<
  * 
  * 
 */
-  __pyx_t_30 = __Pyx_GetItemInt(__pyx_v_schema, __pyx_v_index, __pyx_t_8fastavro_6_write_int32, 1, __Pyx_PyLong_From_int, 1, 1, 1, __Pyx_ReferenceSharing_FunctionArgument); if (unlikely(!__pyx_t_30)) __PYX_ERR(0, 419, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_30);
-  __pyx_t_31.__pyx_n = 1;
-  __pyx_t_31.union_branch = 1;
-  __pyx_t_11 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_t_30, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 0, &__pyx_t_31); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 419, __pyx_L1_error)
+  __pyx_t_31 = __Pyx_GetItemInt(__pyx_v_schema, __pyx_v_index, __pyx_t_8fastavro_6_write_int32, 1, __Pyx_PyLong_From_int, 1, 1, 1, __Pyx_ReferenceSharing_FunctionArgument); if (unlikely(!__pyx_t_31)) __PYX_ERR(0, 438, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_31);
+  __pyx_t_32.__pyx_n = 1;
+  __pyx_t_32.union_branch = 1;
+  __pyx_t_11 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_t_31, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 0, &__pyx_t_32); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 438, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_11);
-  __Pyx_DECREF(__pyx_t_30); __pyx_t_30 = 0;
+  __Pyx_DECREF(__pyx_t_31); __pyx_t_31 = 0;
   __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
 
   /* "fastavro/_write.pyx":249
@@ -25456,8 +25653,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
   __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_11);
   __Pyx_XDECREF(__pyx_t_15);
-  __Pyx_XDECREF(__pyx_t_28);
-  __Pyx_XDECREF(__pyx_t_30);
+  __Pyx_XDECREF(__pyx_t_29);
+  __Pyx_XDECREF(__pyx_t_31);
   __Pyx_AddTraceback("fastavro._write.write_union", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
@@ -25475,6 +25672,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
   __Pyx_XDECREF(__pyx_v_field);
   __Pyx_XDECREF(__pyx_v_msg);
   __Pyx_XDECREF((PyObject *)__pyx_v_pytype);
+  __Pyx_XDECREF(__pyx_v_exact_record);
   __Pyx_XDECREF(__pyx_v_conversion_error);
   __Pyx_XDECREF(__pyx_v_candidate_type);
   __Pyx_XDECREF(__pyx_v_is_valid);
@@ -25493,7 +25691,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_union(PyObject *__pyx_v_fo, PyO
 }
 static PyObject *__pyx_gb_8fastavro_6_write_12write_record_2generator2(__pyx_CoroutineObject *__pyx_generator, CYTHON_UNUSED PyThreadState *__pyx_tstate, PyObject *__pyx_sent_value); /* proto */
 
-/* "fastavro/_write.pyx":432
+/* "fastavro/_write.pyx":451
  *     fields = schema["fields"]
  * 
  *     extras = set(datum) - set(field["name"] for field in fields)             # <<<<<<<<<<<<<<
@@ -25513,7 +25711,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_12write_record_genexpr(CYTHON_UNUSED
   if (unlikely(!__pyx_cur_scope)) {
     __pyx_cur_scope = ((struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_2_genexpr *)Py_None);
     __Pyx_INCREF(Py_None);
-    __PYX_ERR(0, 432, __pyx_L1_error)
+    __PYX_ERR(0, 451, __pyx_L1_error)
   } else {
     __Pyx_GOTREF((PyObject *)__pyx_cur_scope);
   }
@@ -25521,7 +25719,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_12write_record_genexpr(CYTHON_UNUSED
   __Pyx_INCREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   __Pyx_GIVEREF(__pyx_cur_scope->__pyx_genexpr_arg_0);
   {
-    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_12write_record_2generator2, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_record_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 432, __pyx_L1_error)
+    __pyx_CoroutineObject *gen = __Pyx_Generator_New((__pyx_coroutine_body_t) __pyx_gb_8fastavro_6_write_12write_record_2generator2, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[2]), (PyObject *) __pyx_cur_scope, __pyx_mstate_global->__pyx_n_u_genexpr, __pyx_mstate_global->__pyx_n_u_write_record_locals_genexpr, __pyx_mstate_global->__pyx_n_u_fastavro__write); if (unlikely(!gen)) __PYX_ERR(0, 451, __pyx_L1_error)
     __Pyx_DECREF(__pyx_cur_scope);
     __Pyx_RefNannyFinishContext();
     return (PyObject *) gen;
@@ -25556,13 +25754,13 @@ static PyObject *__pyx_gb_8fastavro_6_write_12write_record_2generator2(__pyx_Cor
     return NULL;
   }
   __pyx_L3_first_run:;
-  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 432, __pyx_L1_error)
-  __pyx_r = PySet_New(NULL); if (unlikely(!__pyx_r)) __PYX_ERR(0, 432, __pyx_L1_error)
+  if (unlikely(!__pyx_sent_value)) __PYX_ERR(0, 451, __pyx_L1_error)
+  __pyx_r = PySet_New(NULL); if (unlikely(!__pyx_r)) __PYX_ERR(0, 451, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_r);
-  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 432, __pyx_L1_error) }
+  if (unlikely(!__pyx_cur_scope->__pyx_genexpr_arg_0)) { __Pyx_RaiseUnboundLocalError(".0"); __PYX_ERR(0, 451, __pyx_L1_error) }
   if (unlikely(__pyx_cur_scope->__pyx_genexpr_arg_0 == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-    __PYX_ERR(0, 432, __pyx_L1_error)
+    __PYX_ERR(0, 451, __pyx_L1_error)
   }
   __pyx_t_1 = __pyx_cur_scope->__pyx_genexpr_arg_0; __Pyx_INCREF(__pyx_t_1);
   __pyx_t_2 = 0;
@@ -25570,21 +25768,21 @@ static PyObject *__pyx_gb_8fastavro_6_write_12write_record_2generator2(__pyx_Cor
     {
       Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
       #if !CYTHON_ASSUME_SAFE_SIZE
-      if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 432, __pyx_L1_error)
+      if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 451, __pyx_L1_error)
       #endif
       if (__pyx_t_2 >= __pyx_temp) break;
     }
     __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_1, __pyx_t_2, __Pyx_ReferenceSharing_OwnStrongReference);
     ++__pyx_t_2;
-    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 432, __pyx_L1_error)
+    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 451, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     __Pyx_XGOTREF(__pyx_cur_scope->__pyx_v_field);
     __Pyx_XDECREF_SET(__pyx_cur_scope->__pyx_v_field, __pyx_t_3);
     __Pyx_GIVEREF(__pyx_t_3);
     __pyx_t_3 = 0;
-    __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_cur_scope->__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 432, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_cur_scope->__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 451, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    if (unlikely(PySet_Add(__pyx_r, __pyx_t_3))) __PYX_ERR(0, 432, __pyx_L1_error)
+    if (unlikely(PySet_Add(__pyx_r, __pyx_t_3))) __PYX_ERR(0, 451, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   }
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
@@ -25611,7 +25809,7 @@ static PyObject *__pyx_gb_8fastavro_6_write_12write_record_2generator2(__pyx_Cor
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":422
+/* "fastavro/_write.pyx":441
  * 
  * 
  * cdef write_record(bytearray fo, object datum, dict schema, dict named_schemas, dict options, bint union_branch):             # <<<<<<<<<<<<<<
@@ -25654,7 +25852,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("write_record", 0);
 
-  /* "fastavro/_write.pyx":430
+  /* "fastavro/_write.pyx":449
  *     cdef dict field
  *     cdef dict d_datum
  *     fields = schema["fields"]             # <<<<<<<<<<<<<<
@@ -25663,36 +25861,36 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
   if (unlikely(__pyx_v_schema == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-    __PYX_ERR(0, 430, __pyx_L1_error)
+    __PYX_ERR(0, 449, __pyx_L1_error)
   }
-  __pyx_t_1 = __Pyx_PyDict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_fields); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 430, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_fields); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 449, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (!(likely(PyList_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_1))) __PYX_ERR(0, 430, __pyx_L1_error)
+  if (!(likely(PyList_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_1))) __PYX_ERR(0, 449, __pyx_L1_error)
   __pyx_v_fields = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":432
+  /* "fastavro/_write.pyx":451
  *     fields = schema["fields"]
  * 
  *     extras = set(datum) - set(field["name"] for field in fields)             # <<<<<<<<<<<<<<
  *     if union_branch:
  *         extras.discard("-type")
 */
-  __pyx_t_1 = PySet_New(__pyx_v_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 432, __pyx_L1_error)
+  __pyx_t_1 = PySet_New(__pyx_v_datum); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 451, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __pyx_pf_8fastavro_6_write_12write_record_genexpr(NULL, __pyx_v_fields); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 432, __pyx_L1_error)
+  __pyx_t_2 = __pyx_pf_8fastavro_6_write_12write_record_genexpr(NULL, __pyx_v_fields); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 451, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_3 = __Pyx_Generator_GetInlinedResult(__pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 432, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_Generator_GetInlinedResult(__pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 451, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __pyx_t_2 = PyNumber_Subtract(__pyx_t_1, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 432, __pyx_L1_error)
+  __pyx_t_2 = PyNumber_Subtract(__pyx_t_1, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 451, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __pyx_v_extras = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":433
+  /* "fastavro/_write.pyx":452
  * 
  *     extras = set(datum) - set(field["name"] for field in fields)
  *     if union_branch:             # <<<<<<<<<<<<<<
@@ -25701,7 +25899,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
   if (__pyx_v_union_branch) {
 
-    /* "fastavro/_write.pyx":434
+    /* "fastavro/_write.pyx":453
  *     extras = set(datum) - set(field["name"] for field in fields)
  *     if union_branch:
  *         extras.discard("-type")             # <<<<<<<<<<<<<<
@@ -25715,12 +25913,12 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
       PyObject *__pyx_callargs[2] = {__pyx_t_3, __pyx_mstate_global->__pyx_kp_u_type_2};
       __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_discard, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 434, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 453, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "fastavro/_write.pyx":433
+    /* "fastavro/_write.pyx":452
  * 
  *     extras = set(datum) - set(field["name"] for field in fields)
  *     if union_branch:             # <<<<<<<<<<<<<<
@@ -25729,7 +25927,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
   }
 
-  /* "fastavro/_write.pyx":435
+  /* "fastavro/_write.pyx":454
  *     if union_branch:
  *         extras.discard("-type")
  *     if (options.get("strict") or options.get("strict_allow_default")) and extras:             # <<<<<<<<<<<<<<
@@ -25738,11 +25936,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
   if (unlikely(__pyx_v_options == Py_None)) {
     PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-    __PYX_ERR(0, 435, __pyx_L1_error)
+    __PYX_ERR(0, 454, __pyx_L1_error)
   }
-  __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 435, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 454, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 435, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 454, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (!__pyx_t_6) {
 
@@ -25752,11 +25950,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
   }
   if (unlikely(__pyx_v_options == Py_None)) {
     PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-    __PYX_ERR(0, 435, __pyx_L1_error)
+    __PYX_ERR(0, 454, __pyx_L1_error)
   }
-  __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 435, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 454, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 435, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 454, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   if (__pyx_t_6) {
 
@@ -25767,7 +25965,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     goto __pyx_L5_bool_binop_done;
   }
   __pyx_L6_next_and:;
-  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_v_extras); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 435, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_v_extras); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 454, __pyx_L1_error)
 
   __pyx_t_5 = __pyx_t_6;
 
@@ -25775,7 +25973,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
   if (unlikely(__pyx_t_5)) {
 
 
-    /* "fastavro/_write.pyx":436
+    /* "fastavro/_write.pyx":455
  *         extras.discard("-type")
  *     if (options.get("strict") or options.get("strict_allow_default")) and extras:
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -25784,16 +25982,16 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
     __pyx_t_3 = NULL;
 
-    /* "fastavro/_write.pyx":437
+    /* "fastavro/_write.pyx":456
  *     if (options.get("strict") or options.get("strict_allow_default")) and extras:
  *         raise ValueError(
  *             f'record contains more fields than the schema specifies: {", ".join(extras)}'             # <<<<<<<<<<<<<<
  *         )
  * 
 */
-    __pyx_t_1 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__7, __pyx_v_extras); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 437, __pyx_L1_error)
+    __pyx_t_1 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__7, __pyx_v_extras); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 456, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_7 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_record_contains_more_fields_than, __pyx_t_1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 437, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_record_contains_more_fields_than, __pyx_t_1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 456, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __pyx_t_4 = 1;
@@ -25802,14 +26000,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 436, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 455, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_Raise(__pyx_t_2, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __PYX_ERR(0, 436, __pyx_L1_error)
+    __PYX_ERR(0, 455, __pyx_L1_error)
 
-    /* "fastavro/_write.pyx":435
+    /* "fastavro/_write.pyx":454
  *     if union_branch:
  *         extras.discard("-type")
  *     if (options.get("strict") or options.get("strict_allow_default")) and extras:             # <<<<<<<<<<<<<<
@@ -25818,7 +26016,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
   }
 
-  /* "fastavro/_write.pyx":440
+  /* "fastavro/_write.pyx":459
  *         )
  * 
  *     try:             # <<<<<<<<<<<<<<
@@ -25834,7 +26032,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     __Pyx_XGOTREF(__pyx_t_10);
     /*try:*/ {
 
-      /* "fastavro/_write.pyx":441
+      /* "fastavro/_write.pyx":460
  * 
  *     try:
  *         d_datum = <dict?>(datum)             # <<<<<<<<<<<<<<
@@ -25843,14 +26041,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
       __pyx_t_2 = __pyx_v_datum;
       __Pyx_INCREF(__pyx_t_2);
-      if (!(likely(PyDict_CheckExact(__pyx_t_2)) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 441, __pyx_L8_error)
+      if (!(likely(PyDict_CheckExact(__pyx_t_2)) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 460, __pyx_L8_error)
       __pyx_t_7 = __pyx_t_2;
       __Pyx_INCREF(__pyx_t_7);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_v_d_datum = ((PyObject*)__pyx_t_7);
       __pyx_t_7 = 0;
 
-      /* "fastavro/_write.pyx":440
+      /* "fastavro/_write.pyx":459
  *         )
  * 
  *     try:             # <<<<<<<<<<<<<<
@@ -25859,7 +26057,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
     }
 
-    /* "fastavro/_write.pyx":464
+    /* "fastavro/_write.pyx":483
  *     else:
  *         # Faster, special-purpose code where datum is a Python dict.
  *         for field in fields:             # <<<<<<<<<<<<<<
@@ -25869,7 +26067,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     /*else:*/ {
       if (unlikely(__pyx_v_fields == Py_None)) {
         PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-        __PYX_ERR(0, 464, __pyx_L10_except_error)
+        __PYX_ERR(0, 483, __pyx_L10_except_error)
       }
       __pyx_t_7 = __pyx_v_fields; __Pyx_INCREF(__pyx_t_7);
       __pyx_t_11 = 0;
@@ -25877,19 +26075,19 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_7);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 464, __pyx_L10_except_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 483, __pyx_L10_except_error)
           #endif
           if (__pyx_t_11 >= __pyx_temp) break;
         }
         __pyx_t_2 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_7, __pyx_t_11, __Pyx_ReferenceSharing_OwnStrongReference);
         ++__pyx_t_11;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 464, __pyx_L10_except_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 483, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_2);
-        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 464, __pyx_L10_except_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 483, __pyx_L10_except_error)
         __Pyx_XDECREF_SET(__pyx_v_field, ((PyObject*)__pyx_t_2));
         __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":465
+        /* "fastavro/_write.pyx":484
  *         # Faster, special-purpose code where datum is a Python dict.
  *         for field in fields:
  *             name = field["name"]             # <<<<<<<<<<<<<<
@@ -25898,14 +26096,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-          __PYX_ERR(0, 465, __pyx_L10_except_error)
+          __PYX_ERR(0, 484, __pyx_L10_except_error)
         }
-        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 465, __pyx_L10_except_error)
+        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 484, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_XDECREF_SET(__pyx_v_name, __pyx_t_2);
         __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":466
+        /* "fastavro/_write.pyx":485
  *         for field in fields:
  *             name = field["name"]
  *             field_type = field["type"]             # <<<<<<<<<<<<<<
@@ -25914,14 +26112,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-          __PYX_ERR(0, 466, __pyx_L10_except_error)
+          __PYX_ERR(0, 485, __pyx_L10_except_error)
         }
-        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 466, __pyx_L10_except_error)
+        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 485, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_XDECREF_SET(__pyx_v_field_type, __pyx_t_2);
         __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":467
+        /* "fastavro/_write.pyx":486
  *             name = field["name"]
  *             field_type = field["type"]
  *             if name not in d_datum:             # <<<<<<<<<<<<<<
@@ -25930,13 +26128,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_d_datum == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-          __PYX_ERR(0, 467, __pyx_L10_except_error)
+          __PYX_ERR(0, 486, __pyx_L10_except_error)
         }
-        __pyx_t_5 = (__Pyx_PyDict_ContainsTF(__pyx_v_name, __pyx_v_d_datum, Py_NE)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 467, __pyx_L10_except_error)
+        __pyx_t_5 = (__Pyx_PyDict_ContainsTF(__pyx_v_name, __pyx_v_d_datum, Py_NE)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 486, __pyx_L10_except_error)
         if (__pyx_t_5) {
 
 
-          /* "fastavro/_write.pyx":468
+          /* "fastavro/_write.pyx":487
  *             field_type = field["type"]
  *             if name not in d_datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -25945,11 +26143,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_options == Py_None)) {
             PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-            __PYX_ERR(0, 468, __pyx_L10_except_error)
+            __PYX_ERR(0, 487, __pyx_L10_except_error)
           }
-          __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 468, __pyx_L10_except_error)
+          __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 487, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_2);
-          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 468, __pyx_L10_except_error)
+          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 487, __pyx_L10_except_error)
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
           if (!__pyx_t_6) {
 
@@ -25960,7 +26158,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
             goto __pyx_L18_bool_binop_done;
           }
 
-          /* "fastavro/_write.pyx":469
+          /* "fastavro/_write.pyx":488
  *             if name not in d_datum:
  *                 if options.get("strict") or (
  *                     options.get("strict_allow_default") and "default" not in field             # <<<<<<<<<<<<<<
@@ -25969,11 +26167,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_options == Py_None)) {
             PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-            __PYX_ERR(0, 469, __pyx_L10_except_error)
+            __PYX_ERR(0, 488, __pyx_L10_except_error)
           }
-          __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 469, __pyx_L10_except_error)
+          __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 488, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_2);
-          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 469, __pyx_L10_except_error)
+          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 488, __pyx_L10_except_error)
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
           if (__pyx_t_6) {
 
@@ -25985,15 +26183,15 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           }
           if (unlikely(__pyx_v_field == Py_None)) {
             PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-            __PYX_ERR(0, 469, __pyx_L10_except_error)
+            __PYX_ERR(0, 488, __pyx_L10_except_error)
           }
-          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 469, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 488, __pyx_L10_except_error)
 
           __pyx_t_5 = __pyx_t_6;
 
           __pyx_L18_bool_binop_done:;
 
-          /* "fastavro/_write.pyx":468
+          /* "fastavro/_write.pyx":487
  *             field_type = field["type"]
  *             if name not in d_datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -26003,7 +26201,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           if (unlikely(__pyx_t_5)) {
 
 
-            /* "fastavro/_write.pyx":471
+            /* "fastavro/_write.pyx":490
  *                     options.get("strict_allow_default") and "default" not in field
  *                 ):
  *                     raise ValueError(             # <<<<<<<<<<<<<<
@@ -26012,14 +26210,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
             __pyx_t_3 = NULL;
 
-            /* "fastavro/_write.pyx":472
+            /* "fastavro/_write.pyx":491
  *                 ):
  *                     raise ValueError(
  *                         f"Field {name} is specified in the schema but missing from the record"             # <<<<<<<<<<<<<<
  *                     )
  *                 elif "default" not in field and "null" not in field_type:
 */
-            __pyx_t_1 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 472, __pyx_L10_except_error)
+            __pyx_t_1 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 491, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_1);
             __pyx_t_12[0] = __pyx_mstate_global->__pyx_kp_u_Field;
             __pyx_t_12[1] = __pyx_t_1;
@@ -26033,7 +26231,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
             __pyx_t_14 |= __Pyx_PyUnicode_KIND_04(__pyx_t_12[1]);
             #endif
             __pyx_t_15 = __Pyx_PyUnicode_Join(__pyx_t_12, 3, __pyx_t_13, __pyx_t_14);
-            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 472, __pyx_L10_except_error)
+            if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 491, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_15);
             __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
             __pyx_t_4 = 1;
@@ -26042,14 +26240,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
               __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
               __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
               __Pyx_DECREF(__pyx_t_15); __pyx_t_15 = 0;
-              if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 471, __pyx_L10_except_error)
+              if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 490, __pyx_L10_except_error)
               __Pyx_GOTREF(__pyx_t_2);
             }
             __Pyx_Raise(__pyx_t_2, 0, 0, 0);
             __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-            __PYX_ERR(0, 471, __pyx_L10_except_error)
+            __PYX_ERR(0, 490, __pyx_L10_except_error)
 
-            /* "fastavro/_write.pyx":468
+            /* "fastavro/_write.pyx":487
  *             field_type = field["type"]
  *             if name not in d_datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -26058,7 +26256,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           }
 
-          /* "fastavro/_write.pyx":474
+          /* "fastavro/_write.pyx":493
  *                         f"Field {name} is specified in the schema but missing from the record"
  *                     )
  *                 elif "default" not in field and "null" not in field_type:             # <<<<<<<<<<<<<<
@@ -26067,9 +26265,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_field == Py_None)) {
             PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-            __PYX_ERR(0, 474, __pyx_L10_except_error)
+            __PYX_ERR(0, 493, __pyx_L10_except_error)
           }
-          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 474, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 493, __pyx_L10_except_error)
           if (__pyx_t_6) {
 
           } else {
@@ -26078,7 +26276,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 
             goto __pyx_L21_bool_binop_done;
           }
-          __pyx_t_6 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_null, __pyx_v_field_type, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 474, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_null, __pyx_v_field_type, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 493, __pyx_L10_except_error)
 
           __pyx_t_5 = __pyx_t_6;
 
@@ -26086,7 +26284,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           if (unlikely(__pyx_t_5)) {
 
 
-            /* "fastavro/_write.pyx":475
+            /* "fastavro/_write.pyx":494
  *                     )
  *                 elif "default" not in field and "null" not in field_type:
  *                     raise ValueError(f"no value and no default for {name}")             # <<<<<<<<<<<<<<
@@ -26094,9 +26292,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
  *             if field_type == "float" or field_type == "double":
 */
             __pyx_t_15 = NULL;
-            __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 475, __pyx_L10_except_error)
+            __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 494, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_3);
-            __pyx_t_1 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_no_value_and_no_default_for, __pyx_t_3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 475, __pyx_L10_except_error)
+            __pyx_t_1 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_no_value_and_no_default_for, __pyx_t_3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 494, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_1);
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
             __pyx_t_4 = 1;
@@ -26105,14 +26303,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
               __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
               __Pyx_XDECREF(__pyx_t_15); __pyx_t_15 = 0;
               __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-              if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 475, __pyx_L10_except_error)
+              if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 494, __pyx_L10_except_error)
               __Pyx_GOTREF(__pyx_t_2);
             }
             __Pyx_Raise(__pyx_t_2, 0, 0, 0);
             __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-            __PYX_ERR(0, 475, __pyx_L10_except_error)
+            __PYX_ERR(0, 494, __pyx_L10_except_error)
 
-            /* "fastavro/_write.pyx":474
+            /* "fastavro/_write.pyx":493
  *                         f"Field {name} is specified in the schema but missing from the record"
  *                     )
  *                 elif "default" not in field and "null" not in field_type:             # <<<<<<<<<<<<<<
@@ -26121,7 +26319,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           }
 
-          /* "fastavro/_write.pyx":467
+          /* "fastavro/_write.pyx":486
  *             name = field["name"]
  *             field_type = field["type"]
  *             if name not in d_datum:             # <<<<<<<<<<<<<<
@@ -26130,7 +26328,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         }
 
-        /* "fastavro/_write.pyx":476
+        /* "fastavro/_write.pyx":495
  *                 elif "default" not in field and "null" not in field_type:
  *                     raise ValueError(f"no value and no default for {name}")
  *             d_datum_value = d_datum.get(name, field.get("default"))             # <<<<<<<<<<<<<<
@@ -26139,28 +26337,28 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_d_datum == Py_None)) {
           PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-          __PYX_ERR(0, 476, __pyx_L10_except_error)
+          __PYX_ERR(0, 495, __pyx_L10_except_error)
         }
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-          __PYX_ERR(0, 476, __pyx_L10_except_error)
+          __PYX_ERR(0, 495, __pyx_L10_except_error)
         }
-        __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 476, __pyx_L10_except_error)
+        __pyx_t_2 = __Pyx_PyDict_GetItemDefault(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_default, Py_None); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 495, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_1 = __Pyx_PyDict_GetItemDefault(__pyx_v_d_datum, __pyx_v_name, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 476, __pyx_L10_except_error)
+        __pyx_t_1 = __Pyx_PyDict_GetItemDefault(__pyx_v_d_datum, __pyx_v_name, __pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 495, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_1);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __Pyx_XDECREF_SET(__pyx_v_d_datum_value, __pyx_t_1);
         __pyx_t_1 = 0;
 
-        /* "fastavro/_write.pyx":477
+        /* "fastavro/_write.pyx":496
  *                     raise ValueError(f"no value and no default for {name}")
  *             d_datum_value = d_datum.get(name, field.get("default"))
  *             if field_type == "float" or field_type == "double":             # <<<<<<<<<<<<<<
  *                 # Handle float values like "NaN"
  *                 d_datum_value = float(d_datum_value)
 */
-        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 477, __pyx_L10_except_error)
+        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 496, __pyx_L10_except_error)
         if (!__pyx_t_6) {
 
         } else {
@@ -26169,7 +26367,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 
           goto __pyx_L24_bool_binop_done;
         }
-        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 477, __pyx_L10_except_error)
+        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 496, __pyx_L10_except_error)
 
         __pyx_t_5 = __pyx_t_6;
 
@@ -26177,20 +26375,20 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
         if (__pyx_t_5) {
 
 
-          /* "fastavro/_write.pyx":479
+          /* "fastavro/_write.pyx":498
  *             if field_type == "float" or field_type == "double":
  *                 # Handle float values like "NaN"
  *                 d_datum_value = float(d_datum_value)             # <<<<<<<<<<<<<<
  *             write_data(fo, d_datum_value, field_type, named_schemas, name, options)
  * 
 */
-          __pyx_t_1 = __Pyx_PyNumber_Float(__pyx_v_d_datum_value); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 479, __pyx_L10_except_error)
+          __pyx_t_1 = __Pyx_PyNumber_Float(__pyx_v_d_datum_value); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 498, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_1);
-          if (__Pyx_PyFloat_FromNumber(&__pyx_t_1, NULL, 0) < (0)) __PYX_ERR(0, 479, __pyx_L10_except_error)
+          if (__Pyx_PyFloat_FromNumber(&__pyx_t_1, NULL, 0) < (0)) __PYX_ERR(0, 498, __pyx_L10_except_error)
           __Pyx_DECREF_SET(__pyx_v_d_datum_value, __pyx_t_1);
           __pyx_t_1 = 0;
 
-          /* "fastavro/_write.pyx":477
+          /* "fastavro/_write.pyx":496
  *                     raise ValueError(f"no value and no default for {name}")
  *             d_datum_value = d_datum.get(name, field.get("default"))
  *             if field_type == "float" or field_type == "double":             # <<<<<<<<<<<<<<
@@ -26199,18 +26397,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         }
 
-        /* "fastavro/_write.pyx":480
+        /* "fastavro/_write.pyx":499
  *                 # Handle float values like "NaN"
  *                 d_datum_value = float(d_datum_value)
  *             write_data(fo, d_datum_value, field_type, named_schemas, name, options)             # <<<<<<<<<<<<<<
  * 
  * 
 */
-        __pyx_t_1 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_d_datum_value, __pyx_v_field_type, __pyx_v_named_schemas, __pyx_v_name, __pyx_v_options, 0, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 480, __pyx_L10_except_error)
+        __pyx_t_1 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_d_datum_value, __pyx_v_field_type, __pyx_v_named_schemas, __pyx_v_name, __pyx_v_options, 0, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 499, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_1);
         __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-        /* "fastavro/_write.pyx":464
+        /* "fastavro/_write.pyx":483
  *     else:
  *         # Faster, special-purpose code where datum is a Python dict.
  *         for field in fields:             # <<<<<<<<<<<<<<
@@ -26230,7 +26428,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
     __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-    /* "fastavro/_write.pyx":442
+    /* "fastavro/_write.pyx":461
  *     try:
  *         d_datum = <dict?>(datum)
  *     except TypeError:             # <<<<<<<<<<<<<<
@@ -26240,12 +26438,12 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     __pyx_t_14 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_TypeError))));
     if (__pyx_t_14) {
       __Pyx_AddTraceback("fastavro._write.write_record", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_7, &__pyx_t_1, &__pyx_t_2) < 0) __PYX_ERR(0, 442, __pyx_L10_except_error)
+      if (__Pyx_GetException(&__pyx_t_7, &__pyx_t_1, &__pyx_t_2) < 0) __PYX_ERR(0, 461, __pyx_L10_except_error)
       __Pyx_XGOTREF(__pyx_t_7);
       __Pyx_XGOTREF(__pyx_t_1);
       __Pyx_XGOTREF(__pyx_t_2);
 
-      /* "fastavro/_write.pyx":445
+      /* "fastavro/_write.pyx":464
  *         # Slower, general-purpose code where datum is something besides a dict,
  *         # e.g. a collections.OrderedDict or collections.defaultdict.
  *         for field in fields:             # <<<<<<<<<<<<<<
@@ -26254,7 +26452,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
       if (unlikely(__pyx_v_fields == Py_None)) {
         PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-        __PYX_ERR(0, 445, __pyx_L10_except_error)
+        __PYX_ERR(0, 464, __pyx_L10_except_error)
       }
       __pyx_t_15 = __pyx_v_fields; __Pyx_INCREF(__pyx_t_15);
       __pyx_t_11 = 0;
@@ -26262,19 +26460,19 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_15);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 445, __pyx_L10_except_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 464, __pyx_L10_except_error)
           #endif
           if (__pyx_t_11 >= __pyx_temp) break;
         }
         __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_15, __pyx_t_11, __Pyx_ReferenceSharing_OwnStrongReference);
         ++__pyx_t_11;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 445, __pyx_L10_except_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 464, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_3);
-        if (!(likely(PyDict_CheckExact(__pyx_t_3))||((__pyx_t_3) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_3))) __PYX_ERR(0, 445, __pyx_L10_except_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_3))||((__pyx_t_3) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_3))) __PYX_ERR(0, 464, __pyx_L10_except_error)
         __Pyx_XDECREF_SET(__pyx_v_field, ((PyObject*)__pyx_t_3));
         __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":446
+        /* "fastavro/_write.pyx":465
  *         # e.g. a collections.OrderedDict or collections.defaultdict.
  *         for field in fields:
  *             name = field["name"]             # <<<<<<<<<<<<<<
@@ -26283,14 +26481,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-          __PYX_ERR(0, 446, __pyx_L10_except_error)
+          __PYX_ERR(0, 465, __pyx_L10_except_error)
         }
-        __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 446, __pyx_L10_except_error)
+        __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 465, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_XDECREF_SET(__pyx_v_name, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":447
+        /* "fastavro/_write.pyx":466
  *         for field in fields:
  *             name = field["name"]
  *             field_type = field["type"]             # <<<<<<<<<<<<<<
@@ -26299,25 +26497,25 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-          __PYX_ERR(0, 447, __pyx_L10_except_error)
+          __PYX_ERR(0, 466, __pyx_L10_except_error)
         }
-        __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type_3); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 447, __pyx_L10_except_error)
+        __pyx_t_3 = __Pyx_PyDict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type_3); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 466, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_XDECREF_SET(__pyx_v_field_type, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":448
+        /* "fastavro/_write.pyx":467
  *             name = field["name"]
  *             field_type = field["type"]
  *             if name not in datum:             # <<<<<<<<<<<<<<
  *                 if options.get("strict") or (
  *                     options.get("strict_allow_default") and "default" not in field
 */
-        __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_v_name, __pyx_v_datum, Py_NE)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 448, __pyx_L10_except_error)
+        __pyx_t_5 = (__Pyx_PySequence_ContainsTF(__pyx_v_name, __pyx_v_datum, Py_NE)); if (unlikely((__pyx_t_5 < 0))) __PYX_ERR(0, 467, __pyx_L10_except_error)
         if (__pyx_t_5) {
 
 
-          /* "fastavro/_write.pyx":449
+          /* "fastavro/_write.pyx":468
  *             field_type = field["type"]
  *             if name not in datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -26326,11 +26524,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_options == Py_None)) {
             PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-            __PYX_ERR(0, 449, __pyx_L10_except_error)
+            __PYX_ERR(0, 468, __pyx_L10_except_error)
           }
-          __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 449, __pyx_L10_except_error)
+          __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 468, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_3);
-          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 449, __pyx_L10_except_error)
+          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 468, __pyx_L10_except_error)
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
           if (!__pyx_t_6) {
 
@@ -26341,7 +26539,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
             goto __pyx_L33_bool_binop_done;
           }
 
-          /* "fastavro/_write.pyx":450
+          /* "fastavro/_write.pyx":469
  *             if name not in datum:
  *                 if options.get("strict") or (
  *                     options.get("strict_allow_default") and "default" not in field             # <<<<<<<<<<<<<<
@@ -26350,11 +26548,11 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_options == Py_None)) {
             PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-            __PYX_ERR(0, 450, __pyx_L10_except_error)
+            __PYX_ERR(0, 469, __pyx_L10_except_error)
           }
-          __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 450, __pyx_L10_except_error)
+          __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_options, __pyx_mstate_global->__pyx_n_u_strict_allow_default, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 469, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_3);
-          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 450, __pyx_L10_except_error)
+          __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 469, __pyx_L10_except_error)
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
           if (__pyx_t_6) {
 
@@ -26366,15 +26564,15 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           }
           if (unlikely(__pyx_v_field == Py_None)) {
             PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-            __PYX_ERR(0, 450, __pyx_L10_except_error)
+            __PYX_ERR(0, 469, __pyx_L10_except_error)
           }
-          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 450, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 469, __pyx_L10_except_error)
 
           __pyx_t_5 = __pyx_t_6;
 
           __pyx_L33_bool_binop_done:;
 
-          /* "fastavro/_write.pyx":449
+          /* "fastavro/_write.pyx":468
  *             field_type = field["type"]
  *             if name not in datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -26384,7 +26582,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           if (unlikely(__pyx_t_5)) {
 
 
-            /* "fastavro/_write.pyx":452
+            /* "fastavro/_write.pyx":471
  *                     options.get("strict_allow_default") and "default" not in field
  *                 ):
  *                     raise ValueError(             # <<<<<<<<<<<<<<
@@ -26393,14 +26591,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
             __pyx_t_16 = NULL;
 
-            /* "fastavro/_write.pyx":453
+            /* "fastavro/_write.pyx":472
  *                 ):
  *                     raise ValueError(
  *                         f"Field {name} is specified in the schema but missing from the record"             # <<<<<<<<<<<<<<
  *                     )
  *                 elif "default" not in field and "null" not in field_type:
 */
-            __pyx_t_17 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 453, __pyx_L10_except_error)
+            __pyx_t_17 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 472, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_17);
             __pyx_t_12[0] = __pyx_mstate_global->__pyx_kp_u_Field;
             __pyx_t_12[1] = __pyx_t_17;
@@ -26414,7 +26612,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
             __pyx_t_14 |= __Pyx_PyUnicode_KIND_04(__pyx_t_12[1]);
             #endif
             __pyx_t_18 = __Pyx_PyUnicode_Join(__pyx_t_12, 3, __pyx_t_13, __pyx_t_14);
-            if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 453, __pyx_L10_except_error)
+            if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 472, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_18);
             __Pyx_DECREF(__pyx_t_17); __pyx_t_17 = 0;
             __pyx_t_4 = 1;
@@ -26423,14 +26621,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
               __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
               __Pyx_XDECREF(__pyx_t_16); __pyx_t_16 = 0;
               __Pyx_DECREF(__pyx_t_18); __pyx_t_18 = 0;
-              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 452, __pyx_L10_except_error)
+              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 471, __pyx_L10_except_error)
               __Pyx_GOTREF(__pyx_t_3);
             }
             __Pyx_Raise(__pyx_t_3, 0, 0, 0);
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-            __PYX_ERR(0, 452, __pyx_L10_except_error)
+            __PYX_ERR(0, 471, __pyx_L10_except_error)
 
-            /* "fastavro/_write.pyx":449
+            /* "fastavro/_write.pyx":468
  *             field_type = field["type"]
  *             if name not in datum:
  *                 if options.get("strict") or (             # <<<<<<<<<<<<<<
@@ -26439,7 +26637,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           }
 
-          /* "fastavro/_write.pyx":455
+          /* "fastavro/_write.pyx":474
  *                         f"Field {name} is specified in the schema but missing from the record"
  *                     )
  *                 elif "default" not in field and "null" not in field_type:             # <<<<<<<<<<<<<<
@@ -26448,9 +26646,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           if (unlikely(__pyx_v_field == Py_None)) {
             PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-            __PYX_ERR(0, 455, __pyx_L10_except_error)
+            __PYX_ERR(0, 474, __pyx_L10_except_error)
           }
-          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 455, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PyDict_ContainsTF(__pyx_mstate_global->__pyx_n_u_default, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 474, __pyx_L10_except_error)
           if (__pyx_t_6) {
 
           } else {
@@ -26459,7 +26657,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 
             goto __pyx_L36_bool_binop_done;
           }
-          __pyx_t_6 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_null, __pyx_v_field_type, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 455, __pyx_L10_except_error)
+          __pyx_t_6 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_null, __pyx_v_field_type, Py_NE)); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 474, __pyx_L10_except_error)
 
           __pyx_t_5 = __pyx_t_6;
 
@@ -26467,7 +26665,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           if (unlikely(__pyx_t_5)) {
 
 
-            /* "fastavro/_write.pyx":456
+            /* "fastavro/_write.pyx":475
  *                     )
  *                 elif "default" not in field and "null" not in field_type:
  *                     raise ValueError(f"no value and no default for {name}")             # <<<<<<<<<<<<<<
@@ -26475,9 +26673,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
  *             if field_type == "float" or field_type == "double":
 */
             __pyx_t_18 = NULL;
-            __pyx_t_16 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 456, __pyx_L10_except_error)
+            __pyx_t_16 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 475, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_16);
-            __pyx_t_17 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_no_value_and_no_default_for, __pyx_t_16); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 456, __pyx_L10_except_error)
+            __pyx_t_17 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_no_value_and_no_default_for, __pyx_t_16); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 475, __pyx_L10_except_error)
             __Pyx_GOTREF(__pyx_t_17);
             __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
             __pyx_t_4 = 1;
@@ -26486,14 +26684,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
               __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
               __Pyx_XDECREF(__pyx_t_18); __pyx_t_18 = 0;
               __Pyx_DECREF(__pyx_t_17); __pyx_t_17 = 0;
-              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 456, __pyx_L10_except_error)
+              if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 475, __pyx_L10_except_error)
               __Pyx_GOTREF(__pyx_t_3);
             }
             __Pyx_Raise(__pyx_t_3, 0, 0, 0);
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-            __PYX_ERR(0, 456, __pyx_L10_except_error)
+            __PYX_ERR(0, 475, __pyx_L10_except_error)
 
-            /* "fastavro/_write.pyx":455
+            /* "fastavro/_write.pyx":474
  *                         f"Field {name} is specified in the schema but missing from the record"
  *                     )
  *                 elif "default" not in field and "null" not in field_type:             # <<<<<<<<<<<<<<
@@ -26502,7 +26700,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
           }
 
-          /* "fastavro/_write.pyx":448
+          /* "fastavro/_write.pyx":467
  *             name = field["name"]
  *             field_type = field["type"]
  *             if name not in datum:             # <<<<<<<<<<<<<<
@@ -26511,7 +26709,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         }
 
-        /* "fastavro/_write.pyx":457
+        /* "fastavro/_write.pyx":476
  *                 elif "default" not in field and "null" not in field_type:
  *                     raise ValueError(f"no value and no default for {name}")
  *             datum_value = datum.get(name, field.get("default"))             # <<<<<<<<<<<<<<
@@ -26522,9 +26720,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
         __Pyx_INCREF(__pyx_t_17);
         if (unlikely(__pyx_v_field == Py_None)) {
           PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "get");
-          __PYX_ERR(0, 457, __pyx_L10_except_error)
+          __PYX_ERR(0, 476, __pyx_L10_except_error)
         }
-        __pyx_t_18 = __Pyx_PyDict_GetItemDefault(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_default, Py_None); if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 457, __pyx_L10_except_error)
+        __pyx_t_18 = __Pyx_PyDict_GetItemDefault(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_default, Py_None); if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 476, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_18);
         __pyx_t_4 = 0;
         {
@@ -26532,20 +26730,20 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
           __pyx_t_3 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_4, (3-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_17); __pyx_t_17 = 0;
           __Pyx_DECREF(__pyx_t_18); __pyx_t_18 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 457, __pyx_L10_except_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 476, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_XDECREF_SET(__pyx_v_datum_value, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":458
+        /* "fastavro/_write.pyx":477
  *                     raise ValueError(f"no value and no default for {name}")
  *             datum_value = datum.get(name, field.get("default"))
  *             if field_type == "float" or field_type == "double":             # <<<<<<<<<<<<<<
  *                 # Handle float values like "NaN"
  *                 datum_value = float(datum_value)
 */
-        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 458, __pyx_L10_except_error)
+        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 477, __pyx_L10_except_error)
         if (!__pyx_t_6) {
 
         } else {
@@ -26554,7 +26752,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 
           goto __pyx_L39_bool_binop_done;
         }
-        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 458, __pyx_L10_except_error)
+        __pyx_t_6 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_field_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_6 < 0))) __PYX_ERR(0, 477, __pyx_L10_except_error)
 
         __pyx_t_5 = __pyx_t_6;
 
@@ -26562,20 +26760,20 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
         if (__pyx_t_5) {
 
 
-          /* "fastavro/_write.pyx":460
+          /* "fastavro/_write.pyx":479
  *             if field_type == "float" or field_type == "double":
  *                 # Handle float values like "NaN"
  *                 datum_value = float(datum_value)             # <<<<<<<<<<<<<<
  *             write_data(fo, datum_value, field_type, named_schemas, name, options)
  *     else:
 */
-          __pyx_t_3 = __Pyx_PyNumber_Float(__pyx_v_datum_value); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 460, __pyx_L10_except_error)
+          __pyx_t_3 = __Pyx_PyNumber_Float(__pyx_v_datum_value); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 479, __pyx_L10_except_error)
           __Pyx_GOTREF(__pyx_t_3);
-          if (__Pyx_PyFloat_FromNumber(&__pyx_t_3, NULL, 0) < (0)) __PYX_ERR(0, 460, __pyx_L10_except_error)
+          if (__Pyx_PyFloat_FromNumber(&__pyx_t_3, NULL, 0) < (0)) __PYX_ERR(0, 479, __pyx_L10_except_error)
           __Pyx_DECREF_SET(__pyx_v_datum_value, __pyx_t_3);
           __pyx_t_3 = 0;
 
-          /* "fastavro/_write.pyx":458
+          /* "fastavro/_write.pyx":477
  *                     raise ValueError(f"no value and no default for {name}")
  *             datum_value = datum.get(name, field.get("default"))
  *             if field_type == "float" or field_type == "double":             # <<<<<<<<<<<<<<
@@ -26584,18 +26782,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
 */
         }
 
-        /* "fastavro/_write.pyx":461
+        /* "fastavro/_write.pyx":480
  *                 # Handle float values like "NaN"
  *                 datum_value = float(datum_value)
  *             write_data(fo, datum_value, field_type, named_schemas, name, options)             # <<<<<<<<<<<<<<
  *     else:
  *         # Faster, special-purpose code where datum is a Python dict.
 */
-        __pyx_t_3 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum_value, __pyx_v_field_type, __pyx_v_named_schemas, __pyx_v_name, __pyx_v_options, 0, NULL); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 461, __pyx_L10_except_error)
+        __pyx_t_3 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum_value, __pyx_v_field_type, __pyx_v_named_schemas, __pyx_v_name, __pyx_v_options, 0, NULL); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 480, __pyx_L10_except_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-        /* "fastavro/_write.pyx":445
+        /* "fastavro/_write.pyx":464
  *         # Slower, general-purpose code where datum is something besides a dict,
  *         # e.g. a collections.OrderedDict or collections.defaultdict.
  *         for field in fields:             # <<<<<<<<<<<<<<
@@ -26611,7 +26809,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     }
     goto __pyx_L10_except_error;
 
-    /* "fastavro/_write.pyx":440
+    /* "fastavro/_write.pyx":459
  *         )
  * 
  *     try:             # <<<<<<<<<<<<<<
@@ -26632,7 +26830,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
     __pyx_L13_try_end:;
   }
 
-  /* "fastavro/_write.pyx":422
+  /* "fastavro/_write.pyx":441
  * 
  * 
  * cdef write_record(bytearray fo, object datum, dict schema, dict named_schemas, dict options, bint union_branch):             # <<<<<<<<<<<<<<
@@ -26669,7 +26867,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_record(PyObject *__pyx_v_fo, Py
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":483
+/* "fastavro/_write.pyx":502
  * 
  * 
  * cpdef write_data(bytearray fo, datum, schema, dict named_schemas, fname, dict options, bint union_branch=False):             # <<<<<<<<<<<<<<
@@ -26737,7 +26935,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
   }
   __Pyx_INCREF(__pyx_v_datum);
 
-  /* "fastavro/_write.pyx":495
+  /* "fastavro/_write.pyx":514
  *         Schema to use
  *     """
  *     cdef str logical_type = None             # <<<<<<<<<<<<<<
@@ -26747,7 +26945,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
   __Pyx_INCREF(Py_None);
   __pyx_v_logical_type = ((PyObject*)Py_None);
 
-  /* "fastavro/_write.pyx":496
+  /* "fastavro/_write.pyx":515
  *     """
  *     cdef str logical_type = None
  *     if isinstance(schema, dict):             # <<<<<<<<<<<<<<
@@ -26758,7 +26956,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_write.pyx":497
+    /* "fastavro/_write.pyx":516
  *     cdef str logical_type = None
  *     if isinstance(schema, dict):
  *         logical_type = extract_logical_type(schema)             # <<<<<<<<<<<<<<
@@ -26766,7 +26964,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
  *             prepare = LOGICAL_WRITERS.get(logical_type)
 */
     __pyx_t_3 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 497, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_extract_logical_type); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 516, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __pyx_t_5 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -26785,14 +26983,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 497, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 516, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
-    if (!(likely(PyUnicode_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("str", __pyx_t_2))) __PYX_ERR(0, 497, __pyx_L1_error)
+    if (!(likely(PyUnicode_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("str", __pyx_t_2))) __PYX_ERR(0, 516, __pyx_L1_error)
     __Pyx_DECREF_SET(__pyx_v_logical_type, ((PyObject*)__pyx_t_2));
     __pyx_t_2 = 0;
 
-    /* "fastavro/_write.pyx":498
+    /* "fastavro/_write.pyx":517
  *     if isinstance(schema, dict):
  *         logical_type = extract_logical_type(schema)
  *         if logical_type:             # <<<<<<<<<<<<<<
@@ -26803,14 +27001,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     else
     {
       Py_ssize_t __pyx_temp = __Pyx_PyUnicode_IS_TRUE(__pyx_v_logical_type);
-      if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(0, 498, __pyx_L1_error)
+      if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(0, 517, __pyx_L1_error)
       __pyx_t_1 = (__pyx_temp != 0);
     }
 
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_write.pyx":499
+      /* "fastavro/_write.pyx":518
  *         logical_type = extract_logical_type(schema)
  *         if logical_type:
  *             prepare = LOGICAL_WRITERS.get(logical_type)             # <<<<<<<<<<<<<<
@@ -26818,9 +27016,9 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
  *                 datum = prepare(datum, schema)
 */
       __pyx_t_4 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 499, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LOGICAL_WRITERS); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 518, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
-      __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 499, __pyx_L1_error)
+      __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 518, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
       __pyx_t_5 = 1;
@@ -26840,24 +27038,24 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 499, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 518, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __pyx_v_prepare = __pyx_t_2;
       __pyx_t_2 = 0;
 
-      /* "fastavro/_write.pyx":500
+      /* "fastavro/_write.pyx":519
  *         if logical_type:
  *             prepare = LOGICAL_WRITERS.get(logical_type)
  *             if prepare:             # <<<<<<<<<<<<<<
  *                 datum = prepare(datum, schema)
  * 
 */
-      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 500, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_prepare); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 519, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":501
+        /* "fastavro/_write.pyx":520
  *             prepare = LOGICAL_WRITERS.get(logical_type)
  *             if prepare:
  *                 datum = prepare(datum, schema)             # <<<<<<<<<<<<<<
@@ -26884,13 +27082,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (3-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 501, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 520, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_DECREF_SET(__pyx_v_datum, __pyx_t_2);
         __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":500
+        /* "fastavro/_write.pyx":519
  *         if logical_type:
  *             prepare = LOGICAL_WRITERS.get(logical_type)
  *             if prepare:             # <<<<<<<<<<<<<<
@@ -26899,7 +27097,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":498
+      /* "fastavro/_write.pyx":517
  *     if isinstance(schema, dict):
  *         logical_type = extract_logical_type(schema)
  *         if logical_type:             # <<<<<<<<<<<<<<
@@ -26908,7 +27106,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
     }
 
-    /* "fastavro/_write.pyx":496
+    /* "fastavro/_write.pyx":515
  *     """
  *     cdef str logical_type = None
  *     if isinstance(schema, dict):             # <<<<<<<<<<<<<<
@@ -26917,7 +27115,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
   }
 
-  /* "fastavro/_write.pyx":503
+  /* "fastavro/_write.pyx":522
  *                 datum = prepare(datum, schema)
  * 
  *     record_type = extract_record_type(schema)             # <<<<<<<<<<<<<<
@@ -26925,7 +27123,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
  *         if record_type == "null":
 */
   __pyx_t_4 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 503, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_extract_record_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 522, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __pyx_t_5 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -26944,13 +27142,13 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 503, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 522, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __pyx_v_record_type = __pyx_t_2;
   __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":504
+  /* "fastavro/_write.pyx":523
  * 
  *     record_type = extract_record_type(schema)
  *     try:             # <<<<<<<<<<<<<<
@@ -26966,25 +27164,25 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     __Pyx_XGOTREF(__pyx_t_9);
     /*try:*/ {
 
-      /* "fastavro/_write.pyx":505
+      /* "fastavro/_write.pyx":524
  *     record_type = extract_record_type(schema)
  *     try:
  *         if record_type == "null":             # <<<<<<<<<<<<<<
  *             return write_null(fo, datum)
  *         elif record_type == "string":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 505, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 524, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":506
+        /* "fastavro/_write.pyx":525
  *     try:
  *         if record_type == "null":
  *             return write_null(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "string":
  *             return write_utf8(fo, datum)
 */
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_null(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 506, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_null(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 525, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -26997,7 +27195,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":505
+        /* "fastavro/_write.pyx":524
  *     record_type = extract_record_type(schema)
  *     try:
  *         if record_type == "null":             # <<<<<<<<<<<<<<
@@ -27006,25 +27204,25 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":507
+      /* "fastavro/_write.pyx":526
  *         if record_type == "null":
  *             return write_null(fo, datum)
  *         elif record_type == "string":             # <<<<<<<<<<<<<<
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 507, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 526, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":508
+        /* "fastavro/_write.pyx":527
  *             return write_null(fo, datum)
  *         elif record_type == "string":
  *             return write_utf8(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "int":
  *             if isinstance(datum, numbers.Integral) and not (
 */
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_utf8(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 508, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_utf8(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 527, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -27037,7 +27235,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":507
+        /* "fastavro/_write.pyx":526
  *         if record_type == "null":
  *             return write_null(fo, datum)
  *         elif record_type == "string":             # <<<<<<<<<<<<<<
@@ -27046,30 +27244,30 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":509
+      /* "fastavro/_write.pyx":528
  *         elif record_type == "string":
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":             # <<<<<<<<<<<<<<
  *             if isinstance(datum, numbers.Integral) and not (
  *                 const.INT_MIN_VALUE <= datum <= const.INT_MAX_VALUE
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 509, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 528, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":510
+        /* "fastavro/_write.pyx":529
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
  *                 const.INT_MIN_VALUE <= datum <= const.INT_MAX_VALUE
  *             ):
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_numbers); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 510, __pyx_L6_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_numbers); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 529, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_Integral); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 510, __pyx_L6_error)
+        __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_Integral); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 529, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __pyx_t_10 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_6); if (unlikely(__pyx_t_10 == ((int)-1))) __PYX_ERR(0, 510, __pyx_L6_error)
+        __pyx_t_10 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_6); if (unlikely(__pyx_t_10 == ((int)-1))) __PYX_ERR(0, 529, __pyx_L6_error)
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         if (__pyx_t_10) {
 
@@ -27080,31 +27278,31 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           goto __pyx_L14_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":511
+        /* "fastavro/_write.pyx":530
  *         elif record_type == "int":
  *             if isinstance(datum, numbers.Integral) and not (
  *                 const.INT_MIN_VALUE <= datum <= const.INT_MAX_VALUE             # <<<<<<<<<<<<<<
  *             ):
  *                 raise ValueError(
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 511, __pyx_L6_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 530, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_INT_MIN_VALUE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 511, __pyx_L6_error)
+        __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_INT_MIN_VALUE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 530, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        __pyx_t_10 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_t_2, __pyx_v_datum, Py_LE); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 511, __pyx_L6_error)
+        __pyx_t_10 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_t_2, __pyx_v_datum, Py_LE); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 530, __pyx_L6_error)
         if (__pyx_t_10) {
-          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 511, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 530, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
-          __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_INT_MAX_VALUE); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 511, __pyx_L6_error)
+          __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_INT_MAX_VALUE); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 530, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_4);
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-          __pyx_t_10 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_v_datum, __pyx_t_4, Py_LE); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 511, __pyx_L6_error)
+          __pyx_t_10 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_v_datum, __pyx_t_4, Py_LE); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 530, __pyx_L6_error)
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
         }
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":510
+        /* "fastavro/_write.pyx":529
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
@@ -27121,7 +27319,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         if (unlikely(__pyx_t_1)) {
 
 
-          /* "fastavro/_write.pyx":513
+          /* "fastavro/_write.pyx":532
  *                 const.INT_MIN_VALUE <= datum <= const.INT_MAX_VALUE
  *             ):
  *                 raise ValueError(             # <<<<<<<<<<<<<<
@@ -27130,39 +27328,39 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
           __pyx_t_4 = NULL;
 
-          /* "fastavro/_write.pyx":514
+          /* "fastavro/_write.pyx":533
  *             ):
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "             # <<<<<<<<<<<<<<
  *                     + f"int ({const.INT_MIN_VALUE} to {const.INT_MAX_VALUE})"
  *                 )
 */
-          __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 514, __pyx_L6_error)
+          __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 533, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
-          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_datum, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 514, __pyx_L6_error)
+          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_datum, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 533, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_3);
 
-          /* "fastavro/_write.pyx":515
+          /* "fastavro/_write.pyx":534
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "
  *                     + f"int ({const.INT_MIN_VALUE} to {const.INT_MAX_VALUE})"             # <<<<<<<<<<<<<<
  *                 )
  *             return write_long(fo, datum)
 */
-          __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_12);
-          __pyx_t_13 = __Pyx_PyObject_GetAttrStr(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_INT_MIN_VALUE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __pyx_t_13 = __Pyx_PyObject_GetAttrStr(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_INT_MIN_VALUE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_13);
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
-          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_t_13, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_t_13, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_12);
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
-          __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_13);
-          __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_INT_MAX_VALUE); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_INT_MAX_VALUE); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_14);
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
-          __pyx_t_13 = __Pyx_PyObject_FormatSimple(__pyx_t_14, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 515, __pyx_L6_error)
+          __pyx_t_13 = __Pyx_PyObject_FormatSimple(__pyx_t_14, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 534, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_13);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __pyx_t_15[0] = __pyx_t_6;
@@ -27174,7 +27372,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           __pyx_t_15[6] = __pyx_t_13;
           __pyx_t_15[7] = __pyx_mstate_global->__pyx_kp_u__8;
 
-          /* "fastavro/_write.pyx":514
+          /* "fastavro/_write.pyx":533
  *             ):
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "             # <<<<<<<<<<<<<<
@@ -27196,7 +27394,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           }
           #endif
           __pyx_t_14 = __Pyx_PyUnicode_Join(__pyx_t_15, 8, __pyx_t_16, __pyx_t_17);
-          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 514, __pyx_L6_error)
+          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 533, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_14);
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -27208,14 +27406,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
             __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
             __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 513, __pyx_L6_error)
+            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 532, __pyx_L6_error)
             __Pyx_GOTREF(__pyx_t_2);
           }
           __Pyx_Raise(__pyx_t_2, 0, 0, 0);
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-          __PYX_ERR(0, 513, __pyx_L6_error)
+          __PYX_ERR(0, 532, __pyx_L6_error)
 
-          /* "fastavro/_write.pyx":510
+          /* "fastavro/_write.pyx":529
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
@@ -27224,14 +27422,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         }
 
-        /* "fastavro/_write.pyx":517
+        /* "fastavro/_write.pyx":536
  *                     + f"int ({const.INT_MIN_VALUE} to {const.INT_MAX_VALUE})"
  *                 )
  *             return write_long(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "long":
  *             if isinstance(datum, numbers.Integral) and not (
 */
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 517, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 536, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -27244,7 +27442,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":509
+        /* "fastavro/_write.pyx":528
  *         elif record_type == "string":
  *             return write_utf8(fo, datum)
  *         elif record_type == "int":             # <<<<<<<<<<<<<<
@@ -27253,30 +27451,30 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":518
+      /* "fastavro/_write.pyx":537
  *                 )
  *             return write_long(fo, datum)
  *         elif record_type == "long":             # <<<<<<<<<<<<<<
  *             if isinstance(datum, numbers.Integral) and not (
  *                 const.LONG_MIN_VALUE <= datum <= const.LONG_MAX_VALUE
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 518, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 537, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":519
+        /* "fastavro/_write.pyx":538
  *             return write_long(fo, datum)
  *         elif record_type == "long":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
  *                 const.LONG_MIN_VALUE <= datum <= const.LONG_MAX_VALUE
  *             ):
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_numbers); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 519, __pyx_L6_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_numbers); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 538, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_Integral); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 519, __pyx_L6_error)
+        __pyx_t_14 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_Integral); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 538, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_14);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __pyx_t_11 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_14); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 519, __pyx_L6_error)
+        __pyx_t_11 = PyObject_IsInstance(__pyx_v_datum, __pyx_t_14); if (unlikely(__pyx_t_11 == ((int)-1))) __PYX_ERR(0, 538, __pyx_L6_error)
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
         if (__pyx_t_11) {
 
@@ -27287,31 +27485,31 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           goto __pyx_L17_bool_binop_done;
         }
 
-        /* "fastavro/_write.pyx":520
+        /* "fastavro/_write.pyx":539
  *         elif record_type == "long":
  *             if isinstance(datum, numbers.Integral) and not (
  *                 const.LONG_MIN_VALUE <= datum <= const.LONG_MAX_VALUE             # <<<<<<<<<<<<<<
  *             ):
  *                 raise ValueError(
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 520, __pyx_L6_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 539, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_LONG_MIN_VALUE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 520, __pyx_L6_error)
+        __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_LONG_MIN_VALUE); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 539, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-        __pyx_t_11 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_t_2, __pyx_v_datum, Py_LE); if (unlikely((__pyx_t_11 < 0))) __PYX_ERR(0, 520, __pyx_L6_error)
+        __pyx_t_11 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_t_2, __pyx_v_datum, Py_LE); if (unlikely((__pyx_t_11 < 0))) __PYX_ERR(0, 539, __pyx_L6_error)
         if (__pyx_t_11) {
-          __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 520, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 539, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_14);
-          __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_LONG_MAX_VALUE); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 520, __pyx_L6_error)
+          __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_LONG_MAX_VALUE); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_4);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-          __pyx_t_11 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_v_datum, __pyx_t_4, Py_LE); if (unlikely((__pyx_t_11 < 0))) __PYX_ERR(0, 520, __pyx_L6_error)
+          __pyx_t_11 = __Pyx_PyObject_CompareBoolLe_object_object(__pyx_v_datum, __pyx_t_4, Py_LE); if (unlikely((__pyx_t_11 < 0))) __PYX_ERR(0, 539, __pyx_L6_error)
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
         }
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_write.pyx":519
+        /* "fastavro/_write.pyx":538
  *             return write_long(fo, datum)
  *         elif record_type == "long":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
@@ -27328,7 +27526,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         if (unlikely(__pyx_t_1)) {
 
 
-          /* "fastavro/_write.pyx":522
+          /* "fastavro/_write.pyx":541
  *                 const.LONG_MIN_VALUE <= datum <= const.LONG_MAX_VALUE
  *             ):
  *                 raise ValueError(             # <<<<<<<<<<<<<<
@@ -27337,39 +27535,39 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
           __pyx_t_4 = NULL;
 
-          /* "fastavro/_write.pyx":523
+          /* "fastavro/_write.pyx":542
  *             ):
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "             # <<<<<<<<<<<<<<
  *                     + f"long ({const.LONG_MIN_VALUE} to {const.LONG_MAX_VALUE})"
  *                 )
 */
-          __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 523, __pyx_L6_error)
+          __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 542, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_14);
-          __pyx_t_13 = __Pyx_PyObject_FormatSimple(__pyx_v_datum, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 523, __pyx_L6_error)
+          __pyx_t_13 = __Pyx_PyObject_FormatSimple(__pyx_v_datum, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 542, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_13);
 
-          /* "fastavro/_write.pyx":524
+          /* "fastavro/_write.pyx":543
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "
  *                     + f"long ({const.LONG_MIN_VALUE} to {const.LONG_MAX_VALUE})"             # <<<<<<<<<<<<<<
  *                 )
  *             return write_long(fo, datum)
 */
-          __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_12);
-          __pyx_t_3 = __Pyx_PyObject_GetAttrStr(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_LONG_MIN_VALUE); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __pyx_t_3 = __Pyx_PyObject_GetAttrStr(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_LONG_MIN_VALUE); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_3);
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
-          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_t_3, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_t_3, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_12);
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-          __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_const); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_3);
-          __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LONG_MAX_VALUE); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_LONG_MAX_VALUE); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_t_6, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 524, __pyx_L6_error)
+          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_t_6, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 543, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_3);
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __pyx_t_15[0] = __pyx_t_14;
@@ -27381,7 +27579,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           __pyx_t_15[6] = __pyx_t_3;
           __pyx_t_15[7] = __pyx_mstate_global->__pyx_kp_u__8;
 
-          /* "fastavro/_write.pyx":523
+          /* "fastavro/_write.pyx":542
  *             ):
  *                 raise ValueError(
  *                     f"{fname} is <{datum}> which is out of range for "             # <<<<<<<<<<<<<<
@@ -27403,7 +27601,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           }
           #endif
           __pyx_t_6 = __Pyx_PyUnicode_Join(__pyx_t_15, 8, __pyx_t_16, __pyx_t_17);
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 523, __pyx_L6_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 542, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
@@ -27415,14 +27613,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
             __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
             __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 522, __pyx_L6_error)
+            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 541, __pyx_L6_error)
             __Pyx_GOTREF(__pyx_t_2);
           }
           __Pyx_Raise(__pyx_t_2, 0, 0, 0);
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-          __PYX_ERR(0, 522, __pyx_L6_error)
+          __PYX_ERR(0, 541, __pyx_L6_error)
 
-          /* "fastavro/_write.pyx":519
+          /* "fastavro/_write.pyx":538
  *             return write_long(fo, datum)
  *         elif record_type == "long":
  *             if isinstance(datum, numbers.Integral) and not (             # <<<<<<<<<<<<<<
@@ -27431,14 +27629,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         }
 
-        /* "fastavro/_write.pyx":526
+        /* "fastavro/_write.pyx":545
  *                     + f"long ({const.LONG_MIN_VALUE} to {const.LONG_MAX_VALUE})"
  *                 )
  *             return write_long(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "float":
  *             return write_float(fo, datum)
 */
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 526, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_fo, __pyx_v_datum); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 545, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -27451,7 +27649,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":518
+        /* "fastavro/_write.pyx":537
  *                 )
  *             return write_long(fo, datum)
  *         elif record_type == "long":             # <<<<<<<<<<<<<<
@@ -27460,26 +27658,26 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":527
+      /* "fastavro/_write.pyx":546
  *                 )
  *             return write_long(fo, datum)
  *         elif record_type == "float":             # <<<<<<<<<<<<<<
  *             return write_float(fo, datum)
  *         elif record_type == "double":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 527, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 546, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":528
+        /* "fastavro/_write.pyx":547
  *             return write_long(fo, datum)
  *         elif record_type == "float":
  *             return write_float(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "double":
  *             return write_double(fo, datum)
 */
-        __pyx_t_18 = __Pyx_PyFloat_AsFloat(__pyx_v_datum); if (unlikely((__pyx_t_18 == (float)-1) && PyErr_Occurred())) __PYX_ERR(0, 528, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_float(__pyx_v_fo, __pyx_t_18); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 528, __pyx_L6_error)
+        __pyx_t_18 = __Pyx_PyFloat_AsFloat(__pyx_v_datum); if (unlikely((__pyx_t_18 == (float)-1) && PyErr_Occurred())) __PYX_ERR(0, 547, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_float(__pyx_v_fo, __pyx_t_18); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 547, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
 
         {
@@ -27493,7 +27691,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":527
+        /* "fastavro/_write.pyx":546
  *                 )
  *             return write_long(fo, datum)
  *         elif record_type == "float":             # <<<<<<<<<<<<<<
@@ -27502,26 +27700,26 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":529
+      /* "fastavro/_write.pyx":548
  *         elif record_type == "float":
  *             return write_float(fo, datum)
  *         elif record_type == "double":             # <<<<<<<<<<<<<<
  *             return write_double(fo, datum)
  *         elif record_type == "boolean":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 529, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 548, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":530
+        /* "fastavro/_write.pyx":549
  *             return write_float(fo, datum)
  *         elif record_type == "double":
  *             return write_double(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "boolean":
  *             return write_boolean(fo, datum)
 */
-        __pyx_t_19 = __Pyx_PyFloat_AsDouble(__pyx_v_datum); if (unlikely((__pyx_t_19 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 530, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_double(__pyx_v_fo, __pyx_t_19); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 530, __pyx_L6_error)
+        __pyx_t_19 = __Pyx_PyFloat_AsDouble(__pyx_v_datum); if (unlikely((__pyx_t_19 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 549, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_double(__pyx_v_fo, __pyx_t_19); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 549, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
 
         {
@@ -27535,7 +27733,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":529
+        /* "fastavro/_write.pyx":548
  *         elif record_type == "float":
  *             return write_float(fo, datum)
  *         elif record_type == "double":             # <<<<<<<<<<<<<<
@@ -27544,26 +27742,26 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":531
+      /* "fastavro/_write.pyx":550
  *         elif record_type == "double":
  *             return write_double(fo, datum)
  *         elif record_type == "boolean":             # <<<<<<<<<<<<<<
  *             return write_boolean(fo, datum)
  *         elif record_type == "bytes":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 531, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 550, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":532
+        /* "fastavro/_write.pyx":551
  *             return write_double(fo, datum)
  *         elif record_type == "boolean":
  *             return write_boolean(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "bytes":
  *             return write_bytes(fo, datum)
 */
-        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_datum); if (unlikely((__pyx_t_1 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 532, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_boolean(__pyx_v_fo, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 532, __pyx_L6_error)
+        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_datum); if (unlikely((__pyx_t_1 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 551, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_boolean(__pyx_v_fo, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 551, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
 
         {
@@ -27577,7 +27775,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":531
+        /* "fastavro/_write.pyx":550
  *         elif record_type == "double":
  *             return write_double(fo, datum)
  *         elif record_type == "boolean":             # <<<<<<<<<<<<<<
@@ -27586,26 +27784,26 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":533
+      /* "fastavro/_write.pyx":552
  *         elif record_type == "boolean":
  *             return write_boolean(fo, datum)
  *         elif record_type == "bytes":             # <<<<<<<<<<<<<<
  *             return write_bytes(fo, datum)
  *         elif record_type == "fixed":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 533, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 552, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":534
+        /* "fastavro/_write.pyx":553
  *             return write_boolean(fo, datum)
  *         elif record_type == "bytes":
  *             return write_bytes(fo, datum)             # <<<<<<<<<<<<<<
  *         elif record_type == "fixed":
  *             return write_fixed(fo, datum, schema, named_schemas)
 */
-        __pyx_t_20 = __Pyx_PyObject_to_MemoryviewSlice_ds_unsigned_char__const__(__pyx_v_datum, 0); if (unlikely(!__pyx_t_20.memview)) __PYX_ERR(0, 534, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_bytes(__pyx_v_fo, __pyx_t_20); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 534, __pyx_L6_error)
+        __pyx_t_20 = __Pyx_PyObject_to_MemoryviewSlice_ds_unsigned_char__const__(__pyx_v_datum, 0); if (unlikely(!__pyx_t_20.memview)) __PYX_ERR(0, 553, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_bytes(__pyx_v_fo, __pyx_t_20); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 553, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         __PYX_XCLEAR_MEMVIEW(&__pyx_t_20, 1);; __pyx_t_20.memview = NULL; __pyx_t_20.data = NULL;
         {
@@ -27619,7 +27817,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":533
+        /* "fastavro/_write.pyx":552
  *         elif record_type == "boolean":
  *             return write_boolean(fo, datum)
  *         elif record_type == "bytes":             # <<<<<<<<<<<<<<
@@ -27628,18 +27826,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":535
+      /* "fastavro/_write.pyx":554
  *         elif record_type == "bytes":
  *             return write_bytes(fo, datum)
  *         elif record_type == "fixed":             # <<<<<<<<<<<<<<
  *             return write_fixed(fo, datum, schema, named_schemas)
  *         elif record_type == "enum":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 535, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 554, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":536
+        /* "fastavro/_write.pyx":555
  *             return write_bytes(fo, datum)
  *         elif record_type == "fixed":
  *             return write_fixed(fo, datum, schema, named_schemas)             # <<<<<<<<<<<<<<
@@ -27648,8 +27846,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         __pyx_t_2 = __pyx_v_schema;
         __Pyx_INCREF(__pyx_t_2);
-        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 536, __pyx_L6_error)
-        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_fixed(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_2), __pyx_v_named_schemas); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 536, __pyx_L6_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 555, __pyx_L6_error)
+        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_fixed(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_2), __pyx_v_named_schemas); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 555, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         {
@@ -27663,7 +27861,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_6 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":535
+        /* "fastavro/_write.pyx":554
  *         elif record_type == "bytes":
  *             return write_bytes(fo, datum)
  *         elif record_type == "fixed":             # <<<<<<<<<<<<<<
@@ -27672,25 +27870,25 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":537
+      /* "fastavro/_write.pyx":556
  *         elif record_type == "fixed":
  *             return write_fixed(fo, datum, schema, named_schemas)
  *         elif record_type == "enum":             # <<<<<<<<<<<<<<
  *             return write_enum(fo, datum, schema, named_schemas)
  *         elif record_type == "array":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 537, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 556, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":538
+        /* "fastavro/_write.pyx":557
  *             return write_fixed(fo, datum, schema, named_schemas)
  *         elif record_type == "enum":
  *             return write_enum(fo, datum, schema, named_schemas)             # <<<<<<<<<<<<<<
  *         elif record_type == "array":
  *             if isinstance(datum, array.array):
 */
-        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_enum(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 538, __pyx_L6_error)
+        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_enum(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 557, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         {
           PyObject *__pyx_temp;
@@ -27703,7 +27901,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_6 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":537
+        /* "fastavro/_write.pyx":556
  *         elif record_type == "fixed":
  *             return write_fixed(fo, datum, schema, named_schemas)
  *         elif record_type == "enum":             # <<<<<<<<<<<<<<
@@ -27712,18 +27910,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":539
+      /* "fastavro/_write.pyx":558
  *         elif record_type == "enum":
  *             return write_enum(fo, datum, schema, named_schemas)
  *         elif record_type == "array":             # <<<<<<<<<<<<<<
  *             if isinstance(datum, array.array):
  *                 return write_python_array(
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 539, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 558, __pyx_L6_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_write.pyx":540
+        /* "fastavro/_write.pyx":559
  *             return write_enum(fo, datum, schema, named_schemas)
  *         elif record_type == "array":
  *             if isinstance(datum, array.array):             # <<<<<<<<<<<<<<
@@ -27734,23 +27932,23 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_write.pyx":542
+          /* "fastavro/_write.pyx":561
  *             if isinstance(datum, array.array):
  *                 return write_python_array(
  *                     fo, datum, schema, named_schemas, fname, options             # <<<<<<<<<<<<<<
  *                 )
  *             elif not isinstance(datum, list):
 */
-          if (!(likely(((__pyx_v_datum) == Py_None) || likely(__Pyx_TypeTest(__pyx_v_datum, __pyx_mstate_global->__pyx_ptype_7cpython_5array_array))))) __PYX_ERR(0, 542, __pyx_L6_error)
+          if (!(likely(((__pyx_v_datum) == Py_None) || likely(__Pyx_TypeTest(__pyx_v_datum, __pyx_mstate_global->__pyx_ptype_7cpython_5array_array))))) __PYX_ERR(0, 561, __pyx_L6_error)
 
-          /* "fastavro/_write.pyx":541
+          /* "fastavro/_write.pyx":560
  *         elif record_type == "array":
  *             if isinstance(datum, array.array):
  *                 return write_python_array(             # <<<<<<<<<<<<<<
  *                     fo, datum, schema, named_schemas, fname, options
  *                 )
 */
-          __pyx_t_6 = __pyx_f_8fastavro_6_write_write_python_array(__pyx_v_fo, ((arrayobject *)__pyx_v_datum), __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 541, __pyx_L6_error)
+          __pyx_t_6 = __pyx_f_8fastavro_6_write_write_python_array(__pyx_v_fo, ((arrayobject *)__pyx_v_datum), __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 560, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
           {
             PyObject *__pyx_temp;
@@ -27763,7 +27961,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           __pyx_t_6 = 0;
           goto __pyx_L10_try_return;
 
-          /* "fastavro/_write.pyx":540
+          /* "fastavro/_write.pyx":559
  *             return write_enum(fo, datum, schema, named_schemas)
  *         elif record_type == "array":
  *             if isinstance(datum, array.array):             # <<<<<<<<<<<<<<
@@ -27772,7 +27970,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         }
 
-        /* "fastavro/_write.pyx":544
+        /* "fastavro/_write.pyx":563
  *                     fo, datum, schema, named_schemas, fname, options
  *                 )
  *             elif not isinstance(datum, list):             # <<<<<<<<<<<<<<
@@ -27786,19 +27984,19 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         if (__pyx_t_10) {
 
 
-          /* "fastavro/_write.pyx":545
+          /* "fastavro/_write.pyx":564
  *                 )
  *             elif not isinstance(datum, list):
  *                 datum = list(datum)             # <<<<<<<<<<<<<<
  *             return write_array(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "map":
 */
-          __pyx_t_6 = PySequence_List(__pyx_v_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 545, __pyx_L6_error)
+          __pyx_t_6 = PySequence_List(__pyx_v_datum); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 564, __pyx_L6_error)
           __Pyx_GOTREF(__pyx_t_6);
           __Pyx_DECREF_SET(__pyx_v_datum, __pyx_t_6);
           __pyx_t_6 = 0;
 
-          /* "fastavro/_write.pyx":544
+          /* "fastavro/_write.pyx":563
  *                     fo, datum, schema, named_schemas, fname, options
  *                 )
  *             elif not isinstance(datum, list):             # <<<<<<<<<<<<<<
@@ -27807,7 +28005,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         }
 
-        /* "fastavro/_write.pyx":546
+        /* "fastavro/_write.pyx":565
  *             elif not isinstance(datum, list):
  *                 datum = list(datum)
  *             return write_array(fo, datum, schema, named_schemas, fname, options)             # <<<<<<<<<<<<<<
@@ -27816,8 +28014,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         __pyx_t_6 = __pyx_v_datum;
         __Pyx_INCREF(__pyx_t_6);
-        if (!(likely(PyList_CheckExact(__pyx_t_6))||((__pyx_t_6) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_6))) __PYX_ERR(0, 546, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_array(__pyx_v_fo, ((PyObject*)__pyx_t_6), __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 546, __pyx_L6_error)
+        if (!(likely(PyList_CheckExact(__pyx_t_6))||((__pyx_t_6) == Py_None) || __Pyx_RaiseUnexpectedTypeError("list", __pyx_t_6))) __PYX_ERR(0, 565, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_array(__pyx_v_fo, ((PyObject*)__pyx_t_6), __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 565, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         {
@@ -27831,7 +28029,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":539
+        /* "fastavro/_write.pyx":558
  *         elif record_type == "enum":
  *             return write_enum(fo, datum, schema, named_schemas)
  *         elif record_type == "array":             # <<<<<<<<<<<<<<
@@ -27840,18 +28038,18 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":547
+      /* "fastavro/_write.pyx":566
  *                 datum = list(datum)
  *             return write_array(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "map":             # <<<<<<<<<<<<<<
  *             return write_map(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "union" or record_type == "error_union":
 */
-      __pyx_t_10 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 547, __pyx_L6_error)
+      __pyx_t_10 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 566, __pyx_L6_error)
       if (__pyx_t_10) {
 
 
-        /* "fastavro/_write.pyx":548
+        /* "fastavro/_write.pyx":567
  *             return write_array(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "map":
  *             return write_map(fo, datum, schema, named_schemas, fname, options)             # <<<<<<<<<<<<<<
@@ -27860,8 +28058,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         __pyx_t_2 = __pyx_v_schema;
         __Pyx_INCREF(__pyx_t_2);
-        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 548, __pyx_L6_error)
-        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_map(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_2), __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 548, __pyx_L6_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 567, __pyx_L6_error)
+        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_map(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_2), __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 567, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         {
@@ -27875,7 +28073,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_6 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":547
+        /* "fastavro/_write.pyx":566
  *                 datum = list(datum)
  *             return write_array(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "map":             # <<<<<<<<<<<<<<
@@ -27884,14 +28082,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":549
+      /* "fastavro/_write.pyx":568
  *         elif record_type == "map":
  *             return write_map(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "union" or record_type == "error_union":             # <<<<<<<<<<<<<<
  *             return write_union(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "record" or record_type == "error":
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_union, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 549, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_union, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 568, __pyx_L6_error)
       if (!__pyx_t_1) {
 
       } else {
@@ -27900,7 +28098,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 
         goto __pyx_L20_bool_binop_done;
       }
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_error_union, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 549, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_error_union, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 568, __pyx_L6_error)
 
       __pyx_t_10 = __pyx_t_1;
 
@@ -27908,14 +28106,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
       if (__pyx_t_10) {
 
 
-        /* "fastavro/_write.pyx":550
+        /* "fastavro/_write.pyx":569
  *             return write_map(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "union" or record_type == "error_union":
  *             return write_union(fo, datum, schema, named_schemas, fname, options)             # <<<<<<<<<<<<<<
  *         elif record_type == "record" or record_type == "error":
  *             return write_record(fo, datum, schema, named_schemas, options, union_branch)
 */
-        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_union(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 550, __pyx_L6_error)
+        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_union(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 569, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         {
           PyObject *__pyx_temp;
@@ -27928,7 +28126,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_6 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":549
+        /* "fastavro/_write.pyx":568
  *         elif record_type == "map":
  *             return write_map(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "union" or record_type == "error_union":             # <<<<<<<<<<<<<<
@@ -27937,14 +28135,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":551
+      /* "fastavro/_write.pyx":570
  *         elif record_type == "union" or record_type == "error_union":
  *             return write_union(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "record" or record_type == "error":             # <<<<<<<<<<<<<<
  *             return write_record(fo, datum, schema, named_schemas, options, union_branch)
  *         else:
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 551, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 570, __pyx_L6_error)
       if (!__pyx_t_1) {
 
       } else {
@@ -27953,7 +28151,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 
         goto __pyx_L22_bool_binop_done;
       }
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 551, __pyx_L6_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_record_type, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 570, __pyx_L6_error)
 
       __pyx_t_10 = __pyx_t_1;
 
@@ -27961,7 +28159,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
       if (__pyx_t_10) {
 
 
-        /* "fastavro/_write.pyx":552
+        /* "fastavro/_write.pyx":571
  *             return write_union(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "record" or record_type == "error":
  *             return write_record(fo, datum, schema, named_schemas, options, union_branch)             # <<<<<<<<<<<<<<
@@ -27970,8 +28168,8 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         __pyx_t_6 = __pyx_v_schema;
         __Pyx_INCREF(__pyx_t_6);
-        if (!(likely(PyDict_CheckExact(__pyx_t_6))||((__pyx_t_6) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_6))) __PYX_ERR(0, 552, __pyx_L6_error)
-        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_record(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_6), __pyx_v_named_schemas, __pyx_v_options, __pyx_v_union_branch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 552, __pyx_L6_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_6))||((__pyx_t_6) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_6))) __PYX_ERR(0, 571, __pyx_L6_error)
+        __pyx_t_2 = __pyx_f_8fastavro_6_write_write_record(__pyx_v_fo, __pyx_v_datum, ((PyObject*)__pyx_t_6), __pyx_v_named_schemas, __pyx_v_options, __pyx_v_union_branch); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 571, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         {
@@ -27985,7 +28183,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __pyx_t_2 = 0;
         goto __pyx_L10_try_return;
 
-        /* "fastavro/_write.pyx":551
+        /* "fastavro/_write.pyx":570
  *         elif record_type == "union" or record_type == "error_union":
  *             return write_union(fo, datum, schema, named_schemas, fname, options)
  *         elif record_type == "record" or record_type == "error":             # <<<<<<<<<<<<<<
@@ -27994,7 +28192,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       }
 
-      /* "fastavro/_write.pyx":554
+      /* "fastavro/_write.pyx":573
  *             return write_record(fo, datum, schema, named_schemas, options, union_branch)
  *         else:
  *             return write_data(             # <<<<<<<<<<<<<<
@@ -28003,7 +28201,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
       /*else*/ {
 
-        /* "fastavro/_write.pyx":555
+        /* "fastavro/_write.pyx":574
  *         else:
  *             return write_data(
  *                 fo, datum, named_schemas[record_type], named_schemas, fname, options, union_branch             # <<<<<<<<<<<<<<
@@ -28012,12 +28210,12 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         if (unlikely(__pyx_v_named_schemas == Py_None)) {
           PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-          __PYX_ERR(0, 555, __pyx_L6_error)
+          __PYX_ERR(0, 574, __pyx_L6_error)
         }
-        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 555, __pyx_L6_error)
+        __pyx_t_2 = __Pyx_PyDict_GetItem(__pyx_v_named_schemas, __pyx_v_record_type); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 574, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_2);
 
-        /* "fastavro/_write.pyx":554
+        /* "fastavro/_write.pyx":573
  *             return write_record(fo, datum, schema, named_schemas, options, union_branch)
  *         else:
  *             return write_data(             # <<<<<<<<<<<<<<
@@ -28026,7 +28224,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         __pyx_t_21.__pyx_n = 1;
         __pyx_t_21.union_branch = __pyx_v_union_branch;
-        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_t_2, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 0, &__pyx_t_21); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 554, __pyx_L6_error)
+        __pyx_t_6 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_t_2, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 0, &__pyx_t_21); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 573, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         {
@@ -28041,7 +28239,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         goto __pyx_L10_try_return;
       }
 
-      /* "fastavro/_write.pyx":504
+      /* "fastavro/_write.pyx":523
  * 
  *     record_type = extract_record_type(schema)
  *     try:             # <<<<<<<<<<<<<<
@@ -28059,7 +28257,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-    /* "fastavro/_write.pyx":557
+    /* "fastavro/_write.pyx":576
  *                 fo, datum, named_schemas[record_type], named_schemas, fname, options, union_branch
  *             )
  *     except TypeError as ex:             # <<<<<<<<<<<<<<
@@ -28069,7 +28267,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     __pyx_t_17 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_TypeError))));
     if (__pyx_t_17) {
       __Pyx_AddTraceback("fastavro._write.write_data", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_2, &__pyx_t_4) < 0) __PYX_ERR(0, 557, __pyx_L8_except_error)
+      if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_2, &__pyx_t_4) < 0) __PYX_ERR(0, 576, __pyx_L8_except_error)
       __Pyx_XGOTREF(__pyx_t_6);
       __Pyx_XGOTREF(__pyx_t_2);
       __Pyx_XGOTREF(__pyx_t_4);
@@ -28077,27 +28275,27 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
       __pyx_v_ex = __pyx_t_2;
       /*try:*/ {
 
-        /* "fastavro/_write.pyx":558
+        /* "fastavro/_write.pyx":577
  *             )
  *     except TypeError as ex:
  *         if fname:             # <<<<<<<<<<<<<<
  *             msg = f"{ex} on field {fname}"
  *             # TODO: Can we use `raise TypeError(msg) from ex` here?
 */
-        __pyx_t_10 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 558, __pyx_L29_error)
+        __pyx_t_10 = __Pyx_PyObject_IsTrue(__pyx_v_fname); if (unlikely((__pyx_t_10 < 0))) __PYX_ERR(0, 577, __pyx_L29_error)
         if (unlikely(__pyx_t_10)) {
 
 
-          /* "fastavro/_write.pyx":559
+          /* "fastavro/_write.pyx":578
  *     except TypeError as ex:
  *         if fname:
  *             msg = f"{ex} on field {fname}"             # <<<<<<<<<<<<<<
  *             # TODO: Can we use `raise TypeError(msg) from ex` here?
  *             raise TypeError(msg).with_traceback(sys.exc_info()[2])
 */
-          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_ex, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 559, __pyx_L29_error)
+          __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_ex, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 578, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_3);
-          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 559, __pyx_L29_error)
+          __pyx_t_12 = __Pyx_PyObject_FormatSimple(__pyx_v_fname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 578, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_12);
           __pyx_t_22[0] = __pyx_t_3;
           __pyx_t_22[1] = __pyx_mstate_global->__pyx_kp_u_on_field_2;
@@ -28111,14 +28309,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
           __pyx_t_17 |= __Pyx_PyUnicode_KIND_04(__pyx_t_22[0]) | __Pyx_PyUnicode_KIND_04(__pyx_t_22[2]);
           #endif
           __pyx_t_13 = __Pyx_PyUnicode_Join(__pyx_t_22, 3, __pyx_t_16, __pyx_t_17);
-          if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 559, __pyx_L29_error)
+          if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 578, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_13);
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
           __pyx_v_msg = ((PyObject*)__pyx_t_13);
           __pyx_t_13 = 0;
 
-          /* "fastavro/_write.pyx":561
+          /* "fastavro/_write.pyx":580
  *             msg = f"{ex} on field {fname}"
  *             # TODO: Can we use `raise TypeError(msg) from ex` here?
  *             raise TypeError(msg).with_traceback(sys.exc_info()[2])             # <<<<<<<<<<<<<<
@@ -28131,15 +28329,15 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
             PyObject *__pyx_callargs[2] = {__pyx_t_14, __pyx_v_msg};
             __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_TypeError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_14); __pyx_t_14 = 0;
-            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 561, __pyx_L29_error)
+            if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 580, __pyx_L29_error)
             __Pyx_GOTREF(__pyx_t_3);
           }
           __pyx_t_12 = __pyx_t_3;
           __Pyx_INCREF(__pyx_t_12);
           __pyx_t_23 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_24, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_24)) __PYX_ERR(0, 561, __pyx_L29_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_24, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_24)) __PYX_ERR(0, 580, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_24);
-          __pyx_t_25 = __Pyx_PyObject_GetAttrStr(__pyx_t_24, __pyx_mstate_global->__pyx_n_u_exc_info); if (unlikely(!__pyx_t_25)) __PYX_ERR(0, 561, __pyx_L29_error)
+          __pyx_t_25 = __Pyx_PyObject_GetAttrStr(__pyx_t_24, __pyx_mstate_global->__pyx_n_u_exc_info); if (unlikely(!__pyx_t_25)) __PYX_ERR(0, 580, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_25);
           __Pyx_DECREF(__pyx_t_24); __pyx_t_24 = 0;
           __pyx_t_5 = 1;
@@ -28159,10 +28357,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
             __pyx_t_14 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_25, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_23); __pyx_t_23 = 0;
             __Pyx_DECREF(__pyx_t_25); __pyx_t_25 = 0;
-            if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 561, __pyx_L29_error)
+            if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 580, __pyx_L29_error)
             __Pyx_GOTREF(__pyx_t_14);
           }
-          __pyx_t_25 = __Pyx_GetItemInt(__pyx_t_14, 2, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_25)) __PYX_ERR(0, 561, __pyx_L29_error)
+          __pyx_t_25 = __Pyx_GetItemInt(__pyx_t_14, 2, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_25)) __PYX_ERR(0, 580, __pyx_L29_error)
           __Pyx_GOTREF(__pyx_t_25);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __pyx_t_5 = 0;
@@ -28172,14 +28370,14 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
             __Pyx_XDECREF(__pyx_t_12); __pyx_t_12 = 0;
             __Pyx_DECREF(__pyx_t_25); __pyx_t_25 = 0;
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-            if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 561, __pyx_L29_error)
+            if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 580, __pyx_L29_error)
             __Pyx_GOTREF(__pyx_t_13);
           }
           __Pyx_Raise(__pyx_t_13, 0, 0, 0);
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
-          __PYX_ERR(0, 561, __pyx_L29_error)
+          __PYX_ERR(0, 580, __pyx_L29_error)
 
-          /* "fastavro/_write.pyx":558
+          /* "fastavro/_write.pyx":577
  *             )
  *     except TypeError as ex:
  *         if fname:             # <<<<<<<<<<<<<<
@@ -28188,7 +28386,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
 */
         }
 
-        /* "fastavro/_write.pyx":562
+        /* "fastavro/_write.pyx":581
  *             # TODO: Can we use `raise TypeError(msg) from ex` here?
  *             raise TypeError(msg).with_traceback(sys.exc_info()[2])
  *         raise             # <<<<<<<<<<<<<<
@@ -28200,10 +28398,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
         __Pyx_XGIVEREF(__pyx_t_4);
         __Pyx_ErrRestoreWithState(__pyx_t_6, __pyx_t_2, __pyx_t_4);
         __pyx_t_6 = 0;  __pyx_t_2 = 0;  __pyx_t_4 = 0; 
-        __PYX_ERR(0, 562, __pyx_L29_error)
+        __PYX_ERR(0, 581, __pyx_L29_error)
       }
 
-      /* "fastavro/_write.pyx":557
+      /* "fastavro/_write.pyx":576
  *                 fo, datum, named_schemas[record_type], named_schemas, fname, options, union_branch
  *             )
  *     except TypeError as ex:             # <<<<<<<<<<<<<<
@@ -28252,7 +28450,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     }
     goto __pyx_L8_except_error;
 
-    /* "fastavro/_write.pyx":504
+    /* "fastavro/_write.pyx":523
  * 
  *     record_type = extract_record_type(schema)
  *     try:             # <<<<<<<<<<<<<<
@@ -28273,7 +28471,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_data(PyObject *__pyx_v_fo, PyOb
     goto __pyx_L0;
   }
 
-  /* "fastavro/_write.pyx":483
+  /* "fastavro/_write.pyx":502
  * 
  * 
  * cpdef write_data(bytearray fo, datum, schema, dict named_schemas, fname, dict options, bint union_branch=False):             # <<<<<<<<<<<<<<
@@ -28354,64 +28552,64 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_datum,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_named_schemas,&__pyx_mstate_global->__pyx_n_u_fname,&__pyx_mstate_global->__pyx_n_u_options,&__pyx_mstate_global->__pyx_n_u_union_branch,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 483, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 502, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_data", 0) < (0)) __PYX_ERR(0, 483, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_data", 0) < (0)) __PYX_ERR(0, 502, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 6; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_data", 0, 6, 7, i); __PYX_ERR(0, 483, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_data", 0, 6, 7, i); __PYX_ERR(0, 502, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 502, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 502, __pyx_L3_error)
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 502, __pyx_L3_error)
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 502, __pyx_L3_error)
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 502, __pyx_L3_error)
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 502, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 483, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 502, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -28423,14 +28621,14 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
     __pyx_v_fname = values[4];
     __pyx_v_options = ((PyObject*)values[5]);
     if (values[6]) {
-      __pyx_v_union_branch = __Pyx_PyObject_IsTrue(values[6]); if (unlikely((__pyx_v_union_branch == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 483, __pyx_L3_error)
+      __pyx_v_union_branch = __Pyx_PyObject_IsTrue(values[6]); if (unlikely((__pyx_v_union_branch == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 502, __pyx_L3_error)
     } else {
       __pyx_v_union_branch = ((int)0);
     }
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("write_data", 0, 6, 7, __pyx_nargs); __PYX_ERR(0, 483, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("write_data", 0, 6, 7, __pyx_nargs); __PYX_ERR(0, 502, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -28441,9 +28639,9 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_fo), (&PyByteArray_Type), 1, "fo", 1))) __PYX_ERR(0, 483, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_named_schemas), (&PyDict_Type), 1, "named_schemas", 1))) __PYX_ERR(0, 483, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_options), (&PyDict_Type), 1, "options", 1))) __PYX_ERR(0, 483, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_fo), (&PyByteArray_Type), 1, "fo", 1))) __PYX_ERR(0, 502, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_named_schemas), (&PyDict_Type), 1, "named_schemas", 1))) __PYX_ERR(0, 502, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_options), (&PyDict_Type), 1, "options", 1))) __PYX_ERR(0, 502, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_write_data(__pyx_self, __pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, __pyx_v_union_branch);
 
   /* function exit code */
@@ -28475,7 +28673,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_write_data(CYTHON_UNUSED PyObject *_
   __Pyx_RefNannySetupContext("write_data", 0);
   __pyx_t_2.__pyx_n = 1;
   __pyx_t_2.union_branch = __pyx_v_union_branch;
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 483, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_datum, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_fname, __pyx_v_options, 1, &__pyx_t_2); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 502, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -28499,7 +28697,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_write_data(CYTHON_UNUSED PyObject *_
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":565
+/* "fastavro/_write.pyx":584
  * 
  * 
  * cpdef write_header(bytearray fo, dict metadata, bytes sync_marker):             # <<<<<<<<<<<<<<
@@ -28535,36 +28733,36 @@ static PyObject *__pyx_f_8fastavro_6_write_write_header(PyObject *__pyx_v_fo, Py
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("write_header", 0);
 
-  /* "fastavro/_write.pyx":567
+  /* "fastavro/_write.pyx":586
  * cpdef write_header(bytearray fo, dict metadata, bytes sync_marker):
  *     header = {
  *         "magic": MAGIC,             # <<<<<<<<<<<<<<
  *         "meta": {key: value.encode() for key, value in metadata.items()},
  *         "sync": sync_marker
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 567, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 586, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MAGIC); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 567, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_MAGIC); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 586, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_magic, __pyx_t_2) < (0)) __PYX_ERR(0, 567, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_magic, __pyx_t_2) < (0)) __PYX_ERR(0, 586, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   { /* enter inner scope */
 
-    /* "fastavro/_write.pyx":568
+    /* "fastavro/_write.pyx":587
  *     header = {
  *         "magic": MAGIC,
  *         "meta": {key: value.encode() for key, value in metadata.items()},             # <<<<<<<<<<<<<<
  *         "sync": sync_marker
  *     }
 */
-    __pyx_t_2 = PyDict_New(); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 568, __pyx_L5_error)
+    __pyx_t_2 = PyDict_New(); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 587, __pyx_L5_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_4 = 0;
     if (unlikely(__pyx_v_metadata == Py_None)) {
       PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-      __PYX_ERR(0, 568, __pyx_L5_error)
+      __PYX_ERR(0, 587, __pyx_L5_error)
     }
-    __pyx_t_7 = __Pyx_dict_iterator(__pyx_v_metadata, 1, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_5), (&__pyx_t_6)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 568, __pyx_L5_error)
+    __pyx_t_7 = __Pyx_dict_iterator(__pyx_v_metadata, 1, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_5), (&__pyx_t_6)); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 587, __pyx_L5_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_XDECREF(__pyx_t_3);
     __pyx_t_3 = __pyx_t_7;
@@ -28572,7 +28770,7 @@ static PyObject *__pyx_f_8fastavro_6_write_write_header(PyObject *__pyx_v_fo, Py
     while (1) {
       __pyx_t_9 = __Pyx_dict_iter_next(__pyx_t_3, __pyx_t_5, &__pyx_t_4, &__pyx_t_7, &__pyx_t_8, NULL, __pyx_t_6);
       if (unlikely(__pyx_t_9 == 0)) break;
-      if (unlikely(__pyx_t_9 == -1)) __PYX_ERR(0, 568, __pyx_L5_error)
+      if (unlikely(__pyx_t_9 == -1)) __PYX_ERR(0, 587, __pyx_L5_error)
       __Pyx_GOTREF(__pyx_t_7);
       __Pyx_GOTREF(__pyx_t_8);
       __Pyx_XDECREF_SET(__pyx_8genexpr3__pyx_v_key, __pyx_t_7);
@@ -28586,10 +28784,10 @@ static PyObject *__pyx_f_8fastavro_6_write_write_header(PyObject *__pyx_v_fo, Py
         PyObject *__pyx_callargs[2] = {__pyx_t_7, NULL};
         __pyx_t_8 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_encode, __pyx_callargs+__pyx_t_10, (1-__pyx_t_10) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-        if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 568, __pyx_L5_error)
+        if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 587, __pyx_L5_error)
         __Pyx_GOTREF(__pyx_t_8);
       }
-      if (unlikely(PyDict_SetItem(__pyx_t_2, __pyx_8genexpr3__pyx_v_key, __pyx_t_8))) __PYX_ERR(0, 568, __pyx_L5_error)
+      if (unlikely(PyDict_SetItem(__pyx_t_2, __pyx_8genexpr3__pyx_v_key, __pyx_t_8))) __PYX_ERR(0, 587, __pyx_L5_error)
       __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     }
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -28602,41 +28800,41 @@ static PyObject *__pyx_f_8fastavro_6_write_write_header(PyObject *__pyx_v_fo, Py
     goto __pyx_L1_error;
     __pyx_L8_exit_scope:;
   } /* exit inner scope */
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_meta, __pyx_t_2) < (0)) __PYX_ERR(0, 567, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_meta, __pyx_t_2) < (0)) __PYX_ERR(0, 586, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":569
+  /* "fastavro/_write.pyx":588
  *         "magic": MAGIC,
  *         "meta": {key: value.encode() for key, value in metadata.items()},
  *         "sync": sync_marker             # <<<<<<<<<<<<<<
  *     }
  *     write_data(fo, header, HEADER_SCHEMA, {}, "", {})
 */
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_sync, __pyx_v_sync_marker) < (0)) __PYX_ERR(0, 567, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_sync, __pyx_v_sync_marker) < (0)) __PYX_ERR(0, 586, __pyx_L1_error)
   __pyx_v_header = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":571
+  /* "fastavro/_write.pyx":590
  *         "sync": sync_marker
  *     }
  *     write_data(fo, header, HEADER_SCHEMA, {}, "", {})             # <<<<<<<<<<<<<<
  * 
  * 
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_HEADER_SCHEMA); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 571, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_HEADER_SCHEMA); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 590, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 571, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 590, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  __pyx_t_3 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 571, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 590, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_8 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_header, __pyx_t_1, ((PyObject*)__pyx_t_2), __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_3), 0, NULL); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 571, __pyx_L1_error)
+  __pyx_t_8 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_fo, __pyx_v_header, __pyx_t_1, ((PyObject*)__pyx_t_2), __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_3), 0, NULL); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 590, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_8);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-  /* "fastavro/_write.pyx":565
+  /* "fastavro/_write.pyx":584
  * 
  * 
  * cpdef write_header(bytearray fo, dict metadata, bytes sync_marker):             # <<<<<<<<<<<<<<
@@ -28705,38 +28903,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_metadata,&__pyx_mstate_global->__pyx_n_u_sync_marker,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 565, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 584, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 565, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 584, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 565, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 584, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 565, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 584, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_header", 0) < (0)) __PYX_ERR(0, 565, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_header", 0) < (0)) __PYX_ERR(0, 584, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_header", 1, 3, 3, i); __PYX_ERR(0, 565, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_header", 1, 3, 3, i); __PYX_ERR(0, 584, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 565, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 584, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 565, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 584, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 565, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 584, __pyx_L3_error)
     }
     __pyx_v_fo = ((PyObject*)values[0]);
     __pyx_v_metadata = ((PyObject*)values[1]);
@@ -28744,7 +28942,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("write_header", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 565, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("write_header", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 584, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -28755,9 +28953,9 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_fo), (&PyByteArray_Type), 1, "fo", 1))) __PYX_ERR(0, 565, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_metadata), (&PyDict_Type), 1, "metadata", 1))) __PYX_ERR(0, 565, __pyx_L1_error)
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_sync_marker), (&PyBytes_Type), 1, "sync_marker", 1))) __PYX_ERR(0, 565, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_fo), (&PyByteArray_Type), 1, "fo", 1))) __PYX_ERR(0, 584, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_metadata), (&PyDict_Type), 1, "metadata", 1))) __PYX_ERR(0, 584, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_sync_marker), (&PyBytes_Type), 1, "sync_marker", 1))) __PYX_ERR(0, 584, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_2write_header(__pyx_self, __pyx_v_fo, __pyx_v_metadata, __pyx_v_sync_marker);
 
   /* function exit code */
@@ -28785,7 +28983,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_2write_header(CYTHON_UNUSED PyObject
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("write_header", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_write_header(__pyx_v_fo, __pyx_v_metadata, __pyx_v_sync_marker, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 565, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_write_header(__pyx_v_fo, __pyx_v_metadata, __pyx_v_sync_marker, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 584, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -28809,7 +29007,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_2write_header(CYTHON_UNUSED PyObject
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":574
+/* "fastavro/_write.pyx":593
  * 
  * 
  * cpdef null_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -28837,7 +29035,7 @@ static PyObject *__pyx_f_8fastavro_6_write_null_write_block(PyObject *__pyx_v_fo
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("null_write_block", 0);
 
-  /* "fastavro/_write.pyx":576
+  /* "fastavro/_write.pyx":595
  * cpdef null_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "null" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -28850,13 +29048,13 @@ static PyObject *__pyx_f_8fastavro_6_write_null_write_block(PyObject *__pyx_v_fo
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 576, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 595, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":577
+  /* "fastavro/_write.pyx":596
  *     """Write block in "null" codec."""
  *     cdef bytearray tmp = bytearray()
  *     write_long(tmp, len(block_bytes))             # <<<<<<<<<<<<<<
@@ -28865,18 +29063,18 @@ static PyObject *__pyx_f_8fastavro_6_write_null_write_block(PyObject *__pyx_v_fo
 */
   if (unlikely(__pyx_v_block_bytes == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "object of type \047NoneType\047 has no len()");
-    __PYX_ERR(0, 577, __pyx_L1_error)
+    __PYX_ERR(0, 596, __pyx_L1_error)
   }
-  __pyx_t_4 = __Pyx_PyBytes_GET_SIZE(__pyx_v_block_bytes); if (unlikely(__pyx_t_4 == ((Py_ssize_t)-1))) __PYX_ERR(0, 577, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 577, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyBytes_GET_SIZE(__pyx_v_block_bytes); if (unlikely(__pyx_t_4 == ((Py_ssize_t)-1))) __PYX_ERR(0, 596, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_4); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 596, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 577, __pyx_L1_error)
+  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 596, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":578
+  /* "fastavro/_write.pyx":597
  *     cdef bytearray tmp = bytearray()
  *     write_long(tmp, len(block_bytes))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -28890,12 +29088,12 @@ static PyObject *__pyx_f_8fastavro_6_write_null_write_block(PyObject *__pyx_v_fo
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 578, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 597, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":579
+  /* "fastavro/_write.pyx":598
  *     write_long(tmp, len(block_bytes))
  *     fo.write(tmp)
  *     fo.write(block_bytes)             # <<<<<<<<<<<<<<
@@ -28909,12 +29107,12 @@ static PyObject *__pyx_f_8fastavro_6_write_null_write_block(PyObject *__pyx_v_fo
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_block_bytes};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 579, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 598, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":574
+  /* "fastavro/_write.pyx":593
  * 
  * 
  * cpdef null_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -28979,38 +29177,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 574, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 593, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 574, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 593, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 574, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 593, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 574, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 593, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "null_write_block", 0) < (0)) __PYX_ERR(0, 574, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "null_write_block", 0) < (0)) __PYX_ERR(0, 593, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("null_write_block", 1, 3, 3, i); __PYX_ERR(0, 574, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("null_write_block", 1, 3, 3, i); __PYX_ERR(0, 593, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 574, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 593, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 574, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 593, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 574, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 593, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -29018,7 +29216,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("null_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 574, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("null_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 593, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -29029,7 +29227,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 574, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 593, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_4null_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -29057,7 +29255,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_4null_write_block(CYTHON_UNUSED PyOb
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("null_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_null_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 574, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_null_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 593, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -29081,7 +29279,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_4null_write_block(CYTHON_UNUSED PyOb
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":582
+/* "fastavro/_write.pyx":601
  * 
  * 
  * cpdef deflate_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29113,7 +29311,7 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("deflate_write_block", 0);
 
-  /* "fastavro/_write.pyx":584
+  /* "fastavro/_write.pyx":603
  * cpdef deflate_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "deflate" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -29126,13 +29324,13 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 584, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 603, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":587
+  /* "fastavro/_write.pyx":606
  *     # The first two bytes and last four bytes are zlib
  *     # wrappers around deflate data (RFC 1950).
  *     if compression_level is not None:             # <<<<<<<<<<<<<<
@@ -29143,7 +29341,7 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_write.pyx":588
+    /* "fastavro/_write.pyx":607
  *     # wrappers around deflate data (RFC 1950).
  *     if compression_level is not None:
  *         data = zlib.compress(block_bytes, compression_level)[2:-4]             # <<<<<<<<<<<<<<
@@ -29151,9 +29349,9 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
  *         data = zlib.compress(block_bytes)[2:-4]
 */
     __pyx_t_2 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zlib); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 588, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zlib); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 607, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 588, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 607, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_t_3 = 1;
@@ -29173,16 +29371,16 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_3, (3-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 588, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 607, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
-    __pyx_t_6 = __Pyx_PyObject_GetSlice(__pyx_t_1, 2, -4L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[1], 1, 1, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 588, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetSlice(__pyx_t_1, 2, -4L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[1], 1, 1, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 607, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __pyx_v_data = __pyx_t_6;
     __pyx_t_6 = 0;
 
-    /* "fastavro/_write.pyx":587
+    /* "fastavro/_write.pyx":606
  *     # The first two bytes and last four bytes are zlib
  *     # wrappers around deflate data (RFC 1950).
  *     if compression_level is not None:             # <<<<<<<<<<<<<<
@@ -29192,7 +29390,7 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
     goto __pyx_L3;
   }
 
-  /* "fastavro/_write.pyx":590
+  /* "fastavro/_write.pyx":609
  *         data = zlib.compress(block_bytes, compression_level)[2:-4]
  *     else:
  *         data = zlib.compress(block_bytes)[2:-4]             # <<<<<<<<<<<<<<
@@ -29201,9 +29399,9 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
 */
   /*else*/ {
     __pyx_t_1 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_zlib); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 590, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_zlib); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 609, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 590, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 609, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_t_3 = 1;
@@ -29223,10 +29421,10 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
       __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 590, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 609, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
-    __pyx_t_5 = __Pyx_PyObject_GetSlice(__pyx_t_6, 2, -4L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[1], 1, 1, 1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 590, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetSlice(__pyx_t_6, 2, -4L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[1], 1, 1, 1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 609, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __pyx_v_data = __pyx_t_5;
@@ -29234,23 +29432,23 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
   }
   __pyx_L3:;
 
-  /* "fastavro/_write.pyx":592
+  /* "fastavro/_write.pyx":611
  *         data = zlib.compress(block_bytes)[2:-4]
  * 
  *     write_long(tmp, len(data))             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_7 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 592, __pyx_L1_error)
-  __pyx_t_5 = PyLong_FromSsize_t(__pyx_t_7); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 592, __pyx_L1_error)
+  __pyx_t_7 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 611, __pyx_L1_error)
+  __pyx_t_5 = PyLong_FromSsize_t(__pyx_t_7); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 611, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
 
-  __pyx_t_6 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_5); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 592, __pyx_L1_error)
+  __pyx_t_6 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_5); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 611, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_write.pyx":593
+  /* "fastavro/_write.pyx":612
  * 
  *     write_long(tmp, len(data))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -29264,12 +29462,12 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
     PyObject *__pyx_callargs[2] = {__pyx_t_5, __pyx_v_tmp};
     __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 593, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 612, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_write.pyx":594
+  /* "fastavro/_write.pyx":613
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -29283,12 +29481,12 @@ static PyObject *__pyx_f_8fastavro_6_write_deflate_write_block(PyObject *__pyx_v
     PyObject *__pyx_callargs[2] = {__pyx_t_5, __pyx_v_data};
     __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 594, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 613, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_write.pyx":582
+  /* "fastavro/_write.pyx":601
  * 
  * 
  * cpdef deflate_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29356,38 +29554,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 582, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 601, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 582, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 601, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 582, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 601, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 582, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 601, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "deflate_write_block", 0) < (0)) __PYX_ERR(0, 582, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "deflate_write_block", 0) < (0)) __PYX_ERR(0, 601, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("deflate_write_block", 1, 3, 3, i); __PYX_ERR(0, 582, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("deflate_write_block", 1, 3, 3, i); __PYX_ERR(0, 601, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 582, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 601, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 582, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 601, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 582, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 601, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -29395,7 +29593,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("deflate_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 582, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("deflate_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 601, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -29406,7 +29604,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 582, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 601, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_6deflate_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -29434,7 +29632,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6deflate_write_block(CYTHON_UNUSED P
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("deflate_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_deflate_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 582, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_deflate_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 601, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -29458,7 +29656,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6deflate_write_block(CYTHON_UNUSED P
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":597
+/* "fastavro/_write.pyx":616
  * 
  * 
  * cpdef bzip2_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29489,7 +29687,7 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("bzip2_write_block", 0);
 
-  /* "fastavro/_write.pyx":599
+  /* "fastavro/_write.pyx":618
  * cpdef bzip2_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "bzip2" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -29502,13 +29700,13 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 599, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 618, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":600
+  /* "fastavro/_write.pyx":619
  *     """Write block in "bzip2" codec."""
  *     cdef bytearray tmp = bytearray()
  *     data = bz2.compress(block_bytes)             # <<<<<<<<<<<<<<
@@ -29516,9 +29714,9 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
  *     fo.write(tmp)
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_bz2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 600, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_bz2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 619, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 600, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 619, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __pyx_t_3 = 1;
@@ -29538,29 +29736,29 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 600, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 619, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_data = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":601
+  /* "fastavro/_write.pyx":620
  *     cdef bytearray tmp = bytearray()
  *     data = bz2.compress(block_bytes)
  *     write_long(tmp, len(data))             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 601, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 601, __pyx_L1_error)
+  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 620, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 620, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 601, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 620, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":602
+  /* "fastavro/_write.pyx":621
  *     data = bz2.compress(block_bytes)
  *     write_long(tmp, len(data))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -29574,12 +29772,12 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 602, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 621, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":603
+  /* "fastavro/_write.pyx":622
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -29593,12 +29791,12 @@ static PyObject *__pyx_f_8fastavro_6_write_bzip2_write_block(PyObject *__pyx_v_f
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 603, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 622, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":597
+  /* "fastavro/_write.pyx":616
  * 
  * 
  * cpdef bzip2_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29666,38 +29864,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 597, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 616, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 597, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 616, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 597, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 616, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 597, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 616, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "bzip2_write_block", 0) < (0)) __PYX_ERR(0, 597, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "bzip2_write_block", 0) < (0)) __PYX_ERR(0, 616, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("bzip2_write_block", 1, 3, 3, i); __PYX_ERR(0, 597, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("bzip2_write_block", 1, 3, 3, i); __PYX_ERR(0, 616, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 597, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 616, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 597, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 616, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 597, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 616, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -29705,7 +29903,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("bzip2_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 597, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("bzip2_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 616, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -29716,7 +29914,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 597, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 616, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_8bzip2_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -29744,7 +29942,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8bzip2_write_block(CYTHON_UNUSED PyO
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("bzip2_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_bzip2_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 597, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_bzip2_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 616, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -29768,7 +29966,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8bzip2_write_block(CYTHON_UNUSED PyO
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":606
+/* "fastavro/_write.pyx":625
  * 
  * 
  * cpdef xz_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29799,7 +29997,7 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("xz_write_block", 0);
 
-  /* "fastavro/_write.pyx":608
+  /* "fastavro/_write.pyx":627
  * cpdef xz_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "xz" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -29812,13 +30010,13 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 608, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 627, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":609
+  /* "fastavro/_write.pyx":628
  *     """Write block in "xz" codec."""
  *     cdef bytearray tmp = bytearray()
  *     data = lzma.compress(block_bytes)             # <<<<<<<<<<<<<<
@@ -29826,9 +30024,9 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
  *     fo.write(tmp)
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_lzma); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 609, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_lzma); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 628, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 609, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 628, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __pyx_t_3 = 1;
@@ -29848,29 +30046,29 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 609, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 628, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_data = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":610
+  /* "fastavro/_write.pyx":629
  *     cdef bytearray tmp = bytearray()
  *     data = lzma.compress(block_bytes)
  *     write_long(tmp, len(data))             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 610, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 610, __pyx_L1_error)
+  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 629, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 629, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 610, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 629, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":611
+  /* "fastavro/_write.pyx":630
  *     data = lzma.compress(block_bytes)
  *     write_long(tmp, len(data))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -29884,12 +30082,12 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 611, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 630, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":612
+  /* "fastavro/_write.pyx":631
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -29903,12 +30101,12 @@ static PyObject *__pyx_f_8fastavro_6_write_xz_write_block(PyObject *__pyx_v_fo, 
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 612, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 631, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":606
+  /* "fastavro/_write.pyx":625
  * 
  * 
  * cpdef xz_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -29976,38 +30174,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 606, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 625, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 606, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 625, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 606, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 625, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 606, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 625, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "xz_write_block", 0) < (0)) __PYX_ERR(0, 606, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "xz_write_block", 0) < (0)) __PYX_ERR(0, 625, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("xz_write_block", 1, 3, 3, i); __PYX_ERR(0, 606, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("xz_write_block", 1, 3, 3, i); __PYX_ERR(0, 625, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 606, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 625, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 606, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 625, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 606, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 625, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -30015,7 +30213,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("xz_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 606, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("xz_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 625, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -30026,7 +30224,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 606, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 625, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_10xz_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -30054,7 +30252,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_10xz_write_block(CYTHON_UNUSED PyObj
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("xz_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_xz_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 606, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_xz_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 625, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -30078,7 +30276,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_10xz_write_block(CYTHON_UNUSED PyObj
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":623
+/* "fastavro/_write.pyx":642
  * 
  * 
  * def _missing_dependency(codec, *libraries):             # <<<<<<<<<<<<<<
@@ -30132,33 +30330,33 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_codec,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 623, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 642, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         default:
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 623, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 642, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
       const Py_ssize_t used_pos_args = (kwd_pos_args < 1) ? kwd_pos_args : 1;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, used_pos_args, __pyx_kwds_len, "_missing_dependency", 0) < (0)) __PYX_ERR(0, 623, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, used_pos_args, __pyx_kwds_len, "_missing_dependency", 0) < (0)) __PYX_ERR(0, 642, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("_missing_dependency", 0, 1, 1, i); __PYX_ERR(0, 623, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("_missing_dependency", 0, 1, 1, i); __PYX_ERR(0, 642, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs < 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 623, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 642, __pyx_L3_error)
     }
     __pyx_v_codec = values[0];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("_missing_dependency", 0, 1, 1, __pyx_nargs); __PYX_ERR(0, 623, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("_missing_dependency", 0, 1, 1, __pyx_nargs); __PYX_ERR(0, 642, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -30181,7 +30379,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":624
+/* "fastavro/_write.pyx":643
  * 
  * def _missing_dependency(codec, *libraries):
  *     def missing(fo, block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -30230,38 +30428,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 624, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 643, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 624, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 643, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 624, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 643, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 624, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 643, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "missing", 0) < (0)) __PYX_ERR(0, 624, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "missing", 0) < (0)) __PYX_ERR(0, 643, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("missing", 1, 3, 3, i); __PYX_ERR(0, 624, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("missing", 1, 3, 3, i); __PYX_ERR(0, 643, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 624, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 643, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 624, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 643, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 624, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 643, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = values[1];
@@ -30269,7 +30467,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("missing", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 624, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("missing", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 643, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -30308,7 +30506,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_19_missing_dependency_missing(PyObje
   __pyx_outer_scope = (struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_3__missing_dependency *) __Pyx_CyFunction_GetClosure(__pyx_self);
   __pyx_cur_scope = __pyx_outer_scope;
 
-  /* "fastavro/_write.pyx":625
+  /* "fastavro/_write.pyx":644
  * def _missing_dependency(codec, *libraries):
  *     def missing(fo, block_bytes, compression_level):
  *         raise ValueError(             # <<<<<<<<<<<<<<
@@ -30317,34 +30515,34 @@ static PyObject *__pyx_pf_8fastavro_6_write_19_missing_dependency_missing(PyObje
 */
   __pyx_t_2 = NULL;
 
-  /* "fastavro/_write.pyx":626
+  /* "fastavro/_write.pyx":645
  *     def missing(fo, block_bytes, compression_level):
  *         raise ValueError(
  *             f"{codec} codec is supported but you need to install one of the "             # <<<<<<<<<<<<<<
  *             + f"following libraries: {libraries}"
  *         )
 */
-  if (unlikely(!__pyx_cur_scope->__pyx_v_codec)) { __Pyx_RaiseClosureNameError("codec"); __PYX_ERR(0, 626, __pyx_L1_error) }
-  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_cur_scope->__pyx_v_codec, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 626, __pyx_L1_error)
+  if (unlikely(!__pyx_cur_scope->__pyx_v_codec)) { __Pyx_RaiseClosureNameError("codec"); __PYX_ERR(0, 645, __pyx_L1_error) }
+  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_cur_scope->__pyx_v_codec, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 645, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_4 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_3, __pyx_mstate_global->__pyx_kp_u_codec_is_supported_but_you_need); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 626, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_3, __pyx_mstate_global->__pyx_kp_u_codec_is_supported_but_you_need); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 645, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-  /* "fastavro/_write.pyx":627
+  /* "fastavro/_write.pyx":646
  *         raise ValueError(
  *             f"{codec} codec is supported but you need to install one of the "
  *             + f"following libraries: {libraries}"             # <<<<<<<<<<<<<<
  *         )
  *     return missing
 */
-  if (unlikely(!__pyx_cur_scope->__pyx_v_libraries)) { __Pyx_RaiseClosureNameError("libraries"); __PYX_ERR(0, 627, __pyx_L1_error) }
-  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_cur_scope->__pyx_v_libraries, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 627, __pyx_L1_error)
+  if (unlikely(!__pyx_cur_scope->__pyx_v_libraries)) { __Pyx_RaiseClosureNameError("libraries"); __PYX_ERR(0, 646, __pyx_L1_error) }
+  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_cur_scope->__pyx_v_libraries, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 646, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_5 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_following_libraries, __pyx_t_3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 627, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_following_libraries, __pyx_t_3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 646, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-  __pyx_t_3 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 627, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_4, __pyx_t_5); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 646, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
@@ -30354,14 +30552,14 @@ static PyObject *__pyx_pf_8fastavro_6_write_19_missing_dependency_missing(PyObje
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 625, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 644, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __Pyx_Raise(__pyx_t_1, 0, 0, 0);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-  __PYX_ERR(0, 625, __pyx_L1_error)
+  __PYX_ERR(0, 644, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":624
+  /* "fastavro/_write.pyx":643
  * 
  * def _missing_dependency(codec, *libraries):
  *     def missing(fo, block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -30383,7 +30581,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_19_missing_dependency_missing(PyObje
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":623
+/* "fastavro/_write.pyx":642
  * 
  * 
  * def _missing_dependency(codec, *libraries):             # <<<<<<<<<<<<<<
@@ -30405,7 +30603,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_12_missing_dependency(CYTHON_UNUSED 
   if (unlikely(!__pyx_cur_scope)) {
     __pyx_cur_scope = ((struct __pyx_obj_8fastavro_6_write___pyx_scope_struct_3__missing_dependency *)Py_None);
     __Pyx_INCREF(Py_None);
-    __PYX_ERR(0, 623, __pyx_L1_error)
+    __PYX_ERR(0, 642, __pyx_L1_error)
   } else {
     __Pyx_GOTREF((PyObject *)__pyx_cur_scope);
   }
@@ -30416,19 +30614,19 @@ static PyObject *__pyx_pf_8fastavro_6_write_12_missing_dependency(CYTHON_UNUSED 
   __Pyx_INCREF(__pyx_cur_scope->__pyx_v_libraries);
   __Pyx_GIVEREF(__pyx_cur_scope->__pyx_v_libraries);
 
-  /* "fastavro/_write.pyx":624
+  /* "fastavro/_write.pyx":643
  * 
  * def _missing_dependency(codec, *libraries):
  *     def missing(fo, block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *         raise ValueError(
  *             f"{codec} codec is supported but you need to install one of the "
 */
-  __pyx_t_1 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_19_missing_dependency_1missing, 0, __pyx_mstate_global->__pyx_n_u_missing_dependency_locals_missi, ((PyObject*)__pyx_cur_scope), __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 624, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_19_missing_dependency_1missing, 0, __pyx_mstate_global->__pyx_n_u_missing_dependency_locals_missi, ((PyObject*)__pyx_cur_scope), __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 643, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_missing = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":629
+  /* "fastavro/_write.pyx":648
  *             + f"following libraries: {libraries}"
  *         )
  *     return missing             # <<<<<<<<<<<<<<
@@ -30446,7 +30644,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_12_missing_dependency(CYTHON_UNUSED 
   }
   goto __pyx_L0;
 
-  /* "fastavro/_write.pyx":623
+  /* "fastavro/_write.pyx":642
  * 
  * 
  * def _missing_dependency(codec, *libraries):             # <<<<<<<<<<<<<<
@@ -30467,7 +30665,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_12_missing_dependency(CYTHON_UNUSED 
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":647
+/* "fastavro/_write.pyx":666
  * 
  * 
  * cpdef snappy_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -30497,7 +30695,7 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("snappy_write_block", 0);
 
-  /* "fastavro/_write.pyx":649
+  /* "fastavro/_write.pyx":668
  * cpdef snappy_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "snappy" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -30510,13 +30708,13 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 649, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 668, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":650
+  /* "fastavro/_write.pyx":669
  *     """Write block in "snappy" codec."""
  *     cdef bytearray tmp = bytearray()
  *     data = snappy_compress(block_bytes)             # <<<<<<<<<<<<<<
@@ -30524,7 +30722,7 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
  *     write_long(tmp, len(data) + 4)  # for CRC
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_snappy_compress); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 650, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_snappy_compress); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 669, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __pyx_t_3 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -30543,29 +30741,29 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 650, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 669, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_data = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":652
+  /* "fastavro/_write.pyx":671
  *     data = snappy_compress(block_bytes)
  * 
  *     write_long(tmp, len(data) + 4)  # for CRC             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_5 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 652, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t((__pyx_t_5 + 4)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 652, __pyx_L1_error)
+  __pyx_t_5 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_5 == ((Py_ssize_t)-1))) __PYX_ERR(0, 671, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t((__pyx_t_5 + 4)); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 671, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 652, __pyx_L1_error)
+  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 671, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":653
+  /* "fastavro/_write.pyx":672
  * 
  *     write_long(tmp, len(data) + 4)  # for CRC
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -30579,12 +30777,12 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 653, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 672, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":654
+  /* "fastavro/_write.pyx":673
  *     write_long(tmp, len(data) + 4)  # for CRC
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -30598,32 +30796,32 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
     __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 654, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 673, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":655
+  /* "fastavro/_write.pyx":674
  *     fo.write(tmp)
  *     fo.write(data)
  *     tmp[:] = b""             # <<<<<<<<<<<<<<
  *     write_crc32(tmp, block_bytes)
  *     fo.write(tmp)
 */
-  if (__Pyx_PyObject_SetSlice(__pyx_v_tmp, __pyx_mstate_global->__pyx_kp_b__5, 0, 0, NULL, NULL, NULL, 0, 0, 1) < (0)) __PYX_ERR(0, 655, __pyx_L1_error)
+  if (__Pyx_PyObject_SetSlice(__pyx_v_tmp, __pyx_mstate_global->__pyx_kp_b__5, 0, 0, NULL, NULL, NULL, 0, 0, 1) < (0)) __PYX_ERR(0, 674, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":656
+  /* "fastavro/_write.pyx":675
  *     fo.write(data)
  *     tmp[:] = b""
  *     write_crc32(tmp, block_bytes)             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  * 
 */
-  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_crc32(__pyx_v_tmp, __pyx_v_block_bytes); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 656, __pyx_L1_error)
+  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_crc32(__pyx_v_tmp, __pyx_v_block_bytes); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 675, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":657
+  /* "fastavro/_write.pyx":676
  *     tmp[:] = b""
  *     write_crc32(tmp, block_bytes)
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -30637,12 +30835,12 @@ static PyObject *__pyx_f_8fastavro_6_write_snappy_write_block(PyObject *__pyx_v_
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 657, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 676, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":647
+  /* "fastavro/_write.pyx":666
  * 
  * 
  * cpdef snappy_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -30709,38 +30907,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 647, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 666, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 647, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 666, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 647, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 666, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 647, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 666, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "snappy_write_block", 0) < (0)) __PYX_ERR(0, 647, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "snappy_write_block", 0) < (0)) __PYX_ERR(0, 666, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("snappy_write_block", 1, 3, 3, i); __PYX_ERR(0, 647, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("snappy_write_block", 1, 3, 3, i); __PYX_ERR(0, 666, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 647, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 666, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 647, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 666, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 647, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 666, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -30748,7 +30946,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("snappy_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 647, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("snappy_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 666, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -30759,7 +30957,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 647, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 666, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_14snappy_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -30787,7 +30985,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_14snappy_write_block(CYTHON_UNUSED P
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("snappy_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_snappy_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 647, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_snappy_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 666, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -30811,7 +31009,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_14snappy_write_block(CYTHON_UNUSED P
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":673
+/* "fastavro/_write.pyx":692
  * 
  * 
  * cpdef zstandard_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -30843,7 +31041,7 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("zstandard_write_block", 0);
 
-  /* "fastavro/_write.pyx":675
+  /* "fastavro/_write.pyx":694
  * cpdef zstandard_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "zstandard" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -30856,13 +31054,13 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 675, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 694, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":676
+  /* "fastavro/_write.pyx":695
  *     """Write block in "zstandard" codec."""
  *     cdef bytearray tmp = bytearray()
  *     if compression_level is not None:             # <<<<<<<<<<<<<<
@@ -30873,7 +31071,7 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_write.pyx":677
+    /* "fastavro/_write.pyx":696
  *     cdef bytearray tmp = bytearray()
  *     if compression_level is not None:
  *         data = zstd.compress(block_bytes, level=compression_level)             # <<<<<<<<<<<<<<
@@ -30881,9 +31079,9 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
  *         data = zstd.compress(block_bytes)
 */
     __pyx_t_2 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstd); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 677, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstd); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 696, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 677, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 696, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     #if CYTHON_VECTORCALL
@@ -30904,13 +31102,13 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
       PyObject *__pyx_callargs[3] = {__pyx_t_2, __pyx_v_block_bytes, __pyx_v_compression_level};
       #if CYTHON_VECTORCALL
       __pyx_t_5 = __pyx_mstate_global->__pyx_tuple[3];
-      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 677, __pyx_L1_error)
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 696, __pyx_L1_error)
       __Pyx_INCREF(__pyx_t_5);
       #else
       {
         PyObject *__pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_level};
         __pyx_t_5 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+2, 1);
-        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 677, __pyx_L1_error)
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 696, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
       }
       #endif
@@ -30920,13 +31118,13 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
       #endif
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 677, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 696, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __pyx_v_data = __pyx_t_1;
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":676
+    /* "fastavro/_write.pyx":695
  *     """Write block in "zstandard" codec."""
  *     cdef bytearray tmp = bytearray()
  *     if compression_level is not None:             # <<<<<<<<<<<<<<
@@ -30936,7 +31134,7 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
     goto __pyx_L3;
   }
 
-  /* "fastavro/_write.pyx":679
+  /* "fastavro/_write.pyx":698
  *         data = zstd.compress(block_bytes, level=compression_level)
  *     else:
  *         data = zstd.compress(block_bytes)             # <<<<<<<<<<<<<<
@@ -30945,9 +31143,9 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
 */
   /*else*/ {
     __pyx_t_6 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstd); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 679, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstd); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 698, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 679, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 698, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_t_3 = 1;
@@ -30967,7 +31165,7 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_2, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 679, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 698, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __pyx_v_data = __pyx_t_1;
@@ -30975,23 +31173,23 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
   }
   __pyx_L3:;
 
-  /* "fastavro/_write.pyx":680
+  /* "fastavro/_write.pyx":699
  *     else:
  *         data = zstd.compress(block_bytes)
  *     write_long(tmp, len(data))             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_7 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 680, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 680, __pyx_L1_error)
+  __pyx_t_7 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 699, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_7); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 699, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 680, __pyx_L1_error)
+  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 699, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":681
+  /* "fastavro/_write.pyx":700
  *         data = zstd.compress(block_bytes)
  *     write_long(tmp, len(data))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -31005,12 +31203,12 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 681, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 700, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":682
+  /* "fastavro/_write.pyx":701
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -31024,12 +31222,12 @@ static PyObject *__pyx_f_8fastavro_6_write_zstandard_write_block(PyObject *__pyx
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 682, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 701, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":673
+  /* "fastavro/_write.pyx":692
  * 
  * 
  * cpdef zstandard_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -31097,38 +31295,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 673, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 692, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 673, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 692, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 673, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 692, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 673, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 692, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "zstandard_write_block", 0) < (0)) __PYX_ERR(0, 673, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "zstandard_write_block", 0) < (0)) __PYX_ERR(0, 692, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("zstandard_write_block", 1, 3, 3, i); __PYX_ERR(0, 673, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("zstandard_write_block", 1, 3, 3, i); __PYX_ERR(0, 692, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 673, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 692, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 673, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 692, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 673, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 692, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -31136,7 +31334,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("zstandard_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 673, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("zstandard_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 692, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -31147,7 +31345,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 673, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 692, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_16zstandard_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -31175,7 +31373,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_16zstandard_write_block(CYTHON_UNUSE
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("zstandard_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_zstandard_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 673, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_zstandard_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 692, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -31199,7 +31397,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_16zstandard_write_block(CYTHON_UNUSE
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":695
+/* "fastavro/_write.pyx":714
  * 
  * 
  * cpdef lz4_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -31230,7 +31428,7 @@ static PyObject *__pyx_f_8fastavro_6_write_lz4_write_block(PyObject *__pyx_v_fo,
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("lz4_write_block", 0);
 
-  /* "fastavro/_write.pyx":697
+  /* "fastavro/_write.pyx":716
  * cpdef lz4_write_block(object fo, bytes block_bytes, compression_level):
  *     """Write block in "lz4" codec."""
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -31243,22 +31441,22 @@ static PyObject *__pyx_f_8fastavro_6_write_lz4_write_block(PyObject *__pyx_v_fo,
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 697, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 716, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":698
+  /* "fastavro/_write.pyx":717
  *     """Write block in "lz4" codec."""
  *     cdef bytearray tmp = bytearray()
  *     data = lz4.block.compress(block_bytes)             # <<<<<<<<<<<<<<
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_lz4); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 698, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_lz4); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 717, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 698, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 717, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __pyx_t_2 = __pyx_t_5;
@@ -31269,29 +31467,29 @@ static PyObject *__pyx_f_8fastavro_6_write_lz4_write_block(PyObject *__pyx_v_fo,
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_compress, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 698, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 717, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_data = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":699
+  /* "fastavro/_write.pyx":718
  *     cdef bytearray tmp = bytearray()
  *     data = lz4.block.compress(block_bytes)
  *     write_long(tmp, len(data))             # <<<<<<<<<<<<<<
  *     fo.write(tmp)
  *     fo.write(data)
 */
-  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 699, __pyx_L1_error)
-  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 699, __pyx_L1_error)
+  __pyx_t_6 = PyObject_Length(__pyx_v_data); if (unlikely(__pyx_t_6 == ((Py_ssize_t)-1))) __PYX_ERR(0, 718, __pyx_L1_error)
+  __pyx_t_1 = PyLong_FromSsize_t(__pyx_t_6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 718, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
 
-  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 699, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 718, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":700
+  /* "fastavro/_write.pyx":719
  *     data = lz4.block.compress(block_bytes)
  *     write_long(tmp, len(data))
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -31305,12 +31503,12 @@ static PyObject *__pyx_f_8fastavro_6_write_lz4_write_block(PyObject *__pyx_v_fo,
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 700, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 719, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":701
+  /* "fastavro/_write.pyx":720
  *     write_long(tmp, len(data))
  *     fo.write(tmp)
  *     fo.write(data)             # <<<<<<<<<<<<<<
@@ -31324,12 +31522,12 @@ static PyObject *__pyx_f_8fastavro_6_write_lz4_write_block(PyObject *__pyx_v_fo,
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_data};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 701, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 720, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":695
+  /* "fastavro/_write.pyx":714
  * 
  * 
  * cpdef lz4_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
@@ -31397,38 +31595,38 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_block_bytes,&__pyx_mstate_global->__pyx_n_u_compression_level,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 695, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 714, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 695, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 714, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 695, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 714, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 695, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 714, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "lz4_write_block", 0) < (0)) __PYX_ERR(0, 695, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "lz4_write_block", 0) < (0)) __PYX_ERR(0, 714, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("lz4_write_block", 1, 3, 3, i); __PYX_ERR(0, 695, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("lz4_write_block", 1, 3, 3, i); __PYX_ERR(0, 714, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 3)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 695, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 714, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 695, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 714, __pyx_L3_error)
       values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 695, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 714, __pyx_L3_error)
     }
     __pyx_v_fo = values[0];
     __pyx_v_block_bytes = ((PyObject*)values[1]);
@@ -31436,7 +31634,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("lz4_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 695, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("lz4_write_block", 1, 3, 3, __pyx_nargs); __PYX_ERR(0, 714, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -31447,7 +31645,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __Pyx_RefNannyFinishContext();
   return NULL;
   __pyx_L4_argument_unpacking_done:;
-  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 695, __pyx_L1_error)
+  if (unlikely(!__Pyx_ArgTypeTest(((PyObject *)__pyx_v_block_bytes), (&PyBytes_Type), 1, "block_bytes", 1))) __PYX_ERR(0, 714, __pyx_L1_error)
   __pyx_r = __pyx_pf_8fastavro_6_write_18lz4_write_block(__pyx_self, __pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level);
 
   /* function exit code */
@@ -31475,7 +31673,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_18lz4_write_block(CYTHON_UNUSED PyOb
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("lz4_write_block", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_lz4_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 695, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_lz4_write_block(__pyx_v_fo, __pyx_v_block_bytes, __pyx_v_compression_level, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 714, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -31499,7 +31697,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_18lz4_write_block(CYTHON_UNUSED PyOb
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":711
+/* "fastavro/_write.pyx":730
  *     cdef bytearray value
  * 
  *     def __init__(self):             # <<<<<<<<<<<<<<
@@ -31559,7 +31757,7 @@ static int __pyx_pf_8fastavro_6_write_8MemoryIO___init__(struct __pyx_obj_8fasta
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("__init__", 0);
 
-  /* "fastavro/_write.pyx":712
+  /* "fastavro/_write.pyx":731
  * 
  *     def __init__(self):
  *         self.value = bytearray()             # <<<<<<<<<<<<<<
@@ -31572,7 +31770,7 @@ static int __pyx_pf_8fastavro_6_write_8MemoryIO___init__(struct __pyx_obj_8fasta
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 712, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 731, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __Pyx_GIVEREF(__pyx_t_1);
@@ -31580,7 +31778,7 @@ static int __pyx_pf_8fastavro_6_write_8MemoryIO___init__(struct __pyx_obj_8fasta
   __Pyx_DECREF_SET(__pyx_v_self->value, ((PyObject*)__pyx_t_1));
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":711
+  /* "fastavro/_write.pyx":730
  *     cdef bytearray value
  * 
  *     def __init__(self):             # <<<<<<<<<<<<<<
@@ -31602,7 +31800,7 @@ static int __pyx_pf_8fastavro_6_write_8MemoryIO___init__(struct __pyx_obj_8fasta
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":714
+/* "fastavro/_write.pyx":733
  *         self.value = bytearray()
  * 
  *     cpdef int32 tell(self):             # <<<<<<<<<<<<<<
@@ -31647,7 +31845,7 @@ static __pyx_t_8fastavro_6_write_int32 __pyx_f_8fastavro_6_write_8MemoryIO_tell(
     if (unlikely(!__Pyx_object_dict_version_matches(((PyObject *)__pyx_v_self), __pyx_tp_dict_version, __pyx_obj_dict_version))) {
       PY_UINT64_T __pyx_typedict_guard = __Pyx_get_tp_dict_version(((PyObject *)__pyx_v_self));
       #endif
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_tell); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 714, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_tell); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 733, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       if (!__Pyx_IsSameCFunction(__pyx_t_1, (void(*)(void)) __pyx_pw_8fastavro_6_write_8MemoryIO_3tell)) {
         __pyx_t_3 = NULL;
@@ -31670,10 +31868,10 @@ static __pyx_t_8fastavro_6_write_int32 __pyx_f_8fastavro_6_write_8MemoryIO_tell(
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 714, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 733, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
-        __pyx_t_6 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_6 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 714, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyLong_As_int(__pyx_t_2); if (unlikely((__pyx_t_6 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 733, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         {
           __pyx_r = __pyx_t_6;
@@ -31694,7 +31892,7 @@ static __pyx_t_8fastavro_6_write_int32 __pyx_f_8fastavro_6_write_8MemoryIO_tell(
     #endif
   }
 
-  /* "fastavro/_write.pyx":715
+  /* "fastavro/_write.pyx":734
  * 
  *     cpdef int32 tell(self):
  *         return len(self.value)             # <<<<<<<<<<<<<<
@@ -31705,16 +31903,16 @@ static __pyx_t_8fastavro_6_write_int32 __pyx_f_8fastavro_6_write_8MemoryIO_tell(
   __Pyx_INCREF(__pyx_t_1);
   if (unlikely(__pyx_t_1 == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "object of type \047NoneType\047 has no len()");
-    __PYX_ERR(0, 715, __pyx_L1_error)
+    __PYX_ERR(0, 734, __pyx_L1_error)
   }
-  __pyx_t_7 = __Pyx_PyByteArray_GET_SIZE(__pyx_t_1); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 715, __pyx_L1_error)
+  __pyx_t_7 = __Pyx_PyByteArray_GET_SIZE(__pyx_t_1); if (unlikely(__pyx_t_7 == ((Py_ssize_t)-1))) __PYX_ERR(0, 734, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   {
     __pyx_r = __pyx_t_7;
   }
   goto __pyx_L0;
 
-  /* "fastavro/_write.pyx":714
+  /* "fastavro/_write.pyx":733
  *         self.value = bytearray()
  * 
  *     cpdef int32 tell(self):             # <<<<<<<<<<<<<<
@@ -31787,8 +31985,8 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_2tell(struct __pyx_obj_8fa
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("tell", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_tell(__pyx_v_self, 1); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 714, __pyx_L1_error)
-  __pyx_t_2 = __Pyx_PyLong_From_int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 714, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_tell(__pyx_v_self, 1); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 733, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyLong_From_int(__pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 733, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
 
   {
@@ -31813,7 +32011,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_2tell(struct __pyx_obj_8fa
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":717
+/* "fastavro/_write.pyx":736
  *         return len(self.value)
  * 
  *     cpdef bytes getvalue(self):             # <<<<<<<<<<<<<<
@@ -31856,7 +32054,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_getvalue(struct __pyx_obj_8
     if (unlikely(!__Pyx_object_dict_version_matches(((PyObject *)__pyx_v_self), __pyx_tp_dict_version, __pyx_obj_dict_version))) {
       PY_UINT64_T __pyx_typedict_guard = __Pyx_get_tp_dict_version(((PyObject *)__pyx_v_self));
       #endif
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_getvalue); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 717, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_getvalue); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 736, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       if (!__Pyx_IsSameCFunction(__pyx_t_1, (void(*)(void)) __pyx_pw_8fastavro_6_write_8MemoryIO_5getvalue)) {
         __pyx_t_3 = NULL;
@@ -31879,10 +32077,10 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_getvalue(struct __pyx_obj_8
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 717, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 736, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
-        if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 717, __pyx_L1_error)
+        if (!(likely(PyBytes_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_2))) __PYX_ERR(0, 736, __pyx_L1_error)
         {
           PyObject *__pyx_temp;
           {
@@ -31908,7 +32106,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_getvalue(struct __pyx_obj_8
     #endif
   }
 
-  /* "fastavro/_write.pyx":718
+  /* "fastavro/_write.pyx":737
  * 
  *     cpdef bytes getvalue(self):
  *         return bytes(self.value)             # <<<<<<<<<<<<<<
@@ -31921,7 +32119,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_getvalue(struct __pyx_obj_8
     PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_v_self->value};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyBytes_Type), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 718, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 737, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   {
@@ -31935,7 +32133,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_getvalue(struct __pyx_obj_8
   __pyx_t_1 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_write.pyx":717
+  /* "fastavro/_write.pyx":736
  *         return len(self.value)
  * 
  *     cpdef bytes getvalue(self):             # <<<<<<<<<<<<<<
@@ -32007,7 +32205,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_4getvalue(struct __pyx_obj
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("getvalue", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_getvalue(__pyx_v_self, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 717, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_getvalue(__pyx_v_self, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 736, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -32031,7 +32229,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_4getvalue(struct __pyx_obj
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":720
+/* "fastavro/_write.pyx":739
  *         return bytes(self.value)
  * 
  *     cpdef clear(self):             # <<<<<<<<<<<<<<
@@ -32074,7 +32272,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_clear(struct __pyx_obj_8fas
     if (unlikely(!__Pyx_object_dict_version_matches(((PyObject *)__pyx_v_self), __pyx_tp_dict_version, __pyx_obj_dict_version))) {
       PY_UINT64_T __pyx_typedict_guard = __Pyx_get_tp_dict_version(((PyObject *)__pyx_v_self));
       #endif
-      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_clear); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 720, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_GetAttrStr(((PyObject *)__pyx_v_self), __pyx_mstate_global->__pyx_n_u_clear); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 739, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
       if (!__Pyx_IsSameCFunction(__pyx_t_1, (void(*)(void)) __pyx_pw_8fastavro_6_write_8MemoryIO_7clear)) {
         __pyx_t_3 = NULL;
@@ -32097,7 +32295,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_clear(struct __pyx_obj_8fas
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 720, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 739, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         {
@@ -32125,7 +32323,7 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_clear(struct __pyx_obj_8fas
     #endif
   }
 
-  /* "fastavro/_write.pyx":721
+  /* "fastavro/_write.pyx":740
  * 
  *     cpdef clear(self):
  *         self.value[:] = b""             # <<<<<<<<<<<<<<
@@ -32134,11 +32332,11 @@ static PyObject *__pyx_f_8fastavro_6_write_8MemoryIO_clear(struct __pyx_obj_8fas
 */
   if (unlikely(__pyx_v_self->value == Py_None)) {
     PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not subscriptable");
-    __PYX_ERR(0, 721, __pyx_L1_error)
+    __PYX_ERR(0, 740, __pyx_L1_error)
   }
-  if (__Pyx_PyObject_SetSlice(__pyx_v_self->value, __pyx_mstate_global->__pyx_kp_b__5, 0, 0, NULL, NULL, NULL, 0, 0, 1) < (0)) __PYX_ERR(0, 721, __pyx_L1_error)
+  if (__Pyx_PyObject_SetSlice(__pyx_v_self->value, __pyx_mstate_global->__pyx_kp_b__5, 0, 0, NULL, NULL, NULL, 0, 0, 1) < (0)) __PYX_ERR(0, 740, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":720
+  /* "fastavro/_write.pyx":739
  *         return bytes(self.value)
  * 
  *     cpdef clear(self):             # <<<<<<<<<<<<<<
@@ -32212,7 +32410,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_6clear(struct __pyx_obj_8f
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("clear", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_clear(__pyx_v_self, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 720, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_6_write_8MemoryIO_clear(__pyx_v_self, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 739, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -32700,7 +32898,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_8MemoryIO_10__setstate_cython__(stru
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":738
+/* "fastavro/_write.pyx":757
  *     cdef public dict options
  * 
  *     def __init__(             # <<<<<<<<<<<<<<
@@ -32754,54 +32952,54 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_codec,&__pyx_mstate_global->__pyx_n_u_sync_interval,&__pyx_mstate_global->__pyx_n_u_metadata,&__pyx_mstate_global->__pyx_n_u_validator,&__pyx_mstate_global->__pyx_n_u_sync_marker,&__pyx_mstate_global->__pyx_n_u_compression_level,&__pyx_mstate_global->__pyx_n_u_options,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL_TPNEW(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 738, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 757, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  9:
         values[8] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 8);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  8:
         values[7] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 7);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "__init__", 0) < (0)) __PYX_ERR(0, 738, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "__init__", 0) < (0)) __PYX_ERR(0, 757, __pyx_L3_error)
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)__pyx_mstate_global->__pyx_n_u_null));
       if (!values[3]) values[3] = __Pyx_NewRef(__pyx_mstate_global->__pyx_k__9);
 
-      /* "fastavro/_write.pyx":744
+      /* "fastavro/_write.pyx":763
  *         codec="null",
  *         sync_interval=1000 * SYNC_SIZE,
  *         metadata=None,             # <<<<<<<<<<<<<<
@@ -32810,7 +33008,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[4]) values[4] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":745
+      /* "fastavro/_write.pyx":764
  *         sync_interval=1000 * SYNC_SIZE,
  *         metadata=None,
  *         validator=None,             # <<<<<<<<<<<<<<
@@ -32819,7 +33017,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":746
+      /* "fastavro/_write.pyx":765
  *         metadata=None,
  *         validator=None,
  *         sync_marker=None,             # <<<<<<<<<<<<<<
@@ -32828,7 +33026,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[6]) values[6] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":747
+      /* "fastavro/_write.pyx":766
  *         validator=None,
  *         sync_marker=None,
  *         compression_level=None,             # <<<<<<<<<<<<<<
@@ -32838,50 +33036,50 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       if (!values[7]) values[7] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[8]) values[8] = __Pyx_NewRef(__pyx_mstate_global->__pyx_k__10);
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("__init__", 0, 2, 9, i); __PYX_ERR(0, 738, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("__init__", 0, 2, 9, i); __PYX_ERR(0, 757, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  9:
         values[8] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 8);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  8:
         values[7] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 7);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 757, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 757, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL_TPNEW(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 738, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 757, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)__pyx_mstate_global->__pyx_n_u_null));
       if (!values[3]) values[3] = __Pyx_NewRef(__pyx_mstate_global->__pyx_k__9);
 
-      /* "fastavro/_write.pyx":744
+      /* "fastavro/_write.pyx":763
  *         codec="null",
  *         sync_interval=1000 * SYNC_SIZE,
  *         metadata=None,             # <<<<<<<<<<<<<<
@@ -32890,7 +33088,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[4]) values[4] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":745
+      /* "fastavro/_write.pyx":764
  *         sync_interval=1000 * SYNC_SIZE,
  *         metadata=None,
  *         validator=None,             # <<<<<<<<<<<<<<
@@ -32899,7 +33097,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":746
+      /* "fastavro/_write.pyx":765
  *         metadata=None,
  *         validator=None,
  *         sync_marker=None,             # <<<<<<<<<<<<<<
@@ -32908,7 +33106,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[6]) values[6] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":747
+      /* "fastavro/_write.pyx":766
  *         validator=None,
  *         sync_marker=None,
  *         compression_level=None,             # <<<<<<<<<<<<<<
@@ -32930,7 +33128,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("__init__", 0, 2, 9, __pyx_nargs); __PYX_ERR(0, 738, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("__init__", 0, 2, 9, __pyx_nargs); __PYX_ERR(0, 757, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -32943,7 +33141,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_6_write_6Writer___init__(((struct __pyx_obj_8fastavro_6_write_Writer *)__pyx_v_self), __pyx_v_fo, __pyx_v_schema, __pyx_v_codec, __pyx_v_sync_interval, __pyx_v_metadata, __pyx_v_validator, __pyx_v_sync_marker, __pyx_v_compression_level, __pyx_v_options);
 
-  /* "fastavro/_write.pyx":738
+  /* "fastavro/_write.pyx":757
  *     cdef public dict options
  * 
  *     def __init__(             # <<<<<<<<<<<<<<
@@ -32963,12 +33161,6 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   PyObject *__pyx_v_tmp = 0;
   PyObject *__pyx_v_avro_reader = NULL;
   PyObject *__pyx_v_header = NULL;
-  PyObject *__pyx_v_schemas = NULL;
-  PyObject *__pyx_v_s = NULL;
-  PyObject *__pyx_8genexpr4__pyx_v_key = NULL;
-  PyObject *__pyx_8genexpr4__pyx_v_value = NULL;
-  PyObject *__pyx_8genexpr5__pyx_v_key = NULL;
-  PyObject *__pyx_8genexpr5__pyx_v_value = NULL;
   int __pyx_r;
   __Pyx_RefNannyDeclarations
   PyObject *__pyx_t_1 = NULL;
@@ -32979,27 +33171,19 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   PyObject *__pyx_t_6 = NULL;
   PyObject *__pyx_t_7 = NULL;
   PyObject *__pyx_t_8 = NULL;
-  Py_ssize_t __pyx_t_9;
-  Py_ssize_t __pyx_t_10;
-  int __pyx_t_11;
-  int __pyx_t_12;
+  PyObject *__pyx_t_9 = NULL;
+  PyObject *__pyx_t_10 = NULL;
+  PyObject *__pyx_t_11 = NULL;
+  PyObject *__pyx_t_12 = NULL;
   int __pyx_t_13;
-  PyObject *(*__pyx_t_14)(PyObject *);
-  Py_ssize_t __pyx_t_15;
-  int __pyx_t_16;
-  PyObject *__pyx_t_17 = NULL;
-  PyObject *__pyx_t_18 = NULL;
-  PyObject *__pyx_t_19 = NULL;
-  PyObject *__pyx_t_20 = NULL;
-  PyObject *__pyx_t_21 = NULL;
+  PyObject *__pyx_t_14 = NULL;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("__init__", 0);
-  __Pyx_INCREF(__pyx_v_schema);
   __Pyx_INCREF(__pyx_v_codec);
 
-  /* "fastavro/_write.pyx":750
+  /* "fastavro/_write.pyx":769
  *         options={},
  *     ):
  *         cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -33012,13 +33196,13 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 750, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 769, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":752
+  /* "fastavro/_write.pyx":771
  *         cdef bytearray tmp = bytearray()
  * 
  *         self.fo = fo             # <<<<<<<<<<<<<<
@@ -33030,30 +33214,30 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   __Pyx_GOTREF(__pyx_v_self->fo);
   __Pyx_DECREF_SET(__pyx_v_self->fo, __pyx_v_fo);
 
-  /* "fastavro/_write.pyx":753
+  /* "fastavro/_write.pyx":772
  * 
  *         self.fo = fo
  *         self._named_schemas = {}             # <<<<<<<<<<<<<<
  *         self.validate_fn = _validate if validator else None
  *         self.io = MemoryIO()
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 753, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 772, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_GIVEREF(__pyx_t_1);
   __Pyx_GOTREF(__pyx_v_self->_named_schemas);
   __Pyx_DECREF_SET(__pyx_v_self->_named_schemas, ((PyObject*)__pyx_t_1));
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":754
+  /* "fastavro/_write.pyx":773
  *         self.fo = fo
  *         self._named_schemas = {}
  *         self.validate_fn = _validate if validator else None             # <<<<<<<<<<<<<<
  *         self.io = MemoryIO()
  *         self.block_count = 0
 */
-  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_validator); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 754, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_validator); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 773, __pyx_L1_error)
   if (__pyx_t_4) {
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 754, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_validate); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 773, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_1 = __pyx_t_2;
     __pyx_t_2 = 0;
@@ -33067,7 +33251,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   __Pyx_DECREF_SET(__pyx_v_self->validate_fn, __pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":755
+  /* "fastavro/_write.pyx":774
  *         self._named_schemas = {}
  *         self.validate_fn = _validate if validator else None
  *         self.io = MemoryIO()             # <<<<<<<<<<<<<<
@@ -33080,7 +33264,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 755, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 774, __pyx_L1_error)
     __Pyx_GOTREF((PyObject *)__pyx_t_1);
   }
   __Pyx_GIVEREF((PyObject *)__pyx_t_1);
@@ -33088,7 +33272,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   __Pyx_DECREF_SET(__pyx_v_self->io, ((struct __pyx_obj_8fastavro_6_write_MemoryIO *)__pyx_t_1));
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":756
+  /* "fastavro/_write.pyx":775
  *         self.validate_fn = _validate if validator else None
  *         self.io = MemoryIO()
  *         self.block_count = 0             # <<<<<<<<<<<<<<
@@ -33097,17 +33281,17 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
 */
   __pyx_v_self->block_count = 0;
 
-  /* "fastavro/_write.pyx":757
+  /* "fastavro/_write.pyx":776
  *         self.io = MemoryIO()
  *         self.block_count = 0
  *         self.sync_interval = sync_interval             # <<<<<<<<<<<<<<
  *         self.compression_level = compression_level
  *         self.options = options
 */
-  __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_v_sync_interval); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 757, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_v_sync_interval); if (unlikely((__pyx_t_5 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 776, __pyx_L1_error)
   __pyx_v_self->sync_interval = __pyx_t_5;
 
-  /* "fastavro/_write.pyx":758
+  /* "fastavro/_write.pyx":777
  *         self.block_count = 0
  *         self.sync_interval = sync_interval
  *         self.compression_level = compression_level             # <<<<<<<<<<<<<<
@@ -33119,7 +33303,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   __Pyx_GOTREF(__pyx_v_self->compression_level);
   __Pyx_DECREF_SET(__pyx_v_self->compression_level, __pyx_v_compression_level);
 
-  /* "fastavro/_write.pyx":759
+  /* "fastavro/_write.pyx":778
  *         self.sync_interval = sync_interval
  *         self.compression_level = compression_level
  *         self.options = options             # <<<<<<<<<<<<<<
@@ -33128,13 +33312,13 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
 */
   __pyx_t_1 = __pyx_v_options;
   __Pyx_INCREF(__pyx_t_1);
-  if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 759, __pyx_L1_error)
+  if (!(likely(PyDict_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_1))) __PYX_ERR(0, 778, __pyx_L1_error)
   __Pyx_GIVEREF(__pyx_t_1);
   __Pyx_GOTREF(__pyx_v_self->options);
   __Pyx_DECREF_SET(__pyx_v_self->options, ((PyObject*)__pyx_t_1));
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":761
+  /* "fastavro/_write.pyx":780
  *         self.options = options
  * 
  *         if _is_appendable(self.fo):             # <<<<<<<<<<<<<<
@@ -33142,7 +33326,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
  *             self.fo.seek(0)
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_is_appendable); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 761, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_is_appendable); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 780, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   __pyx_t_3 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -33161,15 +33345,15 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 761, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 780, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 761, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 780, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (__pyx_t_4) {
 
 
-    /* "fastavro/_write.pyx":763
+    /* "fastavro/_write.pyx":782
  *         if _is_appendable(self.fo):
  *             # Seed to the beginning to read the header
  *             self.fo.seek(0)             # <<<<<<<<<<<<<<
@@ -33183,12 +33367,12 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       PyObject *__pyx_callargs[2] = {__pyx_t_6, __pyx_mstate_global->__pyx_int_0};
       __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_seek, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 763, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 782, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":764
+    /* "fastavro/_write.pyx":783
  *             # Seed to the beginning to read the header
  *             self.fo.seek(0)
  *             avro_reader = reader(self.fo)             # <<<<<<<<<<<<<<
@@ -33196,7 +33380,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
  * 
 */
     __pyx_t_6 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_reader); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 764, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_reader); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 783, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_3 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -33215,25 +33399,25 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_2, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 764, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 783, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __pyx_v_avro_reader = __pyx_t_1;
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":765
+    /* "fastavro/_write.pyx":784
  *             self.fo.seek(0)
  *             avro_reader = reader(self.fo)
  *             header = avro_reader._header             # <<<<<<<<<<<<<<
  * 
  *             self.schema = parse_schema(avro_reader.writer_schema, self._named_schemas)
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_header); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 765, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_header); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 784, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __pyx_v_header = __pyx_t_1;
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":767
+    /* "fastavro/_write.pyx":786
  *             header = avro_reader._header
  * 
  *             self.schema = parse_schema(avro_reader.writer_schema, self._named_schemas)             # <<<<<<<<<<<<<<
@@ -33241,9 +33425,9 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
  * 
 */
     __pyx_t_2 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 767, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 786, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_writer_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 767, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_writer_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 786, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __pyx_t_3 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -33263,7 +33447,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 767, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 786, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_GIVEREF(__pyx_t_1);
@@ -33271,62 +33455,62 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __Pyx_DECREF_SET(__pyx_v_self->schema, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":768
+    /* "fastavro/_write.pyx":787
  * 
  *             self.schema = parse_schema(avro_reader.writer_schema, self._named_schemas)
  *             codec = avro_reader.metadata.get("avro.codec", "null")             # <<<<<<<<<<<<<<
  * 
  *             self.sync_marker = header["sync"]
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_metadata); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 768, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_avro_reader, __pyx_mstate_global->__pyx_n_u_metadata); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 787, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 768, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 787, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_6, __pyx_mstate_global->__pyx_tuple[4], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 768, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_Call(__pyx_t_6, __pyx_mstate_global->__pyx_tuple[4], NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 787, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __Pyx_DECREF_SET(__pyx_v_codec, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":770
+    /* "fastavro/_write.pyx":789
  *             codec = avro_reader.metadata.get("avro.codec", "null")
  * 
  *             self.sync_marker = header["sync"]             # <<<<<<<<<<<<<<
  * 
  *             # Seek to the end of the file
 */
-    __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_header, __pyx_mstate_global->__pyx_n_u_sync); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 770, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_Dict_GetItem(__pyx_v_header, __pyx_mstate_global->__pyx_n_u_sync); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 789, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_GIVEREF(__pyx_t_1);
     __Pyx_GOTREF(__pyx_v_self->sync_marker);
     __Pyx_DECREF_SET(__pyx_v_self->sync_marker, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":773
+    /* "fastavro/_write.pyx":792
  * 
  *             # Seek to the end of the file
  *             self.fo.seek(0, 2)             # <<<<<<<<<<<<<<
  * 
  *             self.block_writer = BLOCK_WRITERS[codec]
 */
-    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_self->fo, __pyx_mstate_global->__pyx_n_u_seek); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 773, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_self->fo, __pyx_mstate_global->__pyx_n_u_seek); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 792, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
-    __pyx_t_6 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_mstate_global->__pyx_tuple[5], NULL); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 773, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_Call(__pyx_t_1, __pyx_mstate_global->__pyx_tuple[5], NULL); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 792, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-    /* "fastavro/_write.pyx":775
+    /* "fastavro/_write.pyx":794
  *             self.fo.seek(0, 2)
  * 
  *             self.block_writer = BLOCK_WRITERS[codec]             # <<<<<<<<<<<<<<
  *         else:
  *             self.schema = parse_schema(schema, self._named_schemas)
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 775, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 794, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_1 = __Pyx_PyObject_GetItem(__pyx_t_6, __pyx_v_codec); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 775, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetItem(__pyx_t_6, __pyx_v_codec); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 794, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __Pyx_GIVEREF(__pyx_t_1);
@@ -33334,7 +33518,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __Pyx_DECREF_SET(__pyx_v_self->block_writer, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":761
+    /* "fastavro/_write.pyx":780
  *         self.options = options
  * 
  *         if _is_appendable(self.fo):             # <<<<<<<<<<<<<<
@@ -33344,7 +33528,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     goto __pyx_L3;
   }
 
-  /* "fastavro/_write.pyx":777
+  /* "fastavro/_write.pyx":796
  *             self.block_writer = BLOCK_WRITERS[codec]
  *         else:
  *             self.schema = parse_schema(schema, self._named_schemas)             # <<<<<<<<<<<<<<
@@ -33353,7 +33537,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
 */
   /*else*/ {
     __pyx_t_6 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 777, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 796, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __pyx_t_3 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -33372,7 +33556,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_3, (3-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 777, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 796, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_GIVEREF(__pyx_t_1);
@@ -33380,14 +33564,14 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __Pyx_DECREF_SET(__pyx_v_self->schema, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":778
+    /* "fastavro/_write.pyx":797
  *         else:
  *             self.schema = parse_schema(schema, self._named_schemas)
  *             self.sync_marker = sync_marker or urandom(SYNC_SIZE)             # <<<<<<<<<<<<<<
  * 
  *             self.metadata = metadata or {}
 */
-    __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_sync_marker); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 778, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_sync_marker); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 797, __pyx_L1_error)
     if (!__pyx_t_4) {
     } else {
       __Pyx_INCREF(__pyx_v_sync_marker);
@@ -33395,9 +33579,9 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       goto __pyx_L4_bool_binop_done;
     }
     __pyx_t_6 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_urandom); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 778, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_urandom); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 797, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 778, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 797, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
     __pyx_t_3 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -33417,7 +33601,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 778, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 797, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
     }
     __Pyx_INCREF(__pyx_t_7);
@@ -33429,21 +33613,21 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __Pyx_DECREF_SET(__pyx_v_self->sync_marker, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":780
+    /* "fastavro/_write.pyx":799
  *             self.sync_marker = sync_marker or urandom(SYNC_SIZE)
  * 
  *             self.metadata = metadata or {}             # <<<<<<<<<<<<<<
  *             self.metadata["avro.codec"] = codec
  * 
 */
-    __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_metadata); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 780, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_v_metadata); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 799, __pyx_L1_error)
     if (!__pyx_t_4) {
     } else {
       __Pyx_INCREF(__pyx_v_metadata);
       __pyx_t_1 = __pyx_v_metadata;
       goto __pyx_L6_bool_binop_done;
     }
-    __pyx_t_7 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 780, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 799, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_INCREF(__pyx_t_7);
     __pyx_t_1 = __pyx_t_7;
@@ -33454,437 +33638,93 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __Pyx_DECREF_SET(__pyx_v_self->metadata, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":781
+    /* "fastavro/_write.pyx":800
  * 
  *             self.metadata = metadata or {}
  *             self.metadata["avro.codec"] = codec             # <<<<<<<<<<<<<<
  * 
- *             if isinstance(schema, dict):
+ *             self.metadata["avro.schema"] = json.dumps(
 */
-    if (unlikely((PyObject_SetItem(__pyx_v_self->metadata, __pyx_mstate_global->__pyx_kp_u_avro_codec, __pyx_v_codec) < 0))) __PYX_ERR(0, 781, __pyx_L1_error)
+    if (unlikely((PyObject_SetItem(__pyx_v_self->metadata, __pyx_mstate_global->__pyx_kp_u_avro_codec, __pyx_v_codec) < 0))) __PYX_ERR(0, 800, __pyx_L1_error)
 
-    /* "fastavro/_write.pyx":783
+    /* "fastavro/_write.pyx":802
  *             self.metadata["avro.codec"] = codec
  * 
- *             if isinstance(schema, dict):             # <<<<<<<<<<<<<<
- *                 schema = {
- *                     key: value
-*/
-    __pyx_t_4 = PyDict_Check(__pyx_v_schema); 
-    if (__pyx_t_4) {
-
-
-      /* "fastavro/_write.pyx":784
- * 
- *             if isinstance(schema, dict):
- *                 schema = {             # <<<<<<<<<<<<<<
- *                     key: value
- *                     for key, value in schema.items()
-*/
-      { /* enter inner scope */
-        __pyx_t_1 = PyDict_New(); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 784, __pyx_L11_error)
-        __Pyx_GOTREF(__pyx_t_1);
-
-        /* "fastavro/_write.pyx":786
- *                 schema = {
- *                     key: value
- *                     for key, value in schema.items()             # <<<<<<<<<<<<<<
- *                     if key not in ("__fastavro_parsed", "__named_schemas")
- *                 }
-*/
-        __pyx_t_9 = 0;
-        if (unlikely(__pyx_v_schema == Py_None)) {
-          PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-          __PYX_ERR(0, 786, __pyx_L11_error)
-        }
-        __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_schema, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_10), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 786, __pyx_L11_error)
-        __Pyx_GOTREF(__pyx_t_2);
-        __Pyx_XDECREF(__pyx_t_7);
-        __pyx_t_7 = __pyx_t_2;
-        __pyx_t_2 = 0;
-        while (1) {
-          __pyx_t_12 = __Pyx_dict_iter_next(__pyx_t_7, __pyx_t_10, &__pyx_t_9, &__pyx_t_2, &__pyx_t_8, NULL, __pyx_t_11);
-          if (unlikely(__pyx_t_12 == 0)) break;
-          if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 786, __pyx_L11_error)
-          __Pyx_GOTREF(__pyx_t_2);
-          __Pyx_GOTREF(__pyx_t_8);
-          __Pyx_XDECREF_SET(__pyx_8genexpr4__pyx_v_key, __pyx_t_2);
-          __pyx_t_2 = 0;
-          __Pyx_XDECREF_SET(__pyx_8genexpr4__pyx_v_value, __pyx_t_8);
-          __pyx_t_8 = 0;
-
-          /* "fastavro/_write.pyx":787
- *                     key: value
- *                     for key, value in schema.items()
- *                     if key not in ("__fastavro_parsed", "__named_schemas")             # <<<<<<<<<<<<<<
- *                 }
- *             elif isinstance(schema, list):
-*/
-          __Pyx_INCREF(__pyx_8genexpr4__pyx_v_key);
-          __pyx_t_8 = __pyx_8genexpr4__pyx_v_key;
-          __pyx_t_13 = __Pyx_PyObject_CompareBoolNe_object_str(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_fastavro_parsed, Py_NE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 787, __pyx_L11_error)
-          if (__pyx_t_13) {
-
-          } else {
-
-            __pyx_t_4 = __pyx_t_13;
-
-            goto __pyx_L15_bool_binop_done;
-          }
-          __pyx_t_13 = __Pyx_PyObject_CompareBoolNe_object_str(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_named_schemas_2, Py_NE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 787, __pyx_L11_error)
-
-          __pyx_t_4 = __pyx_t_13;
-
-          __pyx_L15_bool_binop_done:;
-          __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-          __pyx_t_13 = __pyx_t_4;
-
-
-          if (__pyx_t_13) {
-
-
-            /* "fastavro/_write.pyx":785
- *             if isinstance(schema, dict):
- *                 schema = {
- *                     key: value             # <<<<<<<<<<<<<<
- *                     for key, value in schema.items()
- *                     if key not in ("__fastavro_parsed", "__named_schemas")
-*/
-            if (unlikely(PyDict_SetItem(__pyx_t_1, __pyx_8genexpr4__pyx_v_key, __pyx_8genexpr4__pyx_v_value))) __PYX_ERR(0, 785, __pyx_L11_error)
-
-            /* "fastavro/_write.pyx":787
- *                     key: value
- *                     for key, value in schema.items()
- *                     if key not in ("__fastavro_parsed", "__named_schemas")             # <<<<<<<<<<<<<<
- *                 }
- *             elif isinstance(schema, list):
-*/
-          }
-        }
-        __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-        __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_key); __pyx_8genexpr4__pyx_v_key = 0;
-        __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_value); __pyx_8genexpr4__pyx_v_value = 0;
-        goto __pyx_L17_exit_scope;
-        __pyx_L11_error:;
-        __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_key); __pyx_8genexpr4__pyx_v_key = 0;
-        __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_value); __pyx_8genexpr4__pyx_v_value = 0;
-        goto __pyx_L1_error;
-        __pyx_L17_exit_scope:;
-      } /* exit inner scope */
-      __Pyx_DECREF_SET(__pyx_v_schema, __pyx_t_1);
-      __pyx_t_1 = 0;
-
-      /* "fastavro/_write.pyx":783
- *             self.metadata["avro.codec"] = codec
- * 
- *             if isinstance(schema, dict):             # <<<<<<<<<<<<<<
- *                 schema = {
- *                     key: value
-*/
-      goto __pyx_L8;
-    }
-
-    /* "fastavro/_write.pyx":789
- *                     if key not in ("__fastavro_parsed", "__named_schemas")
- *                 }
- *             elif isinstance(schema, list):             # <<<<<<<<<<<<<<
- *                 schemas = []
- *                 for s in schema:
-*/
-    __pyx_t_13 = PyList_Check(__pyx_v_schema); 
-    if (__pyx_t_13) {
-
-
-      /* "fastavro/_write.pyx":790
- *                 }
- *             elif isinstance(schema, list):
- *                 schemas = []             # <<<<<<<<<<<<<<
- *                 for s in schema:
- *                     if isinstance(s, dict):
-*/
-      __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 790, __pyx_L1_error)
-      __Pyx_GOTREF(__pyx_t_1);
-      __pyx_v_schemas = ((PyObject*)__pyx_t_1);
-      __pyx_t_1 = 0;
-
-      /* "fastavro/_write.pyx":791
- *             elif isinstance(schema, list):
- *                 schemas = []
- *                 for s in schema:             # <<<<<<<<<<<<<<
- *                     if isinstance(s, dict):
- *                         schemas.append(
-*/
-      if (likely(PyList_CheckExact(__pyx_v_schema)) || PyTuple_CheckExact(__pyx_v_schema)) {
-        __pyx_t_1 = __pyx_v_schema; __Pyx_INCREF(__pyx_t_1);
-        __pyx_t_10 = 0;
-        __pyx_t_14 = NULL;
-      } else {
-        __pyx_t_10 = -1; __pyx_t_1 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 791, __pyx_L1_error)
-        __Pyx_GOTREF(__pyx_t_1);
-        __pyx_t_14 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_1); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 791, __pyx_L1_error)
-      }
-      for (;;) {
-        if (likely(!__pyx_t_14)) {
-          if (likely(PyList_CheckExact(__pyx_t_1))) {
-            {
-              Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_1);
-              #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 791, __pyx_L1_error)
-              #endif
-              if (__pyx_t_10 >= __pyx_temp) break;
-            }
-            __pyx_t_7 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_1, __pyx_t_10, __Pyx_ReferenceSharing_OwnStrongReference);
-            ++__pyx_t_10;
-          } else {
-            {
-              Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_1);
-              #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 791, __pyx_L1_error)
-              #endif
-              if (__pyx_t_10 >= __pyx_temp) break;
-            }
-            #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
-            __pyx_t_7 = __Pyx_NewRef(PyTuple_GET_ITEM(__pyx_t_1, __pyx_t_10));
-            #else
-            __pyx_t_7 = __Pyx_PySequence_ITEM(__pyx_t_1, __pyx_t_10);
-            #endif
-            ++__pyx_t_10;
-          }
-          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 791, __pyx_L1_error)
-        } else {
-          __pyx_t_7 = __pyx_t_14(__pyx_t_1);
-          if (unlikely(!__pyx_t_7)) {
-            PyObject* exc_type = PyErr_Occurred();
-            if (exc_type) {
-              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 791, __pyx_L1_error)
-              PyErr_Clear();
-            }
-            break;
-          }
-        }
-        __Pyx_GOTREF(__pyx_t_7);
-        __Pyx_XDECREF_SET(__pyx_v_s, __pyx_t_7);
-        __pyx_t_7 = 0;
-
-        /* "fastavro/_write.pyx":792
- *                 schemas = []
- *                 for s in schema:
- *                     if isinstance(s, dict):             # <<<<<<<<<<<<<<
- *                         schemas.append(
- *                             {
-*/
-        __pyx_t_13 = PyDict_Check(__pyx_v_s); 
-        if (__pyx_t_13) {
-
-
-          /* "fastavro/_write.pyx":793
- *                 for s in schema:
- *                     if isinstance(s, dict):
- *                         schemas.append(             # <<<<<<<<<<<<<<
- *                             {
- *                                 key: value
-*/
-          { /* enter inner scope */
-
-            /* "fastavro/_write.pyx":794
- *                     if isinstance(s, dict):
- *                         schemas.append(
- *                             {             # <<<<<<<<<<<<<<
- *                                 key: value
- *                                 for key, value in s.items()
-*/
-            __pyx_t_7 = PyDict_New(); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 794, __pyx_L23_error)
-            __Pyx_GOTREF(__pyx_t_7);
-
-            /* "fastavro/_write.pyx":796
- *                             {
- *                                 key: value
- *                                 for key, value in s.items()             # <<<<<<<<<<<<<<
- *                                 if key not in (
- *                                     "__fastavro_parsed", "__named_schemas"
-*/
-            __pyx_t_9 = 0;
-            if (unlikely(__pyx_v_s == Py_None)) {
-              PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-              __PYX_ERR(0, 796, __pyx_L23_error)
-            }
-            __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_s, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_15), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 796, __pyx_L23_error)
-            __Pyx_GOTREF(__pyx_t_2);
-            __Pyx_XDECREF(__pyx_t_8);
-            __pyx_t_8 = __pyx_t_2;
-            __pyx_t_2 = 0;
-            while (1) {
-              __pyx_t_12 = __Pyx_dict_iter_next(__pyx_t_8, __pyx_t_15, &__pyx_t_9, &__pyx_t_2, &__pyx_t_6, NULL, __pyx_t_11);
-              if (unlikely(__pyx_t_12 == 0)) break;
-              if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 796, __pyx_L23_error)
-              __Pyx_GOTREF(__pyx_t_2);
-              __Pyx_GOTREF(__pyx_t_6);
-              __Pyx_XDECREF_SET(__pyx_8genexpr5__pyx_v_key, __pyx_t_2);
-              __pyx_t_2 = 0;
-              __Pyx_XDECREF_SET(__pyx_8genexpr5__pyx_v_value, __pyx_t_6);
-              __pyx_t_6 = 0;
-
-              /* "fastavro/_write.pyx":797
- *                                 key: value
- *                                 for key, value in s.items()
- *                                 if key not in (             # <<<<<<<<<<<<<<
- *                                     "__fastavro_parsed", "__named_schemas"
- *                                 )
-*/
-              __Pyx_INCREF(__pyx_8genexpr5__pyx_v_key);
-              __pyx_t_6 = __pyx_8genexpr5__pyx_v_key;
-              __pyx_t_4 = __Pyx_PyObject_CompareBoolNe_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_fastavro_parsed, Py_NE); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 797, __pyx_L23_error)
-              if (__pyx_t_4) {
-
-              } else {
-
-                __pyx_t_13 = __pyx_t_4;
-
-                goto __pyx_L27_bool_binop_done;
-              }
-              __pyx_t_4 = __Pyx_PyObject_CompareBoolNe_object_str(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_named_schemas_2, Py_NE); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(0, 797, __pyx_L23_error)
-
-              __pyx_t_13 = __pyx_t_4;
-
-              __pyx_L27_bool_binop_done:;
-              __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-              __pyx_t_4 = __pyx_t_13;
-
-
-              if (__pyx_t_4) {
-
-
-                /* "fastavro/_write.pyx":795
- *                         schemas.append(
- *                             {
- *                                 key: value             # <<<<<<<<<<<<<<
- *                                 for key, value in s.items()
- *                                 if key not in (
-*/
-                if (unlikely(PyDict_SetItem(__pyx_t_7, __pyx_8genexpr5__pyx_v_key, __pyx_8genexpr5__pyx_v_value))) __PYX_ERR(0, 795, __pyx_L23_error)
-
-                /* "fastavro/_write.pyx":797
- *                                 key: value
- *                                 for key, value in s.items()
- *                                 if key not in (             # <<<<<<<<<<<<<<
- *                                     "__fastavro_parsed", "__named_schemas"
- *                                 )
-*/
-              }
-            }
-            __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-            __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_key); __pyx_8genexpr5__pyx_v_key = 0;
-            __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_value); __pyx_8genexpr5__pyx_v_value = 0;
-            goto __pyx_L29_exit_scope;
-            __pyx_L23_error:;
-            __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_key); __pyx_8genexpr5__pyx_v_key = 0;
-            __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_value); __pyx_8genexpr5__pyx_v_value = 0;
-            goto __pyx_L1_error;
-            __pyx_L29_exit_scope:;
-          } /* exit inner scope */
-
-          /* "fastavro/_write.pyx":793
- *                 for s in schema:
- *                     if isinstance(s, dict):
- *                         schemas.append(             # <<<<<<<<<<<<<<
- *                             {
- *                                 key: value
-*/
-          __pyx_t_16 = __Pyx_PyList_Append(__pyx_v_schemas, __pyx_t_7); if (unlikely(__pyx_t_16 == ((int)-1))) __PYX_ERR(0, 793, __pyx_L1_error)
-          __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-
-
-          /* "fastavro/_write.pyx":792
- *                 schemas = []
- *                 for s in schema:
- *                     if isinstance(s, dict):             # <<<<<<<<<<<<<<
- *                         schemas.append(
- *                             {
-*/
-          goto __pyx_L20;
-        }
-
-        /* "fastavro/_write.pyx":803
- *                         )
- *                     else:
- *                         schemas.append(s)             # <<<<<<<<<<<<<<
- *                 schema = schemas
- * 
-*/
-        /*else*/ {
-          __pyx_t_16 = __Pyx_PyList_Append(__pyx_v_schemas, __pyx_v_s); if (unlikely(__pyx_t_16 == ((int)-1))) __PYX_ERR(0, 803, __pyx_L1_error)
-
-        }
-        __pyx_L20:;
-
-        /* "fastavro/_write.pyx":791
- *             elif isinstance(schema, list):
- *                 schemas = []
- *                 for s in schema:             # <<<<<<<<<<<<<<
- *                     if isinstance(s, dict):
- *                         schemas.append(
-*/
-      }
-      __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-
-      /* "fastavro/_write.pyx":804
- *                     else:
- *                         schemas.append(s)
- *                 schema = schemas             # <<<<<<<<<<<<<<
- * 
- *             self.metadata["avro.schema"] = json.dumps(schema)
-*/
-      __Pyx_INCREF(__pyx_v_schemas);
-      __Pyx_DECREF_SET(__pyx_v_schema, __pyx_v_schemas);
-
-      /* "fastavro/_write.pyx":789
- *                     if key not in ("__fastavro_parsed", "__named_schemas")
- *                 }
- *             elif isinstance(schema, list):             # <<<<<<<<<<<<<<
- *                 schemas = []
- *                 for s in schema:
-*/
-    }
-    __pyx_L8:;
-
-    /* "fastavro/_write.pyx":806
- *                 schema = schemas
- * 
- *             self.metadata["avro.schema"] = json.dumps(schema)             # <<<<<<<<<<<<<<
- * 
- *             try:
+ *             self.metadata["avro.schema"] = json.dumps(             # <<<<<<<<<<<<<<
+ *                 _schema_for_header(schema, self._named_schemas)
+ *             )
 */
     __pyx_t_7 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_json); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 806, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_json); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 802, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_2);
+    __pyx_t_8 = __Pyx_PyObject_GetAttrStr(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_dumps); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 802, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_dumps); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 806, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_6);
-    __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+
+    /* "fastavro/_write.pyx":803
+ * 
+ *             self.metadata["avro.schema"] = json.dumps(
+ *                 _schema_for_header(schema, self._named_schemas)             # <<<<<<<<<<<<<<
+ *             )
+ * 
+*/
+    __pyx_t_6 = NULL;
+    __Pyx_GetModuleGlobalName(__pyx_t_9, __pyx_mstate_global->__pyx_n_u_schema_for_header); if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 803, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_9);
     __pyx_t_3 = 1;
     #if CYTHON_UNPACK_METHODS
-    if (unlikely(PyMethod_Check(__pyx_t_6))) {
-      __pyx_t_7 = PyMethod_GET_SELF(__pyx_t_6);
-      assert(__pyx_t_7);
-      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_6);
-      __Pyx_INCREF(__pyx_t_7);
+    if (unlikely(PyMethod_Check(__pyx_t_9))) {
+      __pyx_t_6 = PyMethod_GET_SELF(__pyx_t_9);
+      assert(__pyx_t_6);
+      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_9);
+      __Pyx_INCREF(__pyx_t_6);
       __Pyx_INCREF(__pyx__function);
-      __Pyx_DECREF_SET(__pyx_t_6, __pyx__function);
+      __Pyx_DECREF_SET(__pyx_t_9, __pyx__function);
       __pyx_t_3 = 0;
     }
     #endif
     {
-      PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_schema};
-      __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      PyObject *__pyx_callargs[3] = {__pyx_t_6, __pyx_v_schema, __pyx_v_self->_named_schemas};
+      __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_9, __pyx_callargs+__pyx_t_3, (3-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
+      __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 803, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_2);
+    }
+    __pyx_t_3 = 1;
+    #if CYTHON_UNPACK_METHODS
+    if (unlikely(PyMethod_Check(__pyx_t_8))) {
+      __pyx_t_7 = PyMethod_GET_SELF(__pyx_t_8);
+      assert(__pyx_t_7);
+      PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_8);
+      __Pyx_INCREF(__pyx_t_7);
+      __Pyx_INCREF(__pyx__function);
+      __Pyx_DECREF_SET(__pyx_t_8, __pyx__function);
+      __pyx_t_3 = 0;
+    }
+    #endif
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_t_2};
+      __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_8, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-      __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 806, __pyx_L1_error)
+      __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
+      __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 802, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
-    if (unlikely((PyObject_SetItem(__pyx_v_self->metadata, __pyx_mstate_global->__pyx_kp_u_avro_schema, __pyx_t_1) < 0))) __PYX_ERR(0, 806, __pyx_L1_error)
+
+    /* "fastavro/_write.pyx":802
+ *             self.metadata["avro.codec"] = codec
+ * 
+ *             self.metadata["avro.schema"] = json.dumps(             # <<<<<<<<<<<<<<
+ *                 _schema_for_header(schema, self._named_schemas)
+ *             )
+*/
+    if (unlikely((PyObject_SetItem(__pyx_v_self->metadata, __pyx_mstate_global->__pyx_kp_u_avro_schema, __pyx_t_1) < 0))) __PYX_ERR(0, 802, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-    /* "fastavro/_write.pyx":808
- *             self.metadata["avro.schema"] = json.dumps(schema)
+    /* "fastavro/_write.pyx":806
+ *             )
  * 
  *             try:             # <<<<<<<<<<<<<<
  *                 self.block_writer = BLOCK_WRITERS[codec]
@@ -33893,127 +33733,128 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     {
       __Pyx_PyThreadState_declare
       __Pyx_PyThreadState_assign
-      __Pyx_ExceptionSave(&__pyx_t_17, &__pyx_t_18, &__pyx_t_19);
-      __Pyx_XGOTREF(__pyx_t_17);
-      __Pyx_XGOTREF(__pyx_t_18);
-      __Pyx_XGOTREF(__pyx_t_19);
+      __Pyx_ExceptionSave(&__pyx_t_10, &__pyx_t_11, &__pyx_t_12);
+      __Pyx_XGOTREF(__pyx_t_10);
+      __Pyx_XGOTREF(__pyx_t_11);
+      __Pyx_XGOTREF(__pyx_t_12);
       /*try:*/ {
 
-        /* "fastavro/_write.pyx":809
+        /* "fastavro/_write.pyx":807
  * 
  *             try:
  *                 self.block_writer = BLOCK_WRITERS[codec]             # <<<<<<<<<<<<<<
  *             except KeyError:
  *                 raise ValueError(f"unrecognized codec: {codec}")
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 809, __pyx_L31_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 807, __pyx_L8_error)
         __Pyx_GOTREF(__pyx_t_1);
-        __pyx_t_6 = __Pyx_PyObject_GetItem(__pyx_t_1, __pyx_v_codec); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 809, __pyx_L31_error)
-        __Pyx_GOTREF(__pyx_t_6);
+        __pyx_t_8 = __Pyx_PyObject_GetItem(__pyx_t_1, __pyx_v_codec); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 807, __pyx_L8_error)
+        __Pyx_GOTREF(__pyx_t_8);
         __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-        __Pyx_GIVEREF(__pyx_t_6);
+        __Pyx_GIVEREF(__pyx_t_8);
         __Pyx_GOTREF(__pyx_v_self->block_writer);
-        __Pyx_DECREF_SET(__pyx_v_self->block_writer, __pyx_t_6);
-        __pyx_t_6 = 0;
+        __Pyx_DECREF_SET(__pyx_v_self->block_writer, __pyx_t_8);
+        __pyx_t_8 = 0;
 
-        /* "fastavro/_write.pyx":808
- *             self.metadata["avro.schema"] = json.dumps(schema)
+        /* "fastavro/_write.pyx":806
+ *             )
  * 
  *             try:             # <<<<<<<<<<<<<<
  *                 self.block_writer = BLOCK_WRITERS[codec]
  *             except KeyError:
 */
       }
-      __Pyx_XDECREF(__pyx_t_17); __pyx_t_17 = 0;
-      __Pyx_XDECREF(__pyx_t_18); __pyx_t_18 = 0;
-      __Pyx_XDECREF(__pyx_t_19); __pyx_t_19 = 0;
-      goto __pyx_L36_try_end;
-      __pyx_L31_error:;
+      __Pyx_XDECREF(__pyx_t_10); __pyx_t_10 = 0;
+      __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
+      __Pyx_XDECREF(__pyx_t_12); __pyx_t_12 = 0;
+      goto __pyx_L13_try_end;
+      __pyx_L8_error:;
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
+      __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "fastavro/_write.pyx":810
+      /* "fastavro/_write.pyx":808
  *             try:
  *                 self.block_writer = BLOCK_WRITERS[codec]
  *             except KeyError:             # <<<<<<<<<<<<<<
  *                 raise ValueError(f"unrecognized codec: {codec}")
  * 
 */
-      __pyx_t_11 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_KeyError))));
-      if (__pyx_t_11) {
+      __pyx_t_13 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_KeyError))));
+      if (__pyx_t_13) {
         __Pyx_AddTraceback("fastavro._write.Writer.__init__", __pyx_clineno, __pyx_lineno, __pyx_filename);
-        if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_1, &__pyx_t_7) < 0) __PYX_ERR(0, 810, __pyx_L33_except_error)
-        __Pyx_XGOTREF(__pyx_t_6);
+        if (__Pyx_GetException(&__pyx_t_8, &__pyx_t_1, &__pyx_t_2) < 0) __PYX_ERR(0, 808, __pyx_L10_except_error)
+        __Pyx_XGOTREF(__pyx_t_8);
         __Pyx_XGOTREF(__pyx_t_1);
-        __Pyx_XGOTREF(__pyx_t_7);
+        __Pyx_XGOTREF(__pyx_t_2);
 
-        /* "fastavro/_write.pyx":811
+        /* "fastavro/_write.pyx":809
  *                 self.block_writer = BLOCK_WRITERS[codec]
  *             except KeyError:
  *                 raise ValueError(f"unrecognized codec: {codec}")             # <<<<<<<<<<<<<<
  * 
  *             write_header(tmp, self.metadata, self.sync_marker)
 */
-        __pyx_t_2 = NULL;
-        __pyx_t_20 = __Pyx_PyObject_FormatSimple(__pyx_v_codec, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_20)) __PYX_ERR(0, 811, __pyx_L33_except_error)
-        __Pyx_GOTREF(__pyx_t_20);
-        __pyx_t_21 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_unrecognized_codec, __pyx_t_20); if (unlikely(!__pyx_t_21)) __PYX_ERR(0, 811, __pyx_L33_except_error)
-        __Pyx_GOTREF(__pyx_t_21);
-        __Pyx_DECREF(__pyx_t_20); __pyx_t_20 = 0;
+        __pyx_t_9 = NULL;
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_codec, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 809, __pyx_L10_except_error)
+        __Pyx_GOTREF(__pyx_t_6);
+        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_unrecognized_codec, __pyx_t_6); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 809, __pyx_L10_except_error)
+        __Pyx_GOTREF(__pyx_t_14);
+        __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __pyx_t_3 = 1;
         {
-          PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_t_21};
-          __pyx_t_8 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
-          __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-          __Pyx_DECREF(__pyx_t_21); __pyx_t_21 = 0;
-          if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 811, __pyx_L33_except_error)
-          __Pyx_GOTREF(__pyx_t_8);
+          PyObject *__pyx_callargs[2] = {__pyx_t_9, __pyx_t_14};
+          __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+          __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+          __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
+          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 809, __pyx_L10_except_error)
+          __Pyx_GOTREF(__pyx_t_7);
         }
-        __Pyx_Raise(__pyx_t_8, 0, 0, 0);
-        __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-        __PYX_ERR(0, 811, __pyx_L33_except_error)
+        __Pyx_Raise(__pyx_t_7, 0, 0, 0);
+        __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+        __PYX_ERR(0, 809, __pyx_L10_except_error)
       }
-      goto __pyx_L33_except_error;
+      goto __pyx_L10_except_error;
 
-      /* "fastavro/_write.pyx":808
- *             self.metadata["avro.schema"] = json.dumps(schema)
+      /* "fastavro/_write.pyx":806
+ *             )
  * 
  *             try:             # <<<<<<<<<<<<<<
  *                 self.block_writer = BLOCK_WRITERS[codec]
  *             except KeyError:
 */
-      __pyx_L33_except_error:;
-      __Pyx_XGIVEREF(__pyx_t_17);
-      __Pyx_XGIVEREF(__pyx_t_18);
-      __Pyx_XGIVEREF(__pyx_t_19);
-      __Pyx_ExceptionReset(__pyx_t_17, __pyx_t_18, __pyx_t_19);
+      __pyx_L10_except_error:;
+      __Pyx_XGIVEREF(__pyx_t_10);
+      __Pyx_XGIVEREF(__pyx_t_11);
+      __Pyx_XGIVEREF(__pyx_t_12);
+      __Pyx_ExceptionReset(__pyx_t_10, __pyx_t_11, __pyx_t_12);
       goto __pyx_L1_error;
-      __pyx_L36_try_end:;
+      __pyx_L13_try_end:;
     }
 
-    /* "fastavro/_write.pyx":813
+    /* "fastavro/_write.pyx":811
  *                 raise ValueError(f"unrecognized codec: {codec}")
  * 
  *             write_header(tmp, self.metadata, self.sync_marker)             # <<<<<<<<<<<<<<
  *             self.fo.write(tmp)
  * 
 */
-    __pyx_t_7 = __pyx_v_self->metadata;
-    __Pyx_INCREF(__pyx_t_7);
-    if (!(likely(PyDict_CheckExact(__pyx_t_7))||((__pyx_t_7) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_7))) __PYX_ERR(0, 813, __pyx_L1_error)
+    __pyx_t_2 = __pyx_v_self->metadata;
+    __Pyx_INCREF(__pyx_t_2);
+    if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 811, __pyx_L1_error)
     __pyx_t_1 = __pyx_v_self->sync_marker;
     __Pyx_INCREF(__pyx_t_1);
-    if (!(likely(PyBytes_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_1))) __PYX_ERR(0, 813, __pyx_L1_error)
-    __pyx_t_6 = __pyx_f_8fastavro_6_write_write_header(__pyx_v_tmp, ((PyObject*)__pyx_t_7), ((PyObject*)__pyx_t_1), 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 813, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_6);
-    __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+    if (!(likely(PyBytes_CheckExact(__pyx_t_1))||((__pyx_t_1) == Py_None) || __Pyx_RaiseUnexpectedTypeError("bytes", __pyx_t_1))) __PYX_ERR(0, 811, __pyx_L1_error)
+    __pyx_t_8 = __pyx_f_8fastavro_6_write_write_header(__pyx_v_tmp, ((PyObject*)__pyx_t_2), ((PyObject*)__pyx_t_1), 0); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 811, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_8);
+    __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
 
-    /* "fastavro/_write.pyx":814
+    /* "fastavro/_write.pyx":812
  * 
  *             write_header(tmp, self.metadata, self.sync_marker)
  *             self.fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -34025,16 +33866,16 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
     __pyx_t_3 = 0;
     {
       PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
-      __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __pyx_t_8 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 814, __pyx_L1_error)
-      __Pyx_GOTREF(__pyx_t_6);
+      if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 812, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_8);
     }
-    __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
   }
   __pyx_L3:;
 
-  /* "fastavro/_write.pyx":738
+  /* "fastavro/_write.pyx":757
  *     cdef public dict options
  * 
  *     def __init__(             # <<<<<<<<<<<<<<
@@ -34051,28 +33892,21 @@ static int __pyx_pf_8fastavro_6_write_6Writer___init__(struct __pyx_obj_8fastavr
   __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_7);
   __Pyx_XDECREF(__pyx_t_8);
-  __Pyx_XDECREF(__pyx_t_20);
-  __Pyx_XDECREF(__pyx_t_21);
+  __Pyx_XDECREF(__pyx_t_9);
+  __Pyx_XDECREF(__pyx_t_14);
   __Pyx_AddTraceback("fastavro._write.Writer.__init__", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = -1;
   __pyx_L0:;
   __Pyx_XDECREF(__pyx_v_tmp);
   __Pyx_XDECREF(__pyx_v_avro_reader);
   __Pyx_XDECREF(__pyx_v_header);
-  __Pyx_XDECREF(__pyx_v_schemas);
-  __Pyx_XDECREF(__pyx_v_s);
-  __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_key);
-  __Pyx_XDECREF(__pyx_8genexpr4__pyx_v_value);
-  __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_key);
-  __Pyx_XDECREF(__pyx_8genexpr5__pyx_v_value);
-  __Pyx_XDECREF(__pyx_v_schema);
   __Pyx_XDECREF(__pyx_v_codec);
 
   __Pyx_RefNannyFinishContext();
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":816
+/* "fastavro/_write.pyx":814
  *             self.fo.write(tmp)
  * 
  *     def dump(self):             # <<<<<<<<<<<<<<
@@ -34136,7 +33970,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("dump", 0);
 
-  /* "fastavro/_write.pyx":817
+  /* "fastavro/_write.pyx":815
  * 
  *     def dump(self):
  *         cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -34149,27 +33983,27 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 817, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 815, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":818
+  /* "fastavro/_write.pyx":816
  *     def dump(self):
  *         cdef bytearray tmp = bytearray()
  *         write_long(tmp, self.block_count)             # <<<<<<<<<<<<<<
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, self.io.getvalue(), self.compression_level)
 */
-  __pyx_t_1 = __Pyx_PyLong_From_int(__pyx_v_self->block_count); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 818, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyLong_From_int(__pyx_v_self->block_count); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 816, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 818, __pyx_L1_error)
+  __pyx_t_2 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_1); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 816, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":819
+  /* "fastavro/_write.pyx":817
  *         cdef bytearray tmp = bytearray()
  *         write_long(tmp, self.block_count)
  *         self.fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -34183,12 +34017,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 819, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 817, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":820
+  /* "fastavro/_write.pyx":818
  *         write_long(tmp, self.block_count)
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, self.io.getvalue(), self.compression_level)             # <<<<<<<<<<<<<<
@@ -34198,7 +34032,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
   __pyx_t_1 = NULL;
   __Pyx_INCREF(__pyx_v_self->block_writer);
   __pyx_t_4 = __pyx_v_self->block_writer; 
-  __pyx_t_5 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->getvalue(__pyx_v_self->io, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 820, __pyx_L1_error)
+  __pyx_t_5 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->getvalue(__pyx_v_self->io, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 818, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __pyx_t_3 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -34218,12 +34052,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 820, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 818, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":821
+  /* "fastavro/_write.pyx":819
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, self.io.getvalue(), self.compression_level)
  *         self.fo.write(self.sync_marker)             # <<<<<<<<<<<<<<
@@ -34237,23 +34071,23 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
     PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_v_self->sync_marker};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 821, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 819, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":822
+  /* "fastavro/_write.pyx":820
  *         self.block_writer(self.fo, self.io.getvalue(), self.compression_level)
  *         self.fo.write(self.sync_marker)
  *         self.io.clear()             # <<<<<<<<<<<<<<
  *         self.block_count = 0
  * 
 */
-  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->clear(__pyx_v_self->io, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 822, __pyx_L1_error)
+  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->clear(__pyx_v_self->io, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 820, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":823
+  /* "fastavro/_write.pyx":821
  *         self.fo.write(self.sync_marker)
  *         self.io.clear()
  *         self.block_count = 0             # <<<<<<<<<<<<<<
@@ -34262,7 +34096,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
 */
   __pyx_v_self->block_count = 0;
 
-  /* "fastavro/_write.pyx":816
+  /* "fastavro/_write.pyx":814
  *             self.fo.write(tmp)
  * 
  *     def dump(self):             # <<<<<<<<<<<<<<
@@ -34287,7 +34121,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_2dump(struct __pyx_obj_8fast
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":825
+/* "fastavro/_write.pyx":823
  *         self.block_count = 0
  * 
  *     def write(self, record):             # <<<<<<<<<<<<<<
@@ -34334,32 +34168,32 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_record,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 825, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 823, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 825, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 823, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write", 0) < (0)) __PYX_ERR(0, 825, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write", 0) < (0)) __PYX_ERR(0, 823, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write", 1, 1, 1, i); __PYX_ERR(0, 825, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write", 1, 1, 1, i); __PYX_ERR(0, 823, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 825, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 823, __pyx_L3_error)
     }
     __pyx_v_record = values[0];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("write", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 825, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("write", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 823, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -34396,18 +34230,18 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("write", 0);
 
-  /* "fastavro/_write.pyx":826
+  /* "fastavro/_write.pyx":824
  * 
  *     def write(self, record):
  *         if self.validate_fn:             # <<<<<<<<<<<<<<
  *             self.validate_fn(record, self.schema, self._named_schemas, "", True, self.options)
  *         write_data(self.io.value, record, self.schema, self._named_schemas, "", self.options)
 */
-  __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_self->validate_fn); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 826, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_self->validate_fn); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 824, __pyx_L1_error)
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_write.pyx":827
+    /* "fastavro/_write.pyx":825
  *     def write(self, record):
  *         if self.validate_fn:
  *             self.validate_fn(record, self.schema, self._named_schemas, "", True, self.options)             # <<<<<<<<<<<<<<
@@ -34434,12 +34268,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_5, (7-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 827, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 825, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-    /* "fastavro/_write.pyx":826
+    /* "fastavro/_write.pyx":824
  * 
  *     def write(self, record):
  *         if self.validate_fn:             # <<<<<<<<<<<<<<
@@ -34448,7 +34282,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
 */
   }
 
-  /* "fastavro/_write.pyx":828
+  /* "fastavro/_write.pyx":826
  *         if self.validate_fn:
  *             self.validate_fn(record, self.schema, self._named_schemas, "", True, self.options)
  *         write_data(self.io.value, record, self.schema, self._named_schemas, "", self.options)             # <<<<<<<<<<<<<<
@@ -34463,7 +34297,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
   __Pyx_INCREF(__pyx_t_3);
   __pyx_t_6 = __pyx_v_self->options;
   __Pyx_INCREF(__pyx_t_6);
-  __pyx_t_7 = __pyx_f_8fastavro_6_write_write_data(((PyObject*)__pyx_t_2), __pyx_v_record, __pyx_t_4, ((PyObject*)__pyx_t_3), __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_6), 0, NULL); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 828, __pyx_L1_error)
+  __pyx_t_7 = __pyx_f_8fastavro_6_write_write_data(((PyObject*)__pyx_t_2), __pyx_v_record, __pyx_t_4, ((PyObject*)__pyx_t_3), __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_6), 0, NULL); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 826, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_7);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
@@ -34471,7 +34305,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
   __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-  /* "fastavro/_write.pyx":829
+  /* "fastavro/_write.pyx":827
  *             self.validate_fn(record, self.schema, self._named_schemas, "", True, self.options)
  *         write_data(self.io.value, record, self.schema, self._named_schemas, "", self.options)
  *         self.block_count += 1             # <<<<<<<<<<<<<<
@@ -34480,21 +34314,21 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
 */
   __pyx_v_self->block_count = (__pyx_v_self->block_count + 1);
 
-  /* "fastavro/_write.pyx":830
+  /* "fastavro/_write.pyx":828
  *         write_data(self.io.value, record, self.schema, self._named_schemas, "", self.options)
  *         self.block_count += 1
  *         if self.io.tell() >= self.sync_interval:             # <<<<<<<<<<<<<<
  *             self.dump()
  * 
 */
-  __pyx_t_8 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 830, __pyx_L1_error)
+  __pyx_t_8 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 828, __pyx_L1_error)
   __pyx_t_1 = (__pyx_t_8 >= __pyx_v_self->sync_interval);
 
 
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_write.pyx":831
+    /* "fastavro/_write.pyx":829
  *         self.block_count += 1
  *         if self.io.tell() >= self.sync_interval:
  *             self.dump()             # <<<<<<<<<<<<<<
@@ -34508,12 +34342,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
       PyObject *__pyx_callargs[2] = {__pyx_t_6, NULL};
       __pyx_t_7 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_dump, __pyx_callargs+__pyx_t_5, (1-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 831, __pyx_L1_error)
+      if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 829, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
     }
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-    /* "fastavro/_write.pyx":830
+    /* "fastavro/_write.pyx":828
  *         write_data(self.io.value, record, self.schema, self._named_schemas, "", self.options)
  *         self.block_count += 1
  *         if self.io.tell() >= self.sync_interval:             # <<<<<<<<<<<<<<
@@ -34522,7 +34356,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
 */
   }
 
-  /* "fastavro/_write.pyx":825
+  /* "fastavro/_write.pyx":823
  *         self.block_count = 0
  * 
  *     def write(self, record):             # <<<<<<<<<<<<<<
@@ -34547,7 +34381,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_4write(struct __pyx_obj_8fas
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":833
+/* "fastavro/_write.pyx":831
  *             self.dump()
  * 
  *     def write_block(self, block):             # <<<<<<<<<<<<<<
@@ -34594,32 +34428,32 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_block,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 833, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 831, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 833, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 831, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_block", 0) < (0)) __PYX_ERR(0, 833, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "write_block", 0) < (0)) __PYX_ERR(0, 831, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_block", 1, 1, 1, i); __PYX_ERR(0, 833, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("write_block", 1, 1, 1, i); __PYX_ERR(0, 831, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 833, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 831, __pyx_L3_error)
     }
     __pyx_v_block = values[0];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("write_block", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 833, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("write_block", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 831, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -34659,14 +34493,14 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("write_block", 0);
 
-  /* "fastavro/_write.pyx":835
+  /* "fastavro/_write.pyx":833
  *     def write_block(self, block):
  *         # Clear existing block if there are any records pending
  *         if self.io.tell() or self.block_count > 0:             # <<<<<<<<<<<<<<
  *             self.dump()
  *         cdef bytearray tmp = bytearray()
 */
-  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 835, __pyx_L1_error)
+  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 833, __pyx_L1_error)
   __pyx_t_3 = (__pyx_t_2 != 0);
 
 
@@ -34687,7 +34521,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_write.pyx":836
+    /* "fastavro/_write.pyx":834
  *         # Clear existing block if there are any records pending
  *         if self.io.tell() or self.block_count > 0:
  *             self.dump()             # <<<<<<<<<<<<<<
@@ -34701,12 +34535,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
       PyObject *__pyx_callargs[2] = {__pyx_t_5, NULL};
       __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_dump, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 836, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 834, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
     }
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "fastavro/_write.pyx":835
+    /* "fastavro/_write.pyx":833
  *     def write_block(self, block):
  *         # Clear existing block if there are any records pending
  *         if self.io.tell() or self.block_count > 0:             # <<<<<<<<<<<<<<
@@ -34715,7 +34549,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
 */
   }
 
-  /* "fastavro/_write.pyx":837
+  /* "fastavro/_write.pyx":835
  *         if self.io.tell() or self.block_count > 0:
  *             self.dump()
  *         cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -34728,27 +34562,27 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
     PyObject *__pyx_callargs[2] = {__pyx_t_5, NULL};
     __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 837, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 835, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_4);
   __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":838
+  /* "fastavro/_write.pyx":836
  *             self.dump()
  *         cdef bytearray tmp = bytearray()
  *         write_long(tmp, block.num_records)             # <<<<<<<<<<<<<<
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, block.bytes_.getvalue(), self.compression_level)
 */
-  __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_block, __pyx_mstate_global->__pyx_n_u_num_records); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 838, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_v_block, __pyx_mstate_global->__pyx_n_u_num_records); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 836, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_4); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 838, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_8fastavro_6_write_write_long(__pyx_v_tmp, __pyx_t_4); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 836, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":839
+  /* "fastavro/_write.pyx":837
  *         cdef bytearray tmp = bytearray()
  *         write_long(tmp, block.num_records)
  *         self.fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -34762,12 +34596,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
     PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_v_tmp};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 839, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 837, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":840
+  /* "fastavro/_write.pyx":838
  *         write_long(tmp, block.num_records)
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, block.bytes_.getvalue(), self.compression_level)             # <<<<<<<<<<<<<<
@@ -34777,7 +34611,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
   __pyx_t_4 = NULL;
   __Pyx_INCREF(__pyx_v_self->block_writer);
   __pyx_t_7 = __pyx_v_self->block_writer; 
-  __pyx_t_10 = __Pyx_PyObject_GetAttrStr(__pyx_v_block, __pyx_mstate_global->__pyx_n_u_bytes_2); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 840, __pyx_L1_error)
+  __pyx_t_10 = __Pyx_PyObject_GetAttrStr(__pyx_v_block, __pyx_mstate_global->__pyx_n_u_bytes_2); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 838, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_10);
   __pyx_t_9 = __pyx_t_10;
   __Pyx_INCREF(__pyx_t_9);
@@ -34787,7 +34621,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
     __pyx_t_8 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_getvalue, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_10); __pyx_t_10 = 0;
-    if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 840, __pyx_L1_error)
+    if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 838, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
   }
   __pyx_t_6 = 1;
@@ -34808,12 +34642,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 840, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 838, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":841
+  /* "fastavro/_write.pyx":839
  *         self.fo.write(tmp)
  *         self.block_writer(self.fo, block.bytes_.getvalue(), self.compression_level)
  *         self.fo.write(self.sync_marker)             # <<<<<<<<<<<<<<
@@ -34827,12 +34661,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
     PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_self->sync_marker};
     __pyx_t_5 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 841, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 839, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
   }
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":833
+  /* "fastavro/_write.pyx":831
  *             self.dump()
  * 
  *     def write_block(self, block):             # <<<<<<<<<<<<<<
@@ -34859,7 +34693,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_6write_block(struct __pyx_ob
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":843
+/* "fastavro/_write.pyx":841
  *         self.fo.write(self.sync_marker)
  * 
  *     def flush(self):             # <<<<<<<<<<<<<<
@@ -34923,14 +34757,14 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("flush", 0);
 
-  /* "fastavro/_write.pyx":844
+  /* "fastavro/_write.pyx":842
  * 
  *     def flush(self):
  *         if self.io.tell() or self.block_count > 0:             # <<<<<<<<<<<<<<
  *             self.dump()
  *         self.fo.flush()
 */
-  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 844, __pyx_L1_error)
+  __pyx_t_2 = ((struct __pyx_vtabstruct_8fastavro_6_write_MemoryIO *)__pyx_v_self->io->__pyx_vtab)->tell(__pyx_v_self->io, 0); if (unlikely(PyErr_Occurred())) __PYX_ERR(0, 842, __pyx_L1_error)
   __pyx_t_3 = (__pyx_t_2 != 0);
 
 
@@ -34951,7 +34785,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_write.pyx":845
+    /* "fastavro/_write.pyx":843
  *     def flush(self):
  *         if self.io.tell() or self.block_count > 0:
  *             self.dump()             # <<<<<<<<<<<<<<
@@ -34965,12 +34799,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
       PyObject *__pyx_callargs[2] = {__pyx_t_5, NULL};
       __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_dump, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 845, __pyx_L1_error)
+      if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 843, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
     }
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "fastavro/_write.pyx":844
+    /* "fastavro/_write.pyx":842
  * 
  *     def flush(self):
  *         if self.io.tell() or self.block_count > 0:             # <<<<<<<<<<<<<<
@@ -34979,7 +34813,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
 */
   }
 
-  /* "fastavro/_write.pyx":846
+  /* "fastavro/_write.pyx":844
  *         if self.io.tell() or self.block_count > 0:
  *             self.dump()
  *         self.fo.flush()             # <<<<<<<<<<<<<<
@@ -34993,12 +34827,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
     PyObject *__pyx_callargs[2] = {__pyx_t_5, NULL};
     __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_flush, __pyx_callargs+__pyx_t_6, (1-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 846, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 844, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":843
+  /* "fastavro/_write.pyx":841
  *         self.fo.write(self.sync_marker)
  * 
  *     def flush(self):             # <<<<<<<<<<<<<<
@@ -35020,7 +34854,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_8flush(struct __pyx_obj_8fas
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":725
+/* "fastavro/_write.pyx":744
  * 
  * cdef class Writer:
  *     cdef public object fo             # <<<<<<<<<<<<<<
@@ -35183,7 +35017,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_2fo_4__del__(struct __pyx_obj_8fas
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":726
+/* "fastavro/_write.pyx":745
  * cdef class Writer:
  *     cdef public object fo
  *     cdef public object schema             # <<<<<<<<<<<<<<
@@ -35346,7 +35180,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_6schema_4__del__(struct __pyx_obj_
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":727
+/* "fastavro/_write.pyx":746
  *     cdef public object fo
  *     cdef public object schema
  *     cdef public object validate_fn             # <<<<<<<<<<<<<<
@@ -35509,7 +35343,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_11validate_fn_4__del__(struct __py
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":728
+/* "fastavro/_write.pyx":747
  *     cdef public object schema
  *     cdef public object validate_fn
  *     cdef public object sync_marker             # <<<<<<<<<<<<<<
@@ -35672,7 +35506,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_11sync_marker_4__del__(struct __py
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":729
+/* "fastavro/_write.pyx":748
  *     cdef public object validate_fn
  *     cdef public object sync_marker
  *     cdef public MemoryIO io             # <<<<<<<<<<<<<<
@@ -35771,7 +35605,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_2io_2__set__(struct __pyx_obj_8fas
       /*try:*/ {
         __pyx_t_2 = __pyx_v_value;
         __Pyx_INCREF(__pyx_t_2);
-        if (!(likely(((__pyx_t_2) == Py_None) || likely(__Pyx_TypeTest(__pyx_t_2, __pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO))))) __PYX_ERR(0, 729, __pyx_L4_error)
+        if (!(likely(((__pyx_t_2) == Py_None) || likely(__Pyx_TypeTest(__pyx_t_2, __pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO))))) __PYX_ERR(0, 748, __pyx_L4_error)
         __Pyx_GIVEREF(__pyx_t_2);
         __Pyx_GOTREF((PyObject *)__pyx_v_self->io);
         __Pyx_DECREF_SET(__pyx_v_self->io, ((struct __pyx_obj_8fastavro_6_write_MemoryIO *)__pyx_t_2));
@@ -35853,7 +35687,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_2io_4__del__(struct __pyx_obj_8fas
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":730
+/* "fastavro/_write.pyx":749
  *     cdef public object sync_marker
  *     cdef public MemoryIO io
  *     cdef public int32 block_count             # <<<<<<<<<<<<<<
@@ -35892,7 +35726,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_11block_count___get__(struct
       __Pyx_INCREF(__pyx_t_1);
       __Pyx_PyCriticalSection_Begin(&__pyx_cs, (PyObject*)__pyx_t_1);
       /*try:*/ {
-        __pyx_t_2 = __Pyx_PyLong_From_int(__pyx_v_self->block_count); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 730, __pyx_L4_error)
+        __pyx_t_2 = __Pyx_PyLong_From_int(__pyx_v_self->block_count); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 749, __pyx_L4_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -35965,7 +35799,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_11block_count_2__set__(struct __py
       __Pyx_INCREF(__pyx_t_1);
       __Pyx_PyCriticalSection_Begin(&__pyx_cs, (PyObject*)__pyx_t_1);
       /*try:*/ {
-        __pyx_t_2 = __Pyx_PyLong_As_int(__pyx_v_value); if (unlikely((__pyx_t_2 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 730, __pyx_L4_error)
+        __pyx_t_2 = __Pyx_PyLong_As_int(__pyx_v_value); if (unlikely((__pyx_t_2 == (int)-1) && PyErr_Occurred())) __PYX_ERR(0, 749, __pyx_L4_error)
         __pyx_v_self->block_count = __pyx_t_2;
       }
       /*finally:*/ {
@@ -35995,7 +35829,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_11block_count_2__set__(struct __py
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":731
+/* "fastavro/_write.pyx":750
  *     cdef public MemoryIO io
  *     cdef public int32 block_count
  *     cdef public object metadata             # <<<<<<<<<<<<<<
@@ -36158,7 +35992,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_8metadata_4__del__(struct __pyx_ob
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":732
+/* "fastavro/_write.pyx":751
  *     cdef public int32 block_count
  *     cdef public object metadata
  *     cdef public long64 sync_interval             # <<<<<<<<<<<<<<
@@ -36197,7 +36031,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_13sync_interval___get__(stru
       __Pyx_INCREF(__pyx_t_1);
       __Pyx_PyCriticalSection_Begin(&__pyx_cs, (PyObject*)__pyx_t_1);
       /*try:*/ {
-        __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_self->sync_interval); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 732, __pyx_L4_error)
+        __pyx_t_2 = __Pyx_PyLong_From_PY_LONG_LONG(__pyx_v_self->sync_interval); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 751, __pyx_L4_error)
         __Pyx_GOTREF(__pyx_t_2);
         {
           PyObject *__pyx_temp;
@@ -36270,7 +36104,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_13sync_interval_2__set__(struct __
       __Pyx_INCREF(__pyx_t_1);
       __Pyx_PyCriticalSection_Begin(&__pyx_cs, (PyObject*)__pyx_t_1);
       /*try:*/ {
-        __pyx_t_2 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_v_value); if (unlikely((__pyx_t_2 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 732, __pyx_L4_error)
+        __pyx_t_2 = __Pyx_PyLong_As_PY_LONG_LONG(__pyx_v_value); if (unlikely((__pyx_t_2 == (PY_LONG_LONG)-1) && PyErr_Occurred())) __PYX_ERR(0, 751, __pyx_L4_error)
         __pyx_v_self->sync_interval = __pyx_t_2;
       }
       /*finally:*/ {
@@ -36300,7 +36134,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_13sync_interval_2__set__(struct __
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":733
+/* "fastavro/_write.pyx":752
  *     cdef public object metadata
  *     cdef public long64 sync_interval
  *     cdef public object block_writer             # <<<<<<<<<<<<<<
@@ -36463,7 +36297,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_12block_writer_4__del__(struct __p
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":734
+/* "fastavro/_write.pyx":753
  *     cdef public long64 sync_interval
  *     cdef public object block_writer
  *     cdef public object compression_level             # <<<<<<<<<<<<<<
@@ -36626,7 +36460,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_17compression_level_4__del__(struc
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":735
+/* "fastavro/_write.pyx":754
  *     cdef public object block_writer
  *     cdef public object compression_level
  *     cdef public dict _named_schemas             # <<<<<<<<<<<<<<
@@ -36725,7 +36559,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_14_named_schemas_2__set__(struct _
       /*try:*/ {
         __pyx_t_2 = __pyx_v_value;
         __Pyx_INCREF(__pyx_t_2);
-        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 735, __pyx_L4_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 754, __pyx_L4_error)
         __Pyx_GIVEREF(__pyx_t_2);
         __Pyx_GOTREF(__pyx_v_self->_named_schemas);
         __Pyx_DECREF_SET(__pyx_v_self->_named_schemas, ((PyObject*)__pyx_t_2));
@@ -36807,7 +36641,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_14_named_schemas_4__del__(struct _
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":736
+/* "fastavro/_write.pyx":755
  *     cdef public object compression_level
  *     cdef public dict _named_schemas
  *     cdef public dict options             # <<<<<<<<<<<<<<
@@ -36906,7 +36740,7 @@ static int __pyx_pf_8fastavro_6_write_6Writer_7options_2__set__(struct __pyx_obj
       /*try:*/ {
         __pyx_t_2 = __pyx_v_value;
         __Pyx_INCREF(__pyx_t_2);
-        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 736, __pyx_L4_error)
+        if (!(likely(PyDict_CheckExact(__pyx_t_2))||((__pyx_t_2) == Py_None) || __Pyx_RaiseUnexpectedTypeError("dict", __pyx_t_2))) __PYX_ERR(0, 755, __pyx_L4_error)
         __Pyx_GIVEREF(__pyx_t_2);
         __Pyx_GOTREF(__pyx_v_self->options);
         __Pyx_DECREF_SET(__pyx_v_self->options, ((PyObject*)__pyx_t_2));
@@ -37576,7 +37410,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_6Writer_12__setstate_cython__(struct
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":849
+/* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
@@ -37595,84 +37429,84 @@ static PyObject *__pyx_pf_8fastavro_6_write_28__defaults__(CYTHON_UNUSED PyObjec
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("__defaults__", 0);
 
-  /* "fastavro/_write.pyx":858
+  /* "fastavro/_write.pyx":856
  *     validator=None,
  *     sync_marker=None,
  *     codec_compression_level=None,             # <<<<<<<<<<<<<<
  *     *,
  *     strict=False,
 */
-  __pyx_t_1 = PyTuple_New(6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 849, __pyx_L1_error)
+  __pyx_t_1 = PyTuple_New(6); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 847, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __Pyx_INCREF(((PyObject*)__pyx_mstate_global->__pyx_n_u_null));
   __Pyx_GIVEREF(((PyObject*)__pyx_mstate_global->__pyx_n_u_null));
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 0, ((PyObject*)__pyx_mstate_global->__pyx_n_u_null)) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 0, ((PyObject*)__pyx_mstate_global->__pyx_n_u_null)) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_INCREF(__Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_self)->arg0);
   __Pyx_GIVEREF(__Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_self)->arg0);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 1, __Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_self)->arg0) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 1, __Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_self)->arg0) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_INCREF(Py_None);
   __Pyx_GIVEREF(Py_None);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 2, Py_None) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 2, Py_None) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_INCREF(Py_None);
   __Pyx_GIVEREF(Py_None);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 3, Py_None) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 3, Py_None) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_INCREF(Py_None);
   __Pyx_GIVEREF(Py_None);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 4, Py_None) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 4, Py_None) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_INCREF(Py_None);
   __Pyx_GIVEREF(Py_None);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 5, Py_None) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_1, 5, Py_None) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
 
-  /* "fastavro/_write.pyx":849
+  /* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
  *     fo,
  *     schema,
 */
-  __pyx_t_2 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 849, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 847, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
 
-  /* "fastavro/_write.pyx":860
+  /* "fastavro/_write.pyx":858
  *     codec_compression_level=None,
  *     *,
  *     strict=False,             # <<<<<<<<<<<<<<
  *     strict_allow_default=False,
  *     disable_tuple_notation=False,
 */
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_strict, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_strict, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 847, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":861
+  /* "fastavro/_write.pyx":859
  *     *,
  *     strict=False,
  *     strict_allow_default=False,             # <<<<<<<<<<<<<<
  *     disable_tuple_notation=False,
  * ):
 */
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_strict_allow_default, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_strict_allow_default, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 847, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":862
+  /* "fastavro/_write.pyx":860
  *     strict=False,
  *     strict_allow_default=False,
  *     disable_tuple_notation=False,             # <<<<<<<<<<<<<<
  * ):
  *     # Sanity check that records is not a single dictionary (as that is a common
 */
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 847, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":849
+  /* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
  *     fo,
  *     schema,
 */
-  __pyx_t_3 = PyTuple_New(2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 849, __pyx_L1_error)
+  __pyx_t_3 = PyTuple_New(2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 847, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __Pyx_GIVEREF(__pyx_t_1);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_3, 0, __pyx_t_1) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_3, 0, __pyx_t_1) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __Pyx_GIVEREF(__pyx_t_2);
-  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_3, 1, __pyx_t_2) != (0)) __PYX_ERR(0, 849, __pyx_L1_error);
+  if (__Pyx_PyTuple_SET_ITEM(__pyx_t_3, 1, __pyx_t_2) != (0)) __PYX_ERR(0, 847, __pyx_L1_error);
   __pyx_t_1 = 0;
   __pyx_t_2 = 0;
   {
@@ -37750,54 +37584,54 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_records,&__pyx_mstate_global->__pyx_n_u_codec,&__pyx_mstate_global->__pyx_n_u_sync_interval,&__pyx_mstate_global->__pyx_n_u_metadata,&__pyx_mstate_global->__pyx_n_u_validator,&__pyx_mstate_global->__pyx_n_u_sync_marker,&__pyx_mstate_global->__pyx_n_u_codec_compression_level,&__pyx_mstate_global->__pyx_n_u_strict,&__pyx_mstate_global->__pyx_n_u_strict_allow_default,&__pyx_mstate_global->__pyx_n_u_disable_tuple_notation,0};
     struct __pyx_defaults *__pyx_dynamic_args = __Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_self);
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 849, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 847, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  9:
         values[8] = __Pyx_ArgRef_FASTCALL(__pyx_args, 8);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  8:
         values[7] = __Pyx_ArgRef_FASTCALL(__pyx_args, 7);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "writer", 0) < (0)) __PYX_ERR(0, 849, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "writer", 0) < (0)) __PYX_ERR(0, 847, __pyx_L3_error)
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)__pyx_mstate_global->__pyx_n_u_null)));
       if (!values[4]) values[4] = __Pyx_NewRef(__pyx_dynamic_args->arg0);
 
-      /* "fastavro/_write.pyx":855
+      /* "fastavro/_write.pyx":853
  *     codec="null",
  *     sync_interval=1000 * SYNC_SIZE,
  *     metadata=None,             # <<<<<<<<<<<<<<
@@ -37806,7 +37640,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":856
+      /* "fastavro/_write.pyx":854
  *     sync_interval=1000 * SYNC_SIZE,
  *     metadata=None,
  *     validator=None,             # <<<<<<<<<<<<<<
@@ -37815,7 +37649,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[6]) values[6] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":857
+      /* "fastavro/_write.pyx":855
  *     metadata=None,
  *     validator=None,
  *     sync_marker=None,             # <<<<<<<<<<<<<<
@@ -37824,7 +37658,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[7]) values[7] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":858
+      /* "fastavro/_write.pyx":856
  *     validator=None,
  *     sync_marker=None,
  *     codec_compression_level=None,             # <<<<<<<<<<<<<<
@@ -37836,48 +37670,48 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       if (!values[10]) values[10] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
       if (!values[11]) values[11] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("writer", 0, 3, 9, i); __PYX_ERR(0, 849, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("writer", 0, 3, 9, i); __PYX_ERR(0, 847, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  9:
         values[8] = __Pyx_ArgRef_FASTCALL(__pyx_args, 8);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[8])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  8:
         values[7] = __Pyx_ArgRef_FASTCALL(__pyx_args, 7);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[7])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  7:
         values[6] = __Pyx_ArgRef_FASTCALL(__pyx_args, 6);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[6])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 847, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 847, __pyx_L3_error)
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 847, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 849, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 847, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)__pyx_mstate_global->__pyx_n_u_null)));
       if (!values[4]) values[4] = __Pyx_NewRef(__pyx_dynamic_args->arg0);
 
-      /* "fastavro/_write.pyx":855
+      /* "fastavro/_write.pyx":853
  *     codec="null",
  *     sync_interval=1000 * SYNC_SIZE,
  *     metadata=None,             # <<<<<<<<<<<<<<
@@ -37886,7 +37720,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":856
+      /* "fastavro/_write.pyx":854
  *     sync_interval=1000 * SYNC_SIZE,
  *     metadata=None,
  *     validator=None,             # <<<<<<<<<<<<<<
@@ -37895,7 +37729,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[6]) values[6] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":857
+      /* "fastavro/_write.pyx":855
  *     metadata=None,
  *     validator=None,
  *     sync_marker=None,             # <<<<<<<<<<<<<<
@@ -37904,7 +37738,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[7]) values[7] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_write.pyx":858
+      /* "fastavro/_write.pyx":856
  *     validator=None,
  *     sync_marker=None,
  *     codec_compression_level=None,             # <<<<<<<<<<<<<<
@@ -37931,7 +37765,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("writer", 0, 3, 9, __pyx_nargs); __PYX_ERR(0, 849, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("writer", 0, 3, 9, __pyx_nargs); __PYX_ERR(0, 847, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -37944,7 +37778,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_6_write_20writer(__pyx_self, __pyx_v_fo, __pyx_v_schema, __pyx_v_records, __pyx_v_codec, __pyx_v_sync_interval, __pyx_v_metadata, __pyx_v_validator, __pyx_v_sync_marker, __pyx_v_codec_compression_level, __pyx_v_strict, __pyx_v_strict_allow_default, __pyx_v_disable_tuple_notation);
 
-  /* "fastavro/_write.pyx":849
+  /* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
@@ -37978,7 +37812,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("writer", 0);
 
-  /* "fastavro/_write.pyx":866
+  /* "fastavro/_write.pyx":864
  *     # Sanity check that records is not a single dictionary (as that is a common
  *     # mistake and the exception that gets raised is not helpful)
  *     if isinstance(records, dict):             # <<<<<<<<<<<<<<
@@ -37989,7 +37823,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
   if (unlikely(__pyx_t_1)) {
 
 
-    /* "fastavro/_write.pyx":867
+    /* "fastavro/_write.pyx":865
  *     # mistake and the exception that gets raised is not helpful)
  *     if isinstance(records, dict):
  *         raise ValueError('"records" argument should be an iterable, not dict')             # <<<<<<<<<<<<<<
@@ -38002,14 +37836,14 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
       PyObject *__pyx_callargs[2] = {__pyx_t_3, __pyx_mstate_global->__pyx_kp_u_records_argument_should_be_an_i};
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (__pyx_t_4*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 867, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 865, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_Raise(__pyx_t_2, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-    __PYX_ERR(0, 867, __pyx_L1_error)
+    __PYX_ERR(0, 865, __pyx_L1_error)
 
-    /* "fastavro/_write.pyx":866
+    /* "fastavro/_write.pyx":864
  *     # Sanity check that records is not a single dictionary (as that is a common
  *     # mistake and the exception that gets raised is not helpful)
  *     if isinstance(records, dict):             # <<<<<<<<<<<<<<
@@ -38018,7 +37852,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
 */
   }
 
-  /* "fastavro/_write.pyx":869
+  /* "fastavro/_write.pyx":867
  *         raise ValueError('"records" argument should be an iterable, not dict')
  * 
  *     output = Writer(             # <<<<<<<<<<<<<<
@@ -38027,37 +37861,37 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
 */
   __pyx_t_3 = NULL;
 
-  /* "fastavro/_write.pyx":879
+  /* "fastavro/_write.pyx":877
  *         codec_compression_level,
  *         options={
  *             "strict": strict,             # <<<<<<<<<<<<<<
  *             "strict_allow_default": strict_allow_default,
  *             "disable_tuple_notation": disable_tuple_notation,
 */
-  __pyx_t_5 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 879, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 877, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_strict, __pyx_v_strict) < (0)) __PYX_ERR(0, 879, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_strict, __pyx_v_strict) < (0)) __PYX_ERR(0, 877, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":880
+  /* "fastavro/_write.pyx":878
  *         options={
  *             "strict": strict,
  *             "strict_allow_default": strict_allow_default,             # <<<<<<<<<<<<<<
  *             "disable_tuple_notation": disable_tuple_notation,
  *         }
 */
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_strict_allow_default, __pyx_v_strict_allow_default) < (0)) __PYX_ERR(0, 879, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_strict_allow_default, __pyx_v_strict_allow_default) < (0)) __PYX_ERR(0, 877, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":881
+  /* "fastavro/_write.pyx":879
  *             "strict": strict,
  *             "strict_allow_default": strict_allow_default,
  *             "disable_tuple_notation": disable_tuple_notation,             # <<<<<<<<<<<<<<
  *         }
  *     )
 */
-  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_v_disable_tuple_notation) < (0)) __PYX_ERR(0, 879, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_v_disable_tuple_notation) < (0)) __PYX_ERR(0, 877, __pyx_L1_error)
   #if CYTHON_VECTORCALL
 
-  /* "fastavro/_write.pyx":869
+  /* "fastavro/_write.pyx":867
  *         raise ValueError('"records" argument should be an iterable, not dict')
  * 
  *     output = Writer(             # <<<<<<<<<<<<<<
@@ -38070,13 +37904,13 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
     PyObject *__pyx_callargs[10] = {__pyx_t_3, __pyx_v_fo, __pyx_v_schema, __pyx_v_codec, __pyx_v_sync_interval, __pyx_v_metadata, __pyx_v_validator, __pyx_v_sync_marker, __pyx_v_codec_compression_level, __pyx_t_5};
     #if CYTHON_VECTORCALL
     __pyx_t_6 = __pyx_mstate_global->__pyx_tuple[6];
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 869, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 867, __pyx_L1_error)
     __Pyx_INCREF(__pyx_t_6);
     #else
     {
       PyObject *__pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_options};
       __pyx_t_6 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+9, 1);
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 869, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 867, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
     #endif
@@ -38086,13 +37920,13 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
     #endif
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 869, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 867, __pyx_L1_error)
     __Pyx_GOTREF((PyObject *)__pyx_t_2);
   }
   __pyx_v_output = ((struct __pyx_obj_8fastavro_6_write_Writer *)__pyx_t_2);
   __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":885
+  /* "fastavro/_write.pyx":883
  *     )
  * 
  *     for record in records:             # <<<<<<<<<<<<<<
@@ -38104,9 +37938,9 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
     __pyx_t_7 = 0;
     __pyx_t_8 = NULL;
   } else {
-    __pyx_t_7 = -1; __pyx_t_2 = PyObject_GetIter(__pyx_v_records); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 885, __pyx_L1_error)
+    __pyx_t_7 = -1; __pyx_t_2 = PyObject_GetIter(__pyx_v_records); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 883, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 885, __pyx_L1_error)
+    __pyx_t_8 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 883, __pyx_L1_error)
   }
   for (;;) {
     if (likely(!__pyx_t_8)) {
@@ -38114,7 +37948,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_2);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 885, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 883, __pyx_L1_error)
           #endif
           if (__pyx_t_7 >= __pyx_temp) break;
         }
@@ -38124,7 +37958,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_2);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 885, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 883, __pyx_L1_error)
           #endif
           if (__pyx_t_7 >= __pyx_temp) break;
         }
@@ -38135,13 +37969,13 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
         #endif
         ++__pyx_t_7;
       }
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 885, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 883, __pyx_L1_error)
     } else {
       __pyx_t_6 = __pyx_t_8(__pyx_t_2);
       if (unlikely(!__pyx_t_6)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 885, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 883, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -38151,7 +37985,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
     __Pyx_XDECREF_SET(__pyx_v_record, __pyx_t_6);
     __pyx_t_6 = 0;
 
-    /* "fastavro/_write.pyx":886
+    /* "fastavro/_write.pyx":884
  * 
  *     for record in records:
  *         output.write(record)             # <<<<<<<<<<<<<<
@@ -38165,12 +37999,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
       PyObject *__pyx_callargs[2] = {__pyx_t_5, __pyx_v_record};
       __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_4, (2-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 886, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 884, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-    /* "fastavro/_write.pyx":885
+    /* "fastavro/_write.pyx":883
  *     )
  * 
  *     for record in records:             # <<<<<<<<<<<<<<
@@ -38180,7 +38014,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":887
+  /* "fastavro/_write.pyx":885
  *     for record in records:
  *         output.write(record)
  *     output.flush()             # <<<<<<<<<<<<<<
@@ -38194,12 +38028,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
     PyObject *__pyx_callargs[2] = {__pyx_t_6, NULL};
     __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_flush, __pyx_callargs+__pyx_t_4, (1-__pyx_t_4) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 887, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 885, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_write.pyx":849
+  /* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
@@ -38225,7 +38059,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_20writer(CYTHON_UNUSED PyObject *__p
   return __pyx_r;
 }
 
-/* "fastavro/_write.pyx":890
+/* "fastavro/_write.pyx":888
  * 
  * 
  * def schemaless_writer(             # <<<<<<<<<<<<<<
@@ -38277,40 +38111,40 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_fo,&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_record,&__pyx_mstate_global->__pyx_n_u_strict,&__pyx_mstate_global->__pyx_n_u_strict_allow_default,&__pyx_mstate_global->__pyx_n_u_disable_tuple_notation,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 890, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 888, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "schemaless_writer", 0) < (0)) __PYX_ERR(0, 890, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "schemaless_writer", 0) < (0)) __PYX_ERR(0, 888, __pyx_L3_error)
 
-      /* "fastavro/_write.pyx":894
+      /* "fastavro/_write.pyx":892
  *     schema,
  *     record,
  *     strict=False,             # <<<<<<<<<<<<<<
@@ -38319,7 +38153,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
 
-      /* "fastavro/_write.pyx":895
+      /* "fastavro/_write.pyx":893
  *     record,
  *     strict=False,
  *     strict_allow_default=False,             # <<<<<<<<<<<<<<
@@ -38328,7 +38162,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[4]) values[4] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
 
-      /* "fastavro/_write.pyx":896
+      /* "fastavro/_write.pyx":894
  *     strict=False,
  *     strict_allow_default=False,
  *     disable_tuple_notation=False,             # <<<<<<<<<<<<<<
@@ -38337,29 +38171,29 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
       for (Py_ssize_t i = __pyx_nargs; i < 3; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("schemaless_writer", 0, 3, 6, i); __PYX_ERR(0, 890, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("schemaless_writer", 0, 3, 6, i); __PYX_ERR(0, 888, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  6:
         values[5] = __Pyx_ArgRef_FASTCALL(__pyx_args, 5);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[5])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  5:
         values[4] = __Pyx_ArgRef_FASTCALL(__pyx_args, 4);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[4])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  4:
         values[3] = __Pyx_ArgRef_FASTCALL(__pyx_args, 3);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[3])) __PYX_ERR(0, 888, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  3:
         values[2] = __Pyx_ArgRef_FASTCALL(__pyx_args, 2);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[2])) __PYX_ERR(0, 888, __pyx_L3_error)
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 888, __pyx_L3_error)
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 890, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 888, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
@@ -38376,7 +38210,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("schemaless_writer", 0, 3, 6, __pyx_nargs); __PYX_ERR(0, 890, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("schemaless_writer", 0, 3, 6, __pyx_nargs); __PYX_ERR(0, 888, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -38389,7 +38223,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_6_write_22schemaless_writer(__pyx_self, __pyx_v_fo, __pyx_v_schema, __pyx_v_record, __pyx_v_strict, __pyx_v_strict_allow_default, __pyx_v_disable_tuple_notation);
 
-  /* "fastavro/_write.pyx":890
+  /* "fastavro/_write.pyx":888
  * 
  * 
  * def schemaless_writer(             # <<<<<<<<<<<<<<
@@ -38420,7 +38254,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_22schemaless_writer(CYTHON_UNUSED Py
   __Pyx_RefNannySetupContext("schemaless_writer", 0);
   __Pyx_INCREF(__pyx_v_schema);
 
-  /* "fastavro/_write.pyx":898
+  /* "fastavro/_write.pyx":896
  *     disable_tuple_notation=False,
  * ):
  *     cdef bytearray tmp = bytearray()             # <<<<<<<<<<<<<<
@@ -38433,25 +38267,25 @@ static PyObject *__pyx_pf_8fastavro_6_write_22schemaless_writer(CYTHON_UNUSED Py
     PyObject *__pyx_callargs[2] = {__pyx_t_2, NULL};
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(&PyByteArray_Type), __pyx_callargs+__pyx_t_3, (1-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 898, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 896, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __pyx_v_tmp = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":899
+  /* "fastavro/_write.pyx":897
  * ):
  *     cdef bytearray tmp = bytearray()
  *     named_schemas = {}             # <<<<<<<<<<<<<<
  *     schema = parse_schema(schema, named_schemas)
  *     write_data(
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 899, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 897, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_named_schemas = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":900
+  /* "fastavro/_write.pyx":898
  *     cdef bytearray tmp = bytearray()
  *     named_schemas = {}
  *     schema = parse_schema(schema, named_schemas)             # <<<<<<<<<<<<<<
@@ -38459,7 +38293,7 @@ static PyObject *__pyx_pf_8fastavro_6_write_22schemaless_writer(CYTHON_UNUSED Py
  *         tmp,
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 900, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 898, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __pyx_t_3 = 1;
   #if CYTHON_UNPACK_METHODS
@@ -38478,54 +38312,54 @@ static PyObject *__pyx_pf_8fastavro_6_write_22schemaless_writer(CYTHON_UNUSED Py
     __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_3, (3-__pyx_t_3) | (__pyx_t_3*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 900, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 898, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   __Pyx_DECREF_SET(__pyx_v_schema, __pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "fastavro/_write.pyx":908
+  /* "fastavro/_write.pyx":906
  *         "",
  *         {
  *             "strict": strict,             # <<<<<<<<<<<<<<
  *             "strict_allow_default": strict_allow_default,
  *             "disable_tuple_notation": disable_tuple_notation,
 */
-  __pyx_t_1 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 908, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyDict_NewPresized(3); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 906, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict, __pyx_v_strict) < (0)) __PYX_ERR(0, 908, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict, __pyx_v_strict) < (0)) __PYX_ERR(0, 906, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":909
+  /* "fastavro/_write.pyx":907
  *         {
  *             "strict": strict,
  *             "strict_allow_default": strict_allow_default,             # <<<<<<<<<<<<<<
  *             "disable_tuple_notation": disable_tuple_notation,
  *         },
 */
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict_allow_default, __pyx_v_strict_allow_default) < (0)) __PYX_ERR(0, 908, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_strict_allow_default, __pyx_v_strict_allow_default) < (0)) __PYX_ERR(0, 906, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":910
+  /* "fastavro/_write.pyx":908
  *             "strict": strict,
  *             "strict_allow_default": strict_allow_default,
  *             "disable_tuple_notation": disable_tuple_notation,             # <<<<<<<<<<<<<<
  *         },
  *     )
 */
-  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_v_disable_tuple_notation) < (0)) __PYX_ERR(0, 908, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_1, __pyx_mstate_global->__pyx_n_u_disable_tuple_notation, __pyx_v_disable_tuple_notation) < (0)) __PYX_ERR(0, 906, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":901
+  /* "fastavro/_write.pyx":899
  *     named_schemas = {}
  *     schema = parse_schema(schema, named_schemas)
  *     write_data(             # <<<<<<<<<<<<<<
  *         tmp,
  *         record,
 */
-  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_tmp, __pyx_v_record, __pyx_v_schema, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_1), 0, NULL); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 901, __pyx_L1_error)
+  __pyx_t_4 = __pyx_f_8fastavro_6_write_write_data(__pyx_v_tmp, __pyx_v_record, __pyx_v_schema, __pyx_v_named_schemas, __pyx_mstate_global->__pyx_kp_u__5, ((PyObject*)__pyx_t_1), 0, NULL); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 899, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":913
+  /* "fastavro/_write.pyx":911
  *         },
  *     )
  *     fo.write(tmp)             # <<<<<<<<<<<<<<
@@ -38537,12 +38371,12 @@ static PyObject *__pyx_pf_8fastavro_6_write_22schemaless_writer(CYTHON_UNUSED Py
     PyObject *__pyx_callargs[2] = {__pyx_t_1, __pyx_v_tmp};
     __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_write, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_1); __pyx_t_1 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 913, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 911, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":890
+  /* "fastavro/_write.pyx":888
  * 
  * 
  * def schemaless_writer(             # <<<<<<<<<<<<<<
@@ -42110,14 +41944,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write_MemoryIO(__pyx_msta
   __pyx_vtable_8fastavro_6_write_MemoryIO.getvalue = (PyObject *(*)(struct __pyx_obj_8fastavro_6_write_MemoryIO *, int __pyx_skip_dispatch))__pyx_f_8fastavro_6_write_8MemoryIO_getvalue;
   __pyx_vtable_8fastavro_6_write_MemoryIO.clear = (PyObject *(*)(struct __pyx_obj_8fastavro_6_write_MemoryIO *, int __pyx_skip_dispatch))__pyx_f_8fastavro_6_write_8MemoryIO_clear;
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write_MemoryIO_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO)) __PYX_ERR(0, 708, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write_MemoryIO_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO)) __PYX_ERR(0, 727, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO = &__pyx_type_8fastavro_6_write_MemoryIO;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 708, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 727, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO);
@@ -42127,9 +41961,9 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write_MemoryIO(__pyx_msta
     __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO->tp_getattro = PyObject_GenericGetAttr;
   }
   #endif
-  if (__Pyx_SetVtable(__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_vtabptr_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 708, __pyx_L1_error)
-  if (PyObject_SetAttr(__pyx_m, __pyx_mstate_global->__pyx_n_u_MemoryIO, (PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 708, __pyx_L1_error)
-  if (__Pyx_setup_reduce((PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 708, __pyx_L1_error)
+  if (__Pyx_SetVtable(__pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_vtabptr_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 727, __pyx_L1_error)
+  if (PyObject_SetAttr(__pyx_m, __pyx_mstate_global->__pyx_n_u_MemoryIO, (PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 727, __pyx_L1_error)
+  if (__Pyx_setup_reduce((PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_MemoryIO) < (0)) __PYX_ERR(0, 727, __pyx_L1_error)
   __Pyx_RefNannyFinishContext();
   return 0;
   __pyx_L1_error:;
@@ -42146,14 +41980,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write_Writer(__pyx_mstate
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write_Writer", 0);
   /*--- Exttype __pyx_obj_8fastavro_6_write_Writer ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write_Writer_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer)) __PYX_ERR(0, 724, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write_Writer_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer)) __PYX_ERR(0, 743, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer = &__pyx_type_8fastavro_6_write_Writer;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 724, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 743, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer);
@@ -42163,8 +41997,8 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write_Writer(__pyx_mstate
     __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer->tp_getattro = PyObject_GenericGetAttr;
   }
   #endif
-  if (PyObject_SetAttr(__pyx_m, __pyx_mstate_global->__pyx_n_u_Writer, (PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 724, __pyx_L1_error)
-  if (__Pyx_setup_reduce((PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 724, __pyx_L1_error)
+  if (PyObject_SetAttr(__pyx_m, __pyx_mstate_global->__pyx_n_u_Writer, (PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 743, __pyx_L1_error)
+  if (__Pyx_setup_reduce((PyObject *) __pyx_mstate->__pyx_ptype_8fastavro_6_write_Writer) < (0)) __PYX_ERR(0, 743, __pyx_L1_error)
   __Pyx_RefNannyFinishContext();
   return 0;
   __pyx_L1_error:;
@@ -42181,14 +42015,14 @@ static int __Pyx_modinit_Exttype___pyx_defaults(__pyx_mstatetype *__pyx_mstate) 
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_defaults", 0);
   /*--- Exttype __pyx_defaults ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_defaults_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults)) __PYX_ERR(0, 849, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_defaults_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults)) __PYX_ERR(0, 847, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults = &__pyx_type_8fastavro_6_write___pyx_defaults;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults) < (0)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults) < (0)) __PYX_ERR(0, 847, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_defaults);
@@ -42214,14 +42048,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct__genexpr", 0);
   /*--- Exttype __pyx_obj_8fastavro_6_write___pyx_scope_struct__genexpr ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct__genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr)) __PYX_ERR(0, 338, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct__genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr)) __PYX_ERR(0, 340, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr = &__pyx_type_8fastavro_6_write___pyx_scope_struct__genexpr;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr) < (0)) __PYX_ERR(0, 338, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr) < (0)) __PYX_ERR(0, 340, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct__genexpr);
@@ -42247,14 +42081,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_1_genexpr", 0);
   /*--- Exttype __pyx_obj_8fastavro_6_write___pyx_scope_struct_1_genexpr ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_1_genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr)) __PYX_ERR(0, 377, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_1_genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr)) __PYX_ERR(0, 379, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr = &__pyx_type_8fastavro_6_write___pyx_scope_struct_1_genexpr;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr) < (0)) __PYX_ERR(0, 377, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr) < (0)) __PYX_ERR(0, 379, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_1_genexpr);
@@ -42280,14 +42114,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_2_genexpr", 0);
   /*--- Exttype __pyx_obj_8fastavro_6_write___pyx_scope_struct_2_genexpr ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_2_genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr)) __PYX_ERR(0, 432, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_2_genexpr_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr)) __PYX_ERR(0, 451, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr = &__pyx_type_8fastavro_6_write___pyx_scope_struct_2_genexpr;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr) < (0)) __PYX_ERR(0, 432, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr) < (0)) __PYX_ERR(0, 451, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_2_genexpr);
@@ -42313,14 +42147,14 @@ static int __Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_
   __Pyx_RefNannySetupContext("__Pyx_modinit_Exttype___pyx_obj_8fastavro_6_write___pyx_scope_struct_3__missing_dependency", 0);
   /*--- Exttype __pyx_obj_8fastavro_6_write___pyx_scope_struct_3__missing_dependency ---*/
   #if CYTHON_USE_TYPE_SPECS
-  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_3__missing_dependency_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency)) __PYX_ERR(0, 623, __pyx_L1_error)
+  __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency = (PyTypeObject *) __Pyx_PyType_FromModuleAndSpec(__pyx_m, &__pyx_type_8fastavro_6_write___pyx_scope_struct_3__missing_dependency_spec, NULL); if (unlikely(!__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency)) __PYX_ERR(0, 642, __pyx_L1_error)
   #else
   __pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency = &__pyx_type_8fastavro_6_write___pyx_scope_struct_3__missing_dependency;
   #endif
   #if !CYTHON_COMPILING_IN_LIMITED_API
   #endif
   #if !CYTHON_USE_TYPE_SPECS
-  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency) < (0)) __PYX_ERR(0, 623, __pyx_L1_error)
+  if (__Pyx_PyType_Ready(__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency) < (0)) __PYX_ERR(0, 642, __pyx_L1_error)
   #endif
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount((PyObject*)__pyx_mstate->__pyx_ptype_8fastavro_6_write___pyx_scope_struct_3__missing_dependency);
@@ -43683,7 +43517,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  * from ._validation import _validate
  * from ._read import HEADER_SCHEMA, SYNC_SIZE, MAGIC, reader             # <<<<<<<<<<<<<<
  * from ._schema import extract_record_type, extract_logical_type, parse_schema
- * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable
+ * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable, _schema_for_header
 */
   {
     PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_HEADER_SCHEMA,__pyx_mstate_global->__pyx_n_u_SYNC_SIZE,__pyx_mstate_global->__pyx_n_u_MAGIC,__pyx_mstate_global->__pyx_n_u_reader};
@@ -43706,7 +43540,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  * from ._validation import _validate
  * from ._read import HEADER_SCHEMA, SYNC_SIZE, MAGIC, reader
  * from ._schema import extract_record_type, extract_logical_type, parse_schema             # <<<<<<<<<<<<<<
- * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable
+ * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable, _schema_for_header
  * 
 */
   {
@@ -43729,19 +43563,19 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   /* "fastavro/_write.pyx":29
  * from ._read import HEADER_SCHEMA, SYNC_SIZE, MAGIC, reader
  * from ._schema import extract_record_type, extract_logical_type, parse_schema
- * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable             # <<<<<<<<<<<<<<
+ * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable, _schema_for_header             # <<<<<<<<<<<<<<
  * 
  * CYTHON_MODULE = 1  # Tests check this to confirm whether using the Cython code.
 */
   {
-    PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES,__pyx_mstate_global->__pyx_n_u_is_appendable};
-    __pyx_t_1 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_write_common, __pyx_imported_names, 2, __pyx_mstate_global->__pyx_kp_u_fastavro__write_common, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 29, __pyx_L1_error)
+    PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES,__pyx_mstate_global->__pyx_n_u_is_appendable,__pyx_mstate_global->__pyx_n_u_schema_for_header};
+    __pyx_t_1 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_write_common, __pyx_imported_names, 3, __pyx_mstate_global->__pyx_kp_u_fastavro__write_common, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 29, __pyx_L1_error)
   }
   __pyx_t_4 = __pyx_t_1;
   __Pyx_GOTREF(__pyx_t_4);
   {
-    PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES,__pyx_mstate_global->__pyx_n_u_is_appendable};
-    for (__pyx_t_9=0; __pyx_t_9 < 2; __pyx_t_9++) {
+    PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_DATETIME_LOGICAL_TYPES,__pyx_mstate_global->__pyx_n_u_is_appendable,__pyx_mstate_global->__pyx_n_u_schema_for_header};
+    for (__pyx_t_9=0; __pyx_t_9 < 3; __pyx_t_9++) {
       __pyx_t_5 = __Pyx_ImportFrom(__pyx_t_4, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 29, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
       if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_5) < (0)) __PYX_ERR(0, 29, __pyx_L1_error)
@@ -43751,7 +43585,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
   /* "fastavro/_write.pyx":31
- * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable
+ * from ._write_common import DATETIME_LOGICAL_TYPES, _is_appendable, _schema_for_header
  * 
  * CYTHON_MODULE = 1  # Tests check this to confirm whether using the Cython code.             # <<<<<<<<<<<<<<
  * 
@@ -43855,165 +43689,165 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __pyx_v_8fastavro_6_write_MLS_PER_HOUR = __pyx_t_10;
 
-  /* "fastavro/_write.pyx":483
+  /* "fastavro/_write.pyx":502
  * 
  * 
  * cpdef write_data(bytearray fo, datum, schema, dict named_schemas, fname, dict options, bint union_branch=False):             # <<<<<<<<<<<<<<
  *     """Write a datum of data to output stream.
  * 
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_1write_data, 0, __pyx_mstate_global->__pyx_n_u_write_data, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[4])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 483, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_1write_data, 0, __pyx_mstate_global->__pyx_n_u_write_data, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[4])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 502, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_4, __pyx_mstate_global->__pyx_tuple[7]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_write_data, __pyx_t_4) < (0)) __PYX_ERR(0, 483, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_write_data, __pyx_t_4) < (0)) __PYX_ERR(0, 502, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":565
+  /* "fastavro/_write.pyx":584
  * 
  * 
  * cpdef write_header(bytearray fo, dict metadata, bytes sync_marker):             # <<<<<<<<<<<<<<
  *     header = {
  *         "magic": MAGIC,
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_3write_header, 0, __pyx_mstate_global->__pyx_n_u_write_header, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[5])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 565, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_3write_header, 0, __pyx_mstate_global->__pyx_n_u_write_header, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[5])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 584, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_write_header, __pyx_t_4) < (0)) __PYX_ERR(0, 565, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_write_header, __pyx_t_4) < (0)) __PYX_ERR(0, 584, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":574
+  /* "fastavro/_write.pyx":593
  * 
  * 
  * cpdef null_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "null" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_5null_write_block, 0, __pyx_mstate_global->__pyx_n_u_null_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 574, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_5null_write_block, 0, __pyx_mstate_global->__pyx_n_u_null_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 593, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_null_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 574, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_null_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 593, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":582
+  /* "fastavro/_write.pyx":601
  * 
  * 
  * cpdef deflate_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "deflate" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_7deflate_write_block, 0, __pyx_mstate_global->__pyx_n_u_deflate_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 582, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_7deflate_write_block, 0, __pyx_mstate_global->__pyx_n_u_deflate_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 601, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_deflate_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 582, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_deflate_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 601, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":597
+  /* "fastavro/_write.pyx":616
  * 
  * 
  * cpdef bzip2_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "bzip2" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_9bzip2_write_block, 0, __pyx_mstate_global->__pyx_n_u_bzip2_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 597, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_9bzip2_write_block, 0, __pyx_mstate_global->__pyx_n_u_bzip2_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 616, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_bzip2_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 597, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_bzip2_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 616, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":606
+  /* "fastavro/_write.pyx":625
  * 
  * 
  * cpdef xz_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "xz" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_11xz_write_block, 0, __pyx_mstate_global->__pyx_n_u_xz_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 606, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_11xz_write_block, 0, __pyx_mstate_global->__pyx_n_u_xz_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 625, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_xz_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 606, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_xz_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 625, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":616
+  /* "fastavro/_write.pyx":635
  * 
  * BLOCK_WRITERS = {
  *     "null": null_write_block,             # <<<<<<<<<<<<<<
  *     "deflate": deflate_write_block,
  *     "bzip2": bzip2_write_block,
 */
-  __pyx_t_4 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 616, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_null_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 616, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_null_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_null, __pyx_t_5) < (0)) __PYX_ERR(0, 616, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_null, __pyx_t_5) < (0)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":617
+  /* "fastavro/_write.pyx":636
  * BLOCK_WRITERS = {
  *     "null": null_write_block,
  *     "deflate": deflate_write_block,             # <<<<<<<<<<<<<<
  *     "bzip2": bzip2_write_block,
  *     "xz": xz_write_block,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_deflate_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 617, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_deflate_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 636, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_deflate, __pyx_t_5) < (0)) __PYX_ERR(0, 616, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_deflate, __pyx_t_5) < (0)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":618
+  /* "fastavro/_write.pyx":637
  *     "null": null_write_block,
  *     "deflate": deflate_write_block,
  *     "bzip2": bzip2_write_block,             # <<<<<<<<<<<<<<
  *     "xz": xz_write_block,
  * }
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_bzip2_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 618, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_bzip2_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 637, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_bzip2, __pyx_t_5) < (0)) __PYX_ERR(0, 616, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_bzip2, __pyx_t_5) < (0)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":619
+  /* "fastavro/_write.pyx":638
  *     "deflate": deflate_write_block,
  *     "bzip2": bzip2_write_block,
  *     "xz": xz_write_block,             # <<<<<<<<<<<<<<
  * }
  * 
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_xz_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 619, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_xz_write_block); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 638, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_xz, __pyx_t_5) < (0)) __PYX_ERR(0, 616, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_xz, __pyx_t_5) < (0)) __PYX_ERR(0, 635, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS, __pyx_t_4) < (0)) __PYX_ERR(0, 615, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS, __pyx_t_4) < (0)) __PYX_ERR(0, 634, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":623
+  /* "fastavro/_write.pyx":642
  * 
  * 
  * def _missing_dependency(codec, *libraries):             # <<<<<<<<<<<<<<
  *     def missing(fo, block_bytes, compression_level):
  *         raise ValueError(
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_13_missing_dependency, 0, __pyx_mstate_global->__pyx_n_u_missing_dependency, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 623, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_13_missing_dependency, 0, __pyx_mstate_global->__pyx_n_u_missing_dependency, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 642, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_missing_dependency, __pyx_t_4) < (0)) __PYX_ERR(0, 623, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_missing_dependency, __pyx_t_4) < (0)) __PYX_ERR(0, 642, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":632
+  /* "fastavro/_write.pyx":651
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44029,7 +43863,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XGOTREF(__pyx_t_3);
     /*try:*/ {
 
-      /* "fastavro/_write.pyx":633
+      /* "fastavro/_write.pyx":652
  * 
  * try:
  *     from cramjam import snappy             # <<<<<<<<<<<<<<
@@ -44038,37 +43872,37 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
 */
       {
         PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_snappy};
-        __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_cramjam, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 633, __pyx_L35_error)
+        __pyx_t_11 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_cramjam, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 652, __pyx_L35_error)
       }
       __pyx_t_4 = __pyx_t_11;
       __Pyx_GOTREF(__pyx_t_4);
       {
         PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_snappy};
         __pyx_t_9 = 0; {
-          __pyx_t_5 = __Pyx_ImportFrom(__pyx_t_4, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 633, __pyx_L35_error)
+          __pyx_t_5 = __Pyx_ImportFrom(__pyx_t_4, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 652, __pyx_L35_error)
           __Pyx_GOTREF(__pyx_t_5);
-          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_5) < (0)) __PYX_ERR(0, 633, __pyx_L35_error)
+          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_5) < (0)) __PYX_ERR(0, 652, __pyx_L35_error)
           __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
         }
       }
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_write.pyx":634
+      /* "fastavro/_write.pyx":653
  * try:
  *     from cramjam import snappy
  *     snappy_compress = snappy.compress_raw             # <<<<<<<<<<<<<<
  * except ImportError:
  *     try:
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_snappy); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 634, __pyx_L35_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_snappy); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 653, __pyx_L35_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress_raw); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 634, __pyx_L35_error)
+      __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_compress_raw); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 653, __pyx_L35_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_compress, __pyx_t_5) < (0)) __PYX_ERR(0, 634, __pyx_L35_error)
+      if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_compress, __pyx_t_5) < (0)) __PYX_ERR(0, 653, __pyx_L35_error)
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-      /* "fastavro/_write.pyx":632
+      /* "fastavro/_write.pyx":651
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44084,7 +43918,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_write.pyx":635
+    /* "fastavro/_write.pyx":654
  *     from cramjam import snappy
  *     snappy_compress = snappy.compress_raw
  * except ImportError:             # <<<<<<<<<<<<<<
@@ -44094,12 +43928,12 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_12 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ImportError))));
     if (__pyx_t_12) {
       __Pyx_AddTraceback("fastavro._write", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_5, &__pyx_t_4, &__pyx_t_13) < 0) __PYX_ERR(0, 635, __pyx_L37_except_error)
+      if (__Pyx_GetException(&__pyx_t_5, &__pyx_t_4, &__pyx_t_13) < 0) __PYX_ERR(0, 654, __pyx_L37_except_error)
       __Pyx_XGOTREF(__pyx_t_5);
       __Pyx_XGOTREF(__pyx_t_4);
       __Pyx_XGOTREF(__pyx_t_13);
 
-      /* "fastavro/_write.pyx":636
+      /* "fastavro/_write.pyx":655
  *     snappy_compress = snappy.compress_raw
  * except ImportError:
  *     try:             # <<<<<<<<<<<<<<
@@ -44115,35 +43949,35 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
         __Pyx_XGOTREF(__pyx_t_15);
         /*try:*/ {
 
-          /* "fastavro/_write.pyx":637
+          /* "fastavro/_write.pyx":656
  * except ImportError:
  *     try:
  *         import snappy             # <<<<<<<<<<<<<<
  *         snappy_compress = snappy.compress
  *         warn(
 */
-          __pyx_t_17 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_snappy, 0, 0, NULL, 0); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 637, __pyx_L43_error)
+          __pyx_t_17 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_snappy, 0, 0, NULL, 0); if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 656, __pyx_L43_error)
           __pyx_t_16 = __pyx_t_17;
           __Pyx_GOTREF(__pyx_t_16);
-          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_16) < (0)) __PYX_ERR(0, 637, __pyx_L43_error)
+          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_16) < (0)) __PYX_ERR(0, 656, __pyx_L43_error)
           __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
 
-          /* "fastavro/_write.pyx":638
+          /* "fastavro/_write.pyx":657
  *     try:
  *         import snappy
  *         snappy_compress = snappy.compress             # <<<<<<<<<<<<<<
  *         warn(
  *             "Snappy compression will use `cramjam` in the future. Please make sure you have `cramjam` installed",
 */
-          __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_snappy); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 638, __pyx_L43_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_snappy); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 657, __pyx_L43_error)
           __Pyx_GOTREF(__pyx_t_16);
-          __pyx_t_18 = __Pyx_PyObject_GetAttrStr(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 638, __pyx_L43_error)
+          __pyx_t_18 = __Pyx_PyObject_GetAttrStr(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_compress); if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 657, __pyx_L43_error)
           __Pyx_GOTREF(__pyx_t_18);
           __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
-          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_compress, __pyx_t_18) < (0)) __PYX_ERR(0, 638, __pyx_L43_error)
+          if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_compress, __pyx_t_18) < (0)) __PYX_ERR(0, 657, __pyx_L43_error)
           __Pyx_DECREF(__pyx_t_18); __pyx_t_18 = 0;
 
-          /* "fastavro/_write.pyx":639
+          /* "fastavro/_write.pyx":658
  *         import snappy
  *         snappy_compress = snappy.compress
  *         warn(             # <<<<<<<<<<<<<<
@@ -44151,10 +43985,10 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  *             DeprecationWarning,
 */
           __pyx_t_16 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_warn); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 639, __pyx_L43_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_warn); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 658, __pyx_L43_error)
           __Pyx_GOTREF(__pyx_t_19);
 
-          /* "fastavro/_write.pyx":641
+          /* "fastavro/_write.pyx":660
  *         warn(
  *             "Snappy compression will use `cramjam` in the future. Please make sure you have `cramjam` installed",
  *             DeprecationWarning,             # <<<<<<<<<<<<<<
@@ -44167,12 +44001,12 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
             __pyx_t_18 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_19, __pyx_callargs+__pyx_t_6, (3-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
             __Pyx_XDECREF(__pyx_t_16); __pyx_t_16 = 0;
             __Pyx_DECREF(__pyx_t_19); __pyx_t_19 = 0;
-            if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 639, __pyx_L43_error)
+            if (unlikely(!__pyx_t_18)) __PYX_ERR(0, 658, __pyx_L43_error)
             __Pyx_GOTREF(__pyx_t_18);
           }
           __Pyx_DECREF(__pyx_t_18); __pyx_t_18 = 0;
 
-          /* "fastavro/_write.pyx":636
+          /* "fastavro/_write.pyx":655
  *     snappy_compress = snappy.compress_raw
  * except ImportError:
  *     try:             # <<<<<<<<<<<<<<
@@ -44189,7 +44023,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
         __Pyx_XDECREF(__pyx_t_18); __pyx_t_18 = 0;
         __Pyx_XDECREF(__pyx_t_19); __pyx_t_19 = 0;
 
-        /* "fastavro/_write.pyx":643
+        /* "fastavro/_write.pyx":662
  *             DeprecationWarning,
  *         )
  *     except ImportError:             # <<<<<<<<<<<<<<
@@ -44199,26 +44033,26 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
         __pyx_t_12 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ImportError))));
         if (__pyx_t_12) {
           __Pyx_AddTraceback("fastavro._write", __pyx_clineno, __pyx_lineno, __pyx_filename);
-          if (__Pyx_GetException(&__pyx_t_18, &__pyx_t_19, &__pyx_t_16) < 0) __PYX_ERR(0, 643, __pyx_L45_except_error)
+          if (__Pyx_GetException(&__pyx_t_18, &__pyx_t_19, &__pyx_t_16) < 0) __PYX_ERR(0, 662, __pyx_L45_except_error)
           __Pyx_XGOTREF(__pyx_t_18);
           __Pyx_XGOTREF(__pyx_t_19);
           __Pyx_XGOTREF(__pyx_t_16);
 
-          /* "fastavro/_write.pyx":644
+          /* "fastavro/_write.pyx":663
  *         )
  *     except ImportError:
  *         BLOCK_WRITERS["snappy"] = _missing_dependency("snappy", "cramjam")             # <<<<<<<<<<<<<<
  * 
  * 
 */
-          __Pyx_GetModuleGlobalName(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_20)) __PYX_ERR(0, 644, __pyx_L45_except_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_20)) __PYX_ERR(0, 663, __pyx_L45_except_error)
           __Pyx_GOTREF(__pyx_t_20);
-          __pyx_t_21 = __Pyx_PyObject_Call(__pyx_t_20, __pyx_mstate_global->__pyx_tuple[8], NULL); if (unlikely(!__pyx_t_21)) __PYX_ERR(0, 644, __pyx_L45_except_error)
+          __pyx_t_21 = __Pyx_PyObject_Call(__pyx_t_20, __pyx_mstate_global->__pyx_tuple[8], NULL); if (unlikely(!__pyx_t_21)) __PYX_ERR(0, 663, __pyx_L45_except_error)
           __Pyx_GOTREF(__pyx_t_21);
           __Pyx_DECREF(__pyx_t_20); __pyx_t_20 = 0;
-          __Pyx_GetModuleGlobalName(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_20)) __PYX_ERR(0, 644, __pyx_L45_except_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_20)) __PYX_ERR(0, 663, __pyx_L45_except_error)
           __Pyx_GOTREF(__pyx_t_20);
-          if (unlikely((PyObject_SetItem(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_21) < 0))) __PYX_ERR(0, 644, __pyx_L45_except_error)
+          if (unlikely((PyObject_SetItem(__pyx_t_20, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_21) < 0))) __PYX_ERR(0, 663, __pyx_L45_except_error)
           __Pyx_DECREF(__pyx_t_20); __pyx_t_20 = 0;
           __Pyx_DECREF(__pyx_t_21); __pyx_t_21 = 0;
           __Pyx_XDECREF(__pyx_t_18); __pyx_t_18 = 0;
@@ -44228,7 +44062,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
         }
         goto __pyx_L45_except_error;
 
-        /* "fastavro/_write.pyx":636
+        /* "fastavro/_write.pyx":655
  *     snappy_compress = snappy.compress_raw
  * except ImportError:
  *     try:             # <<<<<<<<<<<<<<
@@ -44255,7 +44089,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     }
     goto __pyx_L37_except_error;
 
-    /* "fastavro/_write.pyx":632
+    /* "fastavro/_write.pyx":651
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44276,22 +44110,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_L40_try_end:;
   }
 
-  /* "fastavro/_write.pyx":647
+  /* "fastavro/_write.pyx":666
  * 
  * 
  * cpdef snappy_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "snappy" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_15snappy_write_block, 0, __pyx_mstate_global->__pyx_n_u_snappy_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[11])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 647, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_15snappy_write_block, 0, __pyx_mstate_global->__pyx_n_u_snappy_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[11])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 666, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_write_block, __pyx_t_13) < (0)) __PYX_ERR(0, 647, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_snappy_write_block, __pyx_t_13) < (0)) __PYX_ERR(0, 666, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "fastavro/_write.pyx":660
+  /* "fastavro/_write.pyx":679
  * 
  * 
  * if BLOCK_WRITERS.get("snappy") is None:             # <<<<<<<<<<<<<<
@@ -44299,9 +44133,9 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  * 
 */
   __pyx_t_4 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 660, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 679, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
-  __pyx_t_16 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 660, __pyx_L1_error)
+  __pyx_t_16 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 679, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_16);
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
   __pyx_t_6 = 1;
@@ -44310,7 +44144,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_13 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_16, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
-    if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 660, __pyx_L1_error)
+    if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 679, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_13);
   }
   __pyx_t_8 = (__pyx_t_13 == Py_None);
@@ -44318,22 +44152,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   if (__pyx_t_8) {
 
 
-    /* "fastavro/_write.pyx":661
+    /* "fastavro/_write.pyx":680
  * 
  * if BLOCK_WRITERS.get("snappy") is None:
  *     BLOCK_WRITERS["snappy"] = snappy_write_block             # <<<<<<<<<<<<<<
  * 
  * 
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_snappy_write_block); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 661, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_snappy_write_block); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 680, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_13);
-    __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 661, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 680, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_16);
-    if (unlikely((PyObject_SetItem(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_13) < 0))) __PYX_ERR(0, 661, __pyx_L1_error)
+    if (unlikely((PyObject_SetItem(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_snappy, __pyx_t_13) < 0))) __PYX_ERR(0, 680, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
     __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-    /* "fastavro/_write.pyx":660
+    /* "fastavro/_write.pyx":679
  * 
  * 
  * if BLOCK_WRITERS.get("snappy") is None:             # <<<<<<<<<<<<<<
@@ -44342,7 +44176,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
 */
   }
 
-  /* "fastavro/_write.pyx":664
+  /* "fastavro/_write.pyx":683
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44358,24 +44192,24 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XGOTREF(__pyx_t_1);
     /*try:*/ {
 
-      /* "fastavro/_write.pyx":665
+      /* "fastavro/_write.pyx":684
  * 
  * try:
  *     if sys.version_info >= (3, 14):             # <<<<<<<<<<<<<<
  *         from compression import zstd
  *     else:
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 665, __pyx_L54_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_sys); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 684, __pyx_L54_error)
       __Pyx_GOTREF(__pyx_t_13);
-      __pyx_t_16 = __Pyx_PyObject_GetAttrStr(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_version_info); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 665, __pyx_L54_error)
+      __pyx_t_16 = __Pyx_PyObject_GetAttrStr(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_version_info); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 684, __pyx_L54_error)
       __Pyx_GOTREF(__pyx_t_16);
       __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
-      __pyx_t_8 = __Pyx_PyObject_RichCompareBool(__pyx_t_16, __pyx_mstate_global->__pyx_tuple[9], Py_GE); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 665, __pyx_L54_error)
+      __pyx_t_8 = __Pyx_PyObject_RichCompareBool(__pyx_t_16, __pyx_mstate_global->__pyx_tuple[9], Py_GE); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 684, __pyx_L54_error)
       __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
       if (__pyx_t_8) {
 
 
-        /* "fastavro/_write.pyx":666
+        /* "fastavro/_write.pyx":685
  * try:
  *     if sys.version_info >= (3, 14):
  *         from compression import zstd             # <<<<<<<<<<<<<<
@@ -44384,22 +44218,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
 */
         {
           PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_zstd};
-          __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_compression, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 666, __pyx_L54_error)
+          __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_compression, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 685, __pyx_L54_error)
         }
         __pyx_t_16 = __pyx_t_15;
         __Pyx_GOTREF(__pyx_t_16);
         {
           PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_zstd};
           __pyx_t_9 = 0; {
-            __pyx_t_13 = __Pyx_ImportFrom(__pyx_t_16, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 666, __pyx_L54_error)
+            __pyx_t_13 = __Pyx_ImportFrom(__pyx_t_16, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 685, __pyx_L54_error)
             __Pyx_GOTREF(__pyx_t_13);
-            if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_13) < (0)) __PYX_ERR(0, 666, __pyx_L54_error)
+            if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_13) < (0)) __PYX_ERR(0, 685, __pyx_L54_error)
             __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
           }
         }
         __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
 
-        /* "fastavro/_write.pyx":665
+        /* "fastavro/_write.pyx":684
  * 
  * try:
  *     if sys.version_info >= (3, 14):             # <<<<<<<<<<<<<<
@@ -44409,7 +44243,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
         goto __pyx_L60;
       }
 
-      /* "fastavro/_write.pyx":668
+      /* "fastavro/_write.pyx":687
  *         from compression import zstd
  *     else:
  *         from backports import zstd             # <<<<<<<<<<<<<<
@@ -44419,16 +44253,16 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
       /*else*/ {
         {
           PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_zstd};
-          __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_backports, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 668, __pyx_L54_error)
+          __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_backports, __pyx_imported_names, 1, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 687, __pyx_L54_error)
         }
         __pyx_t_16 = __pyx_t_15;
         __Pyx_GOTREF(__pyx_t_16);
         {
           PyObject* const __pyx_imported_names[] = {__pyx_mstate_global->__pyx_n_u_zstd};
           __pyx_t_9 = 0; {
-            __pyx_t_13 = __Pyx_ImportFrom(__pyx_t_16, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 668, __pyx_L54_error)
+            __pyx_t_13 = __Pyx_ImportFrom(__pyx_t_16, __pyx_imported_names[__pyx_t_9]); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 687, __pyx_L54_error)
             __Pyx_GOTREF(__pyx_t_13);
-            if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_13) < (0)) __PYX_ERR(0, 668, __pyx_L54_error)
+            if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_imported_names[__pyx_t_9], __pyx_t_13) < (0)) __PYX_ERR(0, 687, __pyx_L54_error)
             __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
           }
         }
@@ -44436,7 +44270,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
       }
       __pyx_L60:;
 
-      /* "fastavro/_write.pyx":664
+      /* "fastavro/_write.pyx":683
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44458,7 +44292,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_write.pyx":669
+    /* "fastavro/_write.pyx":688
  *     else:
  *         from backports import zstd
  * except ImportError:             # <<<<<<<<<<<<<<
@@ -44468,26 +44302,26 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_12 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ImportError))));
     if (__pyx_t_12) {
       __Pyx_AddTraceback("fastavro._write", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_16, &__pyx_t_13, &__pyx_t_4) < 0) __PYX_ERR(0, 669, __pyx_L56_except_error)
+      if (__Pyx_GetException(&__pyx_t_16, &__pyx_t_13, &__pyx_t_4) < 0) __PYX_ERR(0, 688, __pyx_L56_except_error)
       __Pyx_XGOTREF(__pyx_t_16);
       __Pyx_XGOTREF(__pyx_t_13);
       __Pyx_XGOTREF(__pyx_t_4);
 
-      /* "fastavro/_write.pyx":670
+      /* "fastavro/_write.pyx":689
  *         from backports import zstd
  * except ImportError:
  *     BLOCK_WRITERS["zstandard"] = _missing_dependency("zstandard", "backports.zstd")             # <<<<<<<<<<<<<<
  * 
  * 
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 670, __pyx_L56_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 689, __pyx_L56_except_error)
       __Pyx_GOTREF(__pyx_t_5);
-      __pyx_t_19 = __Pyx_PyObject_Call(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[10], NULL); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 670, __pyx_L56_except_error)
+      __pyx_t_19 = __Pyx_PyObject_Call(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[10], NULL); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 689, __pyx_L56_except_error)
       __Pyx_GOTREF(__pyx_t_19);
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 670, __pyx_L56_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 689, __pyx_L56_except_error)
       __Pyx_GOTREF(__pyx_t_5);
-      if (unlikely((PyObject_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstandard, __pyx_t_19) < 0))) __PYX_ERR(0, 670, __pyx_L56_except_error)
+      if (unlikely((PyObject_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_zstandard, __pyx_t_19) < 0))) __PYX_ERR(0, 689, __pyx_L56_except_error)
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_19); __pyx_t_19 = 0;
       __Pyx_XDECREF(__pyx_t_16); __pyx_t_16 = 0;
@@ -44497,7 +44331,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     }
     goto __pyx_L56_except_error;
 
-    /* "fastavro/_write.pyx":664
+    /* "fastavro/_write.pyx":683
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44518,22 +44352,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_L59_try_end:;
   }
 
-  /* "fastavro/_write.pyx":673
+  /* "fastavro/_write.pyx":692
  * 
  * 
  * cpdef zstandard_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "zstandard" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_17zstandard_write_block, 0, __pyx_mstate_global->__pyx_n_u_zstandard_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[12])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 673, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_17zstandard_write_block, 0, __pyx_mstate_global->__pyx_n_u_zstandard_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[12])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 692, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_4);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_zstandard_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 673, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_zstandard_write_block, __pyx_t_4) < (0)) __PYX_ERR(0, 692, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-  /* "fastavro/_write.pyx":685
+  /* "fastavro/_write.pyx":704
  * 
  * 
  * if BLOCK_WRITERS.get("zstandard") is None:             # <<<<<<<<<<<<<<
@@ -44541,9 +44375,9 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  * 
 */
   __pyx_t_13 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 685, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 704, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_16);
-  __pyx_t_19 = __Pyx_PyObject_GetAttrStr(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 685, __pyx_L1_error)
+  __pyx_t_19 = __Pyx_PyObject_GetAttrStr(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 704, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_19);
   __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
   __pyx_t_6 = 1;
@@ -44552,7 +44386,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_19, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_13); __pyx_t_13 = 0;
     __Pyx_DECREF(__pyx_t_19); __pyx_t_19 = 0;
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 685, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 704, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
   }
   __pyx_t_8 = (__pyx_t_4 == Py_None);
@@ -44560,22 +44394,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   if (__pyx_t_8) {
 
 
-    /* "fastavro/_write.pyx":686
+    /* "fastavro/_write.pyx":705
  * 
  * if BLOCK_WRITERS.get("zstandard") is None:
  *     BLOCK_WRITERS["zstandard"] = zstandard_write_block             # <<<<<<<<<<<<<<
  * 
  * 
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_zstandard_write_block); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 686, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_zstandard_write_block); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 705, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __Pyx_GetModuleGlobalName(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 686, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 705, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_19);
-    if (unlikely((PyObject_SetItem(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_zstandard, __pyx_t_4) < 0))) __PYX_ERR(0, 686, __pyx_L1_error)
+    if (unlikely((PyObject_SetItem(__pyx_t_19, __pyx_mstate_global->__pyx_n_u_zstandard, __pyx_t_4) < 0))) __PYX_ERR(0, 705, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_19); __pyx_t_19 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "fastavro/_write.pyx":685
+    /* "fastavro/_write.pyx":704
  * 
  * 
  * if BLOCK_WRITERS.get("zstandard") is None:             # <<<<<<<<<<<<<<
@@ -44584,7 +44418,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
 */
   }
 
-  /* "fastavro/_write.pyx":689
+  /* "fastavro/_write.pyx":708
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44600,20 +44434,20 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XGOTREF(__pyx_t_3);
     /*try:*/ {
 
-      /* "fastavro/_write.pyx":690
+      /* "fastavro/_write.pyx":709
  * 
  * try:
  *     import lz4.block             # <<<<<<<<<<<<<<
  * except ImportError:
  *     BLOCK_WRITERS["lz4"] = _missing_dependency("lz4", "lz4")
 */
-      __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_lz4_block, 0, 0, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 690, __pyx_L64_error)
+      __pyx_t_15 = __Pyx_Import(__pyx_mstate_global->__pyx_n_u_lz4_block, 0, 0, NULL, 0); if (unlikely(!__pyx_t_15)) __PYX_ERR(0, 709, __pyx_L64_error)
       __pyx_t_4 = __pyx_t_15;
       __Pyx_GOTREF(__pyx_t_4);
-      if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_4) < (0)) __PYX_ERR(0, 690, __pyx_L64_error)
+      if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_4) < (0)) __PYX_ERR(0, 709, __pyx_L64_error)
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-      /* "fastavro/_write.pyx":689
+      /* "fastavro/_write.pyx":708
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44635,7 +44469,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-    /* "fastavro/_write.pyx":691
+    /* "fastavro/_write.pyx":710
  * try:
  *     import lz4.block
  * except ImportError:             # <<<<<<<<<<<<<<
@@ -44645,26 +44479,26 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_12 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_ImportError))));
     if (__pyx_t_12) {
       __Pyx_AddTraceback("fastavro._write", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_4, &__pyx_t_19, &__pyx_t_13) < 0) __PYX_ERR(0, 691, __pyx_L66_except_error)
+      if (__Pyx_GetException(&__pyx_t_4, &__pyx_t_19, &__pyx_t_13) < 0) __PYX_ERR(0, 710, __pyx_L66_except_error)
       __Pyx_XGOTREF(__pyx_t_4);
       __Pyx_XGOTREF(__pyx_t_19);
       __Pyx_XGOTREF(__pyx_t_13);
 
-      /* "fastavro/_write.pyx":692
+      /* "fastavro/_write.pyx":711
  *     import lz4.block
  * except ImportError:
  *     BLOCK_WRITERS["lz4"] = _missing_dependency("lz4", "lz4")             # <<<<<<<<<<<<<<
  * 
  * 
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 692, __pyx_L66_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_missing_dependency); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 711, __pyx_L66_except_error)
       __Pyx_GOTREF(__pyx_t_16);
-      __pyx_t_5 = __Pyx_PyObject_Call(__pyx_t_16, __pyx_mstate_global->__pyx_tuple[11], NULL); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 692, __pyx_L66_except_error)
+      __pyx_t_5 = __Pyx_PyObject_Call(__pyx_t_16, __pyx_mstate_global->__pyx_tuple[11], NULL); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 711, __pyx_L66_except_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
-      __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 692, __pyx_L66_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 711, __pyx_L66_except_error)
       __Pyx_GOTREF(__pyx_t_16);
-      if (unlikely((PyObject_SetItem(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_5) < 0))) __PYX_ERR(0, 692, __pyx_L66_except_error)
+      if (unlikely((PyObject_SetItem(__pyx_t_16, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_5) < 0))) __PYX_ERR(0, 711, __pyx_L66_except_error)
       __Pyx_DECREF(__pyx_t_16); __pyx_t_16 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
@@ -44674,7 +44508,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     }
     goto __pyx_L66_except_error;
 
-    /* "fastavro/_write.pyx":689
+    /* "fastavro/_write.pyx":708
  * 
  * 
  * try:             # <<<<<<<<<<<<<<
@@ -44695,22 +44529,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_L69_try_end:;
   }
 
-  /* "fastavro/_write.pyx":695
+  /* "fastavro/_write.pyx":714
  * 
  * 
  * cpdef lz4_write_block(object fo, bytes block_bytes, compression_level):             # <<<<<<<<<<<<<<
  *     """Write block in "lz4" codec."""
  *     cdef bytearray tmp = bytearray()
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_19lz4_write_block, 0, __pyx_mstate_global->__pyx_n_u_lz4_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[13])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 695, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_19lz4_write_block, 0, __pyx_mstate_global->__pyx_n_u_lz4_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[13])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 714, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_lz4_write_block, __pyx_t_13) < (0)) __PYX_ERR(0, 695, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_lz4_write_block, __pyx_t_13) < (0)) __PYX_ERR(0, 714, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "fastavro/_write.pyx":704
+  /* "fastavro/_write.pyx":723
  * 
  * 
  * if BLOCK_WRITERS.get("lz4") is None:             # <<<<<<<<<<<<<<
@@ -44718,9 +44552,9 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
  * 
 */
   __pyx_t_19 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 704, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 723, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 704, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_get); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 723, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
   __pyx_t_6 = 1;
@@ -44729,7 +44563,7 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
     __pyx_t_13 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_19); __pyx_t_19 = 0;
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-    if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 704, __pyx_L1_error)
+    if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 723, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_13);
   }
   __pyx_t_8 = (__pyx_t_13 == Py_None);
@@ -44737,22 +44571,22 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   if (__pyx_t_8) {
 
 
-    /* "fastavro/_write.pyx":705
+    /* "fastavro/_write.pyx":724
  * 
  * if BLOCK_WRITERS.get("lz4") is None:
  *     BLOCK_WRITERS["lz4"] = lz4_write_block             # <<<<<<<<<<<<<<
  * 
  * 
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_lz4_write_block); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 705, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_lz4_write_block); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 724, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_13);
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 705, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_BLOCK_WRITERS); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 724, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    if (unlikely((PyObject_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_13) < 0))) __PYX_ERR(0, 705, __pyx_L1_error)
+    if (unlikely((PyObject_SetItem(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_lz4, __pyx_t_13) < 0))) __PYX_ERR(0, 724, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-    /* "fastavro/_write.pyx":704
+    /* "fastavro/_write.pyx":723
  * 
  * 
  * if BLOCK_WRITERS.get("lz4") is None:             # <<<<<<<<<<<<<<
@@ -44761,49 +44595,49 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
 */
   }
 
-  /* "fastavro/_write.pyx":714
+  /* "fastavro/_write.pyx":733
  *         self.value = bytearray()
  * 
  *     cpdef int32 tell(self):             # <<<<<<<<<<<<<<
  *         return len(self.value)
  * 
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_3tell, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_tell, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[14])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 714, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_3tell, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_tell, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[14])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 733, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_tell, __pyx_t_13) < (0)) __PYX_ERR(0, 714, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_tell, __pyx_t_13) < (0)) __PYX_ERR(0, 733, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "fastavro/_write.pyx":717
+  /* "fastavro/_write.pyx":736
  *         return len(self.value)
  * 
  *     cpdef bytes getvalue(self):             # <<<<<<<<<<<<<<
  *         return bytes(self.value)
  * 
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_5getvalue, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_getvalue, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[15])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 717, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_5getvalue, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_getvalue, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[15])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 736, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_getvalue, __pyx_t_13) < (0)) __PYX_ERR(0, 717, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_getvalue, __pyx_t_13) < (0)) __PYX_ERR(0, 736, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "fastavro/_write.pyx":720
+  /* "fastavro/_write.pyx":739
  *         return bytes(self.value)
  * 
  *     cpdef clear(self):             # <<<<<<<<<<<<<<
  *         self.value[:] = b""
  * 
 */
-  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_7clear, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_clear, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[16])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 720, __pyx_L1_error)
+  __pyx_t_13 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_8MemoryIO_7clear, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_MemoryIO_clear, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[16])); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 739, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_13);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_clear, __pyx_t_13) < (0)) __PYX_ERR(0, 720, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_clear, __pyx_t_13) < (0)) __PYX_ERR(0, 739, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
   /* "(tree fragment)":1
@@ -44833,93 +44667,93 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_MemoryIO, __pyx_mstate_global->__pyx_n_u_setstate_cython, __pyx_t_13) < (0)) __PYX_ERR(1, 17, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
 
-  /* "fastavro/_write.pyx":743
+  /* "fastavro/_write.pyx":762
  *         schema,
  *         codec="null",
  *         sync_interval=1000 * SYNC_SIZE,             # <<<<<<<<<<<<<<
  *         metadata=None,
  *         validator=None,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 743, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 762, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
-  __pyx_t_5 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_1000, __pyx_t_13, 0x3E8, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 743, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_1000, __pyx_t_13, 0x3E8, 0, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 762, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
   __pyx_mstate_global->__pyx_k__9 = __pyx_t_5;
   __Pyx_GIVEREF(__pyx_t_5);
   __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":748
+  /* "fastavro/_write.pyx":767
  *         sync_marker=None,
  *         compression_level=None,
  *         options={},             # <<<<<<<<<<<<<<
  *     ):
  *         cdef bytearray tmp = bytearray()
 */
-  __pyx_t_5 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 748, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 767, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __pyx_mstate_global->__pyx_k__10 = __pyx_t_5;
   __Pyx_GIVEREF(__pyx_t_5);
   __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":816
+  /* "fastavro/_write.pyx":814
  *             self.fo.write(tmp)
  * 
  *     def dump(self):             # <<<<<<<<<<<<<<
  *         cdef bytearray tmp = bytearray()
  *         write_long(tmp, self.block_count)
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_3dump, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_dump, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[19])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 816, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_3dump, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_dump, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[19])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 814, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_dump, __pyx_t_5) < (0)) __PYX_ERR(0, 816, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_dump, __pyx_t_5) < (0)) __PYX_ERR(0, 814, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":825
+  /* "fastavro/_write.pyx":823
  *         self.block_count = 0
  * 
  *     def write(self, record):             # <<<<<<<<<<<<<<
  *         if self.validate_fn:
  *             self.validate_fn(record, self.schema, self._named_schemas, "", True, self.options)
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_5write, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_write, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[20])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 825, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_5write, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_write, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[20])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 823, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_write, __pyx_t_5) < (0)) __PYX_ERR(0, 825, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_write, __pyx_t_5) < (0)) __PYX_ERR(0, 823, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":833
+  /* "fastavro/_write.pyx":831
  *             self.dump()
  * 
  *     def write_block(self, block):             # <<<<<<<<<<<<<<
  *         # Clear existing block if there are any records pending
  *         if self.io.tell() or self.block_count > 0:
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_7write_block, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[21])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 833, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_7write_block, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_write_block, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[21])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 831, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_write_block, __pyx_t_5) < (0)) __PYX_ERR(0, 833, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_write_block, __pyx_t_5) < (0)) __PYX_ERR(0, 831, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":843
+  /* "fastavro/_write.pyx":841
  *         self.fo.write(self.sync_marker)
  * 
  *     def flush(self):             # <<<<<<<<<<<<<<
  *         if self.io.tell() or self.block_count > 0:
  *             self.dump()
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_9flush, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_flush, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[22])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 843, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_6Writer_9flush, __Pyx_CYFUNCTION_CCLASS, __pyx_mstate_global->__pyx_n_u_Writer_flush, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[22])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 841, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_flush, __pyx_t_5) < (0)) __PYX_ERR(0, 843, __pyx_L1_error)
+  if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_flush, __pyx_t_5) < (0)) __PYX_ERR(0, 841, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
   /* "(tree fragment)":1
@@ -44949,53 +44783,53 @@ __Pyx_RefNannySetupContext("PyInit__write", 0);
   if (__Pyx_SetItemOnTypeDict(__pyx_mstate_global->__pyx_ptype_8fastavro_6_write_Writer, __pyx_mstate_global->__pyx_n_u_setstate_cython, __pyx_t_5) < (0)) __PYX_ERR(1, 17, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":849
+  /* "fastavro/_write.pyx":847
  * 
  * 
  * def writer(             # <<<<<<<<<<<<<<
  *     fo,
  *     schema,
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_21writer, 0, __pyx_mstate_global->__pyx_n_u_writer, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[25])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 849, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_21writer, 0, __pyx_mstate_global->__pyx_n_u_writer, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[25])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 847, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
-  if (!__Pyx_CyFunction_InitDefaults(__pyx_t_5, __pyx_mstate_global->__pyx_ptype_8fastavro_6_write___pyx_defaults)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (!__Pyx_CyFunction_InitDefaults(__pyx_t_5, __pyx_mstate_global->__pyx_ptype_8fastavro_6_write___pyx_defaults)) __PYX_ERR(0, 847, __pyx_L1_error)
 
-  /* "fastavro/_write.pyx":854
+  /* "fastavro/_write.pyx":852
  *     records,
  *     codec="null",
  *     sync_interval=1000 * SYNC_SIZE,             # <<<<<<<<<<<<<<
  *     metadata=None,
  *     validator=None,
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 854, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_13, __pyx_mstate_global->__pyx_n_u_SYNC_SIZE); if (unlikely(!__pyx_t_13)) __PYX_ERR(0, 852, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_13);
-  __pyx_t_19 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_1000, __pyx_t_13, 0x3E8, 0, 0); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 854, __pyx_L1_error)
+  __pyx_t_19 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_1000, __pyx_t_13, 0x3E8, 0, 0); if (unlikely(!__pyx_t_19)) __PYX_ERR(0, 852, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_19);
   __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
   __Pyx_CyFunction_Defaults(struct __pyx_defaults, __pyx_t_5)->arg0 = __pyx_t_19;
   __Pyx_GIVEREF(__pyx_t_19);
   __pyx_t_19 = 0;
   __Pyx_CyFunction_SetDefaultsGetter(__pyx_t_5, __pyx_pf_8fastavro_6_write_28__defaults__);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_writer, __pyx_t_5) < (0)) __PYX_ERR(0, 849, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_writer, __pyx_t_5) < (0)) __PYX_ERR(0, 847, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_write.pyx":890
+  /* "fastavro/_write.pyx":888
  * 
  * 
  * def schemaless_writer(             # <<<<<<<<<<<<<<
  *     fo,
  *     schema,
 */
-  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_23schemaless_writer, 0, __pyx_mstate_global->__pyx_n_u_schemaless_writer, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[26])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 890, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_6_write_23schemaless_writer, 0, __pyx_mstate_global->__pyx_n_u_schemaless_writer, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__write, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[26])); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 888, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_5);
   #endif
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_5, __pyx_mstate_global->__pyx_tuple[12]);
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_schemaless_writer, __pyx_t_5) < (0)) __PYX_ERR(0, 890, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_schemaless_writer, __pyx_t_5) < (0)) __PYX_ERR(0, 888, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
   /* "(tree fragment)":4
@@ -45151,7 +44985,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   if (__Pyx_PyTuple_SET_ITEM(__pyx_mstate_global->__pyx_tuple[1], 0, __pyx_mstate_global->__pyx_slice[0]) != (0)) __PYX_ERR(1, 763, __pyx_L1_error);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
 
-  /* "fastavro/_write.pyx":311
+  /* "fastavro/_write.pyx":313
  *                     and not extract_logical_type(candidate)
  *                 ):
  *                     if _validate(             # <<<<<<<<<<<<<<
@@ -45160,23 +44994,23 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[3] = {__pyx_mstate_global->__pyx_n_u_field, __pyx_mstate_global->__pyx_n_u_raise_errors, __pyx_mstate_global->__pyx_n_u_options};
-    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 311, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 313, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[2]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[2]);
 
-  /* "fastavro/_write.pyx":588
+  /* "fastavro/_write.pyx":607
  *     # wrappers around deflate data (RFC 1950).
  *     if compression_level is not None:
  *         data = zlib.compress(block_bytes, compression_level)[2:-4]             # <<<<<<<<<<<<<<
  *     else:
  *         data = zlib.compress(block_bytes)[2:-4]
 */
-  __pyx_mstate_global->__pyx_slice[1] = PySlice_New(__pyx_mstate_global->__pyx_int_2, __pyx_mstate_global->__pyx_int_neg_4, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_slice[1])) __PYX_ERR(0, 588, __pyx_L1_error)
+  __pyx_mstate_global->__pyx_slice[1] = PySlice_New(__pyx_mstate_global->__pyx_int_2, __pyx_mstate_global->__pyx_int_neg_4, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_slice[1])) __PYX_ERR(0, 607, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_slice[1]);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_slice[1]);
 
-  /* "fastavro/_write.pyx":677
+  /* "fastavro/_write.pyx":696
  *     cdef bytearray tmp = bytearray()
  *     if compression_level is not None:
  *         data = zstd.compress(block_bytes, level=compression_level)             # <<<<<<<<<<<<<<
@@ -45185,12 +45019,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_level};
-    __pyx_mstate_global->__pyx_tuple[3] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 677, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[3] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[3])) __PYX_ERR(0, 696, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[3]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[3]);
 
-  /* "fastavro/_write.pyx":768
+  /* "fastavro/_write.pyx":787
  * 
  *             self.schema = parse_schema(avro_reader.writer_schema, self._named_schemas)
  *             codec = avro_reader.metadata.get("avro.codec", "null")             # <<<<<<<<<<<<<<
@@ -45199,12 +45033,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_kp_u_avro_codec, __pyx_mstate_global->__pyx_n_u_null};
-    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 768, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 787, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[4]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[4]);
 
-  /* "fastavro/_write.pyx":773
+  /* "fastavro/_write.pyx":792
  * 
  *             # Seek to the end of the file
  *             self.fo.seek(0, 2)             # <<<<<<<<<<<<<<
@@ -45213,12 +45047,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_int_0, __pyx_mstate_global->__pyx_int_2};
-    __pyx_mstate_global->__pyx_tuple[5] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[5])) __PYX_ERR(0, 773, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[5] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[5])) __PYX_ERR(0, 792, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[5]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[5]);
 
-  /* "fastavro/_write.pyx":869
+  /* "fastavro/_write.pyx":867
  *         raise ValueError('"records" argument should be an iterable, not dict')
  * 
  *     output = Writer(             # <<<<<<<<<<<<<<
@@ -45227,12 +45061,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[1] = {__pyx_mstate_global->__pyx_n_u_options};
-    __pyx_mstate_global->__pyx_tuple[6] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[6])) __PYX_ERR(0, 869, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[6] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[6])) __PYX_ERR(0, 867, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[6]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[6]);
 
-  /* "fastavro/_write.pyx":483
+  /* "fastavro/_write.pyx":502
  * 
  * 
  * cpdef write_data(bytearray fo, datum, schema, dict named_schemas, fname, dict options, bint union_branch=False):             # <<<<<<<<<<<<<<
@@ -45241,12 +45075,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[1] = {Py_False};
-    __pyx_mstate_global->__pyx_tuple[7] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[7])) __PYX_ERR(0, 483, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[7] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[7])) __PYX_ERR(0, 502, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[7]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[7]);
 
-  /* "fastavro/_write.pyx":644
+  /* "fastavro/_write.pyx":663
  *         )
  *     except ImportError:
  *         BLOCK_WRITERS["snappy"] = _missing_dependency("snappy", "cramjam")             # <<<<<<<<<<<<<<
@@ -45255,12 +45089,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_snappy, __pyx_mstate_global->__pyx_n_u_cramjam};
-    __pyx_mstate_global->__pyx_tuple[8] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[8])) __PYX_ERR(0, 644, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[8] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[8])) __PYX_ERR(0, 663, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[8]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[8]);
 
-  /* "fastavro/_write.pyx":665
+  /* "fastavro/_write.pyx":684
  * 
  * try:
  *     if sys.version_info >= (3, 14):             # <<<<<<<<<<<<<<
@@ -45269,12 +45103,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_int_3, __pyx_mstate_global->__pyx_int_14};
-    __pyx_mstate_global->__pyx_tuple[9] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[9])) __PYX_ERR(0, 665, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[9] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[9])) __PYX_ERR(0, 684, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[9]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[9]);
 
-  /* "fastavro/_write.pyx":670
+  /* "fastavro/_write.pyx":689
  *         from backports import zstd
  * except ImportError:
  *     BLOCK_WRITERS["zstandard"] = _missing_dependency("zstandard", "backports.zstd")             # <<<<<<<<<<<<<<
@@ -45283,12 +45117,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_zstandard, __pyx_mstate_global->__pyx_kp_u_backports_zstd};
-    __pyx_mstate_global->__pyx_tuple[10] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[10])) __PYX_ERR(0, 670, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[10] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[10])) __PYX_ERR(0, 689, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[10]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[10]);
 
-  /* "fastavro/_write.pyx":692
+  /* "fastavro/_write.pyx":711
  *     import lz4.block
  * except ImportError:
  *     BLOCK_WRITERS["lz4"] = _missing_dependency("lz4", "lz4")             # <<<<<<<<<<<<<<
@@ -45297,12 +45131,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_lz4, __pyx_mstate_global->__pyx_n_u_lz4};
-    __pyx_mstate_global->__pyx_tuple[11] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[11])) __PYX_ERR(0, 692, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[11] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[11])) __PYX_ERR(0, 711, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[11]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[11]);
 
-  /* "fastavro/_write.pyx":890
+  /* "fastavro/_write.pyx":888
  * 
  * 
  * def schemaless_writer(             # <<<<<<<<<<<<<<
@@ -45311,7 +45145,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[3] = {((PyObject*)Py_False), ((PyObject*)Py_False), ((PyObject*)Py_False)};
-    __pyx_mstate_global->__pyx_tuple[12] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[12])) __PYX_ERR(0, 890, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[12] = __Pyx_PyTuple_FromArray(__pyx_temp, 3); if (unlikely(!__pyx_mstate_global->__pyx_tuple[12])) __PYX_ERR(0, 888, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[12]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[12]);
@@ -45375,31 +45209,31 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 8; } str_length_index[] = {{0},{1},{7},{6},{55},{29},{5},{55},{21},{8},{10},{4},{50},{15},{1},{15},{2},{5},{1},{2},{15},{23},{25},{32},{20},{22},{1},{33},{34},{1},{37},{6},{45},{22},{4},{179},{98},{8},{10},{11},{14},{15},{15},{7},{6},{25},{14},{16},{25},{20},{22},{19},{21},{2},{8},{9},{14},{50},{28},{9},{25},{55},{30},{37},{20},{5},{13},{13},{22},{8},{13},{13},{13},{8},{15},{14},{14},{5},{12},{14},{14},{12},{14},{14},{8},{26},{28},{14},{17},{13},{11},{9},{8},{15},{15},{6},{24},{26},{11},{12},{12},{18},{20},{12},{9},{17},{8},{17},{8},{12},{10},{8},{10},{8},{15},{7},{14},{12},{11},{10},{19},{23},{21},{14},{12},{10},{17},{13},{12},{12},{19},{8},{5},{7},{14},{13},{16},{19},{36},{5},{7},{9},{16},{11},{13},{3},{15},{5},{18},{9},{4},{8},{5},{11},{7},{5},{6},{3},{5},{17},{1},{5},{18},{5},{5},{23},{8},{12},{11},{17},{5},{5},{7},{5},{8},{5},{7},{7},{19},{22},{7},{6},{15},{4},{5},{6},{4},{9},{5},{11},{8},{20},{19},{1},{8},{15},{5},{6},{5},{5},{5},{5},{5},{2},{6},{7},{7},{3},{8},{2},{5},{3},{12},{5},{8},{4},{5},{9},{4},{3},{9},{15},{4},{5},{3},{7},{4},{8},{7},{4},{4},{13},{4},{4},{4},{16},{11},{7},{3},{7},{2},{5},{6},{4},{12},{3},{12},{6},{6},{7},{8},{6},{17},{4},{4},{4},{10},{5},{4},{6},{15},{18},{5},{5},{4},{4},{6},{20},{6},{6},{7},{4},{13},{11},{3},{4},{5},{3},{4},{5},{12},{6},{6},{7},{12},{9},{5},{6},{12},{4},{8},{14},{5},{11},{10},{12},{29},{28},{6},{13},{1},{2},{14},{4},{9},{21},{4}};
+    const struct { const unsigned int length: 8; } str_length_index[] = {{0},{1},{7},{6},{55},{29},{5},{55},{21},{8},{10},{4},{50},{15},{1},{15},{2},{5},{1},{2},{15},{23},{25},{32},{20},{22},{1},{33},{34},{1},{37},{6},{45},{22},{4},{179},{98},{8},{10},{11},{14},{15},{15},{7},{6},{25},{14},{16},{25},{20},{22},{19},{21},{2},{8},{9},{14},{50},{28},{9},{25},{55},{30},{37},{20},{5},{13},{13},{22},{8},{13},{13},{13},{8},{15},{14},{14},{5},{12},{14},{14},{12},{14},{14},{8},{26},{28},{14},{17},{13},{11},{9},{8},{15},{15},{6},{24},{26},{11},{12},{12},{18},{20},{12},{9},{9},{17},{8},{8},{12},{10},{8},{10},{8},{7},{14},{12},{11},{10},{19},{23},{21},{14},{12},{10},{17},{13},{12},{12},{19},{8},{5},{7},{14},{13},{16},{19},{36},{5},{7},{18},{9},{16},{11},{13},{3},{15},{5},{18},{9},{4},{8},{5},{11},{7},{5},{6},{3},{5},{17},{1},{5},{18},{5},{5},{23},{8},{12},{11},{17},{5},{5},{7},{5},{8},{5},{7},{7},{19},{22},{7},{6},{15},{4},{5},{6},{4},{9},{5},{11},{8},{20},{19},{1},{8},{15},{5},{6},{5},{5},{5},{5},{5},{2},{6},{7},{7},{3},{8},{2},{5},{3},{12},{5},{8},{4},{5},{9},{4},{3},{9},{15},{4},{5},{3},{7},{4},{8},{7},{4},{4},{13},{4},{4},{4},{16},{11},{7},{3},{7},{2},{5},{6},{4},{12},{3},{12},{6},{6},{7},{8},{6},{17},{4},{4},{4},{10},{5},{4},{6},{15},{18},{5},{5},{4},{4},{6},{20},{6},{6},{7},{4},{13},{11},{3},{4},{5},{3},{4},{5},{12},{6},{6},{7},{12},{9},{5},{6},{12},{4},{8},{14},{5},{11},{10},{12},{29},{28},{6},{13},{1},{2},{14},{4},{9},{21},{4}};
     const struct { const unsigned int length: 10; } bytes_length_index[] = {{0},{1},{57},{12},{11},{11},{76},{53},{51},{51},{78},{40},{89},{55},{55},{82},{131},{102},{480},{99},{39},{11},{26},{13},{13},{83},{95},{2},{2},{2},{648}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (3119 bytes) */
-static const char cstring[] = "x\332\225V\311{\323\326\026\307\216C\002\244\004\323\244\300\327G\237R\206$-\270M\233\002\005\n\237I\014\230f\3008\tC\341\023\327\322\265-\242)\032\022;\217\327f\351\245\226Zj\251\245\226^f\311RK/\375\047\360\047\274s\256$\307\031\312\243\371b\235;\234{\356\031\177\347r\334\224\325\324)\307\021\213\373\261\301\t\232H\005N29\323\326u\315\260\250\310Ul\213kj6\247R\230X\032\047\251\246Ed\231\323T\312iU\316\252\303aQ\243&\247j\026\247\020K\250s\246P\247\n\341Li\233\336\346P\332]&R\247\202T\225@\212\244\262c1\033^\240H\246)\2515\256jh\n\3333\250\240\031\"\223Y\325l\225\235\211\3719\255\362\216\n\326=\320\200\003q\262\310\241Z\337F\047\314o9b\324l\205\252\026g\3265\033v+\224#*\047Y\324 \025\231^c2EI\260\246,\203R\270\221\324\220{zz\032\314\3503\342\032w\035=\223\273\315\335]\244\212f4\327$\272\205\026\337\0254\325\222j\266f\233 X\004Y\006\252spYR\223\r\3232$\021\314\336c\3464\343\223\373\373\327z\234\367\356q[u\tt\003oj\3405P\306 j\r\214`\362,n\352S\014\262\006\016\236\272?GT4\222\200\303k*z\316\240D\274\256\251r\223S\230\235\233`\347C\346\327\242\272IdI\344\024\310\212k\034m@\0001#&\205I4`\022\204Z ~\362\032W\003\201\t\263Y\047\220O\020.\322\000-\226 M\2264\213BP!\303\346\232V\035\242\006\353\"\225\245\nD\304\242p/\032\013\222\rdR\271\247\205\247\327go\3152\323\r\212\241\306t\254\0102\250\014i\0066UlI\2660\211 >f\216+V\367%\250\016|\375\007 \235 w\250\305\362j\222YO,ISy8\01697\031\373\\\332\244x\372!\221M\232+\253D\327\233P\016\212nP\360\024(\275%A\322\333&\345\336\n\006Q\336\021\345m\222\307U\333\262\r\232\343\236\312\224\300\276B\326!\267a\205iU\047\233\373\217\260\352\241\"\021E\0364\241d\323\320r\254\354\330(\312\361\n\021\326\261\374\314\334\266i\211\202\006\007\004T\331\314\221\212 \022\213\240\027d\252\326\254:hob^S\025\277U\002\342Q\016/k5I 2\277e`\346\233{\033\030\356\275Yt\337\336\234\305\020\242\302\203\351\212\246\036\332\220\372\327\230\354\003\234?D\2539\275\331\250\202\336\332\026\2265\304\332 \206D\315\333\\M\200D\275\216WHf\244\263\250\330\246\205U\212i""\240\326T\r\222\243Jl\331\342xPV\264\005\312\363\234h\263\350\250\232z\035\2706%\"\303.\210\222,\036\334\310\201v6e\031\323w\034\223\276\207\021\272\241m\262\212\262U\214&\003=\225(=\244\301\352%\020\035Hv\210\034;cF\371\330\007U\t\204\201\0356\323\035u\202pj\002\330\003\300c\220&\207\341\311\035\261\033\325\005\252\030\325\266\tLxwM\005\230\024#\344\275\315\345\313s\305\342\203\205\345\271\337\371\347\317\212+\205g\345\271\227+\217\227\227\370\305\345\371\325\205\302|~\245\260R\\,\360\013\313\217\212s\371\005~\345\345\323B\271 \313\222nJ\346\343B~\276\360\214/\317=.,\346\213K+\374b\376\005\277\226_X-\260Iq)\236\250\026\255\031DNd\304\027-,/=\332;\021\315\222#\213y`]\234+\363OA\376\343\345\325g\311\0308VW\n\311\254\\\230[^\232_\\\350\343[\330\307\267\260\217\217\301Mq9\241\271^\274\005\206\023<\337\267\003\005\014\tf\035\261\047@\331\031\275Y\215Z,\031z\013\2000\362R~\2610\037\371\252\374ri\216/\027_\025\312t\303\246\252@\327z\211]0\014\315@\224\317\355\001\376sV>\321\367\260~\275\365C\332\305;\242\255\350\361\260*\333f=\036\263\022\351\037\363\025\310\222u\236\177\332l\300o\036\320\220_\242\r\353\031\255\362|\214XP\005\220\361\210i{\0030\026\016+\270\200\035\riR\207\274N\014\223\212\260`\253\002n\324\022\025\341OR\020]p\244@\3163\252\211\266\314\366\260(\022*\306\370\000W\252t\013W\241\254yX\022\326M[\211f\200\217Pl\3218\276\000\207X`\321\310VuIX\007\341\00559\323[J\242t`9rM\264\270ia)\341\335\0336\221\023\355\022`8\024\222\336\002m\340\004\002\323\263\310\354\363\300\241\200\361\274EM+qd\035@\022\024\220L\036\372\000UE\246\002\314\000*\240\257J*=\210\257|\374\202\341E\212\374\220X\315#\226rw\021\014d\363^.\331C4\216\235\274\207\275\007@\270\017{\367A.\364\202\004]\370\212]\255B;E\004\"fS\025$l*\261\256f\257\235T\240?U$\225\230\202$\261\214\213\322\256\322\004\333+\232\006\205\244Fc\374\360\225\355\237*\333\222\036}\370\276<\025X\311\t2\372\001\322\007\036\001\002\305;\004Y3)\0032\366\341\373\332\047/\323M*\047\013\t\345\r\262\325\307t\004?\264K\001\336\177V\334@""\005C\370\371\047t\215%Av\022\313Vb\260\007\"\303rL\372\225\215\373#o\331:|\223\346\017\253\0021DQ\263\261\003\261d\205\360F/K,Z\374A\177B;\250\212\317I\370\341k\205\"F\260\017\317\032\tm\010\340\202\252\006\305\n^\260zi\201\022\223\265\250\303\260\245jR\236\007\232(\3537Q\323\251J\r*\202\0255\263*k\304b\260Q\305\024\256j\320\320\340m\032?\273j\024.\327\r(\353\004\362$\021^\212\264\001\375\025\376!\047\2437\003\002\204\031}\266\351;\023\036z\350\331^G\306W\241\274=\013\3779\346.\030\364{O\336V\210B\300&\205\350\360<\304\267\241B-\202?ltq\032\343\003\021U\334\207\031\340c\005T\264T[\226\361\327/\026\221 ~\260\303\020\036\202&\270^\323\331\033G35h\271\230\273:\374c\352\"\222\305RuM7\010\274\034x\026\003\323`u\032I\212\345\031\264&\231h~\244\005\373\312\230kq\245R\272nR\271\n\301\025\001\004\342\364a\315\031\035d\262\207_\364\355\345o<\355\323\037\202gD\000\002W\351\246\245\351\321\0336\372\362X\226[|\"\233=k\340k\303~S\251h\262\211\025\212?\236\005\n\202\307&\n1\326A\301\246\211-\313\252\033\332\226\245\350\2305,\323\330\207\207\250\251B\035\200\022\374b\353X\t6\254\210\032\274\241h\017\324b\274\320\014\226\026\354cn\202d\024\200\311\272E\014\025\177\250\326\226d\325\367*\230\231\330gg4\304HG\243\010\027\243q\344\357=H\213\0232\332d\332\036\275\027\177\343\2006\032\333\215\355~\327nCj\302\253\027\214\202\372\354\r\366q\300\233xy\047\325\311\014v\206\263N\2663|\306I9\343\016uoz\227\274\025\177\334\227\202F{s\267\3046\272\231\323-\322\262\234[\356}\377\262/\006\023\354\340\307\223\307\006GZ38\276\354\345\2755\237\r\257z\304\333\364K;p\350\202{\301\233\350d\206\302\241\013\3569/\325\031\036\005\031\277\272y\367\215\1775Hu{\323R\207\311\267\2359g\303\005\021\307w\252\255|\253\324\033\364\311:\325\372\271Uu\212n\311%\377\354\220\024q}\376\221\331V\323M\271\331\177r\344\276;\341\316t\373\016\034w+\336\021\207\300%;\233HF[\033\316\240s\244\264\317\273\365\343\361c\203\303\207\335\033~w\267\235o\227w\373|\374\332\317\372\227\374R\367\377\013\376\267\273\021r?\006\247\332wv""\327\303\322\263N\346K\347\206{\336\313\262P\356\274wn\272\023\235\341)?\345_\010r\273)\264{\346o\216\335roy3^\276\357\330w\376\204\177\047Pw\363\361\261\217\303\307\006\217c\016f\006{\226\2179\260\373E\353\265\233u\247bOt\206O\364\377wG\276rHg\004\222\2563\002\351\206N\030J\364\217$\236=\347\030\030\273\301\336\1777\031 \303\360\316\266\223u\246\335\231\316\360\351\326;\014s\027n\\sf\016\\\264\357\377\300\245 \346D\353\2443\201\"\252N\036\243x\262u\325I1\025N~\215\326f\2351\207\025\320\020\313\005\331\237\210\"\377\334)\270c\220\365\303g\361\3709g\243\013\037\013*o\322\317\"\307\006\2042\034\235\366\307\374\222_\013\376\330\035\332\005\216}+\007n\t\307\257z\242\237kg\332\313\037f\303e!\024jaM\016e=\324\355\320n~<vl;UH\003)\244\213H\212\3512\222r\3729\222\347\351\267H\336\246E$b\332Bb\245\033H\032\351\207\003@\036\016<A\362d\340\367\201\317\266\047\374\372{\377fp%0\333\227\333\352\207Ga\371E\370\342\217\360\017>\344\215\320h\206\315?A\340_\251\007x\313\203\364C$\017\323O\220<I\227\220\224\322kH\326\322/\221\274L\277A\362&M\220\220t\035I=\255 Q\322:\022=\321\374O$\177\246\013\250r!\321|\021\311\342@\tIi\340\025\222W\003\004\t\031\250\"\251\016HH\244\001\005\2112`#\261\007\336#y?\220\317\000\311g\346\221\314g\036#y\234YE\262\232y\215\344u\206 !\031\021\211\230\251#\251gl$v\346=\222\367\231\377f\366\342;\351Y\376\214\377(\270\323\256\355\226\272\373W\310N\2763\214\030\264\321\0319\343\214@\375\276\000P\276\020\\\016o<\332\265>\334\010K\253\341\352\032s\2703\353\230P(S\000\314R`\205w\026>\314\207OW\302\225\325\316\360H8\362/7\026d:W\200\357\222\273\342eQ$\240\316\316\241\235\213~%H\305\273p\2725\327\332\214\330FZ\017\235\253n\n\207\254^:#\210\"\240\333\351\360\364\025\257\3441uGA\022j\263\021Ml\250\211\0257\213\223\213\356K\217D\312\376\342f\334|O6\024\024\014\027\241\322/\273\324\233\365L\177:\230\r\254\366\314\036\207\210)\036Op\260\354\316\354\344\273\237T|\337u\203n\351o\256\373\305\037\362\233P2\363\000b\375\327\271Yo&H\205\307\244Pz\367\361\374\261\301\213.C0D""\214)T\346\\x\356{\010\023\363\336\014\242\202\006\241\311B-\214\000\234w\316\234w\207\334\ro\310\333\350f\316\206g\231wX\223=\325\272\013\332\002\327\227\316mh_\"@\333\027\027\334/A\370\021+\243\255m\320r\322;\347\237\002\207\200\324q\207\367\346\274f0\030\224\272g\276r\336\001\334\217\001\0369\377\361&\274\231\316W\027\341<\r/\335\010H`\267\363\335\317\222\030\216_\361\312\376\211`< G\211\374\306%\256\035^\276\325N\265\307\333\244{\244\332w\200\307\002\346\275\225\273`{\006 ro\3457/\345\215y\245O\236\212Vn\372S\301a\247L\372\347\203\354\0013\256\201O\317@\034\246\001/\307\320\341\r\357\257\240\326.u\263\343\316\253\310\373\030\210\014{[\354\223\377\303\356\271\017\251\276;\2605\256\200S\206\203\321\366\326.\211v\036\203\253\337\007?\007\344o\317\026\301s#\301\034\370\261g\363#\377Vp\177w\372\303L\354\252\316\2311\347\221\373\033\364\311o\202\277vk\037^\206k\317\273\320\365~\203\362\2112\347\254\363-\324\310\033tw\027&\320\216\334yo\324\337\010\006\202_\333\017\332\244\r8q\342\177\271RB\335";
-    PyObject *data = __Pyx_DecompressString(cstring, 3119, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (3116 bytes) */
+static const char cstring[] = "x\332\225V\311{\323\326\026\307\216C\002\244\004\323\244\300\327G\237R\206$-\270M\233\002\005\n\237I\014\230f\3008\tC\341\023\327\322\265-\242)\032\022;\217\327f\351\245\226Zj\251\245\226^f\311RK/\375\047\360\047\274s\256$\307\031\312\243\376\254{\356x\356\031\177\347r\334\224\325\324)\307\021\213\373\261\301\t\232H\005N29\323\326u\315\260\250\310Ul\213kj6\247R\030X\032\047\251\246Ed\231\323T\312iU\316\252\303aQ\243&\247j\026\247\020K\250s\246P\247\n\341Li\233\336\346\220\333]\306R\247\202T\225\200\213\244\262c\3616\274@\221LSRk\\\325\320\024\266fPA3D\306\263\252\331*;\023\357\347\264\312;*X\367@\002\016\330\311\"\207b}\033\2350\277\345\210Q\263\025\252Z\234Y\327lX\255P\216\250\234dQ\203Tdz\215\361\024%\301\232\262\014J\341FR\303\335\323\323\323\240F\237\022\327\270\353h\231\334m\356\356\"U4\243\271&\321-\324\370\256\240\251\226T\2635\333\004\306\"\3602P\234\203\323\222\232,\230\226!\211\240\366\336fN3>\271\276\177\256\267\363\336=n\253.\201l`M\r\254\006\302\030D\255\201\022\214\237\305M}j\203\254\201\201\247\356\317\021\025\225$`\360\232\212\2263(\021\257k\252\334\344\024\246\347&\350\371\220\331\265\250n\022Y\0229\005\242\342\032G\033\340@\214\210Ia\022\025\230\004\246\026\260\237\274\306\325\200a\262\331\254\023\210\047p\027i\200\024K\020&K\232E\301\251\020asM\253\016^\203y\221\312R\005<bQ\270\027\225\005\316\006nR\271\247\205\247\327go\3152\325\r\212\256\306p\254\0102\210\014a\006:UlI\2660\210\300?f\216+V\367\005\250\016\373\372\017@8A\354P\213\305\325$\323\236X\222\246\362p\034bn2\266\271\264I\361\364C\"\2334WV\211\2567!\035\024\335\240`)\020zK\202\240\267M\312\275\025\014\242\274#\312\333$\216\253\266e\0334\307=\225)\201u\205\254Cl\303\014\223\252N6\367\037a\331CE\"\212<HB\311\246\241\345X\332\261^\024\343\025\"\254c\372\231\271m\323\022\005\r\016\010(\262\231#\025A$\026A+\310T\255Yu\220\336\304\270\246*\266U\002\354\221\017/k5I 2\277e`\344\233{\013\350\356\275Qt\337\336\230\371\020\274\302\203\352\212\246\036Z\220\372\347\030\357\003;\177\210fsz\263Q\005\271""\265-Lk\360\265A\014\211\232\267\271\232\000\201z\035\257\220\314HfQ\261M\013\263\024\303@\255\251\032\004G\225\330\262\305\361 \254h\013\224\3479\321f\336Q5\365:\354\332\224\210\014\253\300J\262x0#\007\322\331\224EL\337q\014\372\036F\350\206\266\3112\312V\321\233\014\364T\242\364\220\006\263\227\200w \330\301s\354\214\031\305c\037T%\020\006z\330Lv\224\t\334\251\t\240\017\000\217A\232\034\272\047w\304j\224\027(b\224\333&l\302\273k*\300\244\030!\357m._\236+\026\037,,\317\375\316?\177V\\)<+\317\275\\y\274\274\304/.\317\257.\024\346\363+\205\225\342b\201_X~T\234\313/\360+/\237\026\312\005Y\226tS2\037\027\362\363\205g|y\356qa1_\\Z\341\027\363/\370\265\374\302j\201\r\212K\361@\265h\315 r\302#\276hay\351\321\336\211h\224\034Y\314\303\326\305\2712\377\024\370?^^}\226\364a\307\352J!\031\225\013s\313K\363\213\013}\373\026\366\355[\330\267\217\301Mq9\241\271\236\277\005\206\023<\337\267\002\t\014\001f\035\261&@\332\031\275Q\215Z,\030z\023\2000\362R~\2610\037\331\252\374ri\216/\027_\025\312t\303\246\252@\327z\201]0\014\315@\224\317\355\001\376s\226>Q{X\276\336\374!\351\342\025\321V\364\270[\225m\263\036\367Y\212\364\367\371\nD\311:\317?m6\340\233\0074\344\227h\303zF\253<\037#\026d\001D<\001\004b\035\004\267\275\016h\r\\\024\234\300\322\206\264j\253\002\322Z\"\032\374$\005Q\005{\n\304:\243\232h\313l\r\223\201Q\272\205\004\362\227\207\240\027\326M[\211F\000\204\220UQ?\346\210]\314\244\250g\253\272$\254\003\267\202\232\234\351M%\35680\035\331 \232\334\2640g\360\356\r\233\310\2118\t\002\034\262}o\2026p\000\036\350\251`\366\251|\3103<oQ\323J\014U\0074\004\001$\223\007\300\247\252\310D\200\021`\002\024PI\245\007\201\224\217\237*\274Hq?DP\363\210\251\334]\314z\331\274\227K\326\020vc\264M\010\340Sr\177\017v\017\340o\037\354\356C[(\003\t\260\360\025\273Z\205J\212\340C\314\246*HXOb\351\315^%\251@i\252H*1\005Ib\301\026E\\\245\t\326\250h\032\344\220\032\365\261\341+\333?U\266%=j\370\276\020\025X\266\t2Z\006\"\010\352\277@\361\016A\326L\3120\2145|_\345\344e\272I\345d\"\241\274A\266\3726""\035\261\037*\245\000O?+\256\235\202!\374\374\023\232\306\222\024(\237\226\255\3048\017D\206\351\230\364\013\033\227F\336\262uh\223\272\017\263\0021DQ\263\261\370\260\360\005\207G\217J\314W\374\2404\241\036T\305\227$|\370P\241\010\017\254\341Y\r\241\r\001LP\325 O\301\nV/P\220c2\027\025\0276UM*\344\201\372\311JMTo\252R\203\212\240E\315\254\312\032\261\030bT1\250\253\032\304\n<K\343\027W\215\302\345\272\001\231\235\240\235$\302#\2216\240\264\302\037\2424z. $\230Q\263M\337\231\360\306C\313\366\2121>\010\345\355Y\370\347\230\271\240\323o=y[!\n\001\235\024\242\303\313\020\237\205\n\265\010~X\343\342\300\306\267!\212\210_\022\340&\330X\001\021-\325\226e\374\372\331\"6\304ou\350\302\033\320\004\323k:{\336h\246\006\325\026cW\207?\206.\001]b\256\272\246\033\004\036\r<\363\201i\260\314\2118\305\374\014Z\223LT?\222\202\2652\306Z\234\273\224\256\233T\256\202sE\200\2058|X]F\003\231\354\315\027\265\275\370\215\207}\362\203\363\214\010R\340*\335\2644=z\276F-\217i\271\305\047\274\331\213\006Z\033\326\233JE\223M\314P\374x\346(p\036\033(\304X\007\001\233&V+\253nh[\226\242c\324\260Hc\r\017^S\205:@\047\330\305\3261\023l\230\0215\005KB\002s1^h\006\013\013\326\230\233\300\031\031`\260n\021C\305\017\305\332\222\254\372^\0063\025\373\364\214\272\350\351\250\027!U\324\217\354\275\007rq@F\213L\332\243\327\3426vh\243\261\335\330\3567\3556\204&<xA)\310\317^g\337\016x\016/\357\244:\231\301\316p\326\311v\206\3178)g\334\241\356M\357\222\267\342\217\373R\320ho\356\226\330B7s\272EZ\226s\313\275\357_\366\305`\202\035\374x\362\330\340Hk\006\373\227\275\274\267\346\263\356U\217x\233~i\007\016]p/x\023\235\314P8t\301=\347\245:\303\243\300\343W7\357\276\361\257\006\251noX\3520\376\2663\347l\270\300\342\370N\265\225o\225z\235>^\247Z?\267\252N\321-\271\344\237\035\222\242]\237\177d\266\325tSn\366\237\034\271\357N\2703\335\276\003\307\335\212w\304!0\311\316&\222\321\326\2063\350\034\311\355\363n\375x\374\330\340\360a\363\206\337\335m\347\333\345\335>\033\277\366\263\376%\277\324\375\377\214\377\355n\204""\334\217\301\251\366\235\335\365\260\364\254\223\371\322\271\341\236\367\262\314\225;\357\235\233\356Dgx\312O\371\027\202\334n\n\365\236\371\233c\267\334[\336\214\227\357;\366\235?\341\337\t\324\335||\354\343\360\261\301\343\030\203\231\301\236\346c\016\254~\321z\355f\335\251\330\022\235\341\023\375\377\356\310W\016\351\214@\320uF \334\320\010C\211\374\021\307\263\347\034\003}7\330\373w\223\016n\030\336\331v\262\316\264;\323\031>\335z\207n\356\302\215k\316\314\201\213\366\375\017\\\nlN\264N:\023\310\242\352\344\321\213\047[W\235\024\023\341\344\327\250m\326\031sX\002\r\261X\220\375\211\310\363\317\235\202;\006Q?|\026\217\237s6\272\320X\220y\223~\026wl\200+\303\321i\177\314/\371\265\340\217\335\241]\330\261o\346\300-\341\370UO\364s\355L{\371\303l\270,\204B-\254\311\241\254\207\272\035\332\315\217\307\216m\247\ni \205t\021I1]FRN?G\362<\375\026\311\333\264\210DL[H\254t\003I#\375p\000\310\303\201\047H\236\014\374>\360\331\372\204_\177\357\337\014\256\004f\373r[\375\360(,\277\010_\374\021\376\301\207\274\021\032\315\260\371\0470\374+\365\000oy\220~\210\344a\372\t\222\047\351\022\222Rz\r\311Z\372%\222\227\3517H\336\244\t\022\222\256#\251\247\025$JZG\242\047\222\377\211\344\317t\001E.$\222/\"Y\034(!)\r\274B\362j\200 !\003U$\325\001\t\2114\240 Q\006l$\366\300{$\357\007\362\031 \371\314<\222\371\314c$\2173\253HV3\257\221\274\316\020$$#\"\0213u$\365\214\215\304\316\274G\362>\363\337\314\236\177\047=\313\237\361\037\005w\332\265\335Rw\377\014\331\311w\206\021\2036:#g\234\021\310\337\027\000\312\027\202\313\341\215G\273\326\207\033ai5\\]c\006wf\035\023\022e\n\200Y\n\254\360\316\302\207\371\360\351J\270\262\332\031\036\tG\376\345\306\214L\347\n\354\273\344\256xYd\t\250\263sh\345\242_\tR\361*\234n\315\2656\243m#\255\207\316U7\205]\226/\235\021D\021\220\355tx\372\212W\362\230\270\243\300\t\245\331\210\0066\344\304\212\233\305\301E\367\245G\"a\177q3n\276\307\033\022\n\272\213\220\351\227]\352\315z\246?\035\314\006V{fo\207\210!\036\017\260\263\354\316\354\344\273\237\024|\337u\203n""\351o\256\373\305\037\362\233\2202\363\000b\375\327\271Yo&H\205\307\244Pz\367\361\374\261\301\213.C0D\214)\024\346\\x\356{p\023\263\336\014\242\202\006\256\311B.\214\000\234w\316\234w\207\334\ro\310\333\350f\316\206g\231uX\221=\325\272\013\322\302\256/\235\333P\276D\200\266/.\270_\002\363#fF[\333 \345\244w\316?\005\006\001\256\343\016\357\315y\315`0(u\317|\345\274\003\270\037\003<r\376\343Mx3\235\257.\302y\032^\272\021\220\300n\347\273\237\3051\034\277\342\225\375\023\301x@\216b\371\215K\\;\274|\253\235j\217\267I\367H\261\357\300\036\0136\357\315\334\005\3353\000\221{3\277y)o\314+}\362T4s\323\237\n\016\033e\322?\037d\017\250q\rlz\006\3740\rx9\206\006ox\177\005\265v\251\233\035w^E\326GGd\330\333b\037\377\037v\317}H\365\335\201\245q\005\2142\034\214\266\267vI\264\362\030L\375>\3709 \177{\266\010\226\033\t\346\300\216=\235\037\371\267\202\373\273\323\037fbSu\316\2149\217\334\337\240N~\023\374\265[\373\3602\\{\336\205\252\367\033\244O\0249g\235o!G\336\240\271\2730\200r\344\316{\243\376F0\020\374\332~\320&m\300\211\023\377\003\2217@\240";
+    PyObject *data = __Pyx_DecompressString(cstring, 3116, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (4167 bytes) */
-static const char cstring[] = "\377  (type \377 at 0x c\377odec is \377supporte\377d but yo\357u ne\n\000to \377install \377one of t\375h:\000does n\377ot match\377 schema \277size: J\001<~N\002pecifiP\000\343in2\002 \004]\001mis\377sing fro\375mN\002record>O\002foundt\000O\005\377 object>z\177\000 L\000ld  \224\000\375\",\003s\" arg\377ument sh\373ou\033\000be an\377 iterabl\373e,\243\002dict(otreeo\000ag*\001\277))) do\272\010,\373 -\226!.: <M\377emoryVie\375w\356\001<conti\337guousV\000d \333di\252\000t>\007\rin\276\021\005strid\307 a\275n%\005 or \004\031>\371<(\tA\006>> wh\311i\336 \236@o\224@\374 rasng\302\000K\002t (\005\031\373lo\336 (?Can\352\246Aa\356 g\205@o r\377ead-only\353 m\343\002v\345\000Fie\376\325 Invalid{ m\223`, ex\276@n\216a\047c\047\275\001\047f\236`\236}\000\047, g\370@%\005s\263ha\315`\340@ax\305`N\236\244`Note\245`\337`C\357ytho\211@s doelib\217@teu\000\362\235!c\235@!\001n PE\337P-484\327\"re\034\347A\213\204\001bcl\260\000\344`\361`\337built\301ayp\277es. If\224\204\np\356\330\000 su(\006the_n set\246\204\002\047\371\002\377ation_ty\265p\361`\047\272Div\242\000o\377 False.S\377nappy co\277mpress+\000 \377will use\377 `cramja\367m` \301\204\004futu\377re. Plea~\035\000make s\017\000\316\262\205\002hav%\013\271\205\002ed\337add_n\226 av\307ro.\362\205\002\005\002\265\205\003ba\373ck\373\205\001s.zst\177dcollec\257\001\377s.abcdat\375a\366\205\001length\332\374`s\324\204\001en\332\204\001fa\373stM\002_logi\277cal_wr\366\204\001s\300\017\007\353A\035\007\245\206\003-\007\354Bat\273e_\370\000mon\010\016i\350\010\tW\002\033\014/l\003.py\233xf\265\000ow\323\206\001\351@r\377aries: g\337cint-\301\000ei\375s\256\003dmust \375b\261 tringn\375o\232`fault \377__reduce\337__ du\231Bno\377n-trivia\271l\033\000H\000it_\304  \307val\036\000\335\205\0014\010fo\275r\232\207\007prov\201\206\002u\371n\312A\360\210\002name \374\343\207\004\321\206\001ains m\027ore\322\207\003s\212\204\003\336\210\001\312\210\005\344\274\210\004\305\000u\353\"\366\207\001all\373oc\260  arra\013y \233A.\013""\020\222\205\003\200\207\001\212\207\003\371s\"\000\342\210\001gnize\375d\364\211\003: ASCI\377IBLOCK_W\377RITERSCY\377THON_MOD\377ULEDATET\377IME_LOGI\377CAL_TYPE\377SEllipsi\377sHEADER_\377SCHEMAIN\377T_MAX_VA\267LUE\010\002IN\006\004n?tegral<\005b\004\217LONG(\007\010\003+\005M}Al\000MCS_P]\000\357HOUR\004\005MIN\367UTE\022\005SECO\017NDML\035\010\005\004!\004\023\004\354!\004\322\211\002IO\331\211\003IO.\332\347Fc\243\207\002__\017\010se\347tst\224\204\002\014\rcle;ar;\006get\210bL\006\377tellNAME\375D\246#SYNC_S\377IZESeque\317nceV\337\210\001\214\207\002ErWror\342\212\001.\347\212\007W\272\205\002\340\000\003\216\017\017\006\215\016+\004dum}p6\004flushB\004\354\220\206\002\000\t_b\301`k__\367Pyx\001\000Dict\377_NextRef\373__\253\210\004e____\364\200\211\002\000\006_\352\000item\360\026\001\316\214\001\036\001\372\206\005_par\377sed__funec7\001g\271%E\000im\331\216\001\336M\001main\003\002od\303ul^\002\221\205\001g\001\231\205\001d_~\305\216\003s__new}\001\375p\236\000checks\371ut\000\n\001resul\007t__\026\001\234C\006\002\322\217\001\017\003\277unpickZ\000E\201n,\005\n\006\363E\033\014\360#N\003vyt\263\216\001\371\001qual\226\005\330\221\207\005\242n\253\207\006ex\255!se\313t_\312\005s\367\010\276n__\317test\341 \304\"he\377ader_is_?append~\002\013\000\377coroutinue\320\211\r_\273\220\004_de,\001\332\326`y\000\020.<\247\207\001ls#>.\047\005\371\215\001\336$_\363\211\006\366\211\014\270\021\005\260\214\001\347\211\tabc\364\207\005_\277buffer\375\207\002a\237synci\321\213\001\245\004s\376\306\213\006basebin\237ascii\355b\361cb\375y\371\000boolea\371n\006\003\r\001_bz2b\227zip\000\0022\303\213\003\242\204\003c\346\356\205\002cl\204!\274`tra\373ce\257\214\001close\364\276\223\002\303\223\002_\264\215\010_lev\363el\310\215\005\320\215\005_raw\374\331\215\010\035\020nstcou\373nt\355\215\004crc32\376\271\213\001timedat\317umde\247\213\002\004\000la\263te\000\004\241\tdi\233\215\002_\037tuple\357\215\001\370\216\002\023\000\377carddoub\007led\250\204\002\352@\324\223""\003\261\206\001\265\206\001\267sen\214\225\001en\313\223\001u\245m\251\220\002e\240\207\001\000\002_\304\213\002e\377xc_infoe\005x\202!t\356\215\006\321\225\001\014\005\306\224\003\353\217\001\203ef\231\216\005\237\216\007\234\216\002\303\224\002\310\224\002s\377fixedfla\177gsfloat\262\207\002\375f\246\214\001foform\374\017\000\361\221\003genexp\357rget\353\210\005idi\377ndexinti\237nters\256\217\003\235\207\001s\376\000\002izejson\270\205B\211\216\006\222\223\001lz4\000\000.\370\377\207\002\t\000\337Ilzmam\377agicmapm{em\230\223\001meta\000\001\340\204\220\001\261\226\004\235\223\001\311\215\001\247\207\nndi}m\240\000tnull\000\001x\266i\206\207\001\252\226\004numb\252\000\337objop\337\220\002os\357othe\344\205\001put\361p\206\221\001\306\210\001\203\210\004popr_aise_\204Bs\270\224\001\370\220@\250\227\002\372\226\004regisx\373\001\200\230\002\205\230\003less\202\221\005\377eekselfs?endset\270d\260\224\002\002\254\230\001s\364\222\002\000\003\267\204\006\010\004\351\220\003\245\212\002\317star\212\214\003h\000ps\247top\276\224\003\304\224\003_\217\217\001w\371_T\005\322\220\002struc\377tsymbolst\236\206\001\242\206\001_\244Bval\010\002\257mark\264@y\273\000l\377lthrowtm\361p\232\232\001\256\220\002\263\220\002_bra\337nchun\224!up\376\303\221\001urandom1u\221 \234\215\005\276\222\004or\222\221\002\227\221\002\343sv\216`\361\224\001\251\204\001war\375n\000\001ingswi\007th_\271\206\006\251\223\002\335\010\334\222\003\356\223\001\000\346\222\003\222\211\003\362\222\003\235\232\003\311\210\007\212\204\004\217\223\003\341\221\002\362\006\023r\215\224\003\324\213\004xxzx\375z\321\207\tzlibzs\177tandard\000\006\376\025\nstdO\200\001\330\377\004\005\330\010\021\220\021\330\377\010\020\220\001\220\025\220e\377\2307\240#\240T\250\025\377\250i\260x\270v\300Q\376\024\002\340\004\016\210a\210t\377\2208\230?\250$\250d\373\260!4\002\360\n\000\005\014\373\2101A\001$\240A\240V\375\250\006\002&\240a\240v\250\377Q\200\001\340\004\031\230\031\377\240!\330\004\007\320\007\031\177\230""\027\240\001\330\010\017A\000\3779\230A\230]\250&\260\333\001\340\006\006Q\330[\002u\220\357C\220q\230\220\000\006\200f\307\210A\210\023\000\002\004A\010\013\210\3773\210f\220I\230Q\230\305a\007+iU\003\304\001B#4\210\337y\230\001\230\021o)?\230\357!\2301\340\301\010\006\230b\331\240\275\020\220 \200v\334\001\017\210\317q\220\005\220\324\022\203\200#\360\006\367\000\005\010\315/\320*<\270\357A\270S\300\331(\\\250\021\337\250#\250Q\340\310?\037\230\377q\320 0\260\013\270;\377\300k\320QR\330\004\023\277\2206\230\030\240\021\306B\200\377|\2207\230!\330\010(\177\250\001\250\031\260.\300\276`\355\013\377A\340\004$\0208\2308\317\2401\240A\353\0010\004*\250?!\250;\260n\300\021\0002\002\337\360\010\000\005\006\200\204\001\004\005\366\246f\024\220/\000\r\210\\\230\347\021\230(\273a\370`\330\010\t\370\000\000\000\003\t\000\340\014\026\220a\233\330\014\362`\330\014\354`\201!\007\366\255c\200\001L\003\022\027\220r\212\270A\005V\003\330[\001\005\004o\001\010\377\200z\220\021\220)\2301\337\330\010\016\210j\343A\340\004\037\r\210V\2201Z\014k\nf\014\336\267\000\t\210\n\220\211 \016\210\367f\220A\302A\n\210&\220\355\001~\002\n\033\241!\021\220\024\375\220\274\205\002\007\220q\230\006\230\367l\250!\364CW\220E\230\277\024\230Q\330\010\022;\001\027\377\220q\340\010\027\220t\230\3577\240\047\250\355`\007\200q\377\330\010\017\320\017)\250\024\377\250Q\250g\260[\300\007\361\300\037\000\005\nW\014\320\025&\240\377d\250.\270\004\270O\310\3774\320Oc\320cg\320\377gl\320lp\320pu\377\320uy\360\000\000z\001\273E\002\004\000E\002I\003\001I\273\002S\n\001S\002W\021\001W\273\002`\030\001`\002d\037\001d\273\002t&\001t\002x-\001xw\002F\003<\000F\003J\003\001\317J\003K\003\246\207\001\253\200\"\320\033\377+\2507\260%\260s\270\377$\270n\310G\320SX\377\320X[\320[_\320_\177r\320ry\320y~\224\000w\177\001B\223\001B\002F\232\001wF\002J\241\001J\002Q\250\001wQ\002V\257\001V\002Y\266\001wY\002]\275\001]\002a\304\001wa\002h\313\001h\002m\322\001Wm\002p\331\001p\262\005~\347\001W~\002E\266\001E\262\005M\304\001w""M\003Q\313\001Q\003Z\322\001wZ\003a\331\001a\003f\340\001wf\003i\347\001i\003m\356\001wm\003u\365\001u\003|\374\001\357|\003A\004\303 A\004D\356\003\001D\004H\n\001H\004U\356\021\001U\004\\\030\001\\\004a\356\037\001a\004d&\001d\004h\356-\001h\004u4\001u\004|\236;\001|\004}\004\370\206\001\332C\047\377\240t\2501\250G\260;\237\270g\300Q\340\356A\010\007a\377\200A\330\010\013\2104\210\377q\330\014\020\220\014\230A\377\230X\240T\250\031\260$\377\3206G\300t\3106\320\337QU\320UV\274b\2204\377\220s\230(\240(\250$\377\250i\260t\320;L\310\377D\320PT\320TU\330\277\010\014\320\014\034\230B\004s\373\220%%\000#\230T\240\021\336O\001\005\220Q\200\t\016\035\250\347b\260\001\027\004;\000\210C\210\375v!\003\014\210F\220&\230\231\001\221\001\253\205\002\330\014\214\213\001\231\000\016\277\320\016%\240Q\240\252\002\017\257\210s\220!\213\000q\270\001\017\377\210u\220A\220T\230\021\276\305\001\035\230Y\240a\247\0035\253\230\004\216\001\014V\003\220\023\000\014\377\210M\230\021\230$\230e\377\2404\240s\250)\2604o\260t\2701u\006\220d\352\207\001\374(\004\220\001O\2301\200A\340\220\227\"\311\007\253\013b\n\005\344\205\001Z\0225\377\250\007\250y\270\004\270D\373\300\001b\n\230\021\2401\260\377\001\320\000i\320ij\360\237\030\000\005\035\230\275\210\002\256\207\001(\236\367\210\001\027\320\027+\266@\234B1\377\330\014\026\220o\240T\250\277\021\250!\330\014\017\254@\020\377\030\230\007\230q\240\007\240?q\340\004\022\320\022\231\"\340\215\002\347\013\210<\246@#\000\023\220:\377\230Q\230d\240!\330\r\327\031\230\023\235@\014\000\017\017\210\377z\230\021\230\047\240\027\250\375\013\216 q\330\020\025\220_\377\240C\240y\260\005\260Q\377\340\020\026\220j\240\001\330\377\024\026\220a\220{\240!\377\2401\330\026\035\230Q\230\377e\320#6\260a\260u\367\270A\340-\"\320\025%\240\177S\250\t\260\025\260a?\021\377\036\230a\230u\320$8\277\270\001\270\025\270a?\021\023K\220;!\000t}\000\277\007<\371\000\367\004\240A\320\010=\240\001\240\307\024\240Q\342\010$\017B\0037\250\373(\260\203/\047\250\030\260\021\324\242&""\223#,\314`\020\205@)\250\367\021\330\024\355!x\240\177\260\377g\270Q\340\021\025\220Z\362\370#\330\206@\350`\230Q\330\014|\240\005\\\001/\300\027\310\001\356(\372\212\220\001T\344 \010\260\017\270w\353\300a\215CH\350 |\2603\353\260a#\026I\267 \014\260C\363\260qZ\001\356\003G\2508\260\337?\300)\3101\367$\330\020\377\024\220G\230=\250\001\250\377\036\260\177\300g\310Y\320\377VW\340\004\013\210=\230\371\001\327\206\001\267`\022\220\"\220A\273\220]\276A\340\014\022\213\214\001\230\377D\240\017\250q\260\003\260\3779\270B\270a\270q\330\003\010\t";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 4167, 6236);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (4166 bytes) */
+static const char cstring[] = "\377  (type \377 at 0x c\377odec is \377supporte\377d but yo\357u ne\n\000to \377install \377one of t\375h:\000does n\377ot match\377 schema \277size: J\001<~N\002pecifiP\000\343in2\002 \004]\001mis\377sing fro\375mN\002record>O\002foundt\000O\005\377 object>z\177\000 L\000ld  \224\000\375\",\003s\" arg\377ument sh\373ou\033\000be an\377 iterabl\373e,\243\002dict(otreeo\000ag*\001\277))) do\272\010,\373 -\226!.: <M\377emoryVie\375w\356\001<conti\337guousV\000d \333di\252\000t>\007\rin\276\021\005strid\307 a\275n%\005 or \004\031>\371<(\tA\006>> wh\311i\336 \236@o\224@\374 rasng\302\000K\002t (\005\031\373lo\336 (?Can\352\246Aa\356 g\205@o r\377ead-only\353 m\343\002v\345\000Fie\376\325 Invalid{ m\223`, ex\276@n\216a\047c\047\275\001\047f\236`\236}\000\047, g\370@%\005s\263ha\315`\340@ax\305`N\236\244`Note\245`\337`C\357ytho\211@s doelib\217@teu\000\362\235!c\235@!\001n PE\337P-484\327\"re\034\347A\213\204\001bcl\260\000\344`\361`\337built\301ayp\277es. If\224\204\np\356\330\000 su(\006the_n set\246\204\002\047\371\002\377ation_ty\265p\361`\047\272Div\242\000o\377 False.S\377nappy co\277mpress+\000 \377will use\377 `cramja\367m` \301\204\004futu\377re. Plea~\035\000make s\017\000\316\262\205\002hav%\013\271\205\002ed\337add_n\226 av\307ro.\362\205\002\005\002\265\205\003ba\373ck\373\205\001s.zst\177dcollec\257\001\377s.abcdat\375a\366\205\001length\332\374`s\324\204\001en\332\204\001fa\373stM\002_logi\277cal_wr\366\204\001s\300\017\007\353A\035\007\245\206\003-\007\354Bat\273e_\370\000mon\010\016i\350\010\tW\002\033\014/l\003.py\233xf\265\000ow\323\206\001\351@r\377aries: g\337cint-\301\000ei\375s\256\003dmust \375b\261 tringn\375o\232`fault \377__reduce\337__ du\231Bno\377n-trivia\271l\033\000H\000it_\304  \307val\036\000\335\205\0014\010fo\275r\232\207\007prov\201\206\002u\371n\312A\360\210\002name \374\343\207\004\321\206\001ains m\027ore\322\207\003s\212\204\003\336\210\001\312\210\005\344\274\210\004\305\000u\353\"\366\207\001all\373oc\260  arra\013y \233A.\013""\020\222\205\003\200\207\001\212\207\003\371s\"\000\342\210\001gnize\375d\364\211\003: ASCI\377IBLOCK_W\377RITERSCY\377THON_MOD\377ULEDATET\377IME_LOGI\377CAL_TYPE\377SEllipsi\377sHEADER_\377SCHEMAIN\377T_MAX_VA\267LUE\010\002IN\006\004n?tegral<\005b\004\217LONG(\007\010\003+\005M}Al\000MCS_P]\000\357HOUR\004\005MIN\367UTE\022\005SECO\017NDML\035\010\005\004!\004\023\004\354!\004\322\211\002IO\331\211\003IO.\332\347Fc\243\207\002__\017\010se\347tst\224\204\002\014\rcle;ar;\006get\210bL\006\377tellNAME\375D\246#SYNC_S\377IZESeque\317nceV\337\210\001\214\207\002ErWror\342\212\001.\347\212\007W\272\205\002\340\000\003\216\017\017\006\215\016+\004dum}p6\004flushB\004\354\220\206\002\000\t_b\301`k__\367Pyx\001\000Dict\377_NextRef\373__\253\210\004e____\017caus\003\003\212\211\001\r\002\004\002\036\363\000item\037\001\327\214\001\047\001/func/\001g\261%=\000\363im\321\216\001E\001main\036\003\002odulV\002\211\205\001_\001\327newf\001p\207\000ch\237ecksuT\000\n\001r\177esult__\026\001\360\205C\006\002\273\217\001\017\003unpi\033ckK\000En,\005\n\006\334E\230\033\014\331#N\003vt\234\216\001\342\001q\207ual\207\005\372\206\005\213n\224\207\006e\275x\226!set_\273\005s\374\350\010\247n__test\374\312 \244\"header\377_is_appe\363nd~\002\013\000coro_utine\271\211\r_\244\220\004\247_de,\001\277`y\000\020.=<\220\207\001ls>.\047\005\342\215\001\371_\223\221\003\000\004_for_Xy\004\356\211\006\361\211\014_v\225\204\006_\342\211\t\367abc\357\207\005_buf\367fer\370\207\002asyn\323ci\314\213\001\267\004s\301\213\006ba\377sebinasc\263ii\350b\354cby\213 b?oolean\006\003\r\001\377_bz2bzip\322\000\0022s\004\236\204\002c\351\205\002cl|\226!\277`trace\252\214\001\237close\271\223\002\276\223\002_~\257\215\010_level\303\215\005\236\313\215\005_raw\324\215\010\035\020n\177stcount\350\215\004\337crc32\264\213\001ti\377medatumdye\242\213\002\004\000late\000\004\366\241\tdi\226\215\002_tup\343le\352\215\001\363\216\002\023\000car\377ddoubled\340\272\204\002\374@\317\223\003\254\206\001\260\206\001se""n\266\207\225\001en\306\223\001um\244\220\002e\364\233\207\001\000\002_\277\213\002exc_\277infoex\202!t`\351\215\006\314\225\001\014\005\301\224\003\346\217\001ef\224\216\005\360\232\216\007\227\216\002\276\224\002\303\224\002sfix\377edflagsf\257loat\255\207\002f\241\214\001f\237oform\017\000\354\221\003g\377enexprge\375t\346\210\005idinde\377xintinte\323rs\251\217\003\217\207\001s\000\002iz\037ejson\205B\204\216\006\215\223\001\027lz4\000\000.\372\207\002\t\000\337I\377lzmamagi\177cmapmem\223\223\001\017meta\000\001\377\217\001\254\226\004\230\223\001\364\304\215\001\310\215\001d\332\204\004sndi}m\240\000tnull\000\001x\266i\230\207\001\245\226\004numb\252\000\337objop\332\220\002os\357othe\366\205\001put\345p\201\221\001a\311\000\260\205\004pop\277raise_\204Bs\360\263\224\001\220@\243\227\002\365\226\004regi\361s\373\001\373\227\002\200\230\003less\376\375\220\005eekself\177sendset\270d\004\253\224\002\247\230\001s\357\222\002\000\003\267\204\006\010\004\344\220\003\236\240\212\002star\205\214\003h\000pOstop\271\224\003\277\224\003_\212\217\001\363w_T\005\315\220\002stru\377ctsymbol\351s\236\206\001\242\206\001_\244Bval^\010\002mark\264@y\273\000\377llthrowt\343mp\225\232\001\251\220\002\256\220\002_br\277anchun\224!u\375p\276\221\001urando1m\217\213\001\227\215\005\271\222\004or\215\221\002\222\221\002\343sv\216`\354\224\001\251\204\001war\375n\000\001ingswi\007th_\271\206\006\244\223\002\335\010\327\222\003\351\223\001\000\341\222\003\244\211\003\355\222\003\230\232\003\333\210\007\212\204\004\212\223\003\334\221\002\362\006\023r\210\224\003\201\211\004xxzx\375z\321\207\tzlibzs\177tandard\000\006\376\025\nstdO\200\001\330\377\004\005\330\010\021\220\021\330\377\010\020\220\001\220\025\220e\377\2307\240#\240T\250\025\377\250i\260x\270v\300Q\376\024\002\340\004\016\210a\210t\377\2208\230?\250$\250d\373\260!4\002\360\n\000\005\014\373\2101A\001$\240A\240V\375\250\006\002&\240a\240v\250\377Q\200\001\340\004\031\230\031\377\240!\330\004\007\320\007\031\177\230\027""\240\001\330\010\017A\000\3779\230A\230]\250&\260\333\001\340\006\006Q\330[\002u\220\357C\220q\230\220\000\006\200f\307\210A\210\023\000\002\004A\010\013\210\3773\210f\220I\230Q\230\305a\007+iU\003\304\001B#4\210\337y\230\001\230\021o)?\230\357!\2301\340\301\010\006\230b\331\240\275\020\220 \200v\334\001\017\210\317q\220\005\220\324\022\203\200#\360\006\367\000\005\010\315/\320*<\270\357A\270S\300\331(\\\250\021\337\250#\250Q\340\310?\037\230\377q\320 0\260\013\270;\377\300k\320QR\330\004\023\277\2206\230\030\240\021\306B\200\377|\2207\230!\330\010(\177\250\001\250\031\260.\300\276`\355\013\377A\340\004$\0208\2308\317\2401\240A\353\0010\004*\250?!\250;\260n\300\021\0002\002\337\360\010\000\005\006\200\204\001\004\005\366\246f\024\220/\000\r\210\\\230\347\021\230(\273a\370`\330\010\t\370\000\000\000\003\t\000\340\014\026\220a\233\330\014\362`\330\014\354`\201!\007\366\255c\200\001L\003\022\027\220r\212\270A\005V\003\330[\001\005\004o\001\010\377\200z\220\021\220)\2301\337\330\010\016\210j\343A\340\004\037\r\210V\2201Z\014k\nf\014\336\267\000\t\210\n\220\211 \016\210\367f\220A\302A\n\210&\220\355\001~\002\n\033\241!\021\220\024\375\220\274\205\002\007\220q\230\006\230\367l\250!\364CW\220E\230\277\024\230Q\330\010\022;\001\027\377\220q\340\010\027\220t\230\3577\240\047\250\355`\007\200q\377\330\010\017\320\017)\250\024\377\250Q\250g\260[\300\007\361\300\037\000\005\nW\014\320\025&\240\377d\250.\270\004\270O\310\3774\320Oc\320cg\320\377gl\320lp\320pu\377\320uy\360\000\000z\001\273E\002\004\000E\002I\003\001I\273\002S\n\001S\002W\021\001W\273\002`\030\001`\002d\037\001d\273\002t&\001t\002x-\001xw\002F\003<\000F\003J\003\001\317J\003K\003\246\207\001\253\200\"\320\033\377+\2507\260%\260s\270\377$\270n\310G\320SX\377\320X[\320[_\320_\177r\320ry\320y~\224\000w\177\001B\223\001B\002F\232\001wF\002J\241\001J\002Q\250\001wQ\002V\257\001V\002Y\266\001wY\002]\275\001]\002a\304\001wa\002h\313\001h\002m\322\001Wm\002p\331\001p\262\005~\347\001W~\002E\266\001E\262\005M\304\001wM""\003Q\313\001Q\003Z\322\001wZ\003a\331\001a\003f\340\001wf\003i\347\001i\003m\356\001wm\003u\365\001u\003|\374\001\357|\003A\004\303 A\004D\356\003\001D\004H\n\001H\004U\356\021\001U\004\\\030\001\\\004a\356\037\001a\004d&\001d\004h\356-\001h\004u4\001u\004|\236;\001|\004}\004\370\206\001\332C\047\377\240t\2501\250G\260;\237\270g\300Q\340\356A\010\007a\377\200A\330\010\013\2104\210\377q\330\014\020\220\014\230A\377\230X\240T\250\031\260$\377\3206G\300t\3106\320\337QU\320UV\274b\2204\377\220s\230(\240(\250$\377\250i\260t\320;L\310\377D\320PT\320TU\330\277\010\014\320\014\034\230B\004s\373\220%%\000#\230T\240\021\336O\001\005\220Q\200\t\016\035\250\347b\260\001\027\004;\000\210C\210\375v!\003\014\210F\220&\230\231\001\221\001\253\205\002\330\014\214\213\001\231\000\016\277\320\016%\240Q\240\252\002\017\257\210s\220!\213\000q\270\001\017\377\210u\220A\220T\230\021\276\305\001\035\230Y\240a\247\0035\253\230\004\216\001\014V\003\220\023\000\014\377\210M\230\021\230$\230e\377\2404\240s\250)\2604o\260t\2701u\006\220d\352\207\001\374(\004\220\001O\2301\200A\340\220\227\"\311\007\253\013b\n\005\344\205\001Z\0225\377\250\007\250y\270\004\270D\373\300\001b\n\230\021\2401\260\377\001\320\000i\320ij\360\237\030\000\005\035\230\275\210\002\256\207\001(\236\367\210\001\027\320\027+\266@\234B1\377\330\014\026\220o\240T\250\277\021\250!\330\014\017\254@\020\377\030\230\007\230q\240\007\240?q\340\004\022\320\022\231\"\340\215\002\347\013\210<\246@#\000\023\220:\377\230Q\230d\240!\330\r\327\031\230\023\235@\014\000\017\017\210\377z\230\021\230\047\240\027\250\375\013\216 q\330\020\025\220_\377\240C\240y\260\005\260Q\377\340\020\026\220j\240\001\330\377\024\026\220a\220{\240!\377\2401\330\026\035\230Q\230\377e\320#6\260a\260u\367\270A\340-\"\320\025%\240\177S\250\t\260\025\260a?\021\377\036\230a\230u\320$8\277\270\001\270\025\270a?\021\023K\220;!\000t}\000\277\007<\371\000\367\004\240A\320\010=\240\001\240\307\024\240Q\342\010$\017B\0037\250\373(\260\203/\047\250\030\260\021\324\242&""\223#,\314`\020\205@)\250\367\021\330\024\355!x\240\177\260\377g\270Q\340\021\025\220Z\362\370#\330\206@\350`\230Q\330\014|\240\005\\\001/\300\027\310\001\356(\372\212\220\001T\344 \010\260\017\270w\353\300a\215CH\350 |\2603\353\260a#\026I\267 \014\260C\363\260qZ\001\356\003G\2508\260\337?\300)\3101\367$\330\020\377\024\220G\230=\250\001\250\377\036\260\177\300g\310Y\320\377VW\340\004\013\210=\230\371\001\327\206\001\267`\022\220\"\220A\273\220]\276A\340\014\022\213\214\001\230\377D\240\017\250q\260\003\260\3779\270B\270a\270q\330\003\010\t";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 4166, 6231);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (6236 bytes) */
-static const char bytes[] = "  (type  at 0x codec is supported but you need to install one of the  does not match schema size:  is < is specified in the schema but missing from the record not found in schema  object> on field  to \"records\" argument should be an iterable, not dict(tree fragment))) do not match , -type.: <MemoryView of <contiguous and direct><contiguous and indirect><strided and direct or indirect><strided and direct><strided and indirect>>> which is out of range for int (> which is out of range for long (?Cannot assign to read-only memoryviewField Invalid mode, expected \047c\047 or \047fortran\047, got Invalid shape in axis NoneNote that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.Snappy compression will use `cramjam` in the future. Please make sure you have `cramjam` installedadd_noteavro.codecavro.schemabackports.zstdcollections.abcdata of length disableenablefastavro._logical_writersfastavro._readfastavro._schemafastavro._validate_commonfastavro._validationfastavro._write_commonfastavro/_write.pyxfollowing libraries: gcint-dateisenabledmust be stringno default __reduce__ due to non-trivial __cinit__no value and no default for on field provided union type name record contains more fields than the schema specifies: unable to allocate array data.unable to allocate shape and strides.unrecognized codec: ASCIIBLOCK_WRITERSCYTHON_MODULEDATETIME_LOGICAL_TYPESEllipsisHEADER_SCHEMAINT_MAX_VALUEINT_MIN_VALUEIntegralLOGICAL_WRITERSLONG_MAX_VALUELONG_MIN_VALUEMAGICMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDMemoryIOMemoryIO.__reduce_cython__MemoryIO.__setstate_cython__MemoryIO.clearMemoryIO.getvalueMemoryIO.tellNAMED_TYPESSYNC_SIZESequenceValidationErrorView.MemoryViewWriterWriter.__reduce_cython__Writer.__setstate_cython__Writer.dumpWriter.flushWriter.writeWriter.write_block__Pyx_PyDict_NextRef__annotate____class____clas""s_getitem____dict____fastavro_parsed__func____getstate____import____main____module____name____named_schemas__new____pyx_checksum__pyx_result__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_unpickle_MemoryIO__pyx_unpickle_Writer__pyx_vtable____qualname____reduce____reduce_cython____reduce_ex____set_name____setstate____setstate_cython____test___dict_header_is_appendable_is_coroutine_logical_writers_missing_dependency_missing_dependency.<locals>.missing_read_schema_validate_validate_common_validation_write_commonabcallocate_bufferarrayasyncio.coroutinesbackportsbasebinasciiblockblock_bytesbooleanbytesbytes_bz2bzip2bzip2_write_blockcclearcline_in_tracebackclosecodeccodec_compression_levelcompresscompress_rawcompressioncompression_levelconstcountcramjamcrc32datetimedatumdefaultdeflatedeflate_write_blockdisable_tuple_notationdiscarddoubledtype_is_objectdumpdumpsencodeenumenumerateerrorerror_unionexc_infoextract_logical_typeextract_record_typeffastavrofastavro._writefieldfieldsfixedflagsfloatflushfnamefoformatfortrangenexprgetgetvalueidindexintintersectionitemsitemsizejsonlevellibrarieslonglz4lz4.blocklz4_write_blocklzmamagicmapmemviewmetametadatamissingmodenamenamed_schemasndimnextnullnull_write_blocknum_recordsnumbersobjoptionsosotheroutputpackparse_schemapopraise_errorsreaderrecordrecordsregisterschemaschemaless_writerseekselfsendsetdefaultshapesizesnappysnappy_compresssnappy_write_blockstartstatestepstopstrictstrict_allow_defaultstringstructsymbolssyncsync_intervalsync_markersystellthrowtmptypeunionunion_branchunpackupdateurandomuse_setstatevalidatorvaluevaluesversion_infowarnwarningswith_tracebackwritewrite_blockwrite_datawrite_headerwrite_record.<locals>.genexprwrite_union.<locals>.genexprwriterwriter_schemaxxzxz_write_blockzlibzstandardzstandard_write_blockzstdO\200\001\330\004\005\330\010\021\220\021\330\010\020\220\001\220\025\220e\2307\240#\240T\250\025\250i\260x\270v\300Q\330\010\020\220\001\340\004\016\210a\210t\2208\230?\250$\250d\260!\200\001\330\004\005\360""\n\000\005\014\2101\200\001\330\004$\240A\240V\2501\200\001\330\004&\240a\240v\250Q\200\001\340\004\031\230\031\240!\330\004\007\320\007\031\230\027\240\001\330\010\017\210t\2209\230A\230]\250&\260\001\340\010\017\210t\2209\230A\230Q\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2103\210f\220I\230Q\230a\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2103\210i\220q\230\001\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2104\210y\230\001\230\021\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\210?\230!\2301\340\004\016\210a\210u\220C\220q\230\006\230b\240\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\330\004\007\200v\210Q\330\004\017\210q\220\005\220Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\360\006\000\005\010\320\007\031\230\027\240\001\330\010\017\210t\2209\230A\230]\320*<\270A\270S\300\001\340\010\017\210t\2209\230A\230\\\250\021\250#\250Q\340\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\037\230q\320 0\260\013\270;\300k\320QR\330\004\023\2206\230\030\240\021\240!\330\004\007\200|\2207\230!\330\010(\250\001\250\031\260.\300\001\330\004\013\2101\200\001\340\004\037\230q\320 0\260\013\270;\300k\320QR\330\004\023\2208\2308\2401\240A\330\004\007\200|\2207\230!\330\010*\250!\250;\260n\300A\330\004\013\2101\200\001\360\010\000\005\006\330\004\005\330\004\005\340\004\031\230\031\240!\330\004\024\220A\330\004\r\210\\\230\021\230(\240!\330\004\016\210a\330\010\t\330\010\t\330\010\t\330\010\t\330""\010\t\340\014\026\220a\330\014$\240A\330\014&\240a\360\006\000\005\007\200f\210A\210Q\200\001\360\010\000\005\006\330\022\027\220r\230\021\330\004\005\330\004\005\330\004\005\330\004\005\340\004\005\330\004\005\330\004\005\360\010\000\005\010\200z\220\021\220)\2301\330\010\016\210j\230\001\230\021\340\004\r\210V\2201\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\014\026\220a\330\014$\240A\330\014&\240a\360\010\000\005\t\210\n\220!\330\010\016\210f\220A\220Q\330\004\n\210&\220\001\200\001\360\010\000\n\033\230!\330\010\021\220\024\220Q\330\010\020\220\007\220q\230\006\230l\250!\330\004\007\200v\210W\220E\230\024\230Q\330\010\022\220!\330\010\027\220q\340\010\027\220t\2307\240\047\250\021\330\004\007\200q\330\010\017\320\017)\250\024\250Q\250g\260[\300\007\300q\340\010\017\320\017)\250\024\250Q\250g\260[\300\001\200\001\360\010\000\n\033\230!\330\010\021\220\024\320\025&\240d\250.\270\004\270O\3104\320Oc\320cg\320gl\320lp\320pu\320uy\360\000\000z\001E\002\360\000\000E\002I\002\360\000\000I\002S\002\360\000\000S\002W\002\360\000\000W\002`\002\360\000\000`\002d\002\360\000\000d\002t\002\360\000\000t\002x\002\360\000\000x\002F\003\360\000\000F\003J\003\360\000\000J\003K\003\330\010\020\220\007\220q\230\006\230l\250!\330\004\007\200v\210W\220E\230\024\230Q\330\010\022\220!\330\010\027\220q\340\010\027\220t\320\033+\2507\260%\260s\270$\270n\310G\320SX\320X[\320[_\320_r\320ry\320y~\360\000\000\177\001B\002\360\000\000B\002F\002\360\000\000F\002J\002\360\000\000J\002Q\002\360\000\000Q\002V\002\360\000\000V\002Y\002\360\000\000Y\002]\002\360\000\000]\002a\002\360\000\000a\002h\002\360\000\000h\002m\002\360\000\000m\002p\002\360\000\000p\002t\002\360\000\000t\002~\002\360\000\000~\002E\003\360\000\000E\003J\003\360\000\000J\003M\003\360\000\000M\003Q\003\360\000\000Q\003Z\003\360\000\000Z\003a\003\360\000\000a\003f\003\360\000\000f\003i\003\360\000\000i\003m\003\360\000\000m\003u\003\360\000\000u\003|\003\360\000\000|\003A\004""\360\000\000A\004D\004\360\000\000D\004H\004\360\000\000H\004U\004\360\000\000U\004\\\004\360\000\000\\\004a\004\360\000\000a\004d\004\360\000\000d\004h\004\360\000\000h\004u\004\360\000\000u\004|\004\360\000\000|\004}\004\330\004\007\200q\330\010\017\320\017\047\240t\2501\250G\260;\270g\300Q\340\010\017\320\017\047\240t\2501\250G\260;\270a\200A\330\010\013\2104\210q\330\014\020\220\014\230A\230X\240T\250\031\260$\3206G\300t\3106\320QU\320UV\330\010\022\220!\2204\220s\230(\240(\250$\250i\260t\320;L\310D\320PT\320TU\330\010\014\320\014\034\230A\330\010\013\2104\210s\220%\220s\230#\230T\240\021\330\014\020\220\005\220Q\200A\330\010\013\2104\210s\220%\220s\230#\230T\240\035\250b\260\001\330\014\020\220\005\220Q\330\010\014\210C\210v\220Q\200A\330\010\014\210F\220&\230\001\200A\330\010\016\210j\230\001\330\014\016\210a\210q\330\014\016\320\016%\240Q\240a\200A\330\010\017\210s\220!\2204\220q\200A\330\010\017\210u\220A\220T\230\021\200A\330\010\035\230Y\240a\330\010\022\220!\2205\230\004\230A\330\010\014\210C\210v\220Q\220a\330\010\014\210M\230\021\230$\230e\2404\240s\250)\2604\260t\2701\330\010\014\210C\210v\220Q\220d\230!\330\010\014\210C\210v\220Q\330\010\014\210O\2301\200A\340\010\013\2104\210s\220%\220s\230#\230T\240\035\250b\260\001\330\014\020\220\005\220Q\330\010\035\230Y\240a\330\010\022\220!\2205\230\005\230Q\330\010\014\210C\210v\220Q\220a\330\010\014\210M\230\021\230$\230e\2405\250\007\250y\270\004\270D\300\001\330\010\014\210C\210v\220Q\220d\230!\230\021\2401\260\001\320\000i\320ij\360\030\000\005\035\230A\330\004\007\200z\220\021\220(\230!\330\010\027\320\027+\2501\250A\330\010\013\2101\330\014\026\220o\240T\250\021\250!\330\014\017\210q\330\020\030\230\007\230q\240\007\240q\340\004\022\320\022%\240Q\240a\330\004\005\330\010\013\210<\220s\230!\330\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\017\210z\230\021\230\047\240\027\250\013\2604\260q\330\020\025\220_\240C\240y\260\005\260Q\340\020""\026\220j\240\001\330\024\026\220a\220{\240!\2401\330\026\035\230Q\230e\320#6\260a\260u\270A\340\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\017\210z\230\021\230\047\240\027\250\013\2604\260q\330\020\025\320\025%\240S\250\t\260\025\260a\340\020\026\220j\240\001\330\024\026\220a\220{\240!\2401\330\026\036\230a\230u\320$8\270\001\270\025\270a\340\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2401\330\r\031\230\023\230A\330\014\023\220<\230q\240\004\240A\330\r\031\230\023\230A\330\014\023\220=\240\001\240\024\240Q\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2401\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2407\250(\260!\330\r\031\230\023\230A\330\014\023\220:\230Q\230d\240\047\250\030\260\021\330\r\031\230\023\230A\330\014\017\210z\230\021\230,\240a\330\020\027\320\027)\250\021\330\024\030\230\007\230x\240\177\260g\270Q\340\021\025\220Z\230q\240\007\240q\330\020\030\230\004\230A\230Q\330\014\023\220;\230a\230t\2407\250(\260/\300\027\310\001\330\r\031\230\023\230A\330\014\023\2209\230A\230T\240\027\250\010\260\017\270w\300a\330\r\031\230\023\230H\240C\240|\2603\260a\330\014\023\220;\230a\230t\2407\250(\260/\300\027\310\001\330\r\031\230\023\230I\240S\250\014\260C\260q\330\014\023\220<\230q\240\004\240G\2508\260?\300)\3101\340\014\023\220:\230Q\330\020\024\220G\230=\250\001\250\036\260\177\300g\310Y\320VW\340\004\013\210=\230\001\330\010\013\2101\330\014\022\220\"\220A\220]\240!\2401\340\014\022\220)\2301\230D\240\017\250q\260\003\2609\270B\270a\270q\330\010\t";
+    #else /* compression: none (6231 bytes) */
+static const char bytes[] = "  (type  at 0x codec is supported but you need to install one of the  does not match schema size:  is < is specified in the schema but missing from the record not found in schema  object> on field  to \"records\" argument should be an iterable, not dict(tree fragment))) do not match , -type.: <MemoryView of <contiguous and direct><contiguous and indirect><strided and direct or indirect><strided and direct><strided and indirect>>> which is out of range for int (> which is out of range for long (?Cannot assign to read-only memoryviewField Invalid mode, expected \047c\047 or \047fortran\047, got Invalid shape in axis NoneNote that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.Snappy compression will use `cramjam` in the future. Please make sure you have `cramjam` installedadd_noteavro.codecavro.schemabackports.zstdcollections.abcdata of length disableenablefastavro._logical_writersfastavro._readfastavro._schemafastavro._validate_commonfastavro._validationfastavro._write_commonfastavro/_write.pyxfollowing libraries: gcint-dateisenabledmust be stringno default __reduce__ due to non-trivial __cinit__no value and no default for on field provided union type name record contains more fields than the schema specifies: unable to allocate array data.unable to allocate shape and strides.unrecognized codec: ASCIIBLOCK_WRITERSCYTHON_MODULEDATETIME_LOGICAL_TYPESEllipsisHEADER_SCHEMAINT_MAX_VALUEINT_MIN_VALUEIntegralLOGICAL_WRITERSLONG_MAX_VALUELONG_MIN_VALUEMAGICMCS_PER_HOURMCS_PER_MINUTEMCS_PER_SECONDMLS_PER_HOURMLS_PER_MINUTEMLS_PER_SECONDMemoryIOMemoryIO.__reduce_cython__MemoryIO.__setstate_cython__MemoryIO.clearMemoryIO.getvalueMemoryIO.tellNAMED_TYPESSYNC_SIZESequenceValidationErrorView.MemoryViewWriterWriter.__reduce_cython__Writer.__setstate_cython__Writer.dumpWriter.flushWriter.writeWriter.write_block__Pyx_PyDict_NextRef__annotate____cause____clas""s____class_getitem____dict____func____getstate____import____main____module____name____new____pyx_checksum__pyx_result__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_unpickle_MemoryIO__pyx_unpickle_Writer__pyx_vtable____qualname____reduce____reduce_cython____reduce_ex____set_name____setstate____setstate_cython____test___dict_header_is_appendable_is_coroutine_logical_writers_missing_dependency_missing_dependency.<locals>.missing_read_schema_schema_for_header_validate_validate_common_validation_write_commonabcallocate_bufferarrayasyncio.coroutinesbackportsbasebinasciiblockblock_bytesbooleanbytesbytes_bz2bzip2bzip2_write_blockcclearcline_in_tracebackclosecodeccodec_compression_levelcompresscompress_rawcompressioncompression_levelconstcountcramjamcrc32datetimedatumdefaultdeflatedeflate_write_blockdisable_tuple_notationdiscarddoubledtype_is_objectdumpdumpsencodeenumenumerateerrorerror_unionexc_infoextract_logical_typeextract_record_typeffastavrofastavro._writefieldfieldsfixedflagsfloatflushfnamefoformatfortrangenexprgetgetvalueidindexintintersectionitemsitemsizejsonlevellibrarieslonglz4lz4.blocklz4_write_blocklzmamagicmapmemviewmetametadatamissingmodenamenamed_schemasndimnextnullnull_write_blocknum_recordsnumbersobjoptionsosotheroutputpackparse_schemapopraise_errorsreaderrecordrecordsregisterschemaschemaless_writerseekselfsendsetdefaultshapesizesnappysnappy_compresssnappy_write_blockstartstatestepstopstrictstrict_allow_defaultstringstructsymbolssyncsync_intervalsync_markersystellthrowtmptypeunionunion_branchunpackupdateurandomuse_setstatevalidatorvaluevaluesversion_infowarnwarningswith_tracebackwritewrite_blockwrite_datawrite_headerwrite_record.<locals>.genexprwrite_union.<locals>.genexprwriterwriter_schemaxxzxz_write_blockzlibzstandardzstandard_write_blockzstdO\200\001\330\004\005\330\010\021\220\021\330\010\020\220\001\220\025\220e\2307\240#\240T\250\025\250i\260x\270v\300Q\330\010\020\220\001\340\004\016\210a\210t\2208\230?\250$\250d\260!\200\001\330\004\005\360\n\000""\005\014\2101\200\001\330\004$\240A\240V\2501\200\001\330\004&\240a\240v\250Q\200\001\340\004\031\230\031\240!\330\004\007\320\007\031\230\027\240\001\330\010\017\210t\2209\230A\230]\250&\260\001\340\010\017\210t\2209\230A\230Q\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2103\210f\220I\230Q\230a\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2103\210i\220q\230\001\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\2104\210y\230\001\230\021\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\013\210?\230!\2301\340\004\016\210a\210u\220C\220q\230\006\230b\240\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\330\004\007\200v\210Q\330\004\017\210q\220\005\220Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\330\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\031\230\031\240!\360\006\000\005\010\320\007\031\230\027\240\001\330\010\017\210t\2209\230A\230]\320*<\270A\270S\300\001\340\010\017\210t\2209\230A\230\\\250\021\250#\250Q\340\004\016\210a\210u\220C\220q\230\001\330\004\006\200f\210A\210Q\330\004\006\200f\210A\210Q\200\001\340\004\037\230q\320 0\260\013\270;\300k\320QR\330\004\023\2206\230\030\240\021\240!\330\004\007\200|\2207\230!\330\010(\250\001\250\031\260.\300\001\330\004\013\2101\200\001\340\004\037\230q\320 0\260\013\270;\300k\320QR\330\004\023\2208\2308\2401\240A\330\004\007\200|\2207\230!\330\010*\250!\250;\260n\300A\330\004\013\2101\200\001\360\010\000\005\006\330\004\005\330\004\005\340\004\031\230\031\240!\330\004\024\220A\330\004\r\210\\\230\021\230(\240!\330\004\016\210a\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t""\340\014\026\220a\330\014$\240A\330\014&\240a\360\006\000\005\007\200f\210A\210Q\200\001\360\010\000\005\006\330\022\027\220r\230\021\330\004\005\330\004\005\330\004\005\330\004\005\340\004\005\330\004\005\330\004\005\360\010\000\005\010\200z\220\021\220)\2301\330\010\016\210j\230\001\230\021\340\004\r\210V\2201\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\010\t\330\014\026\220a\330\014$\240A\330\014&\240a\360\010\000\005\t\210\n\220!\330\010\016\210f\220A\220Q\330\004\n\210&\220\001\200\001\360\010\000\n\033\230!\330\010\021\220\024\220Q\330\010\020\220\007\220q\230\006\230l\250!\330\004\007\200v\210W\220E\230\024\230Q\330\010\022\220!\330\010\027\220q\340\010\027\220t\2307\240\047\250\021\330\004\007\200q\330\010\017\320\017)\250\024\250Q\250g\260[\300\007\300q\340\010\017\320\017)\250\024\250Q\250g\260[\300\001\200\001\360\010\000\n\033\230!\330\010\021\220\024\320\025&\240d\250.\270\004\270O\3104\320Oc\320cg\320gl\320lp\320pu\320uy\360\000\000z\001E\002\360\000\000E\002I\002\360\000\000I\002S\002\360\000\000S\002W\002\360\000\000W\002`\002\360\000\000`\002d\002\360\000\000d\002t\002\360\000\000t\002x\002\360\000\000x\002F\003\360\000\000F\003J\003\360\000\000J\003K\003\330\010\020\220\007\220q\230\006\230l\250!\330\004\007\200v\210W\220E\230\024\230Q\330\010\022\220!\330\010\027\220q\340\010\027\220t\320\033+\2507\260%\260s\270$\270n\310G\320SX\320X[\320[_\320_r\320ry\320y~\360\000\000\177\001B\002\360\000\000B\002F\002\360\000\000F\002J\002\360\000\000J\002Q\002\360\000\000Q\002V\002\360\000\000V\002Y\002\360\000\000Y\002]\002\360\000\000]\002a\002\360\000\000a\002h\002\360\000\000h\002m\002\360\000\000m\002p\002\360\000\000p\002t\002\360\000\000t\002~\002\360\000\000~\002E\003\360\000\000E\003J\003\360\000\000J\003M\003\360\000\000M\003Q\003\360\000\000Q\003Z\003\360\000\000Z\003a\003\360\000\000a\003f\003\360\000\000f\003i\003\360\000\000i\003m\003\360\000\000m\003u\003\360\000\000u\003|\003\360\000\000|\003A\004\360""\000\000A\004D\004\360\000\000D\004H\004\360\000\000H\004U\004\360\000\000U\004\\\004\360\000\000\\\004a\004\360\000\000a\004d\004\360\000\000d\004h\004\360\000\000h\004u\004\360\000\000u\004|\004\360\000\000|\004}\004\330\004\007\200q\330\010\017\320\017\047\240t\2501\250G\260;\270g\300Q\340\010\017\320\017\047\240t\2501\250G\260;\270a\200A\330\010\013\2104\210q\330\014\020\220\014\230A\230X\240T\250\031\260$\3206G\300t\3106\320QU\320UV\330\010\022\220!\2204\220s\230(\240(\250$\250i\260t\320;L\310D\320PT\320TU\330\010\014\320\014\034\230A\330\010\013\2104\210s\220%\220s\230#\230T\240\021\330\014\020\220\005\220Q\200A\330\010\013\2104\210s\220%\220s\230#\230T\240\035\250b\260\001\330\014\020\220\005\220Q\330\010\014\210C\210v\220Q\200A\330\010\014\210F\220&\230\001\200A\330\010\016\210j\230\001\330\014\016\210a\210q\330\014\016\320\016%\240Q\240a\200A\330\010\017\210s\220!\2204\220q\200A\330\010\017\210u\220A\220T\230\021\200A\330\010\035\230Y\240a\330\010\022\220!\2205\230\004\230A\330\010\014\210C\210v\220Q\220a\330\010\014\210M\230\021\230$\230e\2404\240s\250)\2604\260t\2701\330\010\014\210C\210v\220Q\220d\230!\330\010\014\210C\210v\220Q\330\010\014\210O\2301\200A\340\010\013\2104\210s\220%\220s\230#\230T\240\035\250b\260\001\330\014\020\220\005\220Q\330\010\035\230Y\240a\330\010\022\220!\2205\230\005\230Q\330\010\014\210C\210v\220Q\220a\330\010\014\210M\230\021\230$\230e\2405\250\007\250y\270\004\270D\300\001\330\010\014\210C\210v\220Q\220d\230!\230\021\2401\260\001\320\000i\320ij\360\030\000\005\035\230A\330\004\007\200z\220\021\220(\230!\330\010\027\320\027+\2501\250A\330\010\013\2101\330\014\026\220o\240T\250\021\250!\330\014\017\210q\330\020\030\230\007\230q\240\007\240q\340\004\022\320\022%\240Q\240a\330\004\005\330\010\013\210<\220s\230!\330\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\017\210z\230\021\230\047\240\027\250\013\2604\260q\330\020\025\220_\240C\240y\260\005\260Q\340\020\026""\220j\240\001\330\024\026\220a\220{\240!\2401\330\026\035\230Q\230e\320#6\260a\260u\270A\340\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\017\210z\230\021\230\047\240\027\250\013\2604\260q\330\020\025\320\025%\240S\250\t\260\025\260a\340\020\026\220j\240\001\330\024\026\220a\220{\240!\2401\330\026\036\230a\230u\320$8\270\001\270\025\270a\340\014\023\220:\230Q\230d\240!\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2401\330\r\031\230\023\230A\330\014\023\220<\230q\240\004\240A\330\r\031\230\023\230A\330\014\023\220=\240\001\240\024\240Q\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2401\330\r\031\230\023\230A\330\014\023\220;\230a\230t\2407\250(\260!\330\r\031\230\023\230A\330\014\023\220:\230Q\230d\240\047\250\030\260\021\330\r\031\230\023\230A\330\014\017\210z\230\021\230,\240a\330\020\027\320\027)\250\021\330\024\030\230\007\230x\240\177\260g\270Q\340\021\025\220Z\230q\240\007\240q\330\020\030\230\004\230A\230Q\330\014\023\220;\230a\230t\2407\250(\260/\300\027\310\001\330\r\031\230\023\230A\330\014\023\2209\230A\230T\240\027\250\010\260\017\270w\300a\330\r\031\230\023\230H\240C\240|\2603\260a\330\014\023\220;\230a\230t\2407\250(\260/\300\027\310\001\330\r\031\230\023\230I\240S\250\014\260C\260q\330\014\023\220<\230q\240\004\240G\2508\260?\300)\3101\340\014\023\220:\230Q\330\020\024\220G\230=\250\001\250\036\260\177\300g\310Y\320VW\340\004\013\210=\230\001\330\010\013\2101\330\014\022\220\"\220A\220]\240!\2401\340\014\022\220)\2301\230D\240\017\250q\260\003\2609\270B\270a\270q\330\010\t";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
@@ -45525,87 +45359,87 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   PyObject* tuple_dedup_map = PyDict_New();
   if (unlikely(!tuple_dedup_map)) return -1;
   {
-    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 338};
+    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 340};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_other};
     __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_genexpr, __pyx_mstate->__pyx_kp_b_iso88591__11, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 377};
+    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 379};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_f};
     __pyx_mstate_global->__pyx_codeobj_tab[1] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_genexpr, __pyx_mstate->__pyx_kp_b_iso88591__12, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[1])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 432};
+    const __Pyx_PyCode_New_function_description descr = {0, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_GENERATOR), 451};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_field};
     __pyx_mstate_global->__pyx_codeobj_tab[2] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_genexpr, __pyx_mstate->__pyx_kp_b_iso88591_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[2])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 624};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 643};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[3] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_missing, __pyx_mstate->__pyx_kp_b_iso88591_A_j_aq_Qa, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[3])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {7, 0, 0, 7, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 483};
+    const __Pyx_PyCode_New_function_description descr = {7, 0, 0, 7, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 502};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_datum, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_named_schemas, __pyx_mstate->__pyx_n_u_fname, __pyx_mstate->__pyx_n_u_options, __pyx_mstate->__pyx_n_u_union_branch};
     __pyx_mstate_global->__pyx_codeobj_tab[4] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_write_data, __pyx_mstate->__pyx_kp_b_iso88591_iij_A_z_1A_1_oT_q_q_q_Qa_s_Qd_A, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[4])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 565};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 584};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_metadata, __pyx_mstate->__pyx_n_u_sync_marker};
     __pyx_mstate_global->__pyx_codeobj_tab[5] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_write_header, __pyx_mstate->__pyx_kp_b_iso88591_e7_T_ixvQ_at8_d, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[5])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 574};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 593};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_null_write_block, __pyx_mstate->__pyx_kp_b_iso88591_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 582};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 601};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_deflate_write_block, __pyx_mstate->__pyx_kp_b_iso88591_t9A_AS_t9A_Q_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 597};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 616};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[8] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_bzip2_write_block, __pyx_mstate->__pyx_kp_b_iso88591_3iq_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[8])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 606};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 625};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[9] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_xz_write_block, __pyx_mstate->__pyx_kp_b_iso88591_4y_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[9])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 4, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_VARARGS), 623};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 4, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS|CO_VARARGS), 642};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_codec, __pyx_mstate->__pyx_n_u_libraries, __pyx_mstate->__pyx_n_u_missing, __pyx_mstate->__pyx_n_u_missing};
     __pyx_mstate_global->__pyx_codeobj_tab[10] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_missing_dependency, __pyx_mstate->__pyx_kp_b_iso88591_1_2, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[10])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 647};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 666};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[11] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_snappy_write_block, __pyx_mstate->__pyx_kp_b_iso88591_1_auCq_b_fAQ_fAQ_vQ_q_Q_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[11])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 673};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 692};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[12] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_zstandard_write_block, __pyx_mstate->__pyx_kp_b_iso88591_t9A_t9AQ_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[12])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 695};
+    const __Pyx_PyCode_New_function_description descr = {3, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 714};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_block_bytes, __pyx_mstate->__pyx_n_u_compression_level};
     __pyx_mstate_global->__pyx_codeobj_tab[13] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_lz4_write_block, __pyx_mstate->__pyx_kp_b_iso88591_3fIQa_auCq_fAQ_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[13])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 714};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 733};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self};
     __pyx_mstate_global->__pyx_codeobj_tab[14] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_tell, __pyx_mstate->__pyx_kp_b_iso88591_A_s_4q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[14])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 717};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 736};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self};
     __pyx_mstate_global->__pyx_codeobj_tab[15] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_getvalue, __pyx_mstate->__pyx_kp_b_iso88591_A_uAT, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[15])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 720};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 739};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self};
     __pyx_mstate_global->__pyx_codeobj_tab[16] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_clear, __pyx_mstate->__pyx_kp_b_iso88591_A_F, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[16])) goto bad;
   }
@@ -45620,22 +45454,22 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
     __pyx_mstate_global->__pyx_codeobj_tab[18] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_tree_fragment, __pyx_mstate->__pyx_n_u_setstate_cython, __pyx_mstate->__pyx_kp_b_iso88591_avQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[18])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 816};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 814};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self, __pyx_mstate->__pyx_n_u_tmp};
     __pyx_mstate_global->__pyx_codeobj_tab[19] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_dump, __pyx_mstate->__pyx_kp_b_iso88591_A_Ya_5_A_CvQa_M_e4s_4t1_CvQd_CvQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[19])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 825};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 823};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self, __pyx_mstate->__pyx_n_u_record};
     __pyx_mstate_global->__pyx_codeobj_tab[20] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_write, __pyx_mstate->__pyx_kp_b_iso88591_A_4q_AXT_6Gt6QUUV_4s_it_LDPTTU_A, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[20])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 833};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 3, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 831};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self, __pyx_mstate->__pyx_n_u_block, __pyx_mstate->__pyx_n_u_tmp};
     __pyx_mstate_global->__pyx_codeobj_tab[21] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_write_block, __pyx_mstate->__pyx_kp_b_iso88591_A_4s_s_T_b_Q_Ya_5_Q_CvQa_M_e5_y, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[21])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 843};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 841};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_self};
     __pyx_mstate_global->__pyx_codeobj_tab[22] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_flush, __pyx_mstate->__pyx_kp_b_iso88591_A_4s_s_T_b_Q_CvQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[22])) goto bad;
   }
@@ -45650,12 +45484,12 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
     __pyx_mstate_global->__pyx_codeobj_tab[24] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_tree_fragment, __pyx_mstate->__pyx_n_u_setstate_cython, __pyx_mstate->__pyx_kp_b_iso88591_AV1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[24])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {9, 0, 3, 14, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 849};
+    const __Pyx_PyCode_New_function_description descr = {9, 0, 3, 14, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 847};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_records, __pyx_mstate->__pyx_n_u_codec, __pyx_mstate->__pyx_n_u_sync_interval, __pyx_mstate->__pyx_n_u_metadata, __pyx_mstate->__pyx_n_u_validator, __pyx_mstate->__pyx_n_u_sync_marker, __pyx_mstate->__pyx_n_u_codec_compression_level, __pyx_mstate->__pyx_n_u_strict, __pyx_mstate->__pyx_n_u_strict_allow_default, __pyx_mstate->__pyx_n_u_disable_tuple_notation, __pyx_mstate->__pyx_n_u_output, __pyx_mstate->__pyx_n_u_record};
     __pyx_mstate_global->__pyx_codeobj_tab[25] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_writer, __pyx_mstate->__pyx_kp_b_iso88591_r_z_1_j_V1_a_A_a_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[25])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 8, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 890};
+    const __Pyx_PyCode_New_function_description descr = {6, 0, 0, 8, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 888};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_fo, __pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_record, __pyx_mstate->__pyx_n_u_strict, __pyx_mstate->__pyx_n_u_strict_allow_default, __pyx_mstate->__pyx_n_u_disable_tuple_notation, __pyx_mstate->__pyx_n_u_tmp, __pyx_mstate->__pyx_n_u_named_schemas};
     __pyx_mstate_global->__pyx_codeobj_tab[26] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__write_pyx, __pyx_mstate->__pyx_n_u_schemaless_writer, __pyx_mstate->__pyx_kp_b_iso88591_A_a_a_A_a_fAQ, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[26])) goto bad;
   }
@@ -49609,6 +49443,26 @@ CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject **kwnames, Py_ssize
 }
 #endif
 
+/* ExceptionGetProperty */
+static CYTHON_INLINE PyObject* __Pyx_PyBaseException_get_cause(PyObject *exception) {
+#if CYTHON_COMPILING_IN_CPYTHON
+    PyTypeObject *exc_type = Py_TYPE(exception);
+    if (likely(exc_type == (PyTypeObject*) &PyExc_BaseException || exc_type == (PyTypeObject*) &PyExc_Exception || exc_type == (PyTypeObject*) &PyExc_GeneratorExit || exc_type == (PyTypeObject*) &PyExc_KeyboardInterrupt || exc_type == (PyTypeObject*) &PyExc_SystemExit)) {
+        PyObject *result;
+        __Pyx_BEGIN_CRITICAL_SECTION(exception);
+        result = __Pyx_NewRef(((PyBaseExceptionObject*) exception)->cause);
+        __Pyx_END_CRITICAL_SECTION();
+        return result;
+    }
+#else
+    PyTypeObject *exc_type = Py_TYPE(exception);
+    if (likely(exc_type == (PyTypeObject*) &PyExc_BaseException || exc_type == (PyTypeObject*) &PyExc_Exception || exc_type == (PyTypeObject*) &PyExc_GeneratorExit || exc_type == (PyTypeObject*) &PyExc_KeyboardInterrupt || exc_type == (PyTypeObject*) &PyExc_SystemExit)) {
+        return PyException_GetCause(exception);
+    }
+#endif
+    return __Pyx_PyObject_GetAttrStr(exception, __pyx_mstate_global->__pyx_n_u_cause);
+}
+
 /* pybytes_as_double (used by pynumber_float) */
 static double __Pyx_SlowPyString_AsDouble(PyObject *obj) {
     PyObject *float_value = PyFloat_FromString(obj);
@@ -51920,73 +51774,6 @@ static CYTHON_INLINE int __Pyx_PyObject_SetSlice(PyObject* obj, PyObject* value,
 bad:
     return -1;
 }
-
-/* PyObjectCompare */
-#ifndef __Pyx_DEFINED_PyObject_CompareStrStrBoolNe
-#define __Pyx_DEFINED_PyObject_CompareStrStrBoolNe
-static CYTHON_INLINE int __Pyx_PyObject_CompareStrStrBoolNe(PyObject* s1, PyObject* s2) {
-    #if __PYX_LIMITED_VERSION_HEX >= 0x030e0000
-    int result = PyUnicode_Equal(s1, s2);
-    #if !CYTHON_COMPILING_IN_CPYTHON
-    if (unlikely(result == -1)) return -1;
-    #endif
-    if (result != 0) goto __pyx_return_false; else goto __pyx_return_true;
-    #else
-    int result = PyUnicode_Compare(s1, s2);
-    if (unlikely((result == -1) && PyErr_Occurred())) return -1;
-    if (result != 0) goto __pyx_return_true; else goto __pyx_return_false;
-    #endif
-__pyx_return_true:
-    return 1;
-__pyx_return_false:
-    return 0;
-}
-#endif
-static CYTHON_INLINE int __Pyx_PyObject_CompareBoolNe_object_str(PyObject *op1, PyObject *op2, int pyop) {
-    CYTHON_UNUSED_VAR(pyop);
-    if (unlikely(op2 == Py_None)) {
-        if (op1 == Py_None) goto __pyx_return_false; else goto __pyx_richcmp;
-    }
-    if (PyFloat_CheckExact(op1)) {
-        goto __pyx_richcmp;
-    }
-    if (PyLong_CheckExact(op1)) {
-        if (op1 == op2) goto __pyx_return_false;
-        goto __pyx_richcmp;
-    }
-    
-    if (likely(PyUnicode_CheckExact(op1))) {
-        if (op1 == op2) goto __pyx_return_false;
-        if (likely(op2 != Py_None)) {
-            return __Pyx_PyObject_CompareStrStrBoolNe(op1, op2);
-        }
-        goto __pyx_richcmp;
-    }
-    
-    if ((0)) goto __pyx_richcmp;
-    if ((0)) goto __pyx_return_true;
-    if ((0)) goto __pyx_return_false;
-__pyx_richcmp:
-    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_NE);
-__pyx_return_true:
-    return 1;
-__pyx_return_false:
-    return 0;
-}
-
-/* ListAppend */
-#if CYTHON_USE_PYLIST_INTERNALS && CYTHON_ASSUME_SAFE_MACROS && CYTHON_ASSUME_SAFE_SIZE
-static CYTHON_INLINE int __Pyx_PyList_Append(PyObject* list, PyObject* x) {
-    PyListObject* L = (PyListObject*) list;
-    Py_ssize_t len = Py_SIZE(list);
-    if (likely(L->allocated > len) & likely(len > (L->allocated >> 1))) {
-        Py_INCREF(x);
-        __Pyx__ListComp_AppendAndDecref(list, len, x);
-        return 0;
-    }
-    return PyList_Append(list, x);
-}
-#endif
 
 /* AllocateExtensionType */
 static PyObject *__Pyx_AllocateExtensionType(PyTypeObject *t, int is_final) {

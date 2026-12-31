@@ -223,6 +223,9 @@ class Vulture(ast.NodeVisitor):
             confidence=100,
         )
         self.reachability = Reachability(report=report)
+        # Node class -> (its visit_* method or None, whether the class has a
+        # type_comment field).
+        self._node_class_info = {}
 
     def scan(self, code, filename=""):
         filename = Path(filename)
@@ -270,7 +273,10 @@ class Vulture(ast.NodeVisitor):
                 pattern = f"*{pattern}*"
             return pattern
 
-        exclude = [prepare_pattern(pattern) for pattern in (exclude or [])]
+        # an empty pattern becomes "**" above and would exclude everything
+        exclude = [
+            prepare_pattern(pattern) for pattern in (exclude or []) if pattern
+        ]
 
         def exclude_path(path):
             return _match(path, exclude, case=False)
@@ -289,6 +295,16 @@ class Vulture(ast.NodeVisitor):
                 self._log(
                     f"Error: Could not read file {module} - {err}\n"
                     f"Try to change the encoding to UTF-8.",
+                    file=sys.stderr,
+                    force=True,
+                )
+                self.exit_code = ExitCode.InvalidInput
+            except OSError as err:
+                # The file exists, but opening or reading it failed (e.g.
+                # because of missing permissions).
+                self._log(
+                    f"Error: Could not read file {module} - "
+                    f"{err.strerror or err}",
                     file=sys.stderr,
                     force=True,
                 )
@@ -628,8 +644,13 @@ class Vulture(ast.NodeVisitor):
 
         self.reachability.visit(node)
 
-        method = "visit_" + node.__class__.__name__
-        visitor = getattr(self, method, None)
+        node_class = node.__class__
+        try:
+            visitor, has_type_comment = self._node_class_info[node_class]
+        except KeyError:
+            visitor = getattr(self, "visit_" + node_class.__name__, None)
+            has_type_comment = "type_comment" in node_class._fields
+            self._node_class_info[node_class] = visitor, has_type_comment
         if self.verbose:
             lineno = getattr(node, "lineno", 1)
             line = self.code[lineno - 1] if self.code else ""
@@ -637,9 +658,9 @@ class Vulture(ast.NodeVisitor):
         if visitor:
             visitor(node)
 
-        # There isn't a clean subset of node types that might have type
-        # comments, so just check all of them.
-        type_comment = getattr(node, "type_comment", None)
+        type_comment = (
+            getattr(node, "type_comment", None) if has_type_comment else None
+        )
         if type_comment is not None:
             mode = (
                 "func_type"

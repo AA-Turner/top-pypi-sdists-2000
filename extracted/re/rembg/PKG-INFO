@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: rembg
-Version: 2.0.99
+Version: 2.0.100
 Summary: Remove image background
 License: MIT
 License-File: LICENSE.txt
@@ -41,6 +41,7 @@ Requires-Dist: gradio (>=6.33.1,<7.0.0) ; extra == "cli"
 Requires-Dist: imagehash (>=5.0.3,<6.0.0) ; extra == "dev"
 Requires-Dist: isort (>=9.0.2,<10.0.0) ; extra == "dev"
 Requires-Dist: mypy (>=2.4.1,<3.0.0) ; extra == "dev"
+Requires-Dist: numba (>=0.67.0)
 Requires-Dist: numpy (>=2.5.5,<3.0.0)
 Requires-Dist: onnx (>=1.23.2,<2.0.0) ; extra == "fp16"
 Requires-Dist: onnxconverter-common (>=1.16.0,<2.0.0) ; extra == "fp16"

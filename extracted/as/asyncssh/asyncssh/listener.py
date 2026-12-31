@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -26,11 +26,12 @@ import os
 import socket
 import sys
 from types import TracebackType
-from typing import TYPE_CHECKING, AnyStr, Callable, Generic, List, Optional
-from typing import Sequence, Set, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, AnyStr, Callable, Generic, List
+from typing import Optional, Sequence, Set, Tuple, Type, Union
 from typing_extensions import Self
 
 from .forward import SSHForwarderCoro
+from .forward import SSHPortForwardTrackerFactory, SSHPathForwardTrackerFactory
 from .forward import SSHLocalPortForwarder, SSHLocalPathForwarder
 from .misc import HostPort, MaybeAwait
 from .session import SSHTCPSession, SSHUNIXSession
@@ -167,7 +168,7 @@ class SSHTCPClientListener(SSHClientListener, Generic[AnyStr]):
     async def _close(self) -> None:
         """Close this listener"""
 
-        if self._conn: # pragma: no branch
+        if self._conn:
             await self._conn.close_client_tcp_listener(self._listen_host,
                                                        self._listen_port)
 
@@ -188,7 +189,7 @@ class SSHTCPClientListener(SSHClientListener, Generic[AnyStr]):
 
         return chan, self._session_factory(orig_host, orig_port)
 
-    def get_addresses(self) -> List[Tuple]:
+    def get_addresses(self) -> List[Tuple[Any, ...]]:
         """Return the socket addresses being listened on"""
 
         return [(self._listen_host, self._listen_port)]
@@ -276,8 +277,9 @@ class SSHForwardListener(SSHListener):
 
 async def _bind_tcp_local_listeners(
         conn: 'SSHConnection', loop: asyncio.AbstractEventLoop,
-        protocol_factory: _LocalListenerFactory, addrinfo: Sequence[Tuple],
-        listen_port: int) -> Tuple[List[asyncio.AbstractServer], int]:
+        protocol_factory: _LocalListenerFactory,
+        addrinfo: Sequence[Tuple[Any, ...]], listen_port: int) -> \
+            Tuple[List[asyncio.AbstractServer], int]:
     """Bind a set of listening sockets for local TCP port forwarding"""
 
     # When a dynamic port is requested, SO_REUSEADDR is not set. On
@@ -294,13 +296,13 @@ async def _bind_tcp_local_listeners(
     reuse_addr = (listen_port != 0 and os.name == 'posix' and
                   sys.platform != 'cygwin')
 
-    seen_addrinfo: Set[Tuple] = set()
+    seen_addrinfo: Set[Tuple[Any, ...]] = set()
     servers: List[asyncio.AbstractServer] = []
 
     for addrinfo_entry in addrinfo:
         # Work around an issue where getaddrinfo() on some systems may
         # return duplicate results, causing bind to fail.
-        if addrinfo_entry in seen_addrinfo: # pragma: no cover
+        if addrinfo_entry in seen_addrinfo:
             continue
 
         seen_addrinfo.add(addrinfo_entry)
@@ -309,7 +311,7 @@ async def _bind_tcp_local_listeners(
 
         try:
             sock = socket.socket(family, socktype, proto)
-        except OSError: # pragma: no cover
+        except OSError:
             continue
 
         if reuse_addr:
@@ -332,7 +334,7 @@ async def _bind_tcp_local_listeners(
             for server in servers:
                 server.close()
 
-            if isinstance(exc, OverflowError): # pragma: no cover
+            if isinstance(exc, OverflowError):
                 exc.errno = errno.EOVERFLOW # type: ignore
                 exc.strerror = str(exc) # type: ignore
 
@@ -361,7 +363,7 @@ async def create_tcp_local_listener(
                                       type=socket.SOCK_STREAM,
                                       flags=socket.AI_PASSIVE)
 
-    if not addrinfo: # pragma: no cover
+    if not addrinfo:
         raise OSError('getaddrinfo() returned empty list')
 
     # If a dynamic port was requested and it is available on some
@@ -389,14 +391,16 @@ async def create_tcp_local_listener(
 async def create_tcp_forward_listener(conn: 'SSHConnection',
                                       loop: asyncio.AbstractEventLoop,
                                       coro: SSHForwarderCoro, listen_host: str,
-                                      listen_port: int) -> \
+                                      listen_port: int,
+                                      tracker_factory: Optional[
+                                          SSHPortForwardTrackerFactory] = None) -> \
         'SSHForwardListener':
     """Create a listener to forward traffic from a local TCP port over SSH"""
 
     def protocol_factory() -> asyncio.BaseProtocol:
         """Start a port forwarder for each new local connection"""
 
-        return SSHLocalPortForwarder(conn, coro)
+        return SSHLocalPortForwarder(conn, coro, tracker_factory)
 
     return await create_tcp_local_listener(conn, loop, protocol_factory,
                                            listen_host, listen_port)
@@ -405,14 +409,16 @@ async def create_tcp_forward_listener(conn: 'SSHConnection',
 async def create_unix_forward_listener(conn: 'SSHConnection',
                                        loop: asyncio.AbstractEventLoop,
                                        coro: SSHForwarderCoro,
-                                       listen_path: str) -> \
+                                       listen_path: str,
+                                       tracker_factory: Optional[
+                                           SSHPathForwardTrackerFactory] = None) -> \
         'SSHForwardListener':
     """Create a listener to forward a local UNIX domain socket over SSH"""
 
     def protocol_factory() -> asyncio.BaseProtocol:
         """Start a path forwarder for each new local connection"""
 
-        return SSHLocalPathForwarder(conn, coro)
+        return SSHLocalPathForwarder(conn, coro, tracker_factory)
 
     server = await loop.create_unix_server(protocol_factory, listen_path)
 

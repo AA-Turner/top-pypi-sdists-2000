@@ -21,6 +21,7 @@
 """SSH connection handlers"""
 
 import asyncio
+import contextvars
 import copy
 import functools
 import getpass
@@ -36,13 +37,13 @@ import tempfile
 import threading
 import time
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from functools import partial
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, AnyStr, Awaitable, Callable, Dict
-from typing import Generic, List, Mapping, Optional, Protocol, Sequence
-from typing import Set, Tuple, Type, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, AnyStr, Awaitable, Callable, Deque
+from typing import Dict, Generic, List, Mapping, Optional, Protocol, Sequence
+from typing import Set, Tuple, Type, TypeVar, Union, cast, overload
 from typing_extensions import Self
 
 from .agent import SSHAgentBindForwarder, SSHAgentClient, SSHAgentListener
@@ -65,7 +66,8 @@ from .compression import Compressor, Decompressor, get_compression_algs
 from .compression import get_default_compression_algs, get_compression_params
 from .compression import get_compressor, get_decompressor
 
-from .config import ConfigPaths, SSHConfig, SSHClientConfig, SSHServerConfig
+from .config import ConfigParseError, ConfigPaths
+from .config import SSHConfig, SSHClientConfig, SSHServerConfig
 
 from .constants import DEFAULT_LANG, DEFAULT_PORT
 from .constants import DISC_BY_APPLICATION
@@ -90,16 +92,18 @@ from .encryption import encryption_needs_mac
 from .encryption import get_encryption_params, get_encryption
 
 from .forward import SSHForwarder
+from .forward import SSHPortForwardTrackerFactory, SSHPathForwardTrackerFactory
+from .forward import forward_tracked_remote_path, forward_tracked_remote_port
 
 from .gss import GSSBase, GSSClient, GSSServer, GSSError
 
 from .kex import Kex, get_kex_algs, get_default_kex_algs
-from .kex import expand_kex_algs, get_kex
+from .kex import expand_kex_algs, get_kex, prefer_gss_kex_algs
 
 from .keysign import KeySignPath, SSHKeySignKeyPair
 from .keysign import find_keysign, get_keysign_keys
 
-from .known_hosts import KnownHostsArg, match_known_hosts
+from .known_hosts import ConfigKnownHosts, KnownHostsArg, match_known_hosts
 
 from .listener import ListenKey, SSHListener
 from .listener import SSHTCPClientListener, SSHUNIXClientListener
@@ -137,7 +141,8 @@ from .process import SSHClientProcess, SSHServerProcess
 
 from .public_key import CERT_TYPE_HOST, CERT_TYPE_USER, KeyImportError
 from .public_key import CertListArg, IdentityListArg, KeyListArg, SigningKey
-from .public_key import KeyPairListArg, X509CertPurposes, SSHKey, SSHKeyPair
+from .public_key import KeyPairListArg, PassphraseArg, X509CertPurposes
+from .public_key import SSHKey, SSHKeyPair
 from .public_key import SSHCertificate, SSHOpenSSHCertificate
 from .public_key import SSHX509Certificate, SSHX509CertificateChain
 from .public_key import decode_ssh_public_key, decode_ssh_certificate
@@ -150,6 +155,8 @@ from .public_key import load_keypairs, load_default_keypairs
 from .public_key import load_public_keys, load_default_host_public_keys
 from .public_key import load_certificates
 from .public_key import load_identities, load_default_identities
+
+from .rsa import RSAKey
 
 from .saslprep import saslprep, SASLPrepError
 
@@ -240,6 +247,7 @@ _ClientHostKey = Union[SSHKeyPair, SSHKeySignKeyPair]
 _ClientKeysArg = Union[KeyListArg, KeyPairListArg]
 _CNAMEArg = DefTuple[Union[Sequence[str], Sequence[Tuple[str, str]]]]
 
+_DeferredPacket = Tuple[int, Sequence[bytes], Optional[SSHPacketLogger]]
 _GlobalRequest = Tuple[Optional[_PacketHandler], SSHPacket, bool]
 _GlobalRequestResult = Tuple[int, SSHPacket]
 _KeyOrCertOptions = Mapping[str, object]
@@ -252,6 +260,7 @@ _UNIXServerHandlerFactory = Callable[[], SSHSocketSessionFactory]
 
 _TunnelConnector = Union[None, str, _TunnelConnectorProtocol]
 _TunnelListener = Union[None, str, _TunnelListenerProtocol]
+_Tunnel = Union[_TunnelConnector, _TunnelListener]
 
 _VersionArg = DefTuple[BytesOrStr]
 
@@ -271,8 +280,26 @@ _NOT_ALLOWED_DURING_KEX = {MSG_SERVICE_REQUEST, MSG_SERVICE_ACCEPT,
 # Limit on global requests queued while an earlier request completes
 _MAX_QUEUED_GLOBAL_REQUESTS = 256
 
+# Limit on nested ProxyJump connections, matching OpenSSH
+_MAX_TUNNEL_DEPTH = 32
+
 # Limit on requests held until an async auth_completed callback finishes
 _MAX_HELD_REQUESTS = 256
+
+# Limit on packets processed or sent before letting other tasks run
+_MAX_CONSECUTIVE_PACKETS = 50
+
+# Limit on unsent data queued for a peer, matching OpenSSH
+_MAX_UNSENT_BYTES = 128*1024*1024   # 128 MiB
+
+# Limit on unsent data queued before authentication completes
+_MAX_PREAUTH_UNSENT_BYTES = 1024*1024   # 1 MiB
+
+# Limit on data received while waiting for an earlier packet to be processed
+_MAX_WAITING_RECV_BYTES = 256*1024  # 256 KiB
+
+# Approximate memory used by Python objects for each deferred packet
+_DEFERRED_PACKET_OVERHEAD = 256
 
 # Max banner and version line length and count
 _MAX_BANNER_LINES = 1024
@@ -524,6 +551,12 @@ class _SSHStartupLimiter:
                     del self._sources[source]
 
 
+def _get_deferred_size(args: Sequence[bytes]) -> int:
+    """Return the approximate memory used by a deferred packet"""
+
+    return sum(map(len, args)) + _DEFERRED_PACKET_OVERHEAD
+
+
 def _get_max_rekey_bytes(blocksize: int) -> Optional[int]:
     """Return the most bytes to encrypt with one key for a block size
 
@@ -546,10 +579,14 @@ async def _canonicalize_host(loop: asyncio.AbstractEventLoop,
                              options: 'SSHConnectionOptions') -> Optional[str]:
     """Canonicalize a host name"""
 
-    host = options.orig_host
+    host = options.host
 
     if not options.canonicalize_hostname or not options.canonical_domains:
         logger.info('Host canonicalization disabled')
+        return None
+
+    if host.endswith('.'):
+        logger.info('Host canonicalization skipped on fully-qualified host')
         return None
 
     if host.count('.') > options.canonicalize_max_dots:
@@ -619,6 +656,7 @@ async def _open_proxy(
 
             self._transport: Optional[asyncio.SubprocessTransport] = None
             self._stdin: Optional[asyncio.WriteTransport] = None
+            self._stdout: Optional[asyncio.ReadTransport] = None
             self._conn = conn_factory()
             self._close_event = asyncio.Event()
 
@@ -639,6 +677,8 @@ async def _open_proxy(
             self._transport = cast(asyncio.SubprocessTransport, transport)
             self._stdin = cast(asyncio.WriteTransport,
                                self._transport.get_pipe_transport(0))
+            self._stdout = cast(asyncio.ReadTransport,
+                                self._transport.get_pipe_transport(1))
             self._conn.connection_made(cast(asyncio.BaseTransport, self))
 
         def pipe_data_received(self, fd: int, data: bytes) -> None:
@@ -650,9 +690,11 @@ async def _open_proxy(
                                  exc: Optional[Exception]) -> None:
             """Handle when this tunnel is closed"""
 
-            self._conn.connection_lost(exc)
+            # Other pipes can close before all of the output is read
+            if fd == 1:
+                self._conn.connection_lost(exc)
 
-        def process_exited(self):
+        def process_exited(self) -> None:
             """Called when the child process has exited"""
 
             self._close_event.set()
@@ -663,6 +705,28 @@ async def _open_proxy(
             assert self._stdin is not None
             self._stdin.write(data)
 
+        def pause_reading(self) -> None:
+            """Pause reading data from this tunnel"""
+
+            assert self._stdout is not None
+            self._stdout.pause_reading()
+
+        def resume_reading(self) -> None:
+            """Resume reading data from this tunnel"""
+
+            assert self._stdout is not None
+            self._stdout.resume_reading()
+
+        def pause_writing(self) -> None:
+            """Pause writing data to this tunnel"""
+
+            self._conn.pause_writing()
+
+        def resume_writing(self) -> None:
+            """Resume writing data to this tunnel"""
+
+            self._conn.resume_writing()
+
         def abort(self) -> None:
             """Forcibly close this tunnel"""
 
@@ -671,7 +735,7 @@ async def _open_proxy(
         def close(self) -> None:
             """Close this tunnel"""
 
-            if self._transport: # pragma: no cover
+            if self._transport:
                 self._transport.close()
                 self._transport = None
 
@@ -689,7 +753,12 @@ async def _open_proxy(
     return conn
 
 
-async def _open_tunnel(tunnels: object, options: _Options,
+# Number of ProxyJump connections the current one is nested in
+_tunnel_depth: 'contextvars.ContextVar[int]' = \
+    contextvars.ContextVar('_tunnel_depth', default=0)
+
+
+async def _open_tunnel(tunnels: _Tunnel, options: _Options,
                        config: DefTuple[ConfigPaths]) -> \
         Optional['SSHClientConnection']:
     """Parse and open connection to tunnel over"""
@@ -698,38 +767,40 @@ async def _open_tunnel(tunnels: object, options: _Options,
     port: DefTuple[int]
 
     if isinstance(tunnels, str):
-        conn: Optional[SSHClientConnection] = None
+        depth = _tunnel_depth.get()
 
-        for tunnel in tunnels.split(','):
-            if '@' in tunnel:
-                username, host = tunnel.rsplit('@', 1)
-            else:
-                username, host = (), tunnel
+        if depth >= _MAX_TUNNEL_DEPTH:
+            raise ConfigParseError('Too many nested ProxyJump connections, '
+                                   f'possible loop via {tunnels}')
 
-            if ':' in host:
-                host, port_str = host.rsplit(':', 1)
-                port = int(port_str)
-            else:
-                port = ()
+        # Hops are listed in the order they're connected to, so connect to
+        # the last one, tunneling over any hops listed before it
+        prev_hops, sep, tunnel = tunnels.rpartition(',')
+        tunnel = tunnel.strip()
 
-            last_conn = conn
+        if '@' in tunnel:
+            username, host = tunnel.rsplit('@', 1)
+        else:
+            username, host = (), tunnel
 
-            try:
-                conn = await connect(host, port, username=username,
-                                     passphrase=options.passphrase,
-                                     tunnel=conn or (), config=config)
-            except BaseException:
-                # Closing the last hop also closes the hops before it
-                if last_conn:
-                    last_conn.close()
-                    await last_conn.wait_closed()
+        if ':' in host:
+            host, port_str = host.rsplit(':', 1)
+            port = int(port_str)
+        else:
+            port = ()
 
-                raise
+        token = _tunnel_depth.set(depth + 1)
 
-            conn.set_tunnel(last_conn)
+        try:
+            conn = await connect(host, port, username=username,
+                                 passphrase=options.passphrase,
+                                 tunnel=prev_hops if sep else (),
+                                 config=config)
+        finally:
+            _tunnel_depth.reset(token)
 
-            if options.canonicalize_hostname != 'always':
-                options.canonicalize_hostname = False
+        if options.canonicalize_hostname != 'always':
+            options.canonicalize_hostname = False
 
         return conn
     else:
@@ -746,12 +817,15 @@ async def _connect(options: _Options, config: DefTuple[ConfigPaths],
 
     canon_host = await _canonicalize_host(loop, options)
 
-    host = canon_host if canon_host else options.orig_host
-    canonical = bool(canon_host)
-    final = options.config.has_match_final()
+    host = canon_host if canon_host else options.host
 
-    if canonical or final:
-        options.update(host=host, reload=True, canonical=canonical, final=final)
+    # As in OpenSSH, parse the config again whenever canonicalization is
+    # enabled, even if it was skipped or didn't change the host name
+    canonical = bool(options.canonicalize_hostname)
+
+    if canonical or options.config.has_match_final():
+        options.update(last_config=options.config, host=host, reload=True,
+                       canonical=canonical, final=True)
 
     host = options.host
     port = options.port
@@ -993,6 +1067,12 @@ _SHA1_RSA_HOST_KEY_ALGS = (b'ssh-rsa', b'ssh-rsa-cert-v01@openssh.com',
 _RSA_CERT_SIG_ALGS = (b'rsa-sha2-256', b'rsa-sha2-512', b'ssh-rsa')
 
 
+def _prefer_pq_algs(algs: Sequence[bytes]) -> List[bytes]:
+    """Move post-quantum algorithms first, otherwise keeping the order"""
+
+    return sorted(algs, key=lambda alg: b'-mldsa' not in alg)
+
+
 def _expand_sig_algs(sig_algs: Sequence[bytes]) -> Sequence[bytes]:
     """Return the full set of allowed public key auth algorithms
 
@@ -1046,7 +1126,7 @@ def _get_auth_alg(keypair: _ClientHostKey, sig_alg: bytes) -> bytes:
             if get_signature_alg(cert_alg) == sig_alg:
                 return cert_alg
 
-        return b'' # pragma: no cover
+        return b''
     else:
         return sig_alg
 
@@ -1073,6 +1153,35 @@ def _auth_alg_allowed(alg: bytes, allowed_algs: Sequence[bytes]) -> bool:
         return bool(_get_legacy_rsa_cert_sig_algs(allowed_algs))
     else:
         return alg in allowed_algs
+
+
+def _rsa_size_allowed(key_data: bytes, required_size: int) -> bool:
+    """Return whether a key or certificate meets the required RSA size
+
+       Like OpenSSH, the CA key which signed an OpenSSH certificate must
+       also meet the required size. Keys of other types are allowed.
+
+    """
+
+    if not required_size:
+        return True
+
+    keys: List[SSHKey] = []
+
+    try:
+        cert = decode_ssh_certificate(key_data)
+        keys.append(cert.key)
+
+        if not cert.is_x509_chain:
+            keys.append(cast(SSHOpenSSHCertificate, cert).signing_key)
+    except KeyImportError:
+        try:
+            keys.append(decode_ssh_public_key(key_data))
+        except KeyImportError:
+            pass
+
+    return all(cast(RSAKey, key).key_size >= required_size
+               for key in keys if key.algorithm == b'ssh-rsa')
 
 
 def _verify_auth_sig(key: SSHKey, alg: bytes, allowed_algs: Sequence[bytes],
@@ -1172,8 +1281,8 @@ def _validate_algs(config: SSHConfig, kex_algs_arg: _AlgsArg,
     # ^ prefixes which list certificate algorithms are applied to them
 
     default_sig_algs = get_default_x509_certificate_algs() if allow_x509 else []
-    default_sig_algs = list(_expand_sig_algs(default_sig_algs +
-                                             get_default_public_key_algs()))
+    default_sig_algs = _prefer_pq_algs(
+        _expand_sig_algs(default_sig_algs + get_default_public_key_algs()))
 
     pubkey_sig_algs = _select_auth_sig_algs(
         'public key signature', pubkey_sig_algs_arg, sig_algs_arg,
@@ -1375,9 +1484,15 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._send_blocksize = 8
         self._compressor: Optional[Compressor] = None
         self._compress_after_auth = False
-        self._deferred_packets: List[Tuple[int, Sequence[bytes]]] = []
+        self._deferred_packets: Deque[_DeferredPacket] = deque()
+        self._deferred_bytes = 0
+        self._send_paused = False
+        self._send_yielded = False
 
         self._recv_handler = self._recv_version
+        self._recv_yielded = False
+        self._recv_held = False
+        self._recv_lost_exc: Optional[Exception] = None
         self._recv_seq = 0
         self._recv_encryption: Optional[Encryption] = None
         self._recv_blocksize = 8
@@ -1470,6 +1585,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._server_sig_algs: Set[bytes] = set()
         self._server_pubkey_hostbound = False
+        self._server_agent_forward = False
         self._initial_host_key_data = b''
 
         self._next_service: Optional[bytes] = None
@@ -1548,7 +1664,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         return self._logger
 
-    def _decode_utf8(self, msg_bytes) -> str:
+    def _decode_utf8(self, msg_bytes: bytes) -> str:
         """Decode UTF-8 bytes, honoring utf8_decode_errors setting"""
 
         return msg_bytes.decode('utf-8', self._utf8_decode_errors)
@@ -1590,7 +1706,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
             self._wait = None
 
-        if self._owner: # pragma: no branch
+        if self._owner:
             # pylint: disable=broad-exception-caught
             try:
                 self._owner.connection_lost(exc)
@@ -1609,6 +1725,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         self._close_event.set()
 
         self._inpbuf = bytearray()
+        self._deferred_packets.clear()
+        self._deferred_bytes = 0
 
     def _claim_startup_slot(self) -> bool:
         """Claim a slot for a new unauthenticated connection"""
@@ -1654,6 +1772,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def _reset_keepalive_timer(self) -> None:
         """Reset the keepalive timer"""
 
+        self._keepalive_count = 0
+
         if self._auth_complete:
             self._cancel_keepalive_timer()
             self._set_keepalive_timer()
@@ -1667,8 +1787,6 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if self._keepalive_timer:
             self.logger.debug1('Got keepalive response')
-
-        self._keepalive_count = 0
 
     def _keepalive_timer_callback(self) -> None:
         """Handle keepalive check"""
@@ -1870,6 +1988,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         """
 
+        if not _rsa_size_allowed(key_data, self._options.required_rsa_size):
+            raise ValueError('RSA host key is too small')
+
         try:
             cert = decode_ssh_certificate(key_data)
         except KeyImportError:
@@ -1928,12 +2049,12 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         sockname = cast(SockAddr, transport.get_extra_info('sockname'))
 
-        if sockname: # pragma: no branch
+        if sockname:
             self._local_addr, self._local_port = sockname[:2]
 
         peername = cast(SockAddr, transport.get_extra_info('peername'))
 
-        if peername: # pragma: no branch
+        if peername:
             self._peer_addr, self._peer_port = peername[:2]
 
         if not self._claim_startup_slot():
@@ -1955,7 +2076,11 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if exc is None and self._transport:
             exc = ConnectionLost('Connection lost')
 
-        self._force_close(exc)
+        if self._recv_yielded:
+            # Finish processing data which was already received
+            self._recv_lost_exc = self._recv_lost_exc or exc
+        else:
+            self._force_close(exc)
 
     def internal_error(self, exc_info: Optional[OptExcInfo] = None,
                        error_logger: Optional[SSHLogger] = None) -> None:
@@ -1980,7 +2105,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._inpbuf += data
 
-        self._recv_data()
+        if not self._recv_yielded:
+            self._recv_data()
+            self._limit_recv()
 
     def eof_received(self) -> None:
         """Handle an incoming end of file on the connection"""
@@ -1990,12 +2117,15 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def pause_writing(self) -> None:
         """Handle a request from the transport to pause writing data"""
 
-        # Do nothing with this for now
+        self._send_paused = True
 
     def resume_writing(self) -> None:
         """Handle a request from the transport to resume writing data"""
 
-        # Do nothing with this for now
+        self._send_paused = False
+
+        if self._deferred_packets:
+            self._yield_send()
 
     def add_channel(self, chan: SSHChannel[AnyStr]) -> int:
         """Add a new channel, returning its channel number"""
@@ -2004,7 +2134,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             raise ChannelOpenError(OPEN_CONNECT_FAILED,
                                    'SSH connection closed')
 
-        while self._next_recv_chan in self._channels: # pragma: no cover
+        while self._next_recv_chan in self._channels:
             self._next_recv_chan = (self._next_recv_chan + 1) & 0xffffffff
 
         recv_chan = self._next_recv_chan
@@ -2109,8 +2239,10 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         """
 
-        with memoryview(self._inpbuf) as view:
-            data = bytes(view[:size])
+        # Release both views explicitly, as PyPy won't allow the buffer
+        # to be resized until they are released or garbage collected
+        with memoryview(self._inpbuf) as view, view[:size] as prefix:
+            data = bytes(prefix)
 
         del self._inpbuf[:size]
         return data
@@ -2118,18 +2250,71 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def _recv_data(self) -> None:
         """Parse received data"""
 
-        self._reset_keepalive_timer()
-
         # pylint: disable=broad-exception-caught
         try:
-            while self._inpbuf and self._transport and \
-                    self._recv_handler():
-                pass
+            # The header and body of a packet are processed separately
+            for _ in range(2*_MAX_CONSECUTIVE_PACKETS):
+                if not (self._inpbuf and self._transport and
+                        self._recv_handler()):
+                    break
+            else:
+                self._yield_recv()
         except DisconnectError as exc:
             self._send_disconnect(exc.code, exc.reason, exc.lang)
             self._force_close(exc)
         except Exception:
             self.internal_error()
+
+    def _yield_recv(self) -> None:
+        """Let other tasks run before processing more received data"""
+
+        if self._inpbuf and self._transport:
+            self._recv_yielded = True
+            self._transport.pause_reading()
+            self._loop.call_soon(self._resume_recv)
+
+    def _resume_recv(self) -> None:
+        """Resume processing of received data after letting other tasks run"""
+
+        self._recv_yielded = False
+
+        if self._transport:
+            self._recv_data()
+
+        if self._transport and not self._recv_yielded:
+            if self._recv_lost_exc:
+                self._force_close(self._recv_lost_exc)
+            else:
+                self._recv_held = False
+                self._transport.resume_reading()
+                self._limit_recv()
+
+    def _limit_recv(self) -> None:
+        """Stop reading when too much data is waiting to be processed
+
+           Reading only stops when an earlier packet is still being
+           processed, such as when waiting for an async callback. A small
+           amount of data is still read, so that a peer disconnecting
+           during this time is normally noticed right away.
+
+        """
+
+        if self._transport and not self._recv_yielded:
+            hold = self._recv_handler == self._recv_wait and \
+                len(self._inpbuf) > _MAX_WAITING_RECV_BYTES
+
+            if hold != self._recv_held:
+                self._recv_held = hold
+
+                if hold:
+                    self._transport.pause_reading()
+                else:
+                    self._transport.resume_reading()
+
+    def _recv_wait(self) -> bool:
+        """Leave received data buffered until a packet is processed"""
+
+        return False
 
     def _recv_version(self) -> bool:
         """Receive and parse the remote SSH version"""
@@ -2281,6 +2466,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         self._packet = b''
 
+        # Only complete packets show that the peer is still responding
+        self._reset_keepalive_timer()
+
         if self._kex_complete:
             self._rekey_bytes_recv += self._pktlen
             self._rekey_packets_recv += 1
@@ -2365,7 +2553,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
             if inspect.isawaitable(result):
                 # Buffer received data until current packet is processed
-                self._recv_handler = lambda: False
+                self._recv_handler = self._recv_wait
 
                 task = self.create_task(result)
                 task.add_done_callback(functools.partial(
@@ -2415,7 +2603,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                 raise ProtocolError(str(exc)) from None
 
     def _finish_recv_packet(self, pkttype: int, seq: int,
-                            _task: Optional[asyncio.Task] = None,
+                            _task: 'Optional[asyncio.Task[None]]' = None,
                             is_async: bool = False) -> None:
         """Finish processing a packet"""
 
@@ -2437,6 +2625,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         if is_async and self._inpbuf:
             self._recv_data()
+            self._limit_recv()
 
     def _check_preauth_limits(self) -> None:
         """Close the connection if rekey limits are reached before auth
@@ -2493,14 +2682,36 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
               pkttype > MSG_KEX_LAST) and not self._kex_complete) or
                 (pkttype == MSG_USERAUTH_BANNER and
                  not (self._auth_in_progress or self._auth_complete)) or
-                (pkttype > MSG_USERAUTH_LAST and not self._auth_complete)):
-            self._deferred_packets.append((pkttype, args))
-            return
+                (pkttype > MSG_USERAUTH_LAST and not self._auth_complete) or
+                ((pkttype in {MSG_UNIMPLEMENTED, MSG_DEBUG} or
+                  pkttype > MSG_USERAUTH_LAST) and
+                 (self._send_paused or self._send_yielded))):
+            self._defer_packet(pkttype, args, handler)
+        else:
+            self._send_packet(pkttype, args, handler)
+
+    def _defer_packet(self, pkttype: int, args: Sequence[bytes],
+                      handler: Optional[SSHPacketLogger]) -> None:
+        """Queue a packet which can't be sent yet"""
+
+        if self._transport:
+            self._deferred_packets.append((pkttype, args, handler))
+            self._deferred_bytes += _get_deferred_size(args)
+
+            max_unsent_bytes = _MAX_UNSENT_BYTES if self._auth_complete \
+                else _MAX_PREAUTH_UNSENT_BYTES
+
+            if self._deferred_bytes > max_unsent_bytes:
+                self._force_close(ConnectionLost('Too much unsent data'))
+
+    def _send_packet(self, pkttype: int, args: Sequence[bytes],
+                     handler: Optional[SSHPacketLogger] = None) -> None:
+        """Encrypt and send an SSH packet"""
 
         # If we're encrypting and we have no data outstanding, insert an
         # ignore packet into the stream
         if self._send_encryption and pkttype > MSG_KEX_LAST:
-            self.send_packet(MSG_IGNORE, String(b''))
+            self._send_packet(MSG_IGNORE, (String(b''),))
 
         orig_payload = Byte(pkttype) + b''.join(args)
 
@@ -2549,13 +2760,55 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         handler.log_sent_packet(pkttype, seq, orig_payload)
 
     def _send_deferred_packets(self) -> None:
-        """Send packets deferred due to key exchange or auth"""
+        """Send deferred packets which can now be sent"""
 
-        deferred_packets = self._deferred_packets
-        self._deferred_packets = []
+        not_ready: List[_DeferredPacket] = []
+        count = 0
 
-        for pkttype, args in deferred_packets:
-            self.send_packet(pkttype, *args)
+        while self._deferred_packets and self._transport and \
+                not self._send_paused and not self._send_yielded:
+            # This can begin a new key exchange, leaving the rest deferred
+            self._check_rekey()
+
+            if not self._kex_complete:
+                break
+
+            if count == _MAX_CONSECUTIVE_PACKETS:
+                self._yield_send()
+                break
+
+            packet = self._deferred_packets.popleft()
+            pkttype, args, handler = packet
+
+            if not self._auth_complete and \
+                    (pkttype > MSG_USERAUTH_LAST or
+                     (pkttype == MSG_USERAUTH_BANNER and
+                      not self._auth_in_progress)):
+                not_ready.append(packet)
+            else:
+                self._deferred_bytes -= _get_deferred_size(args)
+                self._send_packet(pkttype, args, handler)
+                count += 1
+
+        self._deferred_packets.extendleft(reversed(not_ready))
+
+    def _yield_send(self) -> None:
+        """Let other tasks run before sending more deferred packets"""
+
+        if not self._send_yielded:
+            self._send_yielded = True
+            self._loop.call_soon(self._resume_send)
+
+    def _resume_send(self) -> None:
+        """Resume sending deferred packets after letting other tasks run"""
+
+        self._send_yielded = False
+
+        # pylint: disable=broad-exception-caught
+        try:
+            self._send_deferred_packets()
+        except Exception:
+            self.internal_error()
 
     def _send_disconnect(self, code: int, reason: str, lang: str) -> None:
         """Send a disconnect packet"""
@@ -2730,6 +2983,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             self._extensions_to_send[b'server-sig-algs'] = \
                 b','.join(_get_server_sig_algs(self._pubkey_sig_algs))
             self._extensions_to_send[b'publickey-hostbound@openssh.com'] = b'0'
+            self._extensions_to_send[b'agent-forward'] = b'0'
 
             self._send_encryption = next_enc_sc
             self._send_enchdrlen = 1 if etm_sc else 5
@@ -2923,9 +3177,13 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
     def _report_global_response(self, result: Union[bool, bytes]) -> None:
         """Report back the response to a previously issued global request"""
 
+        # Discard any remaining requests if the connection has closed
+        if self.is_closed():
+            return
+
         _, _, want_reply = self._global_request_queue.pop(0)
 
-        if want_reply: # pragma: no branch
+        if want_reply:
             if result:
                 response = b'' if result is True else cast(bytes, result)
                 self.send_packet(MSG_REQUEST_SUCCESS, response)
@@ -2999,7 +3257,7 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         # Work around missing payload bytes in an ignore message
         # in some Cisco SSH servers
-        if b'Cisco' not in self._server_version: # pragma: no branch
+        if b'Cisco' not in self._server_version:
             _ = packet.get_string()     # data
             packet.check_end()
 
@@ -3113,6 +3371,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
             if not self._auth_complete:
                 self._server_pubkey_hostbound = \
                     extensions.get(b'publickey-hostbound@openssh.com') == b'0'
+                self._server_agent_forward = \
+                    extensions.get(b'agent-forward') == b'0'
 
     async def _process_kexinit(self, _pkttype: int, _pktid: int,
                                packet: SSHPacket) -> None:
@@ -3963,6 +4223,37 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         raise NotImplementedError
 
+    async def _forward_connection(
+            self, peer_factory: Callable[[], SSHForwarder],
+            dest_host: str, dest_port: int) -> SSHForwarder:
+        """Forward a tunneled TCP connection using a custom local forwarder"""
+
+        try:
+            _, peer = await self._loop.create_connection(peer_factory,
+                                                         dest_host, dest_port)
+
+            self.logger.info('  Forwarding TCP connection to %s',
+                             (dest_host, dest_port))
+        except OSError as exc:
+            raise ChannelOpenError(OPEN_CONNECT_FAILED, str(exc)) from None
+
+        return SSHForwarder(cast(SSHForwarder, peer))
+
+    async def _forward_unix_connection(
+            self, peer_factory: Callable[[], SSHForwarder],
+            dest_path: str) -> SSHForwarder:
+        """Forward a tunneled UNIX connection using a custom local forwarder"""
+
+        try:
+            _, peer = \
+                await self._loop.create_unix_connection(peer_factory, dest_path)
+
+            self.logger.info('  Forwarding UNIX connection to %s', dest_path)
+        except OSError as exc:
+            raise ChannelOpenError(OPEN_CONNECT_FAILED, str(exc)) from None
+
+        return SSHForwarder(cast(SSHForwarder, peer))
+
     async def forward_connection(
             self, dest_host: str, dest_port: int) -> SSHForwarder:
         """Forward a tunneled TCP connection
@@ -3982,16 +4273,8 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         """
 
-        try:
-            _, peer = await self._loop.create_connection(SSHForwarder,
-                                                         dest_host, dest_port)
-
-            self.logger.info('  Forwarding TCP connection to %s',
-                             (dest_host, dest_port))
-        except OSError as exc:
-            raise ChannelOpenError(OPEN_CONNECT_FAILED, str(exc)) from None
-
-        return SSHForwarder(cast(SSHForwarder, peer))
+        return await self._forward_connection(SSHForwarder,
+                                              dest_host, dest_port)
 
     async def forward_unix_connection(self, dest_path: str) -> SSHForwarder:
         """Forward a tunneled UNIX domain socket connection
@@ -4008,21 +4291,15 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         """
 
-        try:
-            _, peer = \
-                await self._loop.create_unix_connection(SSHForwarder, dest_path)
-
-            self.logger.info('  Forwarding UNIX connection to %s', dest_path)
-        except OSError as exc:
-            raise ChannelOpenError(OPEN_CONNECT_FAILED, str(exc)) from None
-
-        return SSHForwarder(cast(SSHForwarder, peer))
+        return await self._forward_unix_connection(SSHForwarder, dest_path)
 
     @async_context_manager
     async def forward_local_port(
             self, listen_host: str, listen_port: int,
             dest_host: str, dest_port: int,
-            accept_handler: Optional[SSHAcceptHandler] = None) -> SSHListener:
+            accept_handler: Optional[SSHAcceptHandler] = None,
+            tracker_factory:
+                Optional[SSHPortForwardTrackerFactory] = None) -> SSHListener:
         """Set up local port forwarding
 
            This method is a coroutine which attempts to set up port
@@ -4045,15 +4322,22 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                or not to allow connection forwarding, returning `True` to
                accept the connection and begin forwarding or `False` to
                reject and close it.
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPortForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_host: `str`
            :type listen_port: `int`
            :type dest_host: `str`
            :type dest_port: `int`
            :type accept_handler: `callable` or coroutine
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
-           :raises: :exc:`OSError` if the listener can't be opened
+           :raises: | :exc:`OSError` if the listener can't be opened
+                    | :exc:`ConnectionLost` if the SSH connection closes
+                      before the listener is ready
 
         """
 
@@ -4090,10 +4374,9 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                              (dest_host, dest_port))
 
         try:
-            listener = await create_tcp_forward_listener(self, self._loop,
-                                                         tunnel_connection,
-                                                         listen_host,
-                                                         listen_port)
+            listener = await create_tcp_forward_listener(
+                self, self._loop, tunnel_connection, listen_host, listen_port,
+                tracker_factory)
         except OSError as exc:
             self.logger.debug1('Failed to create local TCP listener: %s', exc)
             raise
@@ -4104,13 +4387,15 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
         if dest_port == 0:
             dest_port = listen_port
 
-        self._local_listeners[listen_host, listen_port] = listener
+        self._add_local_listener((listen_host, listen_port), listener)
 
         return listener
 
     @async_context_manager
-    async def forward_local_path(self, listen_path: str,
-                                 dest_path: str) -> SSHListener:
+    async def forward_local_path(
+            self, listen_path: str, dest_path: str,
+            tracker_factory:
+                Optional[SSHPathForwardTrackerFactory] = None) -> SSHListener:
         """Set up local UNIX domain socket forwarding
 
            This method is a coroutine which attempts to set up UNIX domain
@@ -4123,12 +4408,19 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                The path on the local host to listen on
            :param dest_path:
                The path on the remote host to forward the connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPathForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_path: `str`
            :type dest_path: `str`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
-           :raises: :exc:`OSError` if the listener can't be opened
+           :raises: | :exc:`OSError` if the listener can't be opened
+                    | :exc:`ConnectionLost` if the SSH connection closes
+                      before the listener is ready
 
         """
 
@@ -4144,14 +4436,14 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
                          listen_path, dest_path)
 
         try:
-            listener = await create_unix_forward_listener(self, self._loop,
-                                                          tunnel_connection,
-                                                          listen_path)
+            listener = await create_unix_forward_listener(
+                self, self._loop, tunnel_connection, listen_path,
+                tracker_factory)
         except OSError as exc:
             self.logger.debug1('Failed to create local UNIX listener: %s', exc)
             raise
 
-        self._local_listeners[listen_path] = listener
+        self._add_local_listener(listen_path, listener)
 
         return listener
 
@@ -4170,6 +4462,24 @@ class SSHConnection(SSHPacketHandler, asyncio.Protocol):
 
         return SSHForwarder(cast(SSHForwarder, peer),
                             extra={'interface': interface})
+
+    def _add_local_listener(self, listen_key: ListenKey,
+                            listener: SSHListener) -> None:
+        """Add a local forwarding listener to close with this connection"""
+
+        # The connection may have closed while the listener was being opened
+        if self.is_closed():
+            listener.close()
+            raise ConnectionLost('SSH connection closed')
+
+        # Opening a listener on a UNIX path which is already in use on this
+        # connection replaces the previous one, so make sure it's closed
+        prev_listener = self._local_listeners.pop(listen_key, None)
+
+        if prev_listener and prev_listener is not listener:
+            prev_listener.close()
+
+        self._local_listeners[listen_key] = listener
 
     def close_forward_listener(self, listen_key: ListenKey) -> None:
         """Mark a local forwarding listener as closed"""
@@ -4358,11 +4668,11 @@ class SSHClientConnection(SSHConnection):
         known_host_match = bool(trusted_host_key_algs)
 
         if known_host_match:
-            default_host_key_algs = \
+            default_host_key_algs = _prefer_pq_algs(
                 [alg for alg in trusted_host_key_algs
                  if alg in get_default_certificate_algs() or
                  (alg in self._trusted_host_key_algs and
-                  alg not in _SHA1_RSA_HOST_KEY_ALGS)]
+                  alg not in _SHA1_RSA_HOST_KEY_ALGS)])
         else:
             default_host_key_algs = \
                 get_default_certificate_algs() + get_default_public_key_algs()
@@ -4375,6 +4685,12 @@ class SSHClientConnection(SSHConnection):
                 default_host_key_algs = \
                     get_default_x509_certificate_algs() + default_host_key_algs
 
+                # Without a known_hosts match, only X.509 can be verified,
+                # so leave it ahead of the post-quantum algorithms
+                if known_host_match:
+                    default_host_key_algs = \
+                        _prefer_pq_algs(default_host_key_algs)
+
         host_key_algs = _select_host_key_algs(
             host_key_algs_arg, config_host_key_algs, default_host_key_algs)
 
@@ -4383,6 +4699,13 @@ class SSHClientConnection(SSHConnection):
                              if alg in trusted_host_key_algs]
 
         self._server_host_key_algs = host_key_algs
+
+        # Without a trusted host key, a GSS key exchange may be the only way
+        # to verify the server, so prefer it unless told what order to use
+        if self._options.kex_default_order and \
+                self._known_hosts is not None and \
+                not (self._trusted_host_keys or self._trusted_ca_keys):
+            self._kex_algs = prefer_gss_kex_algs(self._kex_algs)
 
         self.logger.info('Connected to SSH server at %s',
                          (self._host, self._port))
@@ -4462,6 +4785,10 @@ class SSHClientConnection(SSHConnection):
 
         for auth_alg in self._hostbased_sig_algs:
             for keypair in self._client_host_keys:
+                if not _rsa_size_allowed(keypair.public_data,
+                                         self._options.required_rsa_size):
+                    continue
+
                 sig_algs = [alg for alg in keypair.sig_algorithms
                             if not keypair.use_webauthn or
                             alg.startswith(b'webauthn-')]
@@ -4552,6 +4879,17 @@ class SSHClientConnection(SSHConnection):
             return self._initial_host_key_data
         else:
             return None
+
+    def get_agent_request(self) -> bytes:
+        """Return the channel request to use to enable agent forwarding
+
+           The standard name from RFC 9987 is used only when the server
+           advertises support for it.
+
+        """
+
+        return b'agent-req' if self._server_agent_forward else \
+            b'auth-agent-req@openssh.com'
 
     async def _bind_agent(self, agent: SSHAgentClient) -> None:
         """Bind an ssh-agent connection to this session"""
@@ -4760,6 +5098,11 @@ class SSHClientConnection(SSHConnection):
                 self._client_keys = list(load_keypairs(result))
 
             key = copy.copy(self._client_keys.pop(0))
+
+            if not _rsa_size_allowed(key.public_data,
+                                     self._options.required_rsa_size):
+                self.logger.debug1('Skipping RSA key which is too small')
+                continue
 
             if self._choose_signature_alg(key):
                 self._check_legacy_rsa_cert(key)
@@ -5037,7 +5380,7 @@ class SSHClientConnection(SSHConnection):
             raise ChannelOpenError(OPEN_CONNECT_FAILED,
                                    'X11 forwarding disabled')
 
-    def _process_auth_agent_at_openssh_dot_com_open(
+    def _process_agent_connect_open(
             self, packet: SSHPacket) -> \
                 Tuple[SSHUNIXChannel, Awaitable[SSHForwarder]]:
         """Process an inbound auth agent channel open request"""
@@ -5052,6 +5395,8 @@ class SSHClientConnection(SSHConnection):
         else:
             raise ChannelOpenError(OPEN_CONNECT_FAILED,
                                    'Auth agent forwarding disabled')
+
+    _process_auth_agent_at_openssh_dot_com_open = _process_agent_connect_open
 
     def _process_hostkeys_00_at_openssh_dot_com_global_request(
             self, packet: SSHPacket) -> None:
@@ -5408,12 +5753,16 @@ class SSHClientConnection(SSHConnection):
         chan = SSHClientChannel(self, self._loop, self._utf8_decode_errors,
                                 encoding, errors, window, max_pktsize)
 
-        session = await chan.create(session_factory, command, subsystem,
-                                    new_env, request_pty, term_type, term_size,
-                                    term_modes or {}, x11_forwarding,
-                                    x11_display, x11_auth_path,
-                                    x11_single_connection,
-                                    bool(self._agent_forward_path))
+        try:
+            session = await chan.create(session_factory, command, subsystem,
+                                        new_env, request_pty, term_type,
+                                        term_size, term_modes or {},
+                                        x11_forwarding, x11_display,
+                                        x11_auth_path, x11_single_connection,
+                                        bool(self._agent_forward_path))
+        except BaseException:
+            chan.abort()
+            raise
 
         return chan, session
 
@@ -5442,6 +5791,30 @@ class SSHClientConnection(SSHConnection):
                 SSHReader(session, chan, EXTENDED_DATA_STDERR))
 
     # pylint: disable=redefined-builtin
+    @overload
+    @async_context_manager
+    async def create_process(self, *args: object, encoding: None,
+                             input: Optional[bytes] = None,
+                             stdin: ProcessSource = PIPE,
+                             stdout: ProcessTarget = PIPE,
+                             stderr: ProcessTarget = PIPE,
+                             bufsize: int = io.DEFAULT_BUFFER_SIZE,
+                             send_eof: bool = True, recv_eof: bool = True,
+                             **kwargs: object) -> \
+        SSHClientProcess[bytes]: ... # pragma: no cover
+
+    @overload
+    @async_context_manager
+    async def create_process(self, *args: object,
+                             input: Optional[AnyStr] = None,
+                             stdin: ProcessSource = PIPE,
+                             stdout: ProcessTarget = PIPE,
+                             stderr: ProcessTarget = PIPE,
+                             bufsize: int = io.DEFAULT_BUFFER_SIZE,
+                             send_eof: bool = True, recv_eof: bool = True,
+                             **kwargs: object) -> \
+        SSHClientProcess[AnyStr]: ... # pragma: no cover
+
     @async_context_manager
     async def create_process(self, *args: object,
                              input: Optional[AnyStr] = None,
@@ -5611,7 +5984,9 @@ class SSHClientConnection(SSHConnection):
 
            If the check argument is set to `True`, a non-zero exit status
            from the remote process will trigger the :exc:`ProcessError`
-           exception to be raised.
+           exception to be raised. If the SSH connection closes before
+           an exit status is received, the error which closed it will
+           be raised, or :exc:`ConnectionLost` if there wasn't one.
 
            In addition to the arguments below, all arguments to
            :meth:`create_process` are supported and have the same meaning.
@@ -5622,7 +5997,8 @@ class SSHClientConnection(SSHConnection):
 
            :param check: (optional)
                Whether or not to raise :exc:`ProcessError` when a non-zero
-               exit status is returned
+               exit status is returned, or a connection error when the
+               connection closes before the process exits
            :param timeout:
                Amount of time in seconds to wait for process to exit or
                `None` to wait indefinitely
@@ -5633,6 +6009,10 @@ class SSHClientConnection(SSHConnection):
 
            :raises: | :exc:`ChannelOpenError` if the session can't be opened
                     | :exc:`ProcessError` if checking non-zero exit status
+                    | :exc:`ConnectionLost` if checking exit status and the
+                      connection is lost before the process exits
+                    | :exc:`OSError` if checking exit status and a network
+                      error occurs before the process exits
                     | :exc:`TimeoutError` if the timeout expires before exit
 
         """
@@ -5810,7 +6190,7 @@ class SSHClientConnection(SSHConnection):
                 # to contain an extra uint32 value of 0 when non-dynamic
                 # ports are requested, causing the check_end() call below
                 # to fail. This check works around this problem.
-                if len(packet.get_remaining_payload()) == 4: # pragma: no cover
+                if len(packet.get_remaining_payload()) == 4:
                     packet.get_uint32()
 
                 dynamic = False
@@ -6306,7 +6686,9 @@ class SSHClientConnection(SSHConnection):
     @async_context_manager
     async def forward_local_port_to_path(
             self, listen_host: str, listen_port: int, dest_path: str,
-            accept_handler: Optional[SSHAcceptHandler] = None) -> SSHListener:
+            accept_handler: Optional[SSHAcceptHandler] = None,
+            tracker_factory:
+                Optional[SSHPortForwardTrackerFactory] = None) -> SSHListener:
         """Set up local TCP port forwarding to a remote UNIX domain socket
 
            This method is a coroutine which attempts to set up port
@@ -6327,14 +6709,21 @@ class SSHClientConnection(SSHConnection):
                or not to allow connection forwarding, returning `True` to
                accept the connection and begin forwarding or `False` to
                reject and close it.
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPortForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_host: `str`
            :type listen_port: `int`
            :type dest_path: `str`
            :type accept_handler: `callable` or coroutine
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
-           :raises: :exc:`OSError` if the listener can't be opened
+           :raises: | :exc:`OSError` if the listener can't be opened
+                    | :exc:`ConnectionLost` if the SSH connection closes
+                      before the listener is ready
 
         """
 
@@ -6364,10 +6753,9 @@ class SSHClientConnection(SSHConnection):
                          (listen_host, listen_port), dest_path)
 
         try:
-            listener = await create_tcp_forward_listener(self, self._loop,
-                                                         tunnel_connection,
-                                                         listen_host,
-                                                         listen_port)
+            listener = await create_tcp_forward_listener(
+                self, self._loop, tunnel_connection, listen_host, listen_port,
+                tracker_factory)
         except OSError as exc:
             self.logger.debug1('Failed to create local TCP listener: %s', exc)
             raise
@@ -6375,14 +6763,15 @@ class SSHClientConnection(SSHConnection):
         if listen_port == 0:
             listen_port = listener.get_port()
 
-        self._local_listeners[listen_host, listen_port] = listener
+        self._add_local_listener((listen_host, listen_port), listener)
 
         return listener
 
     @async_context_manager
-    async def forward_local_path_to_port(self, listen_path: str,
-                                         dest_host: str,
-                                         dest_port: int) -> SSHListener:
+    async def forward_local_path_to_port(
+            self, listen_path: str, dest_host: str, dest_port: int,
+            tracker_factory:
+                Optional[SSHPathForwardTrackerFactory] = None) -> SSHListener:
         """Set up local UNIX domain socket forwarding to a remote TCP port
 
            This method is a coroutine which attempts to set up UNIX domain
@@ -6397,13 +6786,20 @@ class SSHClientConnection(SSHConnection):
                The hostname or address to forward the connections to
            :param dest_port:
                The port number to forward the connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPathForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_path: `str`
            :type dest_host: `str`
            :type dest_port: `int`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
-           :raises: :exc:`OSError` if the listener can't be opened
+           :raises: | :exc:`OSError` if the listener can't be opened
+                    | :exc:`ConnectionLost` if the SSH connection closes
+                      before the listener is ready
 
         """
 
@@ -6419,21 +6815,22 @@ class SSHClientConnection(SSHConnection):
                          listen_path, (dest_host, dest_port))
 
         try:
-            listener = await create_unix_forward_listener(self, self._loop,
-                                                          tunnel_connection,
-                                                          listen_path)
+            listener = await create_unix_forward_listener(
+                self, self._loop, tunnel_connection, listen_path,
+                tracker_factory)
         except OSError as exc:
             self.logger.debug1('Failed to create local UNIX listener: %s', exc)
             raise
 
-        self._local_listeners[listen_path] = listener
+        self._add_local_listener(listen_path, listener)
 
         return listener
 
     @async_context_manager
-    async def forward_remote_port(self, listen_host: str,
-                                  listen_port: int, dest_host: str,
-                                  dest_port: int) -> SSHListener:
+    async def forward_remote_port(
+            self, listen_host: str, listen_port: int, dest_host: str,
+            dest_port: int, tracker_factory: Optional[
+                SSHPortForwardTrackerFactory] = None) -> SSHListener:
         """Set up remote port forwarding
 
            This method is a coroutine which attempts to set up port
@@ -6451,10 +6848,15 @@ class SSHClientConnection(SSHConnection):
                The hostname or address to forward connections to
            :param dest_port:
                The port number to forward connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPortForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_host: `str`
            :type listen_port: `int`
            :type dest_host: `str`
            :type dest_port: `int`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
@@ -6462,9 +6864,16 @@ class SSHClientConnection(SSHConnection):
 
         """
 
-        def session_factory(_orig_host: str,
-                            _orig_port: int) -> Awaitable[SSHTCPSession]:
+        def session_factory(orig_host: str,
+                            orig_port: int) -> Awaitable[SSHTCPSession]:
             """Return an SSHTCPSession used to do remote port forwarding"""
+
+            if tracker_factory:
+                return cast(Awaitable[SSHTCPSession],
+                            forward_tracked_remote_port(
+                                tracker_factory, orig_host, orig_port,
+                                self._forward_connection,
+                                dest_host, dest_port))
 
             return cast(Awaitable[SSHTCPSession],
                         self.forward_connection(dest_host, dest_port))
@@ -6476,8 +6885,9 @@ class SSHClientConnection(SSHConnection):
                                         listen_port)
 
     @async_context_manager
-    async def forward_remote_path(self, listen_path: str,
-                                  dest_path: str) -> SSHListener:
+    async def forward_remote_path(
+            self, listen_path: str, dest_path: str, tracker_factory: Optional[
+                SSHPathForwardTrackerFactory] = None) -> SSHListener:
         """Set up remote UNIX domain socket forwarding
 
            This method is a coroutine which attempts to set up UNIX domain
@@ -6491,8 +6901,13 @@ class SSHClientConnection(SSHConnection):
                The path on the remote host to listen on
            :param dest_path:
                The path on the local host to forward connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPathForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_path: `str`
            :type dest_path: `str`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
@@ -6503,6 +6918,12 @@ class SSHClientConnection(SSHConnection):
         def session_factory() -> Awaitable[SSHUNIXSession[bytes]]:
             """Return an SSHUNIXSession used to do remote path forwarding"""
 
+            if tracker_factory:
+                return cast(Awaitable[SSHUNIXSession[bytes]],
+                            forward_tracked_remote_path(
+                                tracker_factory,
+                                self._forward_unix_connection, dest_path))
+
             return cast(Awaitable[SSHUNIXSession[bytes]],
                         self.forward_unix_connection(dest_path))
 
@@ -6512,9 +6933,10 @@ class SSHClientConnection(SSHConnection):
         return await self.create_unix_server(session_factory, listen_path)
 
     @async_context_manager
-    async def forward_remote_port_to_path(self, listen_host: str,
-                                          listen_port: int,
-                                          dest_path: str) -> SSHListener:
+    async def forward_remote_port_to_path(
+            self, listen_host: str, listen_port: int, dest_path: str,
+            tracker_factory: Optional[
+                SSHPortForwardTrackerFactory] = None) -> SSHListener:
         """Set up remote TCP port forwarding to a local UNIX domain socket
 
            This method is a coroutine which attempts to set up port
@@ -6530,9 +6952,14 @@ class SSHClientConnection(SSHConnection):
                The port number on the remote host to listen on
            :param dest_path:
                The path on the local host to forward connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPortForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_host: `str`
            :type listen_port: `int`
            :type dest_path: `str`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
@@ -6540,9 +6967,15 @@ class SSHClientConnection(SSHConnection):
 
         """
 
-        def session_factory(_orig_host: str,
-                            _orig_port: int) -> Awaitable[SSHTCPSession]:
+        def session_factory(orig_host: str,
+                            orig_port: int) -> Awaitable[SSHTCPSession]:
             """Return an SSHTCPSession used to do remote port forwarding"""
+
+            if tracker_factory:
+                return cast(Awaitable[SSHTCPSession],
+                            forward_tracked_remote_port(
+                                tracker_factory, orig_host, orig_port,
+                                self._forward_unix_connection, dest_path))
 
             return cast(Awaitable[SSHTCPSession],
                         self.forward_unix_connection(dest_path))
@@ -6554,9 +6987,10 @@ class SSHClientConnection(SSHConnection):
                                         listen_port)
 
     @async_context_manager
-    async def forward_remote_path_to_port(self, listen_path: str,
-                                          dest_host: str,
-                                          dest_port: int) -> SSHListener:
+    async def forward_remote_path_to_port(
+            self, listen_path: str, dest_host: str, dest_port: int,
+            tracker_factory: Optional[
+                SSHPathForwardTrackerFactory] = None) -> SSHListener:
         """Set up remote UNIX domain socket forwarding to a local TCP port
 
            This method is a coroutine which attempts to set up UNIX domain
@@ -6572,9 +7006,14 @@ class SSHClientConnection(SSHConnection):
                The hostname or address to forward connections to
            :param dest_port:
                The port number to forward connections to
+           :param tracker_factory: (optional)
+               A `callable` which returns an :class:`SSHPathForwardTracker`
+               used to track a forwarded connection. It is called once for
+               each connection which is forwarded.
            :type listen_path: `str`
            :type dest_host: `str`
            :type dest_port: `int`
+           :type tracker_factory: `callable`
 
            :returns: :class:`SSHListener`
 
@@ -6584,6 +7023,12 @@ class SSHClientConnection(SSHConnection):
 
         def session_factory() -> Awaitable[SSHUNIXSession[bytes]]:
             """Return an SSHUNIXSession used to do remote path forwarding"""
+
+            if tracker_factory:
+                return cast(Awaitable[SSHUNIXSession[bytes]],
+                            forward_tracked_remote_path(
+                                tracker_factory, self._forward_connection,
+                                dest_host, dest_port))
 
             return cast(Awaitable[SSHUNIXSession[bytes]],
                         self.forward_connection(dest_host, dest_port))
@@ -6617,7 +7062,9 @@ class SSHClientConnection(SSHConnection):
 
            :returns: :class:`SSHListener`
 
-           :raises: :exc:`OSError` if the listener can't be opened
+           :raises: | :exc:`OSError` if the listener can't be opened
+                    | :exc:`ConnectionLost` if the SSH connection closes
+                      before the listener is ready
 
         """
 
@@ -6645,7 +7092,7 @@ class SSHClientConnection(SSHConnection):
         if listen_port == 0:
             listen_port = listener.get_port()
 
-        self._local_listeners[listen_host, listen_port] = listener
+        self._add_local_listener((listen_host, listen_port), listener)
 
         return listener
 
@@ -6722,8 +7169,9 @@ class SSHClientConnection(SSHConnection):
     async def start_sftp_client(self, env: DefTuple[Optional[Env]] = (),
                                 send_env: DefTuple[Optional[EnvSeq]] = (),
                                 path_encoding: Optional[str] = 'utf-8',
-                                path_errors = 'strict',
-                                sftp_version = MIN_SFTP_VERSION) -> SFTPClient:
+                                path_errors: str = 'strict',
+                                sftp_version: int = MIN_SFTP_VERSION) -> \
+            SFTPClient:
         """Start an SFTP client
 
            This method is a coroutine which attempts to start a secure
@@ -6886,6 +7334,7 @@ class SSHServerConnection(SSHConnection):
 
         self._agent_listener: Optional[SSHAgentListener] = None
         self._agent_listener_lock = asyncio.Lock()
+        self._agent_chantype = b'auth-agent@openssh.com'
 
     def _cleanup(self, exc: Optional[Exception]) -> None:
         """Clean up this server connection"""
@@ -7075,6 +7524,12 @@ class SSHServerConnection(SSHConnection):
         self._keepalive_count_max = options.keepalive_count_max
         self._keepalive_interval = options.keepalive_interval
 
+        if options.refuse_connection:
+            self.logger.info('Connection refused by RefuseConnection '
+                             'in server config')
+
+            raise PermissionDenied('Connection refused')
+
     def choose_server_host_key(self,
                                peer_host_key_algs: Sequence[bytes]) -> bool:
         """Choose the server host key to use
@@ -7225,9 +7680,12 @@ class SSHServerConnection(SSHConnection):
         options: Optional[_KeyOrCertOptions] = None
 
         if self._authorized_client_keys:
+            cert_command = cast(Optional[str],
+                                cert.options.get('force-command'))
+
             options = self._authorized_client_keys.validate(
-                cert.signing_key, self._peer_host,
-                self._peer_addr, cert.principals, ca=True)
+                cert.signing_key, self._peer_host, self._peer_addr,
+                cert.principals, ca=True, cert_command=cert_command)
 
         if options is None:
             result = self._owner.validate_ca_key(username, cert.signing_key)
@@ -7405,6 +7863,10 @@ class SSHServerConnection(SSHConnection):
         """
 
         if not _auth_alg_allowed(alg, self._pubkey_sig_algs):
+            return False
+
+        if not _rsa_size_allowed(key_data, self._options.required_rsa_size):
+            self.logger.debug1('RSA key is too small')
             return False
 
         key = ((await self._validate_client_certificate(username, alg,
@@ -7699,7 +8161,7 @@ class SSHServerConnection(SSHConnection):
                 listener = await self.forward_local_port(
                     listen_host, listen_port,
                     listen_host, listen_port, listener)
-        except OSError:
+        except (OSError, ConnectionLost):
             self.logger.debug1('Failed to create TCP listener')
             self._report_global_response(False)
             return
@@ -7714,6 +8176,12 @@ class SSHServerConnection(SSHConnection):
         listener: SSHListener
         result: Union[bool, bytes]
 
+        # The connection may have closed while the application was
+        # deciding what to return
+        if self.is_closed():
+            listener.close()
+            return
+
         if listen_port == 0:
             listen_port = listener.get_port()
             result = UInt32(listen_port)
@@ -7723,7 +8191,7 @@ class SSHServerConnection(SSHConnection):
         self.logger.info('Created TCP listener on %s',
                          (listen_host, listen_port))
 
-        self._local_listeners[listen_host, listen_port] = listener
+        self._add_local_listener((listen_host, listen_port), listener)
         self._report_global_response(result)
 
     def _process_cancel_tcpip_forward_global_request(
@@ -7846,7 +8314,7 @@ class SSHServerConnection(SSHConnection):
             if listener is True:
                 listener = await self.forward_local_path(listen_path,
                                                          listen_path)
-        except OSError:
+        except (OSError, ConnectionLost):
             self.logger.debug1('Failed to create UNIX listener')
             self._report_global_response(False)
             return
@@ -7858,9 +8326,17 @@ class SSHServerConnection(SSHConnection):
             self._report_global_response(False)
             return
 
+        listener: SSHListener
+
+        # The connection may have closed while the application was
+        # deciding what to return
+        if self.is_closed():
+            listener.close()
+            return
+
         self.logger.info('Created UNIX listener on %s', listen_path)
 
-        self._local_listeners[listen_path] = cast(SSHListener, listener)
+        self._add_local_listener(listen_path, listener)
         self._report_global_response(True)
 
     def _process_cancel_streamlocal_forward_at_openssh_dot_com_global_request(
@@ -7899,6 +8375,11 @@ class SSHServerConnection(SSHConnection):
         mode = packet.get_uint32()
         unit: Optional[int] = packet.get_uint32()
         packet.check_end()
+
+        # As in OpenSSH, tunnels can't be granted again after "restrict"
+        if self.get_key_option('restrict'):
+            raise ChannelOpenError(OPEN_ADMINISTRATIVELY_PROHIBITED,
+                                   'TUN/TAP forwarding not permitted')
 
         if unit == SSH_TUN_UNIT_ANY:
             unit = None
@@ -8034,8 +8515,13 @@ class SSHServerConnection(SSHConnection):
             if self._x11_listener.detach(chan):
                 self._x11_listener = None
 
-    async def create_agent_listener(self) -> bool:
-        """Create a listener for forwarding ssh-agent connections"""
+    async def create_agent_listener(self, chantype: bytes) -> bool:
+        """Create a listener for forwarding ssh-agent connections
+
+           Agent connections back to the client are opened with the
+           channel type which goes with the request the client sent.
+
+        """
 
         if (not self._agent_forwarding or
                 not self.check_key_permission('agent-forwarding') or
@@ -8044,6 +8530,8 @@ class SSHServerConnection(SSHConnection):
                              'forwarding not permitted')
 
             return False
+
+        self._agent_chantype = chantype
 
         async with self._agent_listener_lock:
             if self._agent_listener:
@@ -8188,6 +8676,10 @@ class SSHServerConnection(SSHConnection):
            The "restrict" option revokes all of these permissions. Any
            of them can then be granted again by specifying an option
            with the permission name and no 'no-' prefix after it.
+
+           As in OpenSSH, the "restrict" option also causes all TUN/TAP
+           tunnel requests to be rejected. There is no permission which
+           allows them again.
 
            Non-standard permissions can also be checked, as long as the
            option follows the convention of starting with 'no-'. As in
@@ -8535,7 +9027,7 @@ class SSHServerConnection(SSHConnection):
 
         chan = self.create_agent_channel(window, max_pktsize)
 
-        session = await chan.open(session_factory)
+        session = await chan.open(session_factory, self._agent_chantype)
 
         return chan, session
 
@@ -8625,13 +9117,12 @@ class SSHConnectionOptions(Options, Generic[_Options]):
     """SSH connection options"""
 
     config: SSHConfig
-    waiter: Optional[asyncio.Future]
+    waiter: 'Optional[asyncio.Future[None]]'
     protocol_factory: _ProtocolFactory
     version: bytes
-    orig_host: str
     host: str
     port: int
-    tunnel: object
+    tunnel: _Tunnel
     proxy_command: Optional[Sequence[str]]
     family: int
     local_addr: HostPort
@@ -8643,12 +9134,14 @@ class SSHConnectionOptions(Options, Generic[_Options]):
     canonicalize_max_dots: int
     canonicalize_permitted_cnames: Sequence[Tuple[str, str]]
     kex_algs: Sequence[bytes]
+    kex_default_order: bool
     encryption_algs: Sequence[bytes]
     mac_algs: Sequence[bytes]
     compression_algs: Sequence[bytes]
     pubkey_signature_algs: Sequence[bytes]
     hostbased_signature_algs: Sequence[bytes]
     ca_signature_algs: Sequence[bytes]
+    required_rsa_size: int
     host_based_auth: bool
     public_key_auth: bool
     kbdint_auth: bool
@@ -8660,7 +9153,7 @@ class SSHConnectionOptions(Options, Generic[_Options]):
     rekey_seconds: float
     connect_timeout: Optional[float]
     login_timeout: float
-    keepalive_internal: float
+    keepalive_interval: float
     keepalive_count_max: int
 
     def __init__(self, options: Optional[_Options] = None, **kwargs: object):
@@ -8680,8 +9173,8 @@ class SSHConnectionOptions(Options, Generic[_Options]):
     # pylint: disable=arguments-differ
     def prepare(self, config: SSHConfig, # type: ignore
                 protocol_factory: _ProtocolFactory, version: _VersionArg,
-                host: str, port: DefTuple[int], tunnel: object,
-                passphrase: Optional[BytesOrStr],
+                host: str, port: DefTuple[int], tunnel: DefTuple[_Tunnel],
+                passphrase: PassphraseArg,
                 proxy_command: DefTuple[_ProxyCommand], family: DefTuple[int],
                 local_addr: DefTuple[HostPort], tcp_keepalive: DefTuple[bool],
                 utf8_decode_errors: str,
@@ -8725,12 +9218,12 @@ class SSHConnectionOptions(Options, Generic[_Options]):
         self.protocol_factory = protocol_factory
         self.version = _validate_version(version)
 
-        self.orig_host = host
         self.host = lowercase_host(cast(str, config.get('Hostname', host)))
         self.port = cast(int, port if port != () else
             config.get('Port', DEFAULT_PORT))
 
-        self.tunnel = tunnel if tunnel != () else config.get('ProxyJump')
+        self.tunnel = cast(_Tunnel, tunnel if tunnel != ()
+            else config.get('ProxyJump'))
         self.passphrase = passphrase
 
         if proxy_command == ():
@@ -8789,6 +9282,15 @@ class SSHConnectionOptions(Options, Generic[_Options]):
                            pubkey_signature_algs, hostbased_signature_algs,
                            ca_signature_algs, x509_trusted_certs is not None,
                            isinstance(config, SSHClientConfig))
+
+        self.required_rsa_size = cast(int, config.get('RequiredRSASize', 0))
+
+        if kex_algs == ():
+            kex_algs = cast(_AlgsArg, config.get('KexAlgorithms', ()))
+
+        self.kex_default_order = \
+            kex_algs in ((), 'default') or \
+            (isinstance(kex_algs, str) and kex_algs[:1] in ('+', '-'))
 
         self.host_based_auth = \
             cast(bool, host_based_auth if host_based_auth != () else
@@ -9006,11 +9508,16 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
            trying keys from a PKCS11 provider or an ssh-agent, if either
            of those are configured. If no client keys are specified,
            an attempt will be made to load them from the files
-           :file:`.ssh/id_ed25519_sk`, :file:`.ssh/id_ecdsa_sk`,
+           :file:`.ssh/id_mldsa44_ed25519`, :file:`.ssh/id_mldsa87_p384`,
+           :file:`.ssh/id_ecdsa384_sk`, :file:`.ssh/id_ed25519_sk`,
+           :file:`.ssh/id_ecdsa_sk`,
            :file:`.ssh/id_ed448`, :file:`.ssh/id_ed25519`,
            :file:`.ssh/id_ecdsa`, :file:`.ssh/id_rsa`, and
            :file:`.ssh/id_dsa` in the user's home directory, with
            optional certificates loaded from the files
+           :file:`.ssh/id_mldsa44_ed25519-cert.pub`,
+           :file:`.ssh/id_mldsa87_p384-cert.pub`,
+           :file:`.ssh/id_ecdsa384_sk-cert.pub`,
            :file:`.ssh/id_ed25519_sk-cert.pub`,
            :file:`.ssh/id_ecdsa_sk-cert.pub`, :file:`.ssh/id_ed448-cert.pub`,
            :file:`.ssh/id_ed25519-cert.pub`, :file:`.ssh/id_ecdsa-cert.pub`,
@@ -9363,7 +9870,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
        :type client_username: `str`
        :type client_keys: *see* :ref:`SpecifyingPrivateKeys`
        :type client_certs: *see* :ref:`SpecifyingCertificates`
-       :type passphrase: `str` or `bytes`
+       :type passphrase: `str`, `bytes`, `callable`, or coroutine
        :type ignore_encrypted: `bool`
        :type host_based_auth: `bool`
        :type public_key_auth: `bool` or `str`
@@ -9481,7 +9988,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                 canonical: bool = False, final: bool = False,
                 client_factory: Optional[_ClientFactory] = None,
                 client_version: _VersionArg = (), host: str = '',
-                port: DefTuple[int] = (), tunnel: object = (),
+                port: DefTuple[int] = (), tunnel: DefTuple[_Tunnel] = (),
                 proxy_command: DefTuple[_ProxyCommand] = (),
                 family: DefTuple[int] = (),
                 local_addr: DefTuple[HostPort] = (),
@@ -9491,7 +9998,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                 canonical_domains: DefTuple[Sequence[str]] = (),
                 canonicalize_fallback_local: DefTuple[bool] = (),
                 canonicalize_max_dots: DefTuple[int] = (),
-                canonicalize_permitted_cnames: DefTuple[Sequence[str]] = (),
+                canonicalize_permitted_cnames: _CNAMEArg = (),
                 kex_algs: _AlgsArg = (), encryption_algs: _AlgsArg = (),
                 mac_algs: _AlgsArg = (), compression_algs: _AlgsArg = (),
                 signature_algs: _AlgsArg = (),
@@ -9522,7 +10029,7 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                 client_username: DefTuple[str] = (),
                 client_keys: _ClientKeysArg = (),
                 client_certs: Sequence[FilePath] = (),
-                passphrase: Optional[BytesOrStr] = None,
+                passphrase: PassphraseArg = None,
                 ignore_encrypted: DefTuple[bool] = (),
                 gss_host: DefTuple[Optional[str]] = (),
                 gss_store: Optional[Union[BytesOrStr, BytesOrStrDict]] = None,
@@ -9559,14 +10066,16 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                              'LOGNAME, USER, LNAME, or USERNAME in '
                              'the environment') from None
 
-        if config == () and (not last_config or not last_config.loaded):
+        if reload and last_config:
+            config = last_config.paths
+        elif config == () and (not last_config or not last_config.loaded):
             default_config = Path('~', '.ssh', 'config').expanduser()
             config = [default_config] if os.access(default_config,
                                                    os.R_OK) else []
 
         config = SSHClientConfig.load(last_config, config, reload, canonical,
                                       final, local_username, username, host,
-                                      port)
+                                      port, host_key_alias, tunnel)
 
         if x509_trusted_certs == ():
             default_x509_certs = Path('~', '.ssh', 'ca-bundle.crt').expanduser()
@@ -9640,8 +10149,9 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
             if user_known_hosts == []:
                 self.known_hosts = None
             else:
-                self.known_hosts = list(user_known_hosts) + \
-                    cast(List[str], config.get('GlobalKnownHostsFile', []))
+                self.known_hosts = ConfigKnownHosts(
+                    list(user_known_hosts) +
+                    cast(List[str], config.get('GlobalKnownHostsFile', [])))
 
         alias = cast(Optional[str], host_key_alias
             if host_key_alias != () else config.get('HostKeyAlias'))
@@ -9718,12 +10228,17 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
         self.disable_trivial_auth = disable_trivial_auth
 
         if agent_path == ():
-            agent_path = cast(DefTuple[str], config.get('IdentityAgent', ()))
+            agent_path = cast(Optional[str],
+                              config.get('IdentityAgent', 'SSH_AUTH_SOCK'))
 
-        if agent_path == ():
-            agent_path = os.environ.get('SSH_AUTH_SOCK', '')
+            # As in OpenSSH, this value selects the environment variable
+            if agent_path == 'SSH_AUTH_SOCK':
+                agent_path = os.environ.get('SSH_AUTH_SOCK', '')
 
-        agent_path = str(Path(agent_path).expanduser()) if agent_path else ''
+        agent_path: Optional[str]
+
+        if agent_path:
+            agent_path = str(Path(agent_path).expanduser())
 
         if pkcs11_provider == ():
             pkcs11_provider = \
@@ -9736,6 +10251,9 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
 
         ignore_encrypted: bool
 
+        no_identity_files = client_keys == () and \
+            config.get('IdentityFile') == []
+
         if client_keys == ():
             client_keys = cast(_ClientKeysArg, config.get('IdentityFile', ()))
 
@@ -9745,19 +10263,20 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
 
         identities_only = cast(bool, config.get('IdentitiesOnly'))
 
-        if agent_identities == ():
-            if identities_only:
-                agent_identities = cast(KeyListArg, client_keys)
-            else:
-                agent_identities = None
-
+        # Setting agent_identities to None here allows any agent key to be
+        # used, while setting it to an empty list allows none of them
         if agent_identities:
             self.agent_identities = load_identities(agent_identities,
                                                     identities_only)
-        elif agent_identities == ():
-            self.agent_identities = load_default_identities()
-        else:
+        elif agent_identities != () or not identities_only:
             self.agent_identities = None
+        elif client_keys:
+            self.agent_identities = \
+                load_identities(cast(KeyListArg, client_keys), identities_only)
+        elif no_identity_files or client_keys is None:
+            self.agent_identities = []
+        else:
+            self.agent_identities = load_default_identities()
 
         if client_keys:
             self.client_keys = \
@@ -9765,12 +10284,14 @@ class SSHClientConnectionOptions(SSHConnectionOptions):
                               client_certs, identities_only, ignore_encrypted,
                               loop=loop)
         elif client_keys is not None:
-            self.client_keys = load_default_keypairs(passphrase, client_certs)
+            self.client_keys = [] if no_identity_files else \
+                load_default_keypairs(passphrase, client_certs, loop)
         else:
             self.client_keys = None
 
         if self.client_keys is not None:
-            self.agent_path = agent_path
+            self.agent_path = \
+                None if self.agent_identities == [] else agent_path
             self.pkcs11_provider = pkcs11_provider
             self.pkcs11_pin = pkcs11_pin
         else:
@@ -10247,7 +10768,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
        :type server_host_certs: *see* :ref:`SpecifyingCertificates`
        :type server_host_key_algs: `str` or `list` of `str`
        :type send_server_host_keys: `bool`
-       :type passphrase: `str` or `bytes`
+       :type passphrase: `str`, `bytes`, `callable`, or coroutine
        :type known_client_hosts: *see* :ref:`SpecifyingKnownHosts`
        :type trust_client_host: `bool`
        :type authorized_client_keys: *see* :ref:`SpecifyingAuthorizedKeys`
@@ -10352,6 +10873,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
     startup_limiter: Optional[_SSHStartupLimiter]
     _derived_limiter: bool
     max_auth_tries: Optional[int]
+    refuse_connection: bool
     max_sessions: Optional[int]
 
     def __init__(self, options: Optional[_Options] = None, **kwargs: object):
@@ -10376,7 +10898,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                 client_addr: str = '',
                 server_factory: Optional[_ServerFactory] = None,
                 server_version: _VersionArg = (), host: str = '',
-                port: DefTuple[int] = (), tunnel: object = (),
+                port: DefTuple[int] = (), tunnel: DefTuple[_Tunnel] = (),
                 proxy_command: DefTuple[_ProxyCommand] = (),
                 family: DefTuple[int] = (),
                 local_addr: DefTuple[HostPort] = (),
@@ -10386,7 +10908,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                 canonical_domains: DefTuple[Sequence[str]] = (),
                 canonicalize_fallback_local: DefTuple[bool] = (),
                 canonicalize_max_dots: DefTuple[int] = (),
-                canonicalize_permitted_cnames: DefTuple[Sequence[str]] = (),
+                canonicalize_permitted_cnames: _CNAMEArg = (),
                 kex_algs: _AlgsArg = (), encryption_algs: _AlgsArg = (),
                 mac_algs: _AlgsArg = (), compression_algs: _AlgsArg = (),
                 signature_algs: _AlgsArg = (),
@@ -10415,7 +10937,7 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                 server_host_certs: CertListArg = (),
                 server_host_key_algs: _AlgsArg = (),
                 send_server_host_keys: bool = False,
-                passphrase: Optional[BytesOrStr] = None,
+                passphrase: PassphraseArg = None,
                 known_client_hosts: KnownHostsArg = None,
                 trust_client_host: bool = False,
                 authorized_client_keys: _AuthKeysArg = (),
@@ -10510,6 +11032,13 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
         self.all_server_host_keys = OrderedDict()
 
         for keypair in server_keys:
+            # Host keys are only selected when a listener is created, so
+            # they aren't checked when reloading config for a connection
+            if not reload and not _rsa_size_allowed(keypair.public_data,
+                                                    self.required_rsa_size):
+                logger.info('Skipping RSA server host key which is too small')
+                continue
+
             if allowed_host_key_algs is None:
                 host_key_algs = [alg for alg in keypair.host_key_algorithms
                                  if alg not in _SHA1_RSA_HOST_KEY_ALGS]
@@ -10518,7 +11047,8 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
                                  if alg in allowed_host_key_algs]
 
             for alg in host_key_algs:
-                if alg in self.server_host_keys and not send_server_host_keys:
+                if alg in self.server_host_keys and \
+                        not send_server_host_keys and not reload:
                     raise ValueError('Multiple keys of type '
                                      f'{alg.decode("ascii")} found: '
                                      'Enable send_server_host_keys to '
@@ -10670,6 +11200,9 @@ class SSHServerConnectionOptions(SSHConnectionOptions):
 
         self.max_sessions = max_sessions
 
+        self.refuse_connection = cast(bool, config.get('RefuseConnection',
+                                                       False))
+
 
 @async_context_manager
 async def run_client(sock: socket.socket, config: DefTuple[ConfigPaths] = (),
@@ -10775,7 +11308,7 @@ async def run_server(sock: socket.socket, config: DefTuple[ConfigPaths] = (),
 
 
 @async_context_manager
-async def connect(host = '', port: DefTuple[int] = (), *,
+async def connect(host: str = '', port: DefTuple[int] = (), *,
                   tunnel: DefTuple[_TunnelConnector] = (),
                   family: DefTuple[int] = (), flags: int = 0,
                   local_addr: DefTuple[HostPort] = (),
@@ -10895,7 +11428,7 @@ async def connect(host = '', port: DefTuple[int] = (), *,
 
 @async_context_manager
 async def connect_reverse(
-        host = '', port: DefTuple[int] = (), *,
+        host: str = '', port: DefTuple[int] = (), *,
         tunnel: DefTuple[_TunnelConnector] = (),
         family: DefTuple[int] = (), flags: int = 0,
         local_addr: DefTuple[HostPort] = (),
@@ -10995,7 +11528,7 @@ async def connect_reverse(
 
 
 @async_context_manager
-async def listen(host = '', port: DefTuple[int] = (), *,
+async def listen(host: str = '', port: DefTuple[int] = (), *,
                  tunnel: DefTuple[_TunnelListener] = (),
                  family: DefTuple[int] = (), flags:int = socket.AI_PASSIVE,
                  backlog: int = 100, sock: Optional[socket.socket] = None,
@@ -11120,7 +11653,7 @@ async def listen(host = '', port: DefTuple[int] = (), *,
 
 
 @async_context_manager
-async def listen_reverse(host = '', port: DefTuple[int] = (), *,
+async def listen_reverse(host: str = '', port: DefTuple[int] = (), *,
                          tunnel: DefTuple[_TunnelListener] = (),
                          family: DefTuple[int] = (),
                          flags: int = socket.AI_PASSIVE, backlog: int = 100,
@@ -11261,7 +11794,7 @@ async def listen_reverse(host = '', port: DefTuple[int] = (), *,
 
 
 async def create_connection(client_factory: _ClientFactory,
-                            host = '', port: DefTuple[int] = (),
+                            host: str = '', port: DefTuple[int] = (),
                             **kwargs: object) -> \
         Tuple[SSHClientConnection, SSHClient]:
     """Create an SSH client connection
@@ -11287,7 +11820,7 @@ async def create_connection(client_factory: _ClientFactory,
 
 @async_context_manager
 async def create_server(server_factory: _ServerFactory,
-                        host = '', port: DefTuple[int] = (),
+                        host: str = '', port: DefTuple[int] = (),
                         **kwargs: object) -> SSHAcceptor:
     """Create an SSH server
 
@@ -11305,7 +11838,7 @@ async def create_server(server_factory: _ServerFactory,
 
 
 async def get_server_host_key(
-        host = '', port: DefTuple[int] = (), *,
+        host: str = '', port: DefTuple[int] = (), *,
         tunnel: DefTuple[_TunnelConnector] = (),
         proxy_command: DefTuple[_ProxyCommand] = (), family: DefTuple[int] = (),
         flags: int = 0, local_addr: DefTuple[HostPort] = (),
@@ -11449,7 +11982,8 @@ async def get_server_host_key(
 
 
 async def get_server_auth_methods(
-        host = '', port: DefTuple[int] = (), username: DefTuple[str] = (), *,
+        host: str = '', port: DefTuple[int] = (),
+        username: DefTuple[str] = (), *,
         tunnel: DefTuple[_TunnelConnector] = (),
         proxy_command: DefTuple[_ProxyCommand] = (), family: DefTuple[int] = (),
         flags: int = 0, local_addr: DefTuple[HostPort] = (),

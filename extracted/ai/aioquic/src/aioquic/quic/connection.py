@@ -1,3 +1,4 @@
+import hmac
 import ipaddress
 import logging
 import math
@@ -306,6 +307,31 @@ class QuicConnectionId:
     was_sent: bool = False
 
 
+@dataclass(frozen=True, kw_only=True)
+class QuicConnectionStatistics:
+    """
+    Statistics about a connection's current network path, as returned by
+    :meth:`QuicConnection.get_statistics`.
+
+    The field names are those of qlog's ``recovery:metrics_updated`` event.
+    """
+
+    smoothed_rtt: float | None
+    "The smoothed round-trip time in seconds, or `None` before the first sample."
+
+    min_rtt: float | None
+    "The smallest round-trip time sample in seconds, or `None` before the first one."
+
+    latest_rtt: float | None
+    "The latest round-trip time sample in seconds, or `None` before the first one."
+
+    rtt_variance: float | None
+    "The round-trip time variation in seconds, or `None` before the first sample."
+
+    congestion_window: int
+    "The congestion window in bytes: how much data may be in flight."
+
+
 class QuicConnectionState(Enum):
     FIRSTFLIGHT = 0
     CONNECTED = 1
@@ -442,6 +468,7 @@ class QuicConnection:
         self._crypto_frame_type: int | None = None
         self._crypto_packet_time = 0.0
         self._crypto_packet_version: int | None = None
+        self._crypto_receive_epoch = tls.Epoch.INITIAL
         self._crypto_retransmitted = False
         self._crypto_streams: dict[tls.Epoch, QuicStream] = {}
         self._events: deque[events.QuicEvent] = deque()
@@ -855,6 +882,29 @@ class QuicConnection:
             return self._network_paths[0].addr
         return None
 
+    def get_statistics(self) -> QuicConnectionStatistics:
+        """
+        Return statistics about the connection's current network path.
+
+        The round-trip times are measured as described in RFC 9002 section 5.
+        """
+        loss = self._loss
+        if not loss._rtt_initialized:
+            return QuicConnectionStatistics(
+                smoothed_rtt=None,
+                min_rtt=None,
+                latest_rtt=None,
+                rtt_variance=None,
+                congestion_window=loss.congestion_window,
+            )
+        return QuicConnectionStatistics(
+            smoothed_rtt=loss._rtt_smoothed,
+            min_rtt=loss._rtt_min,
+            latest_rtt=loss._rtt_latest,
+            rtt_variance=loss._rtt_variance,
+            congestion_window=loss.congestion_window,
+        )
+
     def get_timer(self) -> float | None:
         """
         Return the time at which the timer should fire or None if no timer is needed.
@@ -1028,6 +1078,10 @@ class QuicConnection:
         network_path = self._find_network_path(addr)
         if not network_path.is_validated:
             network_path.bytes_received += payload_length
+
+        if self._is_stateless_reset(data, network_path):
+            self._receive_stateless_reset(payload_length=payload_length, now=now)
+            return
 
         # For servers, arm the idle timeout on the first datagram and limit the
         # time the client has to complete the handshake (RFC 9000 section 21.6).
@@ -2594,6 +2648,16 @@ class QuicConnection:
 
         stream = self._crypto_streams[context.epoch]
         pending = offset + length - stream.receiver.starting_offset()
+
+        # Encryption levels other than the one TLS reads from can only carry
+        # data which was already received (RFC 9001 section 4.1.3).
+        if pending > 0 and context.epoch != self._crypto_receive_epoch:
+            raise QuicConnectionError(
+                error_code=QuicErrorCode.PROTOCOL_VIOLATION,
+                frame_type=frame_type,
+                reason_phrase="New CRYPTO data at an unexpected encryption level",
+            )
+
         if pending > MAX_PENDING_CRYPTO:
             raise QuicConnectionError(
                 error_code=QuicErrorCode.CRYPTO_BUFFER_EXCEEDED,
@@ -3392,6 +3456,29 @@ class QuicConnection:
             and self._loss.get_loss_detection_time(amplification_limited=False) is None
         )
 
+    def _is_stateless_reset(self, data: bytes, network_path: QuicNetworkPath) -> bool:
+        """
+        Check whether a datagram ends with the stateless reset token of the peer
+        connection ID in use on a network path.
+
+        https://datatracker.ietf.org/doc/html/rfc9000#section-10.3.1
+        """
+        # The active path uses the current connection ID, the others may have one
+        # reserved for them. Servers have no path until the first INITIAL packet.
+        if self._network_paths and network_path is self._network_paths[0]:
+            connection_id: QuicConnectionId | None = self._peer_cid
+        else:
+            connection_id = network_path.peer_cid
+
+        # Without a token, an empty datagram would match.
+        if connection_id is None or not connection_id.stateless_reset_token:
+            return False
+
+        # The comparison must not leak the token through its timing.
+        return hmac.compare_digest(
+            data[-STATELESS_RESET_TOKEN_SIZE:], connection_id.stateless_reset_token
+        )
+
     def _log_key_retired(self, key_type: str, trigger: str) -> None:
         """
         Log a key retirement.
@@ -3742,6 +3829,30 @@ class QuicConnection:
                         "raw": {"length": header.packet_length},
                     },
                 )
+
+    def _receive_stateless_reset(self, payload_length: int, now: float) -> None:
+        """
+        Handle a Stateless Reset, which the peer sends when it has lost the state
+        of the connection.
+        """
+        if self._quic_logger is not None:
+            self._quic_logger.log_event(
+                name="quic:packet_received",
+                data={
+                    "frames": [],
+                    "header": {"packet_type": "stateless_reset"},
+                    "raw": {"length": payload_length},
+                },
+            )
+
+        self._logger.info("Stateless reset received")
+        if self._close_event is None:
+            self._close_event = events.ConnectionTerminated(
+                error_code=QuicErrorCode.INTERNAL_ERROR,
+                frame_type=QuicFrameType.PADDING,
+                reason_phrase="Stateless reset",
+            )
+        self._close_begin(is_initiator=False, now=now)
 
     def _receive_version_negotiation_packet(
         self, header: QuicHeader, now: float
@@ -4478,6 +4589,23 @@ class QuicConnection:
                 )
                 self._pending_server_transport_parameters = None
         else:
+            # TLS now reads from this encryption level, and must have consumed all
+            # the data from the previous one (RFC 9001 section 4.1.3). There are no
+            # CRYPTO frames in 0-RTT packets.
+            if epoch != tls.Epoch.ZERO_RTT:
+                receiver = self._crypto_streams[self._crypto_receive_epoch].receiver
+                if (
+                    self.tls.has_unprocessed_data
+                    or receiver.highest_offset > receiver.starting_offset()
+                ):
+                    raise QuicConnectionError(
+                        error_code=QuicErrorCode.PROTOCOL_VIOLATION,
+                        frame_type=self._crypto_frame_type,
+                        reason_phrase="CRYPTO data left at the previous "
+                        "encryption level",
+                    )
+                self._crypto_receive_epoch = epoch
+
             crypto.recv.setup(
                 cipher_suite=cipher_suite, secret=secret, version=self._version
             )

@@ -467,9 +467,11 @@ class PdfImage(PdfImageBase):
                 without the file extension.
             apply_decode_array: If True (default), the extracted image reflects
                 the image's /Decode array, matching how a PDF viewer renders it.
-                Note that for a JPEG/JPX image carrying a non-identity /Decode,
-                honoring it requires transcoding, so the result is a .png/.tiff
-                rather than the original .jpg/.jp2. Set to False to copy the
+                Note that for a grayscale or RGB JPEG carrying a non-identity
+                /Decode, honoring it requires transcoding, so the result is a
+                .png rather than the original .jpg. A CMYK JPEG is copied in
+                any case, since most programs expect the reversed samples that
+                such a /Decode stands for. Set to False to copy the
                 stored image data with the least processing (the raw, possibly
                 inverted, samples), e.g. for forensic use.
             apply_mask: If True (default), an attached soft/explicit mask is
@@ -547,6 +549,8 @@ class PdfImage(PdfImageBase):
             with _pillow_pixel_limit(None):
                 im = Image.open(bio, formats=(pil_format,))
             self._check_pixels(im.width, im.height)
+            if pil_format == 'JPEG':
+                im = _extract.restore_jpeg_samples(im)
         else:
             # The transcoding path allocates buffers sized from the declared
             # /Width and /Height before reading the stream, so check those
@@ -951,9 +955,11 @@ class PdfInlineImage(PdfImageBase):
 
         # ...externalize it,
         tmppdf.pages[0].externalize_inline_images()
+        # It is now the page's only XObject. Don't look for it with get_images(),
+        # which leaves out stencil masks.
         raw_img = cast(
             Stream,
-            next(im for im in tmppdf.pages[0].get_images(recursive=False).values()),
+            next(iter(tmppdf.pages[0].resources.XObject.values())),
         )
 
         # ...then use the regular PdfImage API to extract it.

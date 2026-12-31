@@ -311,8 +311,8 @@ To use a bucket in a different stack in the same CDK application, pass the objec
 #
 class Producer(Stack):
 
-    def __init__(self, scope, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
-        super().__init__(scope, id, description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
+        super().__init__(scope, id, description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors)
 
         bucket = s3.Bucket(self, "MyBucket",
             removal_policy=cdk.RemovalPolicy.DESTROY
@@ -323,8 +323,8 @@ class Producer(Stack):
 # Stack that consumes the bucket
 #
 class Consumer(Stack):
-    def __init__(self, scope, id, *, userBucket, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
-        super().__init__(scope, id, userBucket=userBucket, description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, user_bucket, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
+        super().__init__(scope, id, user_bucket=user_bucket, description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors)
 
         user = iam.User(self, "MyUser")
         user_bucket.grant_read_write(user)

@@ -1,4 +1,4 @@
-# Copyright (c) 2024-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2024-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -26,12 +26,13 @@ import errno
 import socket
 import struct
 import sys
+from typing import Any, Callable, Dict
 
 from unittest import skipIf, skipUnless
 from unittest.mock import patch
 
 import asyncssh
-from asyncssh.tuntap import IFF_FMT, LINUX_IFF_TUN
+from asyncssh.tuntap import DARWIN_SYSPROTO_CONTROL, IFF_FMT, LINUX_IFF_TUN
 from asyncssh.tuntap import SSH_TUN_MODE_POINTTOPOINT, create_tuntap
 
 from .server import Server, ServerTestCase
@@ -41,7 +42,7 @@ if sys.platform != 'win32': # pragma: no branch
     import fcntl
 
 
-_orig_funcs = {}
+_orig_funcs: Dict[str, Callable[..., Any]] = {}
 
 
 class _TunTapSocketMock:
@@ -61,7 +62,7 @@ class _TunTapSocketMock:
 class _TunTapMock:
     """Common TUN/TAP mock"""
 
-    _from_intf = {}
+    _from_intf: Dict[str, '_TunTapMock'] = {}
 
     def __init__(self, interface=None):
         if interface in self._from_intf:
@@ -150,7 +151,7 @@ class _DarwinUTunMock(_TunTapMock):
     def __init__(self):
         super().__init__()
 
-        self._unit = None
+        self._unit: Any = None
 
     def ioctl(self, request, arg):
         """Respond to DARWIN_CTLIOCGINFO request"""
@@ -271,7 +272,7 @@ def _socket(family=socket.AF_INET, type=socket.SOCK_STREAM,
     """Mock socket creation"""
 
     if hasattr(socket, 'PF_SYSTEM') and family == socket.PF_SYSTEM and \
-            type == socket.SOCK_DGRAM and proto == socket.SYSPROTO_CONTROL:
+            type == socket.SOCK_DGRAM and proto == DARWIN_SYSPROTO_CONTROL:
         return _DarwinUTunMock()
     elif family == socket.AF_INET and type == socket.SOCK_DGRAM:
         return _TunTapSocketMock()
@@ -320,7 +321,7 @@ class _EchoSession(asyncssh.SSHTunTapSession):
     """Echo packets on a TUN session"""
 
     def __init__(self):
-        self._chan = None
+        self._chan: Any = None
 
     def connection_made(self, chan):
         """Handle session open"""
@@ -390,6 +391,75 @@ class _UpstreamForwardingServer(Server):
         """Handle a request to create a new layer 2 tunnel"""
 
         return self._upstream_conn
+
+
+class _TestTunTapKeyOptions(ServerTestCase):
+    """Unit tests for authorized_keys options limiting TUN/TAP requests"""
+
+    _client_keys: Dict[str, Any] = {}
+
+    @classmethod
+    async def start_server(cls):
+        """Start an SSH server with authorized_keys options"""
+
+        entries = []
+
+        for options in ('no-port-forwarding', 'cert-authority',
+                        'RESTRICT', 'restrict,port-forwarding',
+                        'restrict,tunnel="33"', 'cert-authority,restrict'):
+            key = asyncssh.generate_private_key('ssh-ed25519')
+            pubkey = key.export_public_key().decode()
+
+            if options.startswith('cert-authority'):
+                cert = key.generate_user_certificate(key, 'cert',
+                                                     principals=['ckey'])
+                cls._client_keys[options] = (key, cert)
+            else:
+                cls._client_keys[options] = key
+
+            entries.append(options + ' ' + pubkey)
+
+        return await cls.create_server(
+            _TunTapServer, authorized_client_keys=
+                asyncssh.import_authorized_keys(''.join(entries)))
+
+    def _connect_key(self, options):
+        """Connect using the client key with the specified options"""
+
+        return self.connect(username='ckey', agent_path=None,
+                            client_keys=[self._client_keys[options]])
+
+    @asynctest
+    async def test_tunnel_allowed(self):
+        """Test tunnels are allowed without the restrict option"""
+
+        for options in ('no-port-forwarding', 'cert-authority'):
+            async with self._connect_key(options) as conn:
+                for open_func in (conn.open_tun, conn.open_tap):
+                    with self.subTest(options=options,
+                                      func=open_func.__name__):
+                        reader, writer = await open_func(33)
+                        writer.write(b'123')
+                        self.assertEqual((await reader.read()), b'123')
+                        writer.close()
+
+    @asynctest
+    async def test_restrict(self):
+        """Test restrict option disabling tunnels"""
+
+        for options in ('RESTRICT', 'restrict,port-forwarding',
+                        'restrict,tunnel="33"', 'cert-authority,restrict'):
+            async with self._connect_key(options) as conn:
+                for open_func in (conn.open_tun, conn.open_tap):
+                    with self.subTest(options=options,
+                                      func=open_func.__name__):
+                        with self.assertRaises(
+                                asyncssh.ChannelOpenError) as exc:
+                            await open_func(33)
+
+                        self.assertEqual(
+                            exc.exception.code,
+                            asyncssh.OPEN_ADMINISTRATIVELY_PROHIBITED)
 
 
 @skipIf(sys.platform == 'win32', 'skip TUN/TAP tests on Windows')
@@ -625,7 +695,7 @@ class _TestTunTap(ServerTestCase):
     async def test_darwin_pause_reading(self):
         """Test pausing and resuming reading on a TunTapOSX interface"""
 
-        received = asyncio.Queue()
+        received: asyncio.Queue[bytes] = asyncio.Queue()
 
         class _Protocol(asyncio.Protocol):
             """Record packets received"""
@@ -808,6 +878,32 @@ class _TestTunTap(ServerTestCase):
 
         async with self.connect() as conn:
             await self._check_tuntap_echo(conn.open_tun(35))
+
+    @asynctest
+    async def test_packet_boundaries(self):
+        """Test keeping packets separate when they're queued"""
+
+        # pylint: disable=protected-access
+
+        async with self.connect() as conn:
+            reader, writer = await conn.open_tap(33)
+            chan = reader.channel
+
+            # Queue packets in both the channel and the reader
+            chan.pause_reading()
+
+            for data in (b'1', b'2', b'3'):
+                chan._accept_data(data)
+
+            chan.resume_reading()
+
+            for data in (b'4', b'5'):
+                chan._accept_data(data)
+
+            for data in (b'1', b'2', b'3', b'4', b'5'):
+                self.assertEqual((await reader.read()), data)
+
+            writer.close()
 
     @asynctest
     async def test_open_tun_denied(self):

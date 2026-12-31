@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: daytona
-Version: 2.23.0
+Version: 2.24.0
 Summary: Daytona Python SDK.
 Project-URL: Homepage, https://github.com/daytona/clients
 Project-URL: Repository, https://github.com/daytona/clients
@@ -35,18 +35,18 @@ Requires-Dist: pytest-cov>=5; extra == 'dev'
 Requires-Dist: pytest-xdist>=3.6; extra == 'dev'
 Requires-Dist: pytest>=9.2.0; extra == 'dev'
 Requires-Dist: respx>=0.21.1; extra == 'dev'
-Requires-Dist: ruff==0.17.7; extra == 'dev'
+Requires-Dist: ruff==0.17.8; extra == 'dev'
 Provides-Extra: otel
 Requires-Dist: opentelemetry-api<2,>=1.27; extra == 'otel'
 Provides-Extra: v0-sdk
 Requires-Dist: aiofiles<26.0.0,>=24.1.0; extra == 'v0-sdk'
 Requires-Dist: aiohttp<4.0.0,>=3.14.4; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client-async==0.244.0; extra == 'v0-sdk'
-Requires-Dist: daytona-analytics-api-client==0.244.0; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client-async==0.244.0; extra == 'v0-sdk'
-Requires-Dist: daytona-api-client==0.244.0; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client-async==0.244.0; extra == 'v0-sdk'
-Requires-Dist: daytona-toolbox-api-client==0.244.0; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client-async==0.245.0; extra == 'v0-sdk'
+Requires-Dist: daytona-analytics-api-client==0.245.0; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client-async==0.245.0; extra == 'v0-sdk'
+Requires-Dist: daytona-api-client==0.245.0; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client-async==0.245.0; extra == 'v0-sdk'
+Requires-Dist: daytona-toolbox-api-client==0.245.0; extra == 'v0-sdk'
 Requires-Dist: deprecated<4.0.0,>=1.2.13; extra == 'v0-sdk'
 Requires-Dist: httpx-ws<1.0.0,>=0.7.0; extra == 'v0-sdk'
 Requires-Dist: httpx<0.30.0,>=0.26.0; extra == 'v0-sdk'
@@ -739,9 +739,10 @@ one image's id and another image's name is ambiguous: `list_builds` and
   addresses. Port 80 is for HTTP and port 443 requires TLS with a server name,
   so SSH on 443 closes. Enabling this mode ends open connections. Omit the
   allow lists and `passthrough_domains`, and omit `block_all` or set it to
-  `True`. You need a reserved Mac that supports transparent TCP and cannot
-  attach volumes. These limits also apply to copies of disks that received
-  stand-in addresses, even after opting out.
+  `True`. Use an existing reservation where `reservation.software is not None`
+  and `"outbound_proxy_transparent_tcp" in reservation.software.features`.
+  You cannot attach volumes. These limits also apply to copies of disks that
+  received stand-in addresses, even after opting out.
 
   **An update replaces the whole policy.** Omitting `transparent_tcp` turns
   it off, even if you keep the proxy. Keep `block_all=True` to continue
@@ -1685,6 +1686,18 @@ kept as reported. It is `None` until a read reports it, for a sandbox without
 GPUs, while a GPU sandbox is not yet placed on a machine, and when the API
 reports an empty type. Search filters
 by class with `sandbox_class="gpu"`.
+
+Some GPU capacity is offered only in a region that contains other locations:
+`daytona region list --class gpu` (`GET /regions`) lists the regions that
+declare GPU support, plus any that declare no classes, which may run any; a GPU
+create can name one of these whose AVAILABLE is `true`, and that region's row
+in `GET /gpu-catalog` covers only the locations inside it that have no row of
+their own.
+`sandbox.region` is the region the sandbox reports,
+read from the create response as soon as `create_gpu()` returns (an API that
+sends none leaves the requested region, else the id's region tag), so a GPU
+sandbox can report such a containing region. The tag at the end of a sandbox
+id is opaque: read the region from `sandbox.region`, never from the id.
 
 GPU sandboxes must be enabled for the organization; otherwise the API answers
 `403` `FEATURE_NOT_ENABLED` (`FeatureNotEnabledError`). While the

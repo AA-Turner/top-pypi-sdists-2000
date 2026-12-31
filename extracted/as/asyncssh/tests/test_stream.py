@@ -22,6 +22,7 @@
 
 import asyncio
 import re
+from typing import Any, List
 
 import asyncssh
 
@@ -47,6 +48,16 @@ class _StreamServer(Server):
             # Send each piece of the input in a separate message
             for piece in (await stdin.read()).split('|'):
                 stdout.write(piece)
+        elif action == 'fill_stderr':
+            stdout.write('abc')
+            stderr.write(4*1024*1024*'e')
+            stdout.write('def\nghi\n')
+        elif action == 'fill_both':
+            # Together, these fill the window without either line ending
+            stdout.write(1536*1024*'o')
+            stderr.write(1536*1024*'e')
+            stdout.write('\n')
+            stderr.write('\n')
         elif action == 'close':
             await stdin.read(1)
             stdout.write('\n')
@@ -141,9 +152,9 @@ class _TestStream(ServerTestCase):
         stdout_data, stderr_data = await asyncio.gather(stdout.read(),
                                                         stderr.read())
 
-        data = ''.join(data)
-        self.assertEqual(data, stdout_data)
-        self.assertEqual(data, stderr_data)
+        expected = ''.join(data)
+        self.assertEqual(expected, stdout_data)
+        self.assertEqual(expected, stderr_data)
 
         await stdin.drain()
         stdin.close()
@@ -349,6 +360,48 @@ class _TestStream(ServerTestCase):
         await conn.wait_closed()
 
     @asynctest
+    async def test_readline_other_stream_fills_window(self):
+        """Test readline when unread data on another stream fills the window"""
+
+        async with self.connect() as conn:
+            with track_calls('asyncssh.channel.SSHClientChannel.'
+                             'pause_reading') as paused:
+                _, stdout, stderr = await conn.open_session('fill_stderr')
+
+                async def read_lines():
+                    """Read lines from stdout until EOF"""
+
+                    return [line async for line in stdout]
+
+                await wait_for_condition(lambda: paused)
+
+                task = asyncio.create_task(read_lines())
+                await asyncio.sleep(0.1)
+                self.assertFalse(task.done())
+
+                self.assertEqual(len(await stderr.read()), 4*1024*1024)
+                self.assertEqual(await task, ['abcdef\n', 'ghi\n'])
+                self.assertTrue(stdout.at_eof())
+
+    @asynctest
+    async def test_readline_partial_lines_fill_window(self):
+        """Test readline when partial lines on two streams fill the window"""
+
+        async def read_all(reader):
+            """Read lines from a stream until EOF"""
+
+            return ''.join([line async for line in reader])
+
+        async with self.connect() as conn:
+            _, stdout, stderr = await conn.open_session('fill_both')
+
+            output, errors = await asyncio.wait_for(
+                asyncio.gather(read_all(stdout), read_all(stderr)), 10)
+
+            self.assertEqual(output, 1536*1024*'o' + '\n')
+            self.assertEqual(errors, 1536*1024*'e' + '\n')
+
+    @asynctest
     async def test_readline_timeout(self):
         """Test receiving a timeout while calling readline"""
 
@@ -367,6 +420,125 @@ class _TestStream(ServerTestCase):
             self.assertEqual((await stdout.readline()), 'abc\n')
 
             stdin.close()
+
+    @asynctest
+    async def test_small_packets(self):
+        """Test reading data received in a large number of small packets"""
+
+        # pylint: disable=protected-access
+
+        count = 20000
+
+        for encoding in ('utf-8', None):
+            for end in ('', '\n'):
+                with self.subTest(encoding=encoding, end=end):
+                    async with self.connect() as conn:
+                        _, stdout, _ = await conn.open_session(
+                            encoding=encoding)
+
+                        session = stdout._session
+                        data: List[Any] = [str(i % 10) + end
+                                           for i in range(count)]
+                        data[-1] = '\n'
+
+                        if not encoding:
+                            data = [item.encode() for item in data]
+
+                        for item in data:
+                            session.data_received(item, None)
+
+                        self.assertLessEqual(len(session._recv_buf[None]),
+                                             2 * count // 1024)
+
+                        lines = [await stdout.readline()
+                                 for _ in range(count if end else 1)]
+                        joined = data[0][:0].join(data)
+
+                        self.assertEqual(data[0][:0].join(lines), joined)
+                        self.assertEqual(session._recv_buf_len, 0)
+
+    @asynctest
+    async def test_small_packets_blocked_read(self):
+        """Test small packets arriving while a read is blocked"""
+
+        # pylint: disable=protected-access
+
+        async with self.connect() as conn:
+            _, stdout, _ = await conn.open_session()
+
+            session = stdout._session
+
+            for data in ('ab', 'cd', 'ef'):
+                session.data_received(data, None)
+
+            task = asyncio.create_task(stdout.readline())
+
+            for data in ('gh', 'ij', 'kl'):
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                session.data_received(data, None)
+                session.data_received(data.upper(), None)
+
+            session.data_received('m\nno', None)
+            session.data_received('p\n', None)
+
+            self.assertEqual(await task, 'abcdefghGHijIJklKLm\n')
+            self.assertEqual(await stdout.readline(), 'nop\n')
+            self.assertEqual(session._recv_buf_len, 0)
+
+    @asynctest
+    async def test_read_yields(self):
+        """Test other tasks can run during reads which don't block"""
+
+        # pylint: disable=protected-access
+
+        runs = 0
+
+        async def count_runs():
+            """Count the number of times this task runs"""
+
+            nonlocal runs
+
+            while True:
+                runs += 1
+                await asyncio.sleep(0)
+
+        async with self.connect() as conn:
+            _, stdout, _ = await conn.open_session()
+
+            for func in (stdout.readline, lambda: stdout.read(1)):
+                runs = 0
+                stdout._session.data_received(5000 * '\n', None)
+                task = asyncio.create_task(count_runs())
+
+                for _ in range(5000):
+                    self.assertEqual(await func(), '\n')
+
+                task.cancel()
+                self.assertGreaterEqual(runs, 4)
+
+    @asynctest
+    async def test_read_yield_cancel(self):
+        """Test no data is lost when a read is cancelled while yielding"""
+
+        # pylint: disable=protected-access
+
+        async with self.connect() as conn:
+            _, stdout, _ = await conn.open_session()
+
+            stdout._session.data_received(1000 * '\n' + 'abc\n', None)
+
+            for _ in range(1000):
+                await stdout.readline()
+
+            task = asyncio.create_task(stdout.readline())
+            await asyncio.sleep(0)
+            task.cancel()
+
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+            self.assertEqual(await stdout.readline(), 'abc\n')
 
     @asynctest
     async def test_pause_read(self):

@@ -9,7 +9,7 @@ from collections.abc import Iterable
 __all__ = ("encode_esmtp_options", "parse_esmtp_extensions")
 
 
-OLDSTYLE_AUTH_REGEX = re.compile(r"auth=(?P<auth>.*)", flags=re.I)
+OLDSTYLE_AUTH_REGEX = re.compile(r"auth=(?P<auth>.*)", flags=re.IGNORECASE)
 # Printable ASCII, excluding space
 ESMTP_OPTION_REGEX = re.compile(rb"[\x21-\x7e]+")
 
@@ -94,4 +94,4 @@ def parse_esmtp_extensions(message: str) -> tuple[dict[str, str], list[str]]:
         if keyword == "auth":
             auth_types.extend(method.lower() for method in params.split())
 
-    return esmtp_extensions, auth_types
+    return esmtp_extensions, list(dict.fromkeys(auth_types))

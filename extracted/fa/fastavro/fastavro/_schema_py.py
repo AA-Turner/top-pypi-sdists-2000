@@ -4,7 +4,7 @@ import math
 from os import path
 from copy import deepcopy
 import re
-from typing import Tuple, Set, Optional, List, Any
+from typing import Tuple, Set, Optional, List, Any, cast
 
 from .types import DictSchema, Schema, NamedSchemas
 from .repository import (
@@ -74,14 +74,18 @@ def extract_logical_type(schema: Schema) -> Optional[str]:
     d_schema = schema
     rt = d_schema["type"]
     lt = d_schema.get("logicalType")
+    if rt == "fixed" and lt == "uuid" and d_schema.get("size") != 16:
+        return None
     if lt:
         # TODO: Building this string every time is going to be relatively slow.
         return f"{rt}-{lt}"
     return None
 
 
-def fullname(schema: DictSchema) -> str:
+def fullname(schema: Schema) -> str:
     """Returns the fullname of a schema
+
+    The fullname of a primitive schema without a name is its type name.
 
     Parameters
     ----------
@@ -108,7 +112,13 @@ def fullname(schema: DictSchema) -> str:
         fname = fullname(schema)
         assert fname == "test.Weather"
     """
-    return schema_name(schema, "")[1]
+    if isinstance(schema, str) and schema in PRIMITIVES:
+        return schema
+    if isinstance(schema, dict) and "name" not in schema:
+        schema_type = schema.get("type")
+        if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+            return schema_type
+    return schema_name(cast(DictSchema, schema), "")[1]
 
 
 def schema_name(schema: DictSchema, parent_ns: str) -> Tuple[str, str]:
@@ -584,16 +594,7 @@ def _parse_schema(
         elif schema_type in PRIMITIVES:
             parsed_schema["type"] = schema_type
             if default is not NO_DEFAULT:
-                if (
-                    (schema_type == "null" and default is not None)
-                    or (schema_type == "boolean" and not isinstance(default, bool))
-                    or (schema_type == "string" and not isinstance(default, str))
-                    or (schema_type == "bytes" and not isinstance(default, str))
-                    or (schema_type == "double" and not isinstance(default, float))
-                    or (schema_type == "float" and not isinstance(default, float))
-                    or (schema_type == "int" and not isinstance(default, int))
-                    or (schema_type == "long" and not isinstance(default, int))
-                ):
+                if not _default_matches_schema(default, schema_type):
                     _raise_default_value_error(
                         default, schema_type, ignore_default_error
                     )
@@ -733,7 +734,8 @@ def load_schema(
 
 def _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
     try:
-        schema = repo.load(schema_name)
+        # Injection edits the schema, while a repository may return a cached object.
+        schema = deepcopy(repo.load(schema_name))
         return _parse_schema_with_repo(
             schema,
             repo,

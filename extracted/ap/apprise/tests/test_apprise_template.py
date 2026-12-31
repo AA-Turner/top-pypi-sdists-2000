@@ -24,6 +24,7 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
+
 """Tests for template variables end to end.
 
 Where a variable may be written, and what each placement can reach, is
@@ -1781,7 +1782,7 @@ def test_apprise_cli_dry_run_failure(tmpdir):
 def test_config_yaml_loader_failure_is_reported():
     """A YAML loader failure returns an empty configuration."""
     with mock.patch(
-        "yaml.load",
+        "yaml.SafeLoader.construct_document",
         side_effect=AttributeError("no loader"),
     ):
         assert ConfigBase.config_parse_yaml("urls:\n  - json://a/\n") == (

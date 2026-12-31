@@ -20,12 +20,8 @@ from aiosmtplib import (
     SMTPStatus,
 )
 
-from .smtpd import (
-    mock_response_ehlo_minimal,
-    mock_response_tls_not_available,
-    mock_response_tls_ready_disconnect,
-    mock_response_unrecognized_command,
-)
+from .conftest import CertPaths
+from .smtpd import ehlo_reply, reply
 
 
 @pytest.mark.smtpd_options(tls=True)
@@ -96,7 +92,7 @@ async def test_starttls_option_upgrades_connection(
 
 @pytest.mark.smtp_client_options(start_tls=None)
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_ehlo_minimal)
+@pytest.mark.smtpd_mocks(smtp_EHLO=ehlo_reply("250 HELP"))
 async def test_starttls_auto_connect_not_supported(smtp_client: SMTP) -> None:
     async with smtp_client:
         await smtp_client.ehlo()
@@ -118,8 +114,16 @@ async def test_starttls_with_explicit_server_hostname(
 
 
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_EHLO=mock_response_ehlo_minimal)
-async def test_starttls_not_supported(smtp_client: SMTP) -> None:
+@pytest.mark.smtpd_mocks(smtp_EHLO=ehlo_reply("250 HELP"))
+async def test_starttls_not_supported(
+    smtp_client: SMTP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_build_tls_context() -> None:
+        raise AssertionError("TLS context should not be built")
+
+    monkeypatch.setattr(smtp_client, "_build_tls_context", fail_build_tls_context)
+    smtp_client.tls_context = None
+
     async with smtp_client:
         await smtp_client.ehlo()
 
@@ -128,7 +132,7 @@ async def test_starttls_not_supported(smtp_client: SMTP) -> None:
 
 
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_tls_not_available)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("454 please login"))
 async def test_starttls_advertised_but_not_supported(smtp_client: SMTP) -> None:
     async with smtp_client:
         await smtp_client.ehlo()
@@ -138,7 +142,36 @@ async def test_starttls_advertised_but_not_supported(smtp_client: SMTP) -> None:
 
 
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_tls_ready_disconnect)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("421 retry in 5 minutes"))
+async def test_starttls_unavailable_closes_connection(smtp_client: SMTP) -> None:
+    async with smtp_client:
+        with pytest.raises(SMTPResponseException) as excinfo:
+            await smtp_client.starttls()
+
+        assert excinfo.value.code == SMTPStatus.domain_unavailable
+        assert not smtp_client.is_connected
+
+
+@pytest.mark.smtpd_options(tls=False)
+@pytest.mark.smtpd_mocks(
+    smtp_EHLO=reply("250-\r\n250-STARTTLS\r\n250 HELP"),
+    smtp_STARTTLS=reply("454 please login"),
+)
+async def test_auto_starttls_attempted_with_blank_ehlo_greeting(
+    smtp_client: SMTP,
+) -> None:
+    """
+    A blank first line in the EHLO response must not hide the STARTTLS extension,
+    which would silently leave the connection unencrypted.
+    """
+    with pytest.raises(SMTPResponseException) as excinfo:
+        await smtp_client.connect(start_tls=None)
+
+    assert excinfo.value.code == SMTPStatus.tls_not_available
+
+
+@pytest.mark.smtpd_options(tls=False)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("220 go for it", then="close"))
 async def test_starttls_disconnect_before_upgrade(smtp_client: SMTP) -> None:
     async with smtp_client:
         with pytest.raises(SMTPServerDisconnected):
@@ -146,7 +179,7 @@ async def test_starttls_disconnect_before_upgrade(smtp_client: SMTP) -> None:
 
 
 @pytest.mark.smtpd_options(tls=False)
-@pytest.mark.smtpd_mocks(smtp_STARTTLS=mock_response_unrecognized_command)
+@pytest.mark.smtpd_mocks(smtp_STARTTLS=reply("500 error"))
 async def test_starttls_invalid_responses(smtp_client: SMTP) -> None:
     async with smtp_client:
         await smtp_client.ehlo()
@@ -170,32 +203,29 @@ async def test_starttls_invalid_responses(smtp_client: SMTP) -> None:
 async def test_starttls_with_client_cert(
     hostname: str,
     smtpd_server_port: int,
-    ca_cert_path: str,
-    valid_cert_path: str,
-    valid_key_path: str,
+    cert_paths: CertPaths,
 ) -> None:
     smtp_client = SMTP(
         hostname=hostname, port=smtpd_server_port, start_tls=False, timeout=1.0
     )
     async with smtp_client:
         response = await smtp_client.starttls(
-            client_cert=valid_cert_path,
-            client_key=valid_key_path,
-            cert_bundle=ca_cert_path,
+            client_cert=cert_paths.valid_cert,
+            client_key=cert_paths.valid_key,
+            cert_bundle=cert_paths.ca,
         )
 
         assert response.code == SMTPStatus.ready
-        assert smtp_client.client_cert == valid_cert_path
-        assert smtp_client.client_key == valid_key_path
-        assert smtp_client.cert_bundle == ca_cert_path
+        assert smtp_client.client_cert == cert_paths.valid_cert
+        assert smtp_client.client_key == cert_paths.valid_key
+        assert smtp_client.cert_bundle == cert_paths.ca
 
 
 @pytest.mark.smtpd_options(tls=False)
 async def test_starttls_with_invalid_client_cert(
     hostname: str,
     smtpd_server_port: int,
-    invalid_cert_path: str,
-    invalid_key_path: str,
+    cert_paths: CertPaths,
 ) -> None:
     smtp_client = SMTP(
         hostname=hostname, port=smtpd_server_port, start_tls=False, timeout=1.0
@@ -203,9 +233,9 @@ async def test_starttls_with_invalid_client_cert(
     async with smtp_client:
         with pytest.raises(SMTPConnectError):
             await smtp_client.starttls(
-                client_cert=invalid_cert_path,
-                client_key=invalid_key_path,
-                cert_bundle=invalid_cert_path,
+                client_cert=cert_paths.invalid_cert,
+                client_key=cert_paths.invalid_key,
+                cert_bundle=cert_paths.invalid_cert,
             )
 
 
@@ -213,25 +243,24 @@ async def test_starttls_with_invalid_client_cert(
 async def test_starttls_with_invalid_client_cert_no_validate(
     hostname: str,
     smtpd_server_port: int,
-    invalid_cert_path: str,
-    invalid_key_path: str,
+    cert_paths: CertPaths,
 ) -> None:
     smtp_client = SMTP(
         hostname=hostname, port=smtpd_server_port, start_tls=False, timeout=1.0
     )
     async with smtp_client:
         response = await smtp_client.starttls(
-            client_cert=invalid_cert_path,
-            client_key=invalid_key_path,
-            cert_bundle=invalid_cert_path,
+            client_cert=cert_paths.invalid_cert,
+            client_key=cert_paths.invalid_key,
+            cert_bundle=cert_paths.invalid_cert,
             validate_certs=False,
             timeout=1.0,
         )
 
         assert response.code == SMTPStatus.ready
-        assert smtp_client.client_cert == invalid_cert_path
-        assert smtp_client.client_key == invalid_key_path
-        assert smtp_client.cert_bundle == invalid_cert_path
+        assert smtp_client.client_cert == cert_paths.invalid_cert
+        assert smtp_client.client_key == cert_paths.invalid_key
+        assert smtp_client.cert_bundle == cert_paths.invalid_cert
 
 
 @pytest.mark.smtpd_options(tls=False)
@@ -347,18 +376,16 @@ async def test_tls_connection_with_existing_sslcontext(
 async def test_tls_connection_with_client_cert(
     hostname: str,
     smtpd_server_port: int,
-    ca_cert_path: str,
-    valid_cert_path: str,
-    valid_key_path: str,
+    cert_paths: CertPaths,
 ) -> None:
     smtp_client = SMTP(
         hostname=hostname, port=smtpd_server_port, use_tls=True, timeout=1.0
     )
     await smtp_client.connect(
         hostname=hostname,
-        client_cert=valid_cert_path,
-        client_key=valid_key_path,
-        cert_bundle=ca_cert_path,
+        client_cert=cert_paths.valid_cert,
+        client_key=cert_paths.valid_key,
+        cert_bundle=cert_paths.ca,
     )
     assert smtp_client.is_connected
 
@@ -395,7 +422,7 @@ async def test_starttls_when_disconnected_during_ehlo(
     async with smtp_client:
         await smtp_client.ehlo()
 
-        async def ehlo_then_disconnect() -> None:
+        async def ehlo_then_disconnect(*args: Any) -> None:
             smtp_client.close()
 
         monkeypatch.setattr(

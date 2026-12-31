@@ -1024,6 +1024,40 @@ def test_pdf_num_precision():
 
 
 @pytest.mark.parametrize(
+    'value, expected',
+    [
+        ('0.0000001', b'0.0000001'),
+        ('-0.00000012', b'-0.00000012'),
+        (1e-7, b'0.0000001'),
+        ('1.50', b'1.50'),
+        ('0.0000000', b'0'),
+        (1e30, b'1' + b'0' * 30),
+        (
+            '-123456789012345678901234567890.0',
+            b'-123456789012345678901234567890',
+        ),
+    ],
+)
+def test_pdf_float_without_exponent(value, expected):
+    float_obj = generic.FloatObject(value)
+    out = BytesIO()
+    float_obj.write_to_stream(out)
+    assert out.getvalue() == expected
+    out.seek(0)
+    assert generic.NumberObject.read_from_stream(out) == float_obj
+
+
+def test_copy_file_with_small_float():
+    r = PdfFileReader(BytesIO(MINIMAL))
+    w = writer.copy_into_new_writer(r)
+    w.root['/Test'] = generic.ArrayObject([generic.FloatObject('0.0000001')])
+    out = BytesIO()
+    w.write(out)
+    r = PdfFileReader(out)
+    assert r.root['/Test'][0] == generic.FloatObject('0.0000001')
+
+
+@pytest.mark.parametrize(
     'arr_str', [b'[1 1 1]', b'[1 1 1\x00\x00\x00]', b'[1\x00\x001 1 ]']
 )
 def test_array_null_bytes(arr_str):
@@ -2386,7 +2420,7 @@ def test_circular_xref_sections():
         open(PDF_DATA_DIR + '/circular-xref-chain.pdf', 'rb') as f,
         pytest.raises(misc.PdfReadError, match="startxref loop"),
     ):
-        PdfFileReader(f)
+        PdfFileReader(f, strict=False)
 
 
 def test_malformed_prev():
@@ -2394,4 +2428,47 @@ def test_malformed_prev():
         open(PDF_DATA_DIR + '/xref-malformed-prev.pdf', 'rb') as f,
         pytest.raises(misc.PdfReadError, match="Expected /Prev to be a number"),
     ):
-        PdfFileReader(f)
+        PdfFileReader(f, strict=False)
+
+
+@pytest.mark.parametrize(
+    'new_startxref,err',
+    [
+        (b'-1', 'points outside the file'),
+        (b'9223372036854775808', 'points outside the file'),
+        (b'1', 'Failed to locate xref section'),
+        (b'startxref\x16565', 'startxref not found'),
+    ],
+)
+@pytest.mark.parametrize('strict', [True, False])
+def test_malformed_startxref(new_startxref, err, strict):
+    data = MINIMAL.replace(b'startxref\n565', b'startxref\n' + new_startxref)
+    if new_startxref.startswith(b'startxref'):
+        data = MINIMAL.replace(b'startxref\n565', new_startxref)
+    assert data != MINIMAL
+    with pytest.raises(misc.PdfReadError, match=err):
+        PdfFileReader(BytesIO(data), strict=strict)
+
+
+def test_negative_prev():
+    data = MINIMAL.replace(b'/Size 5\n  >>', b'/Size 5\n  /Prev -1\n  >>')
+    assert data != MINIMAL
+    with pytest.raises(misc.PdfReadError, match='points outside the file'):
+        PdfFileReader(BytesIO(data))
+
+
+@pytest.mark.parametrize('loc', [b'-1', b'9223372036854775808'])
+@pytest.mark.parametrize('strict', [True, False])
+def test_out_of_bounds_hybrid_xref_stm(loc, strict):
+    from pyhanko_testing_commons.test_data.samples import MINIMAL_HYBRID
+
+    data = MINIMAL_HYBRID.replace(b'/XRefStm 504', b'/XRefStm ' + loc)
+    assert data != MINIMAL_HYBRID
+    with pytest.raises(misc.PdfReadError, match='points outside the file'):
+        PdfFileReader(BytesIO(data), strict=strict)
+
+
+def test_init_xobject_dictionary_normalized_bbox():
+    xobj = writer.init_xobject_dictionary(b'q Q', 340, 52)
+    bbox = [float(coord) for coord in xobj['/BBox']]
+    assert bbox == [0.0, 0.0, 340.0, 52.0]

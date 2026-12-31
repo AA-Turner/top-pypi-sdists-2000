@@ -327,6 +327,11 @@ class OutlineItem:
         if self.destination is not None and self.action is not None:
             raise ValueError("Only one of destination and action may be set")
         self.obj = obj
+        # Whether this item has held a destination or an action. Only then does
+        # having neither mean one was removed, rather than that obj's own /Dest
+        # or /A is to be retained.
+        self._had_destination = destination is not None
+        self._had_action = action is not None
         kwargs = dict(left=left, top=top, right=right, bottom=bottom, zoom=zoom)
         self.page_location_kwargs = {k: v for k, v in kwargs.items() if v is not None}
         self.is_closed = False
@@ -375,10 +380,15 @@ class OutlineItem:
             if isinstance(self.destination, Array):
                 # 12.3.2.2 Explicit destination
                 # [raw_page, /PageLocation.SomeThing, integer parameters for viewport]
-                raw_page = self.destination[0]
-                page = Page(raw_page)
-                dest = page.label
-            elif isinstance(self.destination, String):
+                try:
+                    raw_page = self.destination[0]
+                    page = Page(raw_page)
+                    dest = page.label
+                except (IndexError, TypeError, ValueError):
+                    # Empty array, or not a page of this document, e.g. because
+                    # the page was deleted
+                    dest = '<Page not found>'
+            elif isinstance(self.destination, String | str):
                 # 12.3.2.2 Named destination, byte string reference to Names
                 dest = (
                     f"<Named Destination in document .Root.Names dictionary: "
@@ -491,6 +501,7 @@ class OutlineItem:
             structure_element=structure_element,
         )
         if action_ignored:
+            item._had_action = True
             item._dest_beside_stored_action = destination
         return item
 
@@ -516,6 +527,7 @@ class OutlineItem:
                 self.obj = obj = pdf.make_indirect(obj)
         obj.Title = self.title
         if self.destination is not None:
+            self._had_destination = True
             if isinstance(self.destination, int):
                 self.destination = make_page_destination(
                     pdf,
@@ -531,9 +543,15 @@ class OutlineItem:
             ):
                 del obj.A
         elif self.action is not None:
+            self._had_action = True
             obj.A = self.action
             if Name.Dest in obj:
                 del obj.Dest
+        else:
+            if self._had_destination and Name.Dest in obj:
+                del obj.Dest
+            if self._had_action and Name.A in obj:
+                del obj.A
 
         if self.color is not None:
             obj.C = Array([float(c) for c in self.color])

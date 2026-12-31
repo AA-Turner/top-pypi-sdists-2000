@@ -1,8 +1,10 @@
+import io
 import os
 import string
 import sys
 import unittest
 from collections import defaultdict
+from contextlib import redirect_stderr
 from unittest.mock import patch
 from uuid import UUID
 from uuid import uuid4
@@ -14,6 +16,7 @@ from shortuuid.main import get_alphabet
 from shortuuid.main import random
 from shortuuid.main import set_alphabet
 from shortuuid.main import ShortUUID
+from shortuuid.main import string_to_int
 from shortuuid.main import uuid
 
 sys.path.insert(0, os.path.abspath(__file__ + "/../.."))
@@ -115,6 +118,44 @@ class ClassShortUUIDTest(unittest.TestCase):
         self.assertRaises(ValueError, su1.set_alphabet, "1")
         self.assertRaises(ValueError, su1.set_alphabet, "1111111")
 
+    def test_unsorted_alphabet(self):
+        alphabet = "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
+
+        su1 = ShortUUID(alphabet, dont_sort_alphabet=True)
+        su2 = ShortUUID()
+
+        self.assertEqual(alphabet, su1.get_alphabet())
+
+        su2.set_alphabet(alphabet, dont_sort_alphabet=True)
+        self.assertEqual(alphabet, su2.get_alphabet())
+
+        su2.set_alphabet(alphabet + "123abc", dont_sort_alphabet=True)
+        self.assertEqual(alphabet, su2.get_alphabet())
+
+        u = uuid4()
+        self.assertEqual(u, su1.decode(su1.encode(u)))
+
+        u = su1.uuid()
+        self.assertEqual(u, su1.encode(su1.decode(u)))
+
+        self.assertRaises(ValueError, su1.set_alphabet, "1")
+        self.assertRaises(ValueError, su1.set_alphabet, "1111111")
+
+    def test_alphabet_is_sorted_by_default(self):
+        su = ShortUUID("zyxwzy")
+        self.assertEqual("wxyz", su.get_alphabet())
+
+    def test_set_alphabet_is_sorted_by_default(self):
+        su = ShortUUID()
+        su.set_alphabet("zyxwzy")
+        self.assertEqual("wxyz", su.get_alphabet())
+
+    def test_decode_legacy(self):
+        su = ShortUUID()
+        u = UUID("{3b1f8b40-222c-4a6e-b77e-779d5a94e21c}")
+        legacy_string = "bYRT25J5s7Bniqr4b58cXC"
+        self.assertEqual(su.decode(legacy_string, legacy=True), u)
+
     def test_encoded_length(self):
         su1 = ShortUUID()
         self.assertEqual(su1.encoded_length(), 22)
@@ -132,6 +173,17 @@ class ClassShortUUIDTest(unittest.TestCase):
 
         su4 = ShortUUID()
         self.assertEqual(su4.encoded_length(num_bytes=8), 11)
+
+    def test_encoded_length_power_of_two_alphabets(self):
+        base64_alphabet = (
+            string.ascii_uppercase + string.ascii_lowercase + string.digits + "+/"
+        )
+        for alphabet, bits_per_char in (("01234567", 3), (base64_alphabet, 6)):
+            su = ShortUUID(alphabet)
+            for num_bytes in range(17):
+                with self.subTest(alphabet_size=len(alphabet), num_bytes=num_bytes):
+                    expected = (8 * num_bytes + bits_per_char - 1) // bits_per_char
+                    self.assertEqual(su.encoded_length(num_bytes), expected)
 
 
 class ShortUUIDPaddingTest(unittest.TestCase):
@@ -194,6 +246,23 @@ class DecodingEdgeCasesTest(unittest.TestCase):
         self.assertRaises(ValueError, su.decode, 42)
         self.assertRaises(ValueError, su.decode, 42.0)
 
+    def test_decode_invalid_characters(self):
+        su = ShortUUID("abc")
+        self.assertRaises(ValueError, su.decode, "xyz")
+
+    def test_string_to_int_ignores_alphabet_when_index_given(self):
+        # The docstring promises `alphabet` is ignored when `alphabet_index`
+        # is passed. Build an index for hex (base 16) while passing a decimal
+        # alphabet (len 10): the result must use base 16, not 10.
+        hex_index = {char: idx for idx, char in enumerate("0123456789abcdef")}
+        self.assertEqual(
+            string_to_int("10", alphabet="0123456789", alphabet_index=hex_index),
+            16,
+        )
+        # Correct usage (alphabet matches index) is unchanged.
+        self.assertEqual(string_to_int("10", alphabet="0123456789abcdef"), 16)
+        self.assertEqual(string_to_int("1f", alphabet="0123456789abcdef"), 31)
+
 
 class CliTest(unittest.TestCase):
     @patch("shortuuid.cli.print")
@@ -218,6 +287,19 @@ class CliTest(unittest.TestCase):
 
         terminal_output = mock_print.call_args[0][0]
         self.assertEqual(terminal_output, "3b1f8b40-222c-4a6e-b77e-779d5a94e21c")
+
+    def test_decode_invalid_input_exits_cleanly(self):
+        # Like `encode` with a malformed UUID (argparse, exit 2), `decode`
+        # with an invalid or too-long string should report a CLI error
+        # instead of raising an uncaught ValueError traceback.
+        for value in ("!!!", "z" * 30):
+            with self.subTest(value=value):
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as ctx:
+                        cli(["decode", value])
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn("error:", stderr.getvalue())
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 import inspect
 from collections.abc import Iterable, Sequence
-from enum import Enum
 from functools import lru_cache, partial
 from typing import (
     TYPE_CHECKING,
@@ -31,7 +30,7 @@ from cyclopts.group import Group
 from cyclopts.help.inline_text import InlineText
 from cyclopts.help.silent import SILENT, SilentRich
 from cyclopts.parameter import get_parameters
-from cyclopts.utils import SortHelper, frozen, resolve_callables, slice_to_str
+from cyclopts.utils import SortHelper, frozen, resolve_callables, value_to_str
 
 if TYPE_CHECKING:
     from rich.console import RenderableType
@@ -334,6 +333,7 @@ def format_usage(
     execution_path: Sequence["App"] | None = None,
     *,
     show_metavar: bool | None = None,
+    app_name: str | None = None,
 ):
     """Build the ``Usage:`` line.
 
@@ -343,18 +343,21 @@ def format_usage(
         Force value placeholders on or off. :obj:`None` follows each parameter's
         rendering formatter (its group's ``help_formatter``, else the app's), so the
         usage line agrees with the panel rows.
+    app_name : str | None
+        Program name to show. :obj:`None` uses the app's own name.
     """
     from rich.text import Text
 
     usage = []
 
-    # If we're at the root level (no command chain), the app has a default_command,
-    # and no explicit name was set, derive the name of the running program
-    if not command_chain and app.default_command and not app._name:
-        # Use the same logic as in App.name property for apps without default_command
-        app_name = _default_app_name()
-    else:
-        app_name = app.name[0]
+    if app_name is None:
+        # If we're at the root level (no command chain), the app has a default_command,
+        # and no explicit name was set, derive the name of the running program
+        if not command_chain and app.default_command and not app._name:
+            # Use the same logic as in App.name property for apps without default_command
+            app_name = _default_app_name()
+        else:
+            app_name = app.name[0]
 
     usage.append(app_name)
     usage.extend(command_chain)
@@ -560,10 +563,8 @@ def _expand_structured_dict_for_help(
             synthetic,
             (),
             Parameter(name=(f"{outer}.{{NAME}}",)),
-            group_lookup={},
             group_arguments=Group.create_default_arguments(),
             group_parameters=Group.create_default_parameters(),
-            _resolve_groups=False,
         )
         for leaf in preview.filter_by(show=True):
             if _is_dynamic_structured_dict(leaf):
@@ -743,36 +744,10 @@ def _make_help_entry(argument: "Argument", format: str) -> HelpEntry:
     default = None
     if isinstance(argument.show_default, str):
         default = argument.show_default
+    elif callable(argument.show_default):
+        default = argument.show_default(argument.field_info.default)
     elif argument.show_default:
-        default_val = argument.field_info.default
-        if isinstance(default_val, Enum):
-            default = argument.parameter.name_transform(default_val.name)
-        elif isinstance(default_val, (list, tuple, set, frozenset)):
-            formatted_items = []
-            for item in default_val:
-                if isinstance(item, Enum):
-                    formatted_items.append(argument.parameter.name_transform(item.name))
-                elif isinstance(item, str):
-                    formatted_items.append(f"'{item}'")
-                else:
-                    formatted_items.append(str(item))
-            if isinstance(default_val, tuple):
-                if len(formatted_items) == 1:
-                    default = "(" + formatted_items[0] + ",)"
-                else:
-                    default = "(" + ", ".join(formatted_items) + ")"
-            elif isinstance(default_val, list):
-                default = "[" + ", ".join(formatted_items) + "]"
-            else:
-                default = "{" + ", ".join(formatted_items) + "}"
-        elif isinstance(default_val, slice):
-            default = slice_to_str(default_val)
-        elif default_val == "":
-            default = '""'
-        else:
-            default = str(default_val)
-        if callable(argument.show_default):
-            default = argument.show_default(default_val)
+        default = value_to_str(argument.field_info.default, argument.parameter.name_transform) or '""'
 
     return HelpEntry(
         positive_names=tuple(positive_names),

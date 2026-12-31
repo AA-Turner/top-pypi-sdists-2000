@@ -182,8 +182,8 @@ from aws_cdk.aws_s3 import Bucket
 
 
 class LambdaProduct(servicecatalog.ProductStack):
-    def __init__(self, scope, id, *, assetBucket=None, serverSideEncryption=None, serverSideEncryptionAwsKmsKeyId=None, memoryLimit=None, description=None, analyticsReporting=None):
-        super().__init__(scope, id, assetBucket=assetBucket, serverSideEncryption=serverSideEncryption, serverSideEncryptionAwsKmsKeyId=serverSideEncryptionAwsKmsKeyId, memoryLimit=memoryLimit, description=description, analyticsReporting=analyticsReporting)
+    def __init__(self, scope, id, *, asset_bucket=None, server_side_encryption=None, server_side_encryption_aws_kms_key_id=None, memory_limit=None, description=None, analytics_reporting=None):
+        super().__init__(scope, id, asset_bucket=asset_bucket, server_side_encryption=server_side_encryption, server_side_encryption_aws_kms_key_id=server_side_encryption_aws_kms_key_id, memory_limit=memory_limit, description=description, analytics_reporting=analytics_reporting)
 
         lambda_.Function(self, "LambdaProduct",
             runtime=lambda_.Runtime.PYTHON_3_9,
@@ -9489,8 +9489,8 @@ class ProductStackProps:
             
             
             class LambdaProduct(servicecatalog.ProductStack):
-                def __init__(self, scope, id, *, assetBucket=None, serverSideEncryption=None, serverSideEncryptionAwsKmsKeyId=None, memoryLimit=None, description=None, analyticsReporting=None):
-                    super().__init__(scope, id, assetBucket=assetBucket, serverSideEncryption=serverSideEncryption, serverSideEncryptionAwsKmsKeyId=serverSideEncryptionAwsKmsKeyId, memoryLimit=memoryLimit, description=description, analyticsReporting=analyticsReporting)
+                def __init__(self, scope, id, *, asset_bucket=None, server_side_encryption=None, server_side_encryption_aws_kms_key_id=None, memory_limit=None, description=None, analytics_reporting=None):
+                    super().__init__(scope, id, asset_bucket=asset_bucket, server_side_encryption=server_side_encryption, server_side_encryption_aws_kms_key_id=server_side_encryption_aws_kms_key_id, memory_limit=memory_limit, description=description, analytics_reporting=analytics_reporting)
             
                     lambda_.Function(self, "LambdaProduct",
                         runtime=lambda_.Runtime.PYTHON_3_9,

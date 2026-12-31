@@ -1,4 +1,4 @@
-# Copyright (c) 2015-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2015-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -20,6 +20,7 @@
 
 """Unit tests for matching against authorized_keys file"""
 
+from typing import Any, List
 import unittest
 
 import asyncssh
@@ -30,11 +31,11 @@ from .util import TempDirTestCase, get_test_key, x509_available
 class _TestAuthorizedKeys(TempDirTestCase):
     """Unit tests for auth_keys module"""
 
-    keylist = []
-    imported_keylist = []
+    keylist: List[str] = []
+    imported_keylist: List[asyncssh.SSHKey] = []
 
-    certlist = []
-    imported_certlist = []
+    certlist: List[str] = []
+    imported_certlist: List[Any] = []
 
     @classmethod
     def setUpClass(cls):
@@ -215,6 +216,46 @@ class _TestAuthorizedKeys(TempDirTestCase):
                                             '1.2.3.4', None, False)
                 self.assertEqual(result, expected)
 
+    def test_cert_command(self):
+        """Test matching command option against certificate forced command"""
+
+        tests = (
+            ('No commands', ('cert-authority',), None, 0),
+            ('Only certificate command', ('cert-authority',), 'cmd1', 0),
+            ('Only entry command',
+             ('cert-authority,command="cmd1"',), None, 0),
+            ('Identical commands',
+             ('cert-authority,command="cmd1"',), 'cmd1', 0),
+            ('Different commands',
+             ('cert-authority,command="cmd1"',), 'cmd2', None),
+            ('Different case',
+             ('cert-authority,command="cmd1"',), 'CMD1', None),
+            ('Empty certificate command',
+             ('cert-authority,command="cmd1"',), '', None),
+            ('Empty entry command',
+             ('cert-authority,command=""',), 'cmd1', None),
+            ('Match in later entry',
+             ('cert-authority,command="cmd1"',
+              'cert-authority,command="cmd2"'), 'cmd2', 1)
+        )
+
+        for msg, keys, cert_command, match in tests:
+            with self.subTest(msg):
+                auth_keys = self.build_keys(keys)
+                result = auth_keys.validate(self.imported_keylist[1],
+                                            '1.2.3.4', '1.2.3.4', ca=True,
+                                            cert_command=cert_command)
+
+                if match is None:
+                    self.assertIsNone(result)
+                else:
+                    expected = self.build_keys([keys[match]]).validate(
+                        self.imported_keylist[1], '1.2.3.4', '1.2.3.4',
+                        ca=True)
+
+                    self.assertIsNotNone(result)
+                    self.assertEqual(result, expected)
+
     def test_escaped_quotes_before_restriction(self):
         """Test options after a value with an escaped quote are enforced"""
 
@@ -298,7 +339,9 @@ class _TestAuthorizedKeys(TempDirTestCase):
         """Test error on invalid option values in an entry with a key"""
 
         for options in ('permitlisten="xxx:yyy"', 'PermitListen="yyy"',
-                        'expiry-time="xxx"', 'Expiry-Time="20261399"'):
+                        'expiry-time="xxx"', 'Expiry-Time="20261399"',
+                        'expiry-time="202612241"',
+                        'expiry-time="2026122412304Z"'):
             with self.subTest(options=options):
                 with self.assertRaises(ValueError):
                     self.build_keys((options,))

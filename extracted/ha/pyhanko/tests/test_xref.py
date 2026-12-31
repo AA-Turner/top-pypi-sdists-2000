@@ -1,5 +1,6 @@
 import binascii
 import os
+import re
 from io import BytesIO
 
 import pytest
@@ -21,6 +22,7 @@ from pyhanko.pdf_utils.xref import (
 from pyhanko_testing_commons.test_data.samples import (
     MINIMAL,
     MINIMAL_AES256,
+    MINIMAL_HYBRID,
     MINIMAL_TWO_FIELDS_TAGGED,
     MINIMAL_XREF,
     NONEXISTENT_XREF_PATH,
@@ -69,6 +71,120 @@ def test_mildly_malformed_xref_read(fname):
         # try something
         root = reader.root
         assert '/Pages' in root
+
+
+@pytest.mark.parametrize(
+    'fname',
+    [
+        'minimal-badxref.pdf',
+        'circular-xref-chain.pdf',
+        'xref-malformed-prev.pdf',
+    ],
+)
+def test_badly_aligned_xref_table_strict(fname):
+    with (
+        open(os.path.join(PDF_DATA_DIR, fname), 'rb') as inf,
+        pytest.raises(
+            misc.PdfStrictReadError, match='Malformed xref table entry'
+        ),
+    ):
+        PdfFileReader(inf)
+
+
+def _assert_only_readable_in_nonstrict_mode(data, err):
+    r = PdfFileReader(BytesIO(data), strict=False)
+    assert '/Pages' in r.root
+    with pytest.raises(misc.PdfStrictReadError, match=err):
+        PdfFileReader(BytesIO(data))
+
+
+@pytest.mark.parametrize('eol', [b' \r', b' \n', b'\r\n'])
+@pytest.mark.parametrize('header_eol', [b'\r', b'\n', b'\r\n', b' \r\n'])
+def test_xref_table_line_endings_strict(eol, header_eol):
+    data = re.sub(rb'(?<= [nf]) \n', eol, MINIMAL)
+    data = data.replace(b'xref\n0 5\n', b'xref\n0 5' + header_eol)
+    assert '/Pages' in PdfFileReader(BytesIO(data)).root
+
+
+@pytest.mark.parametrize('eol', [b'\n', b'\r', b'  ', b' \r\n', b'\n\n\n'])
+def test_xref_table_entry_wrong_line_ending(eol):
+    data = MINIMAL.replace(b'65535 f \n', b'65535 f' + eol)
+    _assert_only_readable_in_nonstrict_mode(
+        data, 'Malformed xref table entry|Unknown marker'
+    )
+
+
+@pytest.mark.parametrize(
+    'header',
+    [
+        b'0 5\n\n',
+        b'0 5\x00',
+        b'0 5 ',
+        b'0\n5\n',
+        b'+0 5\n',
+        b'0 5 % comment\n',
+        b'% comment\n0 5\n',
+    ],
+)
+def test_malformed_xref_subsection_header(header):
+    data = MINIMAL.replace(b'xref\n0 5\n', b'xref\n' + header)
+    _assert_only_readable_in_nonstrict_mode(
+        data, 'Malformed xref subsection|Unknown marker'
+    )
+
+
+def test_xref_table_comment_before_trailer():
+    data = MINIMAL.replace(b'trailer', b'% comment\ntrailer')
+    _assert_only_readable_in_nonstrict_mode(data, 'Malformed xref subsection')
+
+
+def test_xref_keyword_not_followed_by_whitespace():
+    data = MINIMAL.replace(b'xref\n0 5', b'xref%\n0 5')
+    _assert_only_readable_in_nonstrict_mode(data, 'whitespace after xref')
+
+
+def _with_prev_gap(gap):
+    # an update without any changes, after inserting the gap
+    base = MINIMAL.replace(b'xref\n0 5', gap + b'xref\n0 5', 1)
+    position = len(base)
+    return base + (
+        b'xref\n0 0\ntrailer\n<< /Root 1 0 R /Size 5 /Prev 565 >>\n'
+        b'startxref\n%d\n%%%%EOF\n' % position
+    )
+
+
+def _with_startxref_gap(gap):
+    return MINIMAL.replace(b'xref\n0 5', gap + b'xref\n0 5', 1)
+
+
+def _with_hybrid_gap(gap):
+    # /XRefStm points to 504; adjust all pointers to later sections
+    return re.sub(
+        rb'(/Prev |startxref\n)(\d+)',
+        lambda m: m[1] + b'%d' % (int(m[2]) + len(gap)),
+        MINIMAL_HYBRID[:504] + gap + MINIMAL_HYBRID[504:],
+    )
+
+
+xref_gaps = pytest.mark.parametrize(
+    'add_gap', [_with_startxref_gap, _with_prev_gap, _with_hybrid_gap]
+)
+
+
+@xref_gaps
+@pytest.mark.parametrize('gap', [b'\n', b'\r'])
+def test_single_eol_character_before_xref_section(add_gap, gap):
+    assert '/Pages' in PdfFileReader(BytesIO(add_gap(gap))).root
+
+
+@xref_gaps
+@pytest.mark.parametrize(
+    'gap', [b' ', b'\r\n', b'\n\n', b'\n' * 40, b'\x00', b'\t', b'\x0c']
+)
+def test_other_whitespace_before_xref_section(add_gap, gap):
+    _assert_only_readable_in_nonstrict_mode(
+        add_gap(gap), 'unexpected whitespace'
+    )
 
 
 def test_hopelessly_malformed_xref_read():
@@ -356,8 +472,40 @@ def test_refree_dead_object():
     r = PdfFileReader(BytesIO(fmt_dummy_xrefs(xrefs)))
     assert r.xrefs.total_revisions == 2
     assert generic.Reference(1, 0) not in r.xrefs.refs_freed_in_revision(0)
-    assert generic.Reference(1, 0) in r.xrefs.refs_freed_in_revision(1)
+    # the object was already dead, so nothing is freed
+    assert generic.Reference(1, 0) not in r.xrefs.refs_freed_in_revision(1)
     assert generic.Reference(1, 0) in r.xrefs.explicit_refs_in_revision(1)
+
+
+def test_free_never_used_slot():
+    xrefs = [
+        [
+            b'0 3',
+            b'0000000000 65535 f',
+            b'0000000100 00000 n',
+            b'0000000200 00000 n',
+        ],
+        [b'0 1', b'0000000000 65535 f', b'5 1', b'0000000000 00001 f'],
+    ]
+
+    r = PdfFileReader(BytesIO(fmt_dummy_xrefs(xrefs, manual_size=6)))
+    assert r.xrefs.total_revisions == 2
+    assert r.xrefs.refs_freed_in_revision(1) == set()
+    assert generic.Reference(5, 0) in r.xrefs.explicit_refs_in_revision(1)
+
+
+def test_free_in_first_revision():
+    xrefs = [
+        [
+            b'0 3',
+            b'0000000000 65535 f',
+            b'0000000000 00001 f',
+            b'0000000200 00000 n',
+        ],
+    ]
+
+    r = PdfFileReader(BytesIO(fmt_dummy_xrefs(xrefs)))
+    assert r.xrefs.refs_freed_in_revision(0) == set()
 
 
 def test_forbid_obj_kill():
@@ -490,17 +638,15 @@ def test_free_unexpected_jump():
         PdfFileReader(BytesIO(fmt_dummy_xrefs(xrefs)))
 
 
-def test_tagged_path_count():
+def test_tagged_usage_count():
     r = PdfFileReader(BytesIO(MINIMAL_TWO_FIELDS_TAGGED))
     r = r.get_historical_resolver(0)
-    r._load_reverse_xref_cache()
-    # The path simplifier should eliminate all (pseudo-)duplicates refs except
+    # Pointers back up the structure tree should be ignored, so all we have is
     # these three:
     #  - one from the AcroForm hierarchy
     #  - one from the pages tree (through /Annots)
     #  - one from the structure tree
-    paths_to = r._indirect_object_access_cache[generic.Reference(7, 0, r)]
-    assert len(paths_to) == 3
+    assert len(r.usage_map.usages_of(generic.Reference(7, 0, r))) == 3
 
 
 def test_trailer_refs():
@@ -914,6 +1060,21 @@ def test_count_refs_in_hybrid():
         assert len(r.xrefs.get_xref_data(1).explicit_refs_in_revision) == 0
         # ...but the stream content should be counted as well
         assert len(r.xrefs.explicit_refs_in_revision(1)) == 6
+
+
+def test_hybrid_streams_in_update():
+    r = PdfFileReader(BytesIO(MINIMAL_HYBRID))
+    hybrid = r.xrefs.get_xref_data(1).hybrid
+    assert r.xrefs.total_revisions == 2
+    for revision in (0, 1):
+        assert list(r.xrefs.hybrid_streams_in_update(revision)) == [
+            (1, hybrid.meta_info)
+        ]
+
+
+def test_no_hybrid_streams_in_update():
+    r = PdfFileReader(BytesIO(MINIMAL_XREF))
+    assert not list(r.xrefs.hybrid_streams_in_update(0))
 
 
 @pytest.mark.parametrize(

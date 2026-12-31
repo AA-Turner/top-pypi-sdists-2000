@@ -1,4 +1,4 @@
-# Copyright (c) 2017-2021 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2017-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -214,7 +214,7 @@ class X509NamePattern:
             self._prefix_len = None
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, X509NamePattern): # pragma: no cover
+        if not isinstance(other, X509NamePattern):
             return NotImplemented
 
         return (self._pattern == other._pattern and
@@ -237,6 +237,14 @@ class X509Certificate:
 
         self.subject = X509Name(cert.subject)
         self.issuer = X509Name(cert.issuer)
+
+        # As in RFC 5280, a certificate which is valid until the latest
+        # time supported has no well-defined expiration date
+        not_after = cert.not_valid_after_utc
+        self.expire_time: Optional[int] = None
+
+        if not_after < _datetime_max.replace(microsecond=0):
+            self.expire_time = int(not_after.timestamp())
 
         # Loading DSA keys is deprecated in PyCA, but still supported here
         with warnings.catch_warnings():
@@ -284,7 +292,7 @@ class X509Certificate:
             raise ValueError('Invalid X.509 certificate comment')
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, X509Certificate): # pragma: no cover
+        if not isinstance(other, X509Certificate):
             return NotImplemented
 
         return self.data == other.data

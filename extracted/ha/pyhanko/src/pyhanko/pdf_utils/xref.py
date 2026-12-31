@@ -8,9 +8,11 @@ This entire module is considered internal API.
 import enum
 import logging
 import os
+import re
 import struct
 from collections.abc import Iterator
 from dataclasses import dataclass
+from decimal import InvalidOperation
 from io import BytesIO
 from itertools import chain
 from typing import ClassVar
@@ -19,6 +21,11 @@ from pyhanko.pdf_utils import generic, misc
 from pyhanko.pdf_utils.decode_limits import DecodePurpose
 from pyhanko.pdf_utils.generic import EncryptedObjAccess, pdf_name
 from pyhanko.pdf_utils.misc import PdfReadError, PdfStrictReadError, peek
+from pyhanko.pdf_utils.parser_settings import (
+    DEFAULT_PARSER_SETTINGS,
+    STRICT_PARSER_SETTINGS,
+    ParserSettings,
+)
 from pyhanko.pdf_utils.rw_common import PdfHandler
 
 __all__ = [
@@ -37,6 +44,7 @@ __all__ = [
     'XRefSectionType',
     'XRefStream',
     'XRefType',
+    'parse_object_stream_header',
     'parse_xref_stream',
     'parse_xref_table',
     'read_object_header',
@@ -122,7 +130,119 @@ def _xref_parse_decimal(raw: bytes, context: str) -> int:
     )
 
 
-def parse_xref_table(stream, strict: bool) -> Iterator[XRefEntry]:
+# The line endings that ISO 32000 allows make all entries exactly 20 bytes long.
+_XREF_TABLE_ENTRY = re.compile(rb'\d{10} \d{5} [nf](?: \r| \n|\r\n)')
+_XREF_SUBSECTION_HEADER = re.compile(rb'(\d+) +(\d+) *(?:\r\n|\r|\n)')
+_XREF_SUBSECTION_HEADER_WINDOW = 64
+# 'xref' and the character after it
+_XREF_KEYWORD_LENGTH = 5
+
+
+def _read_xref_subsection_header(
+    stream, strict: bool, settings: ParserSettings
+) -> tuple[int, int]:
+    if strict:
+        # Don't allow comments or line endings in unexpected places: other
+        # software might not agree with us on where the first entry starts.
+        pos = stream.tell()
+        m = _XREF_SUBSECTION_HEADER.match(
+            stream.read(_XREF_SUBSECTION_HEADER_WINDOW)
+        )
+        if m is None:
+            raise misc.PdfStrictReadError(
+                f"Malformed xref subsection header at position {pos}"
+            )
+        stream.seek(pos + m.end())
+        return int(m[1]), int(m[2])
+    first = generic.NumberObject.read_from_stream(stream)
+    misc.read_non_whitespace(stream, seek_back=True, settings=settings)
+    size = generic.NumberObject.read_from_stream(stream)
+    misc.read_non_whitespace(stream, seek_back=True, settings=settings)
+    return first, size
+
+
+def _read_xref_table_line(stream, strict: bool) -> bytes:
+    line = stream.read(20)
+    if strict:
+        if len(line) != 20:
+            raise misc.PdfReadError("Unexpected end of file in xref table")
+        return line
+
+    # It's very clear in section 3.4.3 of the PDF spec
+    # that all cross-reference table lines are a fixed
+    # 20 bytes (as of PDF 1.7). However, some files have
+    # 21-byte entries (or more) due to the use of \r\n
+    # (CRLF) EOL's. Detect that case, and adjust the line
+    # until it does not begin with a \r (CR) or \n (LF).
+    while line[0] in b"\x0d\x0a":
+        stream.seek(-20 + 1, os.SEEK_CUR)
+        line = stream.read(20)
+        if len(line) != 20:
+            raise misc.PdfReadError("Unexpected end of file in xref table")
+
+    # On the other hand, some malformed PDF files
+    # use a single character EOL without a preceding
+    # space.  Detect that case, and seek the stream
+    # back one character.  (0-9 means we've bled into
+    # the next xref entry, t means we've bled into the
+    # text "trailer"):
+    if line[-1] in b"0123456789t":
+        stream.seek(-1, os.SEEK_CUR)
+    return line
+
+
+def _parse_xref_table_line(
+    line: bytes, idnum: int, strict: bool, settings: ParserSettings
+) -> XRefEntry | None:
+    offset, generation, marker = line[:18].split(b" ", maxsplit=2)
+    if not strict and len(marker) > 1:
+        # split on whitespace runs, not single spaces: some malformed PDFs
+        # space-pad the offset/generation instead of zero-padding them
+        offset, generation, marker = line[:18].split(maxsplit=2)
+    if settings.exact_extents and not (
+        offset.isdigit() and marker in (b'n', b'f')
+    ):
+        # otherwise, the "entry" could also be something else entirely
+        raise misc.PdfReadError(
+            f"Malformed xref table entry for object {idnum}: {line!r}"
+        )
+    if marker == b'n':
+        return XRefEntry(
+            xref_type=XRefType.STANDARD,
+            location=_xref_parse_decimal(
+                offset, "XRef line parsing error (location)"
+            ),
+            idnum=idnum,
+            generation=_xref_parse_decimal(
+                generation, "XRef line parsing error (generation)"
+            ),
+        )
+    elif marker == b'f':
+        return XRefEntry(
+            xref_type=XRefType.FREE,
+            location=None,
+            idnum=idnum,
+            generation=_xref_parse_decimal(
+                generation,
+                "XRef line parsing error (generation to free)",
+            ),
+        )
+    elif strict:
+        raise misc.PdfStrictReadError(f"Unknown marker {marker!r}")
+    return None
+
+
+def _skip_to_xref_subsection(stream, strict: bool, settings: ParserSettings):
+    if strict:
+        # comments are not allowed in xref tables
+        misc.skip_over_whitespace(stream)
+    else:
+        misc.read_non_whitespace(stream, seek_back=True, settings=settings)
+
+
+def parse_xref_table(
+    stream, strict: bool, settings: ParserSettings = DEFAULT_PARSER_SETTINGS
+) -> Iterator[XRefEntry]:
     """
     Parse a single cross-reference table and yield its entries one by one.
 
@@ -132,22 +252,18 @@ def parse_xref_table(stream, strict: bool) -> Iterator[XRefEntry]:
         A file-like object pointed to the start of the cross-reference table.
     :param strict:
         Indicates whether parsing in strict mode.
+    :param settings:
+        Further parser settings.
     :return:
         A generator object yielding :class:`.XRefEntry` objects.
     """
 
-    misc.read_non_whitespace(stream)
-    stream.seek(-1, os.SEEK_CUR)
+    _skip_to_xref_subsection(stream, strict, settings)
     # Unlike in xref streams, subsections in a table are not required to be
     # sorted, so we have to track object numbers to enforce non-overlap.
     seen = set()
     while True:
-        num = generic.NumberObject.read_from_stream(stream)
-        misc.read_non_whitespace(stream)
-        stream.seek(-1, os.SEEK_CUR)
-        size = generic.NumberObject.read_from_stream(stream)
-        misc.read_non_whitespace(stream)
-        stream.seek(-1, os.SEEK_CUR)
+        num, size = _read_xref_subsection_header(stream, strict, settings)
         for cnt in range(size):
             if num in seen:
                 raise misc.PdfReadError(
@@ -155,67 +271,22 @@ def parse_xref_table(stream, strict: bool) -> Iterator[XRefEntry]:
                     "subsection of the same xref section"
                 )
             seen.add(num)
-            line = stream.read(20)
-
-            # It's very clear in section 3.4.3 of the PDF spec
-            # that all cross-reference table lines are a fixed
-            # 20 bytes (as of PDF 1.7). However, some files have
-            # 21-byte entries (or more) due to the use of \r\n
-            # (CRLF) EOL's. Detect that case, and adjust the line
-            # until it does not begin with a \r (CR) or \n (LF).
-            while line[0] in b"\x0d\x0a":
-                stream.seek(-20 + 1, os.SEEK_CUR)
-                line = stream.read(20)
-                if len(line) != 20:
-                    raise misc.PdfReadError(
-                        "Unexpected end of file in xref table"
-                    )
-
-            # On the other hand, some malformed PDF files
-            # use a single character EOL without a preceding
-            # space.  Detect that case, and seek the stream
-            # back one character.  (0-9 means we've bled into
-            # the next xref entry, t means we've bled into the
-            # text "trailer"):
-            if line[-1] in b"0123456789t":
-                stream.seek(-1, os.SEEK_CUR)
-
-            offset, generation, marker = line[:18].split(b" ", maxsplit=2)
-            if not strict and len(marker) > 1:
-                # split on whitespace runs, not single spaces: some malformed PDFs
-                # space-pad the offset/generation instead of zero-padding them
-                offset, generation, marker = line[:18].split(maxsplit=2)
-            if marker == b'n':
-                yield XRefEntry(
-                    xref_type=XRefType.STANDARD,
-                    location=_xref_parse_decimal(
-                        offset, "XRef line parsing error (location)"
-                    ),
-                    idnum=num,
-                    generation=_xref_parse_decimal(
-                        generation, "XRef line parsing error (generation)"
-                    ),
+            line = _read_xref_table_line(stream, strict)
+            entry = _parse_xref_table_line(line, num, strict, settings)
+            # If we compensated for entries with a different length, we'd read
+            # a different table than software that relies on the fixed length.
+            if strict and not _XREF_TABLE_ENTRY.fullmatch(line):
+                raise misc.PdfStrictReadError(
+                    f"Malformed xref table entry for object {num}: {line!r}"
                 )
-            elif marker == b'f':
-                yield XRefEntry(
-                    xref_type=XRefType.FREE,
-                    location=None,
-                    idnum=num,
-                    generation=_xref_parse_decimal(
-                        generation,
-                        "XRef line parsing error (generation to free)",
-                    ),
-                )
-            elif strict:
-                raise misc.PdfStrictReadError(f"Unknown marker {marker!r}")
+            if entry is not None:
+                yield entry
             num += 1
-        misc.read_non_whitespace(stream)
-        stream.seek(-1, os.SEEK_CUR)
+        _skip_to_xref_subsection(stream, strict, settings)
         trailertag = stream.read(7)
         if trailertag == b"trailer":
             # we're done, finish by reading to the first non-whitespace char
-            misc.read_non_whitespace(stream)
-            stream.seek(-1, os.SEEK_CUR)
+            misc.read_non_whitespace(stream, seek_back=True, settings=settings)
             return
         else:
             # more xrefs!
@@ -372,6 +443,16 @@ class XRefSectionMetaInfo:
     Reference to the relevant xref stream, if applicable.
     """
 
+    extent: tuple[int, int] | None = None
+    """
+    Start and end of the entire cross-reference section. For a table, this
+    includes the ``xref`` keyword and the trailer dictionary. For a stream,
+    it includes the object header, but not the ``endobj`` keyword.
+    The ``startxref`` pointer is never included.
+
+    This is internal API.
+    """
+
 
 class XRefSectionData:
     """
@@ -388,6 +469,8 @@ class XRefSectionData:
         self.explicit_refs_in_revision: set[tuple[int, int]] = set()
         self.obj_streams_used: set[int] = set()
         self.hybrid: XRefSection | None = None
+        # In-use entries that are not acted upon when resolving references
+        self.ignored_in_use: list[XRefEntry] = []
 
     def try_resolve(
         self, ref: generic.Reference | generic.IndirectObject
@@ -440,6 +523,9 @@ class XRefSectionData:
             idnum = xref_entry.idnum
             generation = xref_entry.generation
             highest_id = max(idnum, highest_id)
+            ignored = generation > 0xFFFF or idnum == 0
+            if ignored and xref_entry.xref_type != XRefType.FREE:
+                self.ignored_in_use.append(xref_entry)
             if generation > 0xFFFF:
                 if strict:
                     raise PdfStrictReadError(
@@ -701,6 +787,9 @@ class XRefBuilder:
         self.handler = handler
         self.stream = stream
         self.strict = strict
+        self.settings = (
+            STRICT_PARSER_SETTINGS if strict else DEFAULT_PARSER_SETTINGS
+        )
         self.last_startxref = last_startxref
         self.sections: list[XRefSection] = []
 
@@ -710,10 +799,12 @@ class XRefBuilder:
 
     def _read_xref_stream_object(self):
         stream = self.stream
-        idnum, generation = read_object_header(stream, strict=self.strict)
+        idnum, generation = read_object_header(
+            stream, strict=self.strict, settings=self.settings
+        )
         xrefstream_ref = generic.Reference(idnum, generation, pdf=self.handler)
         xrefstream = generic.StreamObject.read_from_stream(
-            stream, xrefstream_ref
+            stream, xrefstream_ref, settings=self.settings
         )
         xrefstream.container_ref = xrefstream_ref
         assert xrefstream.raw_get("/Type") == "/XRef"
@@ -738,6 +829,7 @@ class XRefBuilder:
             start_location=start_location,
             end_location=stream.tell(),
             stream_ref=xrefstream_ref,
+            extent=(start_location, stream.tell()),
         )
         self.sections.append(XRefSection(xref_meta_info, xref_section_data))
 
@@ -754,9 +846,12 @@ class XRefBuilder:
         xref_end = stream.tell()
 
         new_trailer = generic.DictionaryObject.read_from_stream(
-            stream, generic.TrailerReference(self.handler)
+            stream,
+            generic.TrailerReference(self.handler),
+            settings=self.settings,
         )
         assert isinstance(new_trailer, generic.DictionaryObject)
+        trailer_end = stream.tell()
         declared_size = int(new_trailer.raw_get('/Size'))
 
         if self.strict and highest >= declared_size:
@@ -777,7 +872,8 @@ class XRefBuilder:
             # TODO: employ similar off-by-n tolerances for hybrid xref sections
             #  as for regular ones? Probably YAGNI, but putting it out there
             #  for future review.
-            stream.seek(hybrid_xref_stm_loc)
+            _check_xref_location(stream, hybrid_xref_stm_loc, '/XRefStm')
+            _seek_to_xref_section(stream, hybrid_xref_stm_loc, self.strict)
             stream_ref, xrefstream = self._read_xref_stream_object()
 
             # we'll treat those as regular XRef streams in terms of metadata
@@ -788,6 +884,7 @@ class XRefBuilder:
                 start_location=hybrid_xref_stm_loc,
                 end_location=stream.tell(),
                 stream_ref=stream_ref,
+                extent=(hybrid_xref_stm_loc, stream.tell()),
             )
             xref_section_data.process_hybrid_entries(
                 parse_xref_stream(xrefstream),
@@ -807,6 +904,7 @@ class XRefBuilder:
             start_location=xref_start,
             end_location=xref_end,
             stream_ref=stream_ref,
+            extent=(xref_start - _XREF_KEYWORD_LENGTH, trailer_end),
         )
         self.sections.append(XRefSection(xref_meta_info, xref_section_data))
 
@@ -822,6 +920,7 @@ class XRefBuilder:
         err_count = 0
         startxrefs_seen = set()
         while startxref is not None:
+            _check_xref_location(stream, startxref, 'startxref')
             # Would be even better if we could just verify that
             # /Prev always comes before the current startxref,
             # but unfortunately Linearised PDF relies on being able to
@@ -833,21 +932,17 @@ class XRefBuilder:
                 raise PdfStrictReadError("Failed to locate xref section")
             if not err_count:
                 declared_startxref = startxref
-            stream.seek(startxref)
-            if misc.skip_over_whitespace(stream):
-                # This is common in linearised files, so we're not marking
-                # this as an error, even in strict mode.
-                logger.debug(
-                    "Encountered unexpected whitespace when looking "
-                    "for xref stream"
-                )
-                startxref = stream.tell()
+            startxref = _seek_to_xref_section(stream, startxref, self.strict)
             x = stream.read(1)
             if x == b"x":
                 # standard cross-reference table
                 ref = stream.read(4)
                 if ref[:3] != b"ref":
                     raise PdfReadError("xref table read error")
+                if self.strict and ref[3:] not in (b' ', b'\r', b'\n'):
+                    raise PdfStrictReadError(
+                        "Expected whitespace after xref keyword"
+                    )
                 startxref = self._read_xref_table(declared_startxref)
             elif x.isdigit():
                 # PDF 1.5+ Cross-Reference Stream
@@ -883,20 +978,27 @@ class ObjectHeaderReadError(misc.PdfReadError):
     pass
 
 
-def _read_object_header(stream, strict):
+def _read_object_header(stream, strict, settings: ParserSettings):
     # Should never be necessary to read out whitespace, since the
     # cross-reference table should put us in the right spot to read the
     # object header.  In reality... some files have stupid cross reference
     # tables that are off by whitespace bytes.
     extra = misc.skip_over_whitespace(stream)
-    extra |= misc.skip_over_comments(stream)
+    extra |= misc.skip_over_comments(stream, settings=settings)
     idnum_bytes = misc.read_until_whitespace(stream)
     idnum = int(idnum_bytes)
     extra |= misc.skip_over_whitespace(stream)
     generation_bytes = misc.read_until_whitespace(stream)
     generation = int(generation_bytes)
-    stream.read(3)
-    misc.read_non_whitespace(stream, seek_back=True)
+    keyword = stream.read(3)
+    # int() is more permissive than the PDF syntax
+    if settings.exact_extents and not (
+        idnum_bytes.isdigit()
+        and generation_bytes.isdigit()
+        and keyword == b'obj'
+    ):
+        raise ValueError
+    misc.read_non_whitespace(stream, seek_back=True, settings=settings)
 
     if extra and strict:
         logger.warning(
@@ -906,10 +1008,12 @@ def _read_object_header(stream, strict):
     return idnum, generation
 
 
-def read_object_header(stream, strict):
+def read_object_header(
+    stream, strict, settings: ParserSettings = DEFAULT_PARSER_SETTINGS
+):
     pos = stream.tell()
     try:
-        return _read_object_header(stream, strict)
+        return _read_object_header(stream, strict, settings)
     except ValueError as e:
         raise ObjectHeaderReadError(
             f"Failed to read object header at {pos}"
@@ -1034,10 +1138,45 @@ class TrailerDictionary(generic.PdfObject):
         )
 
 
+def _check_xref_location(stream, location: int, what: str):
+    pos = stream.tell()
+    stream.seek(0, os.SEEK_END)
+    file_size = stream.tell()
+    stream.seek(pos)
+    if not 0 <= location < file_size:
+        raise PdfReadError(f"{what} value {location} points outside the file")
+
+
+def _seek_to_xref_section(stream, location: int, strict: bool) -> int:
+    stream.seek(location)
+    if not misc.skip_over_whitespace(stream):
+        return location
+    # Being off by one line ending is common in linearised files, so we're not
+    # marking that as an error, even in strict mode.
+    logger.debug(
+        "Encountered unexpected whitespace when looking for xref section"
+    )
+    actual_location = stream.tell()
+    if strict:
+        # ... but that doesn't extend to any other whitespace: software that
+        # doesn't skip over it may try to repair the file instead.
+        stream.seek(location)
+        if stream.read(actual_location - location) not in (b'\r', b'\n'):
+            raise PdfStrictReadError(
+                f"Failed to locate xref section at {location}: found "
+                f"unexpected whitespace up to position {actual_location}"
+            )
+    return actual_location
+
+
 def _attempt_startxref_correction(stream, startxref):
     # couldn't process data at location pointed to by startxref.
     # Let's see if we can find the xref table nearby, as we've observed this
     # error with an off-by-one before.
+    if stream.tell() < 11:
+        # nothing to correct this close to the header (and looking back
+        # would take us before the start of the file)
+        raise PdfReadError(f"Failed to locate xref section at {startxref}")
     stream.seek(-11, os.SEEK_CUR)
     tmp = stream.read(20)
     xref_loc = tmp.find(b"xref")
@@ -1158,6 +1297,30 @@ class XRefCache:
         section = self._xref_sections[revision]
         return section.xref_data
 
+    def hybrid_streams_in_update(
+        self, revision: int
+    ) -> Iterator[tuple[int, XRefSectionMetaInfo]]:
+        """
+        List the hybrid cross-reference streams that can be defined by the
+        update that created a given revision.
+
+        Besides the revision's own hybrid stream, this includes the one used by
+        the next revision, since that one may already have been defined in
+        the preceding update.
+
+        :param revision:
+            A revision number.
+        :return:
+            A generator yielding the number of the revision that uses the
+            stream, together with the stream's metadata.
+        """
+        for ix, section in enumerate(
+            self._xref_sections[revision : revision + 2], start=revision
+        ):
+            hybrid = section.xref_data.hybrid
+            if hybrid is not None:
+                yield ix, hybrid.meta_info
+
     def explicit_refs_in_revision(self, revision) -> set[generic.Reference]:
         """
         Look up the object refs for all objects explicitly added or overwritten
@@ -1187,16 +1350,27 @@ class XRefCache:
         Look up the object refs for all objects explicitly freed
         in a given revision.
 
+        Only refs that were in use in the preceding revision are taken into
+        account. Free entries for refs that were never used, or were already
+        free, do not remove anything from the document.
+
         :param revision:
             A revision number. The oldest revision is zero.
         :return:
             A set of Reference objects.
         """
+        if revision == 0:
+            return set()
         section = self._xref_sections[revision]
-        return {
+        freed_refs = (
             generic.Reference(idnum, gen - 1, pdf=self.reader)
             for idnum, gen in section.xref_data.freed.items()
             if gen > 0  # don't acknowledge "dead" objects as freeings
+        )
+        return {
+            ref
+            for ref in freed_refs
+            if self.get_historical_ref(ref, revision - 1) is not None
         }
 
     def get_startxref_for_revision(self, revision) -> int:
@@ -1269,6 +1443,49 @@ PositionDict = dict[tuple[int, int], int | tuple[int, int]]
 # for historical reasons (inherited from refactored PyPDF2 logic).
 # Position can be an int (absolute file offset) or a
 # tuple (object stream reference)
+
+
+def _read_object_stream_header_number(stream, settings: ParserSettings) -> int:
+    misc.read_non_whitespace(stream, seek_back=True, settings=settings)
+    start = stream.tell()
+    try:
+        number = generic.NumberObject.read_from_stream(stream)
+    except InvalidOperation as e:
+        raise ValueError("Malformed number") from e
+    if settings.exact_extents:
+        # number objects can also be signed or fractional
+        length = stream.tell() - start
+        stream.seek(start)
+        if not stream.read(length).isdigit():
+            raise ValueError(f"Expected an unsigned integer, not {number}")
+    return number
+
+
+def parse_object_stream_header(
+    stream, count: int, settings: ParserSettings = DEFAULT_PARSER_SETTINGS
+) -> Iterator[tuple[int, int]]:
+    """
+    Parse the header of an object stream and yield the object number and
+    relative offset of its members one by one.
+
+    The header is only read as far as necessary, so errors are not raised until
+    the entry in question is reached.
+
+    :param stream:
+        A file-like object pointed to the start of the decoded object stream.
+    :param count:
+        The number of entries to read.
+    :param settings:
+        Parser settings.
+    :return:
+        A generator object yielding pairs of integers.
+    :raises ValueError:
+        If something other than a number is encountered.
+    """
+    for _ in range(count):
+        idnum = _read_object_stream_header_number(stream, settings)
+        offset = _read_object_stream_header_number(stream, settings)
+        yield idnum, offset
 
 
 OBJSTREAM_FORBIDDEN = (generic.IndirectObject, generic.StreamObject)

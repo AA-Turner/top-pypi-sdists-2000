@@ -1,4 +1,4 @@
-# Copyright (c) 2015-2021 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2015-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -23,6 +23,8 @@
 import codecs
 import unittest
 
+from typing import Any, List
+
 from asyncssh.asn1 import der_encode, der_decode
 from asyncssh.asn1 import ASN1EncodeError, ASN1DecodeError
 from asyncssh.asn1 import BitString, IA5String, ObjectIdentifier
@@ -31,7 +33,7 @@ from asyncssh.asn1 import RawDERObject, TaggedDERObject, PRIVATE
 class _TestASN1(unittest.TestCase):
     """Unit tests for ASN.1 module"""
 
-    tests = [
+    tests: List[Any] = [
         (None,                                '0500'),
 
         (False,                               '010100'),
@@ -62,7 +64,7 @@ class _TestASN1(unittest.TestCase):
         (frozenset(),                         '3100'),
         (frozenset({1}),                      '3103020101'),
         (frozenset({1, 2}),                   '3106020101020102'),
-        (frozenset({-128, 127}),              '310602017f020180'),
+        (frozenset({127, -128}),              '310602017f020180'),
 
         (BitString(b''),                      '030100'),
         (BitString(b'\0', 7),                 '03020700'),
@@ -110,7 +112,7 @@ class _TestASN1(unittest.TestCase):
         (RawDERObject(0, b'', PRIVATE),       'c000')
     ]
 
-    encode_errors = [
+    encode_errors: List[Any] = [
         (range, [1]),                         # Unsupported type
 
         (BitString, [b'', 1]),                # Bit count with empty value
@@ -205,7 +207,7 @@ class _TestASN1(unittest.TestCase):
     def _nested_seq(depth):
         """Return a value with SEQUENCE nested to the requested depth"""
 
-        value = None
+        value: Any = None
 
         for _ in range(depth):
             value = (value,)
@@ -216,7 +218,7 @@ class _TestASN1(unittest.TestCase):
     def _nested_tag(depth):
         """Return a value with tagged values nested to the requested depth"""
 
-        value = None
+        value: Any = None
 
         for _ in range(depth):
             value = TaggedDERObject(0, value)
@@ -226,8 +228,8 @@ class _TestASN1(unittest.TestCase):
     def test_asn1(self):
         """Unit test ASN.1 module"""
 
-        for value, data in self.tests:
-            data = codecs.decode(data, 'hex')
+        for value, hexdata in self.tests:
+            data = codecs.decode(hexdata, 'hex')
 
             with self.subTest(msg='encode', value=value):
                 self.assertEqual(der_encode(value), data)
@@ -244,10 +246,10 @@ class _TestASN1(unittest.TestCase):
                 with self.assertRaises(ASN1EncodeError):
                     der_encode(cls(*args))
 
-        for data in self.decode_errors:
-            with self.subTest(msg='decode error', data=data):
+        for hexdata in self.decode_errors:
+            with self.subTest(msg='decode error', data=hexdata):
                 with self.assertRaises(ASN1DecodeError):
-                    der_decode(codecs.decode(data, 'hex'))
+                    der_decode(codecs.decode(hexdata, 'hex'))
 
         for nested, identifier in ((self._nested_seq, b'\x30'),
                                    (self._nested_tag, b'\xa0')):
@@ -284,3 +286,11 @@ class _TestASN1(unittest.TestCase):
 
             with self.assertRaises(ASN1EncodeError):
                 der_encode(value)
+
+    def test_compare_other_type(self):
+        """Test comparing ASN.1 objects against other types"""
+
+        for value in (RawDERObject(0, b'', PRIVATE), TaggedDERObject(0, None),
+                      BitString(b''), IA5String(b''), ObjectIdentifier('1.1')):
+            with self.subTest(cls=type(value).__name__):
+                self.assertNotEqual(value, None)

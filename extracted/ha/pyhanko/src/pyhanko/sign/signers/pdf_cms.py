@@ -17,7 +17,6 @@ from asn1crypto import algos, cms, core, keys, x509
 from asn1crypto import pdf as asn1_pdf
 from asn1crypto.algos import SignedDigestAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric.dsa import DSAPrivateKey
 from cryptography.hazmat.primitives.asymmetric.ec import (
     ECDSA,
     EllipticCurvePrivateKey,
@@ -42,6 +41,7 @@ from pyhanko.sign.attributes import (
 )
 from pyhanko.sign.general import (
     SigningError,
+    format_cms_digest_algorithm,
     get_cms_hash_algo_for_mechanism,
     optimal_pss_params,
     simple_cms_attribute,
@@ -604,23 +604,18 @@ class Signer:
             An :class:`.asn1crypto.cms.SignerInfo` object.
         """
 
-        digest_algorithm_args = {'algorithm': digest_algorithm}
-        if digest_algorithm == 'shake256':
-            # RFC 8419 requirement
-            mech = self.get_signature_mechanism_for_digest('shake256')
-            if mech['algorithm'].native == 'ed448':
-                digest_algorithm_args = {
-                    'algorithm': 'shake256_len',
-                    'parameters': core.Integer(512),
-                }
-        digest_algorithm_obj = algos.DigestAlgorithm(digest_algorithm_args)
-
         signing_cert = self.signing_cert
         if signing_cert is None:
             raise SigningError(
                 "The signer's certificate must be available for "
                 "SignerInfo assembly to proceed."
             )
+
+        sig_mech = self.get_signature_mechanism_for_digest(digest_algorithm)
+        digest_algorithm_obj = format_cms_digest_algorithm(
+            digest_algorithm, sig_mech
+        )
+
         # build the signer info object that goes into the PKCS7 signature
         # (see RFC 2315 § 9.2)
         sig_info = cms.SignerInfo(
@@ -637,9 +632,7 @@ class Signer:
                     }
                 ),
                 'digest_algorithm': digest_algorithm_obj,
-                'signature_algorithm': self.get_signature_mechanism_for_digest(
-                    digest_algorithm
-                ),
+                'signature_algorithm': sig_mech,
                 'signed_attrs': signed_attrs,
                 'signature': signature,
             }
@@ -1216,6 +1209,13 @@ class SimpleSigner(Signer):
             assert isinstance(priv_key, EllipticCurvePrivateKey)
             return priv_key.sign(data, signature_algorithm=ECDSA(hash_algo))
         elif mechanism == 'dsa':
+            # Imported lazily: importing DSAPrivateKey at module level
+            # emits a deprecation warning on cryptography versions that
+            # deprecate DSA, even when DSA is never used.
+            from cryptography.hazmat.primitives.asymmetric.dsa import (
+                DSAPrivateKey,
+            )
+
             hash_algo = get_pyca_cryptography_hash(digest_algorithm)
             assert isinstance(priv_key, DSAPrivateKey)
             return priv_key.sign(data, hash_algo)
@@ -1698,7 +1698,10 @@ def select_suitable_signing_md(key: keys.PublicKeyInfo) -> str:
         return _with_thresholds(key.bit_size, RSA_THRESHOLDS)
     elif key_algo == 'ec':
         return _with_thresholds(key.bit_size, ECC_THRESHOLDS)
-    elif key_algo == 'ed25519':
+    # RFC 9882, Table 1: SHA-256 remains suitable for ML-DSA-44.
+    elif key_algo == 'mldsa65':
+        return 'sha384'
+    elif key_algo in ('ed25519', 'mldsa87'):
         return 'sha512'
     elif key_algo == 'ed448':
         return 'shake256'

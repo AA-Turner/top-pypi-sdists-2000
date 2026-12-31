@@ -1,30 +1,37 @@
-from aiosmtplib.smtp import SMTP, SMTP_PORT
+from aiosmtplib.api import send_sync
+from aiosmtplib.smtp import SMTP_PORT
 
 
-raw_hostname = input("SMTP server hostname [localhost]: ")  # nosec
-raw_port = input(f"SMTP server port [{SMTP_PORT}]: ")  # nosec
-raw_sender = input("From: ")  # nosec
-raw_recipients = input("To: ")  # nosec
+raw_hostname = input("SMTP server hostname [localhost]: ")
+raw_port = input(f"SMTP server port [{SMTP_PORT}]: ")
+raw_sender = input("From: ")
+raw_recipients = input("To: ")
 
 hostname = raw_hostname or "localhost"
 port = int(raw_port) if raw_port else SMTP_PORT
-recipients = raw_recipients.split(",")
+recipients = [recipient.strip() for recipient in raw_recipients.split(",")]
 lines: list[str] = []
 
 print("Enter message, end with ^D:")
 while True:
     try:
-        lines.append(input())  # nosec
+        lines.append(input())
     except EOFError:
         break
 
-message = "\n".join(lines)
-message_len = len(message.encode("utf-8"))
-print(f"Message length (bytes): {message_len}")
+message = "\n".join(lines).encode("utf-8")
+print(f"Message length (bytes): {len(message)}")
 
-smtp_client = SMTP(hostname=hostname or "localhost", port=port, start_tls=False)
-sendmail_errors, sendmail_response = smtp_client.sendmail_sync(
-    raw_sender, recipients, message
+errors, response = send_sync(
+    message,
+    sender=raw_sender,
+    recipients=recipients,
+    hostname=hostname,
+    port=port,
+    start_tls=False,
 )
 
-print(f"Server response: {sendmail_response}")
+for recipient, error in errors.items():
+    print(f"Recipient refused: {recipient} ({error})")
+
+print(f"Server response: {response}")

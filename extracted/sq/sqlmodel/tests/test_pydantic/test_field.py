@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -90,6 +91,108 @@ def test_repr():
     assert "foo=" not in repr(instance)
 
 
+def test_strict() -> None:
+    class Hero(SQLModel):
+        age: int = Field(strict=True)
+        born: date
+
+    hero = Hero.model_validate({"age": 42, "born": "1984-05-01"})
+    assert hero.born == date(1984, 5, 1)
+    with pytest.raises(ValidationError, match="int_type"):
+        Hero.model_validate({"age": "42", "born": "1984-05-01"})
+
+
+def test_coerce_numbers_to_str() -> None:
+    class Product(SQLModel):
+        code: str = Field(coerce_numbers_to_str=True)
+
+    assert Product.model_validate({"code": 123}).code == "123"
+
+
+def test_validate_default() -> None:
+    class Hero(SQLModel, table=True):
+        id: int | None = Field(default=None, primary_key=True)
+        age: int = Field(default="42", validate_default=True)
+
+    assert Hero.model_validate({}).age == 42
+
+
+def test_union_mode() -> None:
+    class Model(SQLModel):
+        value: int | str = Field(union_mode="left_to_right")
+
+    assert Model(value="42").value == 42
+
+
+@pytest.mark.parametrize(("fail_fast", "error_count"), [(True, 1), (False, 2)])
+def test_fail_fast(fail_fast: bool, error_count: int) -> None:
+    with pytest.warns(SQLModelDeprecationWarning):
+
+        class Batch(SQLModel):
+            ids: list[int] = Field(
+                fail_fast=fail_fast, schema_extra={"fail_fast": not fail_fast}
+            )
+
+    with pytest.raises(ValidationError) as exc_info:
+        Batch.model_validate({"ids": ["x", "y"]})
+    assert exc_info.value.error_count() == error_count
+
+
+def test_field_schema_metadata() -> None:
+    class Hero(SQLModel):
+        name: str = Field(
+            field_title_generator=lambda name, _: name.upper(),
+            examples=["Deadpond"],
+            deprecated="Use hero_name instead",
+        )
+
+    schema = Hero.model_json_schema()["properties"]["name"]
+    assert schema["title"] == "NAME"
+    assert schema["examples"] == ["Deadpond"]
+    assert schema["deprecated"] is True
+
+
+def test_json_schema_extra() -> None:
+    def add_example(schema: dict[str, Any]) -> None:
+        schema["example"] = "Deadpond"
+
+    class Hero(SQLModel):
+        name: str = Field(json_schema_extra=add_example)
+        color: str = Field(json_schema_extra={"enum": ["red", "blue"]})
+
+    properties = Hero.model_json_schema()["properties"]
+    assert properties["name"]["example"] == "Deadpond"
+    assert properties["color"]["enum"] == ["red", "blue"]
+
+
+def test_json_schema_extra_precedence() -> None:
+    options = {"json_schema_extra": {"example": "Deadpond"}}
+
+    with pytest.warns(
+        SQLModelDeprecationWarning, match="`schema_extra`.*`json_schema_extra`"
+    ) as recorded:
+        assert Field(json_schema_extra={}, schema_extra=options).json_schema_extra == {}
+        assert Field(schema_extra=options).json_schema_extra == {"example": "Deadpond"}
+    assert len(recorded) == 2
+    assert recorded[0].filename == __file__
+
+
+def test_field_options_precedence() -> None:
+    options = {"strict": True, "examples": [1]}
+
+    with pytest.warns(SQLModelDeprecationWarning):
+
+        class Model(SQLModel):
+            current: int = Field(strict=False, examples=[], schema_extra=options)
+            legacy: int = Field(schema_extra=options)
+
+    assert Model.model_validate({"current": "1", "legacy": 2}).current == 1
+    with pytest.raises(ValidationError, match="int_type"):
+        Model.model_validate({"current": 1, "legacy": "2"})
+    assert Model.model_fields["current"].examples == []
+    assert Model.model_fields["legacy"].examples == [1]
+
+
 @pytest.mark.parametrize("value", [True, False])
 def test_removed_field_parameters(value: bool) -> None:
     with pytest.raises(SQLModelError, match="`const`.*`Literal`"):
@@ -105,6 +208,16 @@ def test_exclude() -> None:
 
     hero = Hero(name="Deadpond", secret_name="Dive Wilson")
     assert hero.model_dump() == {"name": "Deadpond"}
+
+
+def test_exclude_if() -> None:
+    class Product(SQLModel):
+        discount: int = Field(exclude_if=lambda value: value == 0)
+
+    assert Product(discount=0).model_dump() == {}
+    assert Product(discount=5).model_dump() == {"discount": 5}
+    schema = Product.model_json_schema(mode="serialization")
+    assert "discount" not in schema.get("required", [])
 
 
 def test_include_is_deprecated() -> None:
@@ -162,9 +275,9 @@ def test_frozen_precedence() -> None:
     with pytest.warns(SQLModelDeprecationWarning):
         assert Field(frozen=False, allow_mutation=False).frozen is False
         assert Field(allow_mutation=False, schema_extra=options).frozen is False
+        assert Field(frozen=True, schema_extra=options).frozen is True
     with pytest.warns(SQLModelDeprecationWarning):
         assert Field(frozen=True, allow_mutation=True).frozen is True
-    assert Field(frozen=True, schema_extra=options).frozen is True
 
 
 def test_pattern() -> None:

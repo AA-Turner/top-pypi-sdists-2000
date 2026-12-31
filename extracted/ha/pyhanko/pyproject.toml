@@ -33,12 +33,12 @@ requires-python = ">=3.11"
 dependencies = [
     "asn1crypto>=1.5.1",
     "tzlocal>=4.3",
-    "pyhanko-certvalidator>=0.33.0,<0.34",
+    "pyhanko-certvalidator>=0.33.2,<0.34",
     "aiohttp>=3.9,<3.15",
     "cryptography>=48.0.0",
     "lxml>=5.4.0",
 ]
-version = "0.38.2"
+version = "0.38.3"
 
 
 [project.readme]
@@ -66,7 +66,7 @@ image-support = [
     "Pillow>=7.2.0",
     "python-barcode==0.16.1"
 ]
-pkcs11 = ["python-pkcs11~=0.9.3"]
+pkcs11 = ["python-pkcs11>=0.9.3,<0.11"]
 async-http = [
     # kept for compatibility reasons, empty now
 ]

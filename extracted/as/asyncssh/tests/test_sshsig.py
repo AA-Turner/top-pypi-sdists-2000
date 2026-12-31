@@ -24,16 +24,34 @@ import hashlib
 import os
 import unittest
 
+from typing import Any, Tuple
+
 import asyncssh
 
 from asyncssh.packet import String, UInt32
 
 from .sk_stub import sk_available, patch_sk, sk_user_verified
-from .util import TempDirTestCase, get_test_key
+from .util import TempDirTestCase, get_test_key, x509_available
+
+
+_CertKeyPair = Tuple[asyncssh.SSHKey, asyncssh.SSHCertificate]
 
 
 class _TestSSHSIG(TempDirTestCase):
     """Unit tests for sshsig module"""
+
+    _rsa_keypair: asyncssh.SSHKey
+    _ecdsa_keypair: asyncssh.SSHKey
+    _missing_keypair: asyncssh.SSHKey
+    _good_cert_keypair: _CertKeyPair
+    _bad_cert_keypair: _CertKeyPair
+    _empty_cert_keypair: _CertKeyPair
+    _user_cert_keypair: _CertKeyPair
+    _host_cert_keypair: _CertKeyPair
+    _force_cmd_cert_keypair: _CertKeyPair
+    _source_addr_cert_keypair: _CertKeyPair
+    _verify_cert_keypair: _CertKeyPair
+    _ca_key: asyncssh.SSHKey
 
     @classmethod
     def setUpClass(cls):
@@ -107,7 +125,7 @@ class _TestSSHSIG(TempDirTestCase):
                       signers_type='file'):
         """Create and verify an SSHSIG signature"""
 
-        data = os.urandom(256)
+        data: Any = os.urandom(256)
 
         if is_hashed:
             data = hashlib.new(hash_name).digest()
@@ -117,8 +135,8 @@ class _TestSSHSIG(TempDirTestCase):
 
             data = 'data'
 
-        sig = asyncssh.create_sshsig(keypair, data, is_hashed=is_hashed,
-                                     hash_name=hash_name, raw=raw)
+        sig: Any = asyncssh.create_sshsig(keypair, data, is_hashed=is_hashed,
+                                          hash_name=hash_name, raw=raw)
 
         if sig_file:
             with open('sig', 'wb') as f:
@@ -143,7 +161,7 @@ class _TestSSHSIG(TempDirTestCase):
     def test_allowed_signers_match(self):
         """Test matching against allowed signers"""
 
-        tests = (
+        tests: Tuple[Any, ...] = (
             ((('*', None, self._rsa_keypair),
               ('*', None, self._ecdsa_keypair),
               ('*', 'cert-authority', self._good_cert_keypair)),
@@ -228,13 +246,18 @@ class _TestSSHSIG(TempDirTestCase):
             ('Namespaces without value', 'namespaces'),
             ('Valid-after without value', 'valid-after'),
             ('Cert-authority with value', 'cert-authority="a"'),
+            ('Touch-required with value', 'touch-required="a"'),
+            ('Misspelled no-verify-required', 'not-verify-required'),
             ('Duplicate namespaces', 'namespaces="file",namespaces="git"'),
             ('Duplicate valid-before',
              'valid-before=29990101Z,valid-before=19700101Z'),
             ('Duplicate option with different case',
              'valid-after=19700101Z,VALID-AFTER=29990101Z'),
             ('Bad option after good ones',
-             'cert-authority,namespaces="file",valid_after=19700101Z')
+             'cert-authority,namespaces="file",valid_after=19700101Z'),
+            ('Malformed valid-before', 'valid-before=202612241'),
+            ('Overlong valid-before', 'valid-before=202612241230450'),
+            ('Valid-before with only a few digits', 'valid-before=3600')
         )
 
         for msg, options in tests:
@@ -273,7 +296,7 @@ class _TestSSHSIG(TempDirTestCase):
     def test_sshsig_create_errors(self):
         """Test SSHSIG create errors"""
 
-        tests = (
+        tests: Tuple[Tuple[str, Any], ...] = (
             ('Unsupported hash', {'hash_name': 'xxx'}),
             ('Empty namespace value', {'namespace': ''}),
             ('Incorrect hash size', {'is_hashed': True}),
@@ -289,6 +312,16 @@ class _TestSSHSIG(TempDirTestCase):
                     else:
                         asyncssh.create_sshsig(self._rsa_keypair,
                                                b'', **kwargs)
+
+    @unittest.skipUnless(x509_available, 'X.509 not available')
+    def test_sshsig_x509_cert(self):
+        """Test SSHSIG create error with an X.509 certificate"""
+
+        key = self._rsa_keypair
+        cert = key.generate_x509_user_certificate(key, 'OU=name')
+
+        with self.assertRaises(ValueError):
+            asyncssh.create_sshsig((key, cert), b'')
 
     def test_sshsig_namespace(self):
         """Test SSHSIG namespace matching"""
@@ -492,6 +525,88 @@ class _TestSSHSIG(TempDirTestCase):
                     self.assertEqual(asyncssh.validate_sshsig(
                         data, sig, 'principal', allowed_signers),
                         user_verified or not verify_required)
+
+    @unittest.skipUnless(sk_available, 'security key support not available')
+    @patch_sk([2])
+    def test_allowed_signers_sk_options(self):
+        """Test allowed signers options for security keys"""
+
+        tests = (
+            ('', False, False),
+            ('touch-required', True, False),
+            ('verify-required', False, True),
+            ('Touch-Required,VERIFY-REQUIRED', True, True),
+            ('no-touch-required,no-verify-required', False, False),
+            ('touch-required,no-touch-required', False, False),
+            ('no-verify-required,verify-required', False, True))
+
+        data = os.urandom(256)
+
+        for alg in ('sk-ssh-ed25519@openssh.com',
+                    'sk-ecdsa-sha2-nistp256@openssh.com'):
+            for touched in (False, True):
+                sk_key = asyncssh.generate_private_key(
+                    alg, touch_required=touched)
+
+                cert = self._ca_key.generate_user_certificate(
+                    sk_key, 'id', principals=['principal'])
+
+                for keypair, ca in ((sk_key, ''),
+                                    ((sk_key, cert), 'cert-authority')):
+                    sig = asyncssh.create_sshsig(keypair, data)
+
+                    with sk_user_verified():
+                        verified_sig = asyncssh.create_sshsig(keypair, data)
+
+                    for options, need_touch, need_verify in tests:
+                        signers = self._build_signers(
+                            (('principal',
+                              ','.join(filter(None, (ca, options))),
+                              keypair),)).encode()
+
+                        for verified in (False, True):
+                            with self.subTest(alg=alg, ca=ca, options=options,
+                                              touched=touched,
+                                              verified=verified):
+                                self.assertEqual(
+                                    asyncssh.validate_sshsig(
+                                        data, verified_sig if verified
+                                        else sig, 'principal', signers),
+                                    (touched or not need_touch) and
+                                    (verified or not need_verify))
+
+    @unittest.skipUnless(sk_available, 'security key support not available')
+    @patch_sk([2])
+    def test_allowed_signers_sk_multiple_entries(self):
+        """Test a later entry allowing what an earlier one doesn't"""
+
+        sk_key = asyncssh.generate_private_key('sk-ssh-ed25519@openssh.com',
+                                               touch_required=False)
+
+        data = os.urandom(256)
+        sig = asyncssh.create_sshsig(sk_key, data)
+
+        for options, valid in (('verify-required', False), ('', True)):
+            with self.subTest(options=options):
+                signers = self._build_signers(
+                    (('principal', 'touch-required', sk_key),
+                     ('principal', options, sk_key))).encode()
+
+                self.assertEqual(asyncssh.validate_sshsig(
+                    data, sig, 'principal', signers), valid)
+
+    def test_allowed_signers_sk_options_non_sk(self):
+        """Test security key options being ignored on other keys"""
+
+        data = os.urandom(256)
+        sig = asyncssh.create_sshsig(self._ecdsa_keypair, data)
+
+        signers = self._build_signers(
+            (('principal', 'touch-required,verify-required',
+              self._ecdsa_keypair),)).encode()
+
+        self.assertTrue(asyncssh.validate_sshsig(
+            data, sig, 'principal', signers))
 
     def test_sshsig(self):
         """Test creating and verifying SSHSIG signatures"""

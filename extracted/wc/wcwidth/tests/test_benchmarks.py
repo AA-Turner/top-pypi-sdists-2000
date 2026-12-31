@@ -256,6 +256,12 @@ def test_grapheme_boundary_before_cjk(benchmark):
     benchmark(wcwidth.grapheme_boundary_before, '日本語のテキスト', 4)
 
 
+def test_grapheme_boundary_before_long_cjk(benchmark):
+    """Benchmark grapheme_boundary_before() at the end of a long CJK run."""
+    text = '中' * 200
+    benchmark(wcwidth.grapheme_boundary_before, text, len(text))
+
+
 def test_iter_graphemes_reverse_ascii(benchmark):
     """Benchmark iter_graphemes_reverse() with ASCII text."""
     benchmark(lambda: list(wcwidth.iter_graphemes_reverse('hello world')))
@@ -322,6 +328,11 @@ def test_wrap_long_text_ascii_mode(benchmark):
     """Benchmark wrap() with long text and ASCII-only break rules."""
     text = 'The quick brown fox jumps over the lazy dog. ' * 20
     benchmark(wcwidth.wrap, text, 40, line_break='ascii')
+
+
+def test_wrap_long_word(benchmark):
+    """Benchmark wrap() with a single long word."""
+    benchmark(wcwidth.wrap, 'a' * 20_000, 80)
 
 
 def test_iter_line_breaks_ascii(benchmark):
@@ -696,6 +707,16 @@ _udhr_skip = pytest.mark.skipif(
     not os.path.exists(UDHR_FILE),
     reason=f"{os.path.basename(UDHR_FILE)} is missing; run bin/update-tables.py",
 )
+
+
+@_udhr_skip
+def test_iter_graphemes_udhr(benchmark):
+    """Benchmark iter_graphemes() with multilingual UDHR text."""
+    if not hasattr(benchmark, 'pedantic'):
+        pytest.skip('pytest-codspeed not installed')
+    result = benchmark.pedantic(lambda: list(wcwidth.iter_graphemes(UDHR_TEXT)),
+                                rounds=1, iterations=1)
+    assert result
 
 
 @_udhr_skip

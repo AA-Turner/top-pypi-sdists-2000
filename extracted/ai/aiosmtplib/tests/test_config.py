@@ -10,10 +10,26 @@ import pytest
 
 from aiosmtplib import SMTP, SMTPConnectError, SMTPConnectTimeoutError
 
+from .conftest import CertPaths
 
-async def test_tls_context_and_cert_raises(client_tls_context: ssl.SSLContext) -> None:
+
+@pytest.mark.parametrize(
+    "client_cert, client_key",
+    (("foo.crt", None), (None, "foo.key")),
+    ids=("client_cert", "client_key"),
+)
+async def test_tls_context_and_cert_raises(
+    client_tls_context: ssl.SSLContext,
+    client_cert: str | None,
+    client_key: str | None,
+) -> None:
     with pytest.raises(ValueError):
-        SMTP(use_tls=True, client_cert="foo.crt", tls_context=client_tls_context)
+        SMTP(
+            use_tls=True,
+            client_cert=client_cert,
+            client_key=client_key,
+            tls_context=client_tls_context,
+        )
 
 
 async def test_tls_context_and_cert_to_connect_raises(
@@ -54,22 +70,26 @@ async def test_socket_and_port_raises() -> None:
 
 async def test_socket_and_socket_path_raises() -> None:
     with pytest.raises(ValueError):
-        SMTP(socket_path="/tmp/test", sock=socket.socket(socket.AF_INET))  # nosec
+        SMTP(socket_path="/tmp/test", sock=socket.socket(socket.AF_INET))
 
 
 async def test_tls_socket_with_no_hostname_raises() -> None:
     with pytest.raises(ValueError):
-        SMTP(hostname=None, sock=socket.socket(socket.AF_INET), use_tls=True)  # nosec
+        SMTP(hostname=None, sock=socket.socket(socket.AF_INET), use_tls=True)
 
 
-async def test_tls_socket_path_with_no_hostname_raises() -> None:
+@pytest.mark.parametrize("socket_path", ("/tmp/test", "", b""))
+async def test_tls_socket_path_with_no_hostname_raises(
+    socket_path: str | bytes,
+) -> None:
     with pytest.raises(ValueError):
-        SMTP(hostname=None, socket_path="/tmp/test", use_tls=True)  # nosec
+        SMTP(hostname=None, socket_path=socket_path, use_tls=True)
 
 
-async def test_port_and_socket_path_raises() -> None:
+@pytest.mark.parametrize("socket_path", ("/tmp/test", "", b""))
+async def test_port_and_socket_path_raises(socket_path: str | bytes) -> None:
     with pytest.raises(ValueError):
-        SMTP(port=1, socket_path="/tmp/test")  # nosec
+        SMTP(port=1, socket_path=socket_path)
 
 
 async def test_config_via_connect_kwargs(
@@ -289,9 +309,7 @@ async def test_connect_tls_context_option_takes_precedence(
 async def test_starttls_certificate_options_take_precedence(
     hostname: str,
     smtpd_server_port: int,
-    ca_cert_path: str,
-    valid_cert_path: str,
-    valid_key_path: str,
+    cert_paths: CertPaths,
 ) -> None:
     client = SMTP(
         hostname=hostname,
@@ -311,15 +329,15 @@ async def test_starttls_certificate_options_take_precedence(
     )
 
     await client.starttls(
-        client_cert=valid_cert_path,
-        client_key=valid_key_path,
-        cert_bundle=ca_cert_path,
+        client_cert=cert_paths.valid_cert,
+        client_key=cert_paths.valid_key,
+        cert_bundle=cert_paths.ca,
         validate_certs=True,
     )
 
-    assert client.client_cert == valid_cert_path
-    assert client.client_key == valid_key_path
-    assert client.cert_bundle == ca_cert_path
+    assert client.client_cert == cert_paths.valid_cert
+    assert client.client_key == cert_paths.valid_key
+    assert client.cert_bundle == cert_paths.ca
     assert client.validate_certs is True
 
     await client.quit()
@@ -382,3 +400,27 @@ async def test_starttls_invalid_config_raises_before_ehlo(
 
         assert smtp_client.is_ehlo_or_helo_needed
         assert not any(command == "EHLO" for command, _ in received_commands)
+
+
+async def test_connect_invalid_config_is_not_saved(smtp_client: SMTP) -> None:
+    with pytest.raises(ValueError):
+        await smtp_client.connect(
+            hostname="invalid.example.com", use_tls=True, start_tls=True
+        )
+
+    await smtp_client.connect()
+
+    assert smtp_client.is_connected
+    assert not smtp_client.use_tls
+
+    await smtp_client.quit()
+
+
+async def test_starttls_invalid_config_is_not_saved(smtp_client: SMTP) -> None:
+    async with smtp_client:
+        with pytest.raises(ValueError):
+            await smtp_client.starttls(client_cert="test.cert")
+
+        await smtp_client.starttls()
+
+        assert smtp_client.client_cert is None

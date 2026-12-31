@@ -415,6 +415,60 @@ def test_dest_or_action(outlines_doc):
     assert '/Dest' not in first_obj
 
 
+def _one_item_pdf(**entries):
+    pdf = Pdf.new()
+    pdf.add_blank_page()
+    item = pdf.make_indirect(Dictionary(Title='A', **entries))
+    pdf.Root.Outlines = pdf.make_indirect(
+        Dictionary(Type=Name.Outlines, First=item, Last=item, Count=1)
+    )
+    return pdf, item
+
+
+def _goto(pdf):
+    return Dictionary(S=Name.GoTo, D=[pdf.pages[0].obj, Name.Fit])
+
+
+# An item with both warns when read
+@pytest.mark.filterwarnings('ignore:Outline item')
+@pytest.mark.parametrize('entry', ['Dest', 'A', 'both'])
+def test_remove_target_of_loaded_item(entry):
+    pdf, obj = _one_item_pdf()
+    if entry in ('Dest', 'both'):
+        obj.Dest = [pdf.pages[0].obj, Name.Fit]
+    if entry in ('A', 'both'):
+        obj.A = _goto(pdf)
+    with pdf.open_outline() as outline:
+        outline.root[0].destination = None
+        outline.root[0].action = None
+    assert '/Dest' not in obj
+    assert '/A' not in obj
+
+
+@pytest.mark.parametrize('target', ['destination', 'action'])
+def test_remove_target_after_it_was_saved(target):
+    pdf, obj = _one_item_pdf()
+    item = OutlineItem('A', obj=obj)
+    setattr(item, target, 0 if target == 'destination' else _goto(pdf))
+    outline = pdf.open_outline()
+    with outline:
+        outline.root = [item]
+    with outline:
+        setattr(item, target, None)
+    assert '/Dest' not in obj
+    assert '/A' not in obj
+
+
+@pytest.mark.parametrize('key', ['/Dest', '/A'])
+def test_new_item_retains_target_of_obj(key):
+    pdf, obj = _one_item_pdf()
+    obj[key] = [pdf.pages[0].obj, Name.Fit] if key == '/Dest' else _goto(pdf)
+    with pdf.open_outline() as outline:
+        outline.root = [OutlineItem('B', obj=obj)]
+    assert obj.Title == 'B'
+    assert key in obj
+
+
 def test_outline_item_parsed_action_wraps_raw_dictionary(outlines_doc):
     with outlines_doc.open_outline() as outline:
         first = outline.root[0]
@@ -844,6 +898,28 @@ def test_outlineitem_str(outlines_doc):
         assert '[ ] Test -> 1' == str(item)
 
         assert str(outline) != ''
+
+
+@pytest.mark.parametrize(
+    'destination',
+    [Array(), Array([None, Name.Fit]), Array([1, Name.Fit])],
+    ids=['empty', 'null-page', 'page-number'],
+)
+def test_outlineitem_str_without_page(destination):
+    assert str(OutlineItem('A', destination)) == '[ ] A -> <Page not found>'
+
+
+def test_outlineitem_str_deleted_page():
+    with Pdf.new() as pdf:
+        pdf.add_blank_page()
+        pdf.add_blank_page()
+        item = OutlineItem('A', make_page_destination(pdf, 1))
+        del pdf.pages[1]
+        assert str(item) == '[ ] A -> <Page not found>'
+
+
+def test_outlineitem_str_python_str_destination():
+    assert '.Root.Names' in str(OutlineItem('A', 'chapter1'))
 
 
 def test_outline_repr(outlines_doc):

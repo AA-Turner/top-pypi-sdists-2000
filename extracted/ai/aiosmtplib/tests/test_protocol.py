@@ -9,9 +9,12 @@ import socket
 import ssl
 
 import pytest
+from hypothesis import example, given
+from hypothesis.strategies import binary
 
 from aiosmtplib import (
     SMTPDataError,
+    SMTPReadTimeoutError,
     SMTPResponseException,
     SMTPServerDisconnected,
     SMTPTimeoutError,
@@ -20,10 +23,12 @@ from aiosmtplib.protocol import (
     DATA_CHUNK_SIZE,
     FlowControlMixin,
     SMTPProtocol,
-    _set_timeout,
+    normalize_message_line_endings,
+    normalized_message_length,
 )
 
 from .conftest import ConnectProtocol
+from .driver import ProtocolDriver
 
 
 async def test_protocol_connect(hostname: str, echo_server_port: int) -> None:
@@ -306,32 +311,27 @@ async def test_protocol_data_received_called_twice(
     assert response.message == "Hi"
 
 
-@pytest.mark.skip_if_uvloop(reason="flaky on uvloop")
+@pytest.mark.parametrize(
+    "trigger",
+    ["connection_lost", "eof_received", "malformed_response"],
+)
 async def test_protocol_exception_cleanup_warning(
+    trigger: str,
     caplog: pytest.LogCaptureFixture,
     debug_event_loop: asyncio.AbstractEventLoop,
-    connect_protocol: ConnectProtocol,
 ) -> None:
-    async def client_connected(
-        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await reader.read(1000)
-        writer.write(b"220 Hi\r\n")
-        await writer.drain()
+    gc.collect()
+    caplog.clear()
 
-        await reader.read(1000)
-        writer.write(b"221 Bye\r\n")
-        await writer.drain()
+    driver = ProtocolDriver()
+    if trigger == "connection_lost":
+        driver.protocol.connection_lost(ConnectionResetError("Connection reset"))
+    elif trigger == "eof_received":
+        driver.protocol.eof_received()
+    else:
+        driver.feed(b"INVALID\r\n")
 
-        writer.transport.close()
-
-    protocol = await connect_protocol(client_connected)
-
-    await protocol.execute_command(b"HELO", timeout=1.0)
-    await protocol.execute_command(b"QUIT", timeout=1.0)
-
-    del protocol
-    # Force garbage collection
+    del driver
     gc.collect()
 
     assert "Future exception was never retrieved" not in caplog.text
@@ -450,21 +450,9 @@ async def test_flow_control_mixin_drain_helper_connection_lost() -> None:
         await flow_control._drain_helper()
 
 
-class _FakeTransport(asyncio.Transport):
-    """Minimal transport stub for driving SMTPProtocol callbacks directly."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._extra: dict[str, object] = {"sslcontext": object()}
-
-    def get_extra_info(self, name: str, default: object = None) -> object:
-        return self._extra.get(name, default)
-
-    def is_closing(self) -> bool:
-        return False
-
-
-async def test_protocol_connection_lost_after_quit_resolves_waiter() -> None:
+async def test_protocol_connection_lost_after_quit_resolves_waiter(
+    driver: ProtocolDriver,
+) -> None:
     """
     Regression test for https://github.com/cole/aiosmtplib/issues/345.
 
@@ -474,14 +462,13 @@ async def test_protocol_connection_lost_after_quit_resolves_waiter() -> None:
     the response waiter must be resolved so that ``SMTP.quit()`` returns
     promptly instead of blocking until the read timeout.
     """
-    protocol = SMTPProtocol()
-    protocol.connection_made(_FakeTransport())
-
-    protocol._quit_sent = True
-    waiter = protocol._response_waiter
+    driver.protocol._quit_sent = True
+    waiter = driver.protocol._response_waiter
     assert waiter is not None and not waiter.done()
 
-    protocol.connection_lost(ssl.SSLEOFError("EOF occurred in violation of protocol"))
+    driver.protocol.connection_lost(
+        ssl.SSLEOFError("EOF occurred in violation of protocol")
+    )
 
     assert waiter.done()
     assert waiter.exception() is None
@@ -489,82 +476,78 @@ async def test_protocol_connection_lost_after_quit_resolves_waiter() -> None:
     assert response.code == 221
 
 
-async def test_protocol_connection_lost_without_quit_raises() -> None:
+async def test_protocol_eof_received_after_quit_resolves_waiter(
+    driver: ProtocolDriver,
+) -> None:
+    driver.protocol._quit_sent = True
+    waiter = driver.protocol._response_waiter
+    assert waiter is not None and not waiter.done()
+
+    assert not driver.protocol.eof_received()
+
+    assert waiter.done()
+    assert waiter.exception() is None
+    assert waiter.result().code == 221
+
+
+async def test_protocol_quit_flag_reset_after_response(
+    driver: ProtocolDriver,
+) -> None:
+    driver.feed(b"220 hi\r\n")
+    await driver.protocol.read_response(timeout=1.0)
+
+    quit_task = asyncio.create_task(
+        driver.protocol.execute_command(b"QUIT", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"500 QUIT refused\r\n")
+    response = await quit_task
+    assert response.code == 500
+    assert not driver.protocol._quit_sent
+
+    noop_task = asyncio.create_task(
+        driver.protocol.execute_command(b"NOOP", timeout=1.0)
+    )
+    await driver.wait_for_writes(2)
+    driver.protocol.connection_lost(ConnectionResetError("boom"))
+
+    with pytest.raises(SMTPServerDisconnected):
+        await noop_task
+
+
+@pytest.mark.parametrize("command", (b"quit", b"Quit"))
+async def test_protocol_lowercase_quit_resolves_on_eof(
+    driver: ProtocolDriver, command: bytes
+) -> None:
+    driver.feed(b"220 hi\r\n")
+    await driver.protocol.read_response(timeout=1.0)
+
+    quit_task = asyncio.create_task(
+        driver.protocol.execute_command(command, timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.protocol.eof_received()
+
+    response = await quit_task
+    assert response.code == 221
+    assert not driver.protocol._quit_sent
+
+
+async def test_protocol_connection_lost_without_quit_raises(
+    driver: ProtocolDriver,
+) -> None:
     """
     Without an outstanding QUIT, ``connection_lost`` must continue to
     surface ``SMTPServerDisconnected`` on the response waiter.
     """
-    protocol = SMTPProtocol()
-    protocol.connection_made(_FakeTransport())
-
-    waiter = protocol._response_waiter
+    waiter = driver.protocol._response_waiter
     assert waiter is not None and not waiter.done()
 
-    protocol.connection_lost(ConnectionResetError("boom"))
+    driver.protocol.connection_lost(ConnectionResetError("boom"))
 
     assert waiter.done()
     exc = waiter.exception()
     assert isinstance(exc, SMTPServerDisconnected)
-
-
-async def test_protocol_close_waiter_resolves_on_connection_lost() -> None:
-    """
-    The future returned by _get_close_waiter (used by
-    asyncio.StreamWriter.wait_closed) must resolve when the connection is
-    lost, or wait_closed() hangs forever.
-    """
-    protocol = SMTPProtocol()
-    protocol.connection_made(_FakeTransport())
-    close_waiter = protocol._get_close_waiter(None)  # type: ignore[arg-type]
-    assert not close_waiter.done()
-
-    protocol.connection_lost(None)
-
-    assert close_waiter.done()
-    assert close_waiter.exception() is None
-
-
-async def test_protocol_close_waiter_raises_on_connection_lost_error() -> None:
-    protocol = SMTPProtocol()
-    protocol.connection_made(_FakeTransport())
-    close_waiter = protocol._get_close_waiter(None)  # type: ignore[arg-type]
-
-    exc = ConnectionResetError("boom")
-    protocol.connection_lost(exc)
-
-    assert close_waiter.done()
-    assert close_waiter.exception() is exc
-
-
-async def test_protocol_stream_writer_wait_closed(
-    hostname: str, echo_server_port: int
-) -> None:
-    event_loop = asyncio.get_running_loop()
-    transport, protocol = await event_loop.create_connection(
-        SMTPProtocol, host=hostname, port=echo_server_port
-    )
-    writer = asyncio.StreamWriter(transport, protocol, None, event_loop)  # type: ignore[arg-type]
-
-    writer.close()
-    await asyncio.wait_for(writer.wait_closed(), timeout=1.0)
-
-    assert not protocol.is_connected
-
-
-class _WriteRecordingTransport(_FakeTransport):
-    def __init__(self) -> None:
-        super().__init__()
-        self.writes: list[bytes] = []
-        self.closed = False
-
-    def write(self, data: bytes) -> None:
-        self.writes.append(data)
-
-    def close(self) -> None:
-        self.closed = True
-
-    def is_closing(self) -> bool:
-        return self.closed
 
 
 @pytest.mark.parametrize(
@@ -579,134 +562,122 @@ class _WriteRecordingTransport(_FakeTransport):
     ),
     ids=("crlf", "cr", "lf", "nul", "tab", "del"),
 )
-async def test_protocol_execute_command_rejects_injected_args(arg: bytes) -> None:
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
+async def test_protocol_execute_command_rejects_injected_args(
+    driver: ProtocolDriver, arg: bytes
+) -> None:
     with pytest.raises(ValueError, match="prohibited"):
-        await protocol.execute_command(b"MAIL", arg, timeout=1.0)
+        await driver.protocol.execute_command(b"MAIL", arg, timeout=1.0)
 
-    assert transport.writes == []
+    assert driver.transport.writes == []
 
 
-async def test_protocol_execute_command_rejects_injected_option() -> None:
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
+async def test_protocol_execute_command_rejects_injected_option(
+    driver: ProtocolDriver,
+) -> None:
     with pytest.raises(ValueError, match="prohibited"):
-        await protocol.execute_command(
+        await driver.protocol.execute_command(
             b"MAIL", b"FROM:<a@b.com>", b"BODY=8BITMIME\r\nDATA", timeout=1.0
         )
 
-    assert transport.writes == []
+    assert driver.transport.writes == []
 
 
-async def test_protocol_ignores_unsolicited_data_between_commands() -> None:
+async def test_protocol_ignores_unsolicited_data_between_commands(
+    driver: ProtocolDriver,
+) -> None:
     """
     Data received while no command is outstanding must be discarded, not stored
     on the next waiter. Otherwise a single unsolicited line permanently desyncs
     every subsequent command/response pair by one.
     """
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
     # Greeting, consumed by a normal read.
-    protocol.data_received(b"220 hi\r\n")
-    greeting = await protocol.read_response(timeout=1.0)
+    driver.feed(b"220 hi\r\n")
+    greeting = await driver.protocol.read_response(timeout=1.0)
     assert greeting.code == 220
 
     # An unsolicited line arrives while the client is idle between commands.
-    protocol.data_received(b"250 unsolicited\r\n")
-    assert protocol._response_waiter is not None
-    assert not protocol._response_waiter.done()
-    assert protocol._buffer == bytearray()
+    driver.feed(b"250 unsolicited\r\n")
+    assert driver.protocol._response_waiter is not None
+    assert not driver.protocol._response_waiter.done()
+    assert driver.protocol._buffer == bytearray()
 
     # The next command must receive its OWN response, not the stale line.
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)  # let the command write and start awaiting
-    protocol.data_received(b"250 real noop reply\r\n")
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.feed(b"250 real noop reply\r\n")
 
     response = await task
     assert response.code == 250
     assert response.message == "real noop reply"
 
 
-async def test_protocol_ignores_unsolicited_multiline_data() -> None:
+async def test_protocol_ignores_unsolicited_multiline_data(
+    driver: ProtocolDriver,
+) -> None:
     """An unsolicited multiline response between commands must be discarded."""
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    protocol.data_received(b"220 hi\r\n")
-    greeting = await protocol.read_response(timeout=1.0)
+    driver.feed(b"220 hi\r\n")
+    greeting = await driver.protocol.read_response(timeout=1.0)
     assert greeting.code == 220
 
     # A full multiline response arrives while no command is outstanding.
-    protocol.data_received(b"250-foo\r\n250-bar\r\n250 baz\r\n")
-    assert protocol._response_waiter is not None
-    assert not protocol._response_waiter.done()
-    assert protocol._buffer == bytearray()
+    driver.feed(b"250-foo\r\n250-bar\r\n250 baz\r\n")
+    assert driver.protocol._response_waiter is not None
+    assert not driver.protocol._response_waiter.done()
+    assert driver.protocol._buffer == bytearray()
 
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"250 real\r\n")
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.feed(b"250 real\r\n")
 
     response = await task
     assert response.code == 250
     assert response.message == "real"
 
 
-async def test_protocol_ignores_unsolicited_partial_data() -> None:
+async def test_protocol_ignores_unsolicited_partial_data(
+    driver: ProtocolDriver,
+) -> None:
     """
     Unsolicited data fragmented across data_received calls between commands
     must be discarded, not buffered for the next command.
     """
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    protocol.data_received(b"220 hi\r\n")
-    greeting = await protocol.read_response(timeout=1.0)
+    driver.feed(b"220 hi\r\n")
+    greeting = await driver.protocol.read_response(timeout=1.0)
     assert greeting.code == 220
 
     # Unsolicited response trickling in across multiple chunks, including a
     # mid-line split, while no command is outstanding.
-    protocol.data_received(b"250-foo\r\n")
-    protocol.data_received(b"250 ba")
-    protocol.data_received(b"r\r\n")
-    assert protocol._response_waiter is not None
-    assert not protocol._response_waiter.done()
-    assert protocol._buffer == bytearray()
+    driver.feed(b"250-foo\r\n")
+    driver.feed(b"250 ba")
+    driver.feed(b"r\r\n")
+    assert driver.protocol._response_waiter is not None
+    assert not driver.protocol._response_waiter.done()
+    assert driver.protocol._buffer == bytearray()
 
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"250 real\r\n")
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.feed(b"250 real\r\n")
 
     response = await task
     assert response.code == 250
     assert response.message == "real"
 
 
-async def test_protocol_ignores_unsolicited_data_after_response() -> None:
+async def test_protocol_ignores_unsolicited_data_after_response(
+    driver: ProtocolDriver,
+) -> None:
     """
     Unsolicited data that arrives together with a response must be discarded,
     not left in the buffer for the next command.
     """
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    protocol.data_received(b"220 hi\r\n250 unsolicited\r\n")
-    greeting = await protocol.read_response(timeout=1.0)
+    driver.feed(b"220 hi\r\n250 unsolicited\r\n")
+    greeting = await driver.protocol.read_response(timeout=1.0)
     assert greeting.code == 220
-    assert protocol._buffer == bytearray()
+    assert driver.protocol._buffer == bytearray()
 
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"550 real\r\n")
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.feed(b"550 real\r\n")
 
     response = await task
     assert response.code == 550
@@ -821,54 +792,40 @@ async def test_protocol_data_command_slow_reader(
     assert response.code == 250
 
 
-class _PausingTransport(_WriteRecordingTransport):
-    """Pauses the protocol after every message write, until resumed by hand."""
-
-    def __init__(self, protocol: SMTPProtocol) -> None:
-        super().__init__()
-        self.protocol = protocol
-
-    def write(self, data: bytes) -> None:
-        super().write(data)
-        if data != b"DATA\r\n":
-            self.protocol.pause_writing()
-
-
-async def test_protocol_data_command_waits_for_drain() -> None:
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+async def test_protocol_data_command_waits_for_drain(driver: ProtocolDriver) -> None:
+    driver.transport.pause_writes = True
 
     message = b"x" * DATA_CHUNK_SIZE
-    task = asyncio.ensure_future(protocol.execute_data_command(message, timeout=0.5))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(message, timeout=0.5)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
 
     # Each chunk stalls for less than the timeout, but the upload as a whole
     # takes longer than it. Only inactivity should count.
     for expected_writes in (2, 3):
-        await asyncio.sleep(0)
-        assert len(transport.writes) == expected_writes
+        await driver.wait_for_writes(expected_writes)
+        assert len(driver.transport.writes) == expected_writes
         await asyncio.sleep(0.3)
         assert not task.done()
-        protocol.resume_writing()
+        driver.protocol.resume_writing()
 
-    await asyncio.sleep(0)
-    protocol.data_received(b"250 ok\r\n")
+    driver.feed(b"250 ok\r\n")
 
     response = await task
     assert response.code == 250
-    assert b"".join(transport.writes[1:]) == message + b"\r\n.\r\n"
+    assert b"".join(driver.transport.writes[1:]) == message + b"\r\n.\r\n"
 
 
-async def test_protocol_data_command_drain_timeout() -> None:
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+async def test_protocol_data_command_drain_timeout(driver: ProtocolDriver) -> None:
+    driver.transport.pause_writes = True
 
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=0.05))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=0.05)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
 
     with pytest.raises(SMTPTimeoutError, match="sending message data"):
         await task
@@ -876,20 +833,23 @@ async def test_protocol_data_command_drain_timeout() -> None:
 
 @pytest.mark.parametrize("exc_class", (ConnectionResetError, BrokenPipeError))
 async def test_protocol_data_command_drain_connection_lost(
-    exc_class: type[ConnectionError],
+    driver: ProtocolDriver, exc_class: type[ConnectionError]
 ) -> None:
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+    driver.transport.pause_writes = True
 
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    await asyncio.sleep(0)
-    protocol.connection_lost(exc_class())
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(2)
+    driver.protocol.connection_lost(exc_class())
 
-    with pytest.raises(SMTPServerDisconnected):
+    with pytest.raises(SMTPServerDisconnected) as exc_info:
         await task
+
+    assert isinstance(exc_info.value.__cause__, exc_class)
+    assert exc_info.value.__context__ is exc_info.value.__cause__
 
 
 @pytest.mark.parametrize(
@@ -898,162 +858,345 @@ async def test_protocol_data_command_drain_connection_lost(
     ids=("error", "ok"),
 )
 async def test_protocol_data_command_reply_before_connection_lost(
-    reply: bytes, expected_exception: type[Exception]
+    driver: ProtocolDriver, reply: bytes, expected_exception: type[Exception]
 ) -> None:
     """
     An error reply sent before the upload finished should be raised, but a
     success reply can't be trusted, as the server didn't get the full message.
     """
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+    driver.transport.pause_writes = True
 
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    await asyncio.sleep(0)
-    protocol.data_received(reply)
-    protocol.connection_lost(BrokenPipeError())
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(2)
+    driver.feed(reply)
+    driver.protocol.connection_lost(BrokenPipeError())
 
     with pytest.raises(expected_exception):
         await task
 
 
-async def test_protocol_data_command_transport_closing_after_start() -> None:
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    transport.close()
+async def test_protocol_data_command_transport_closing_after_start(
+    driver: ProtocolDriver,
+) -> None:
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    driver.transport.close()
 
     with pytest.raises(SMTPServerDisconnected, match="Connection lost"):
         await task
 
 
-async def test_protocol_data_command_cancelled_during_drain() -> None:
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+async def test_protocol_data_command_cancelled_during_drain(
+    driver: ProtocolDriver,
+) -> None:
+    driver.transport.pause_writes = True
 
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    await asyncio.sleep(0)
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(2)
     task.cancel()
 
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    assert transport.closed
+    assert driver.transport.closed
 
 
-async def test_protocol_data_command_writes_in_chunks() -> None:
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
+async def test_protocol_data_command_writes_in_chunks(driver: ProtocolDriver) -> None:
     message = b"x" * (DATA_CHUNK_SIZE * 2 + 1)
-    task = asyncio.ensure_future(protocol.execute_data_command(message, timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    await asyncio.sleep(0)
-    protocol.data_received(b"250 ok\r\n")
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(message, timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(4)
+    driver.feed(b"250 ok\r\n")
     await task
 
-    body = b"".join(transport.writes[1:])
+    body = b"".join(driver.transport.writes[1:])
     assert body == message + b"\r\n.\r\n"
-    assert len(transport.writes) == 4
-    assert all(len(chunk) <= DATA_CHUNK_SIZE for chunk in transport.writes[1:])
+    assert len(driver.transport.writes) == 4
+    assert all(len(chunk) <= DATA_CHUNK_SIZE for chunk in driver.transport.writes[1:])
 
 
-async def test_set_timeout_ignores_done_waiter() -> None:
-    """
-    The timeout callback can fire after the waiter has already been resolved,
-    if both land in the same loop iteration; it must not touch the result.
-    """
-    waiter = asyncio.get_running_loop().create_future()
-    waiter.set_result("done")
-
-    _set_timeout(waiter)
-
-    assert waiter.result() == "done"
-
-
-async def test_protocol_malformed_response_on_closing_transport() -> None:
+async def test_protocol_malformed_response_on_closing_transport(
+    driver: ProtocolDriver,
+) -> None:
     """
     A bad reply arriving after the transport has already started closing
     still fails the waiter, without trying to close the transport again.
     """
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)
-    transport.close()
-    protocol.data_received(b"ERROR\r\n")
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.transport.close()
+    driver.feed(b"ERROR\r\n")
 
     with pytest.raises(SMTPResponseException, match="Malformed SMTP response line"):
         await task
 
-    assert protocol._buffer == bytearray()
+    assert driver.protocol._buffer == bytearray()
 
 
-async def test_protocol_read_response_cancelled_after_connection_lost() -> None:
+async def test_protocol_read_response_cancelled_after_connection_lost(
+    driver: ProtocolDriver,
+) -> None:
     """
     Cancellation delivered in the same loop iteration as connection_lost
     should propagate without trying to close the (already gone) transport.
     """
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    protocol.connection_made(transport)
-
-    task = asyncio.ensure_future(protocol.execute_command(b"NOOP", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.connection_lost(None)
+    task = asyncio.create_task(driver.protocol.execute_command(b"NOOP", timeout=1.0))
+    await driver.wait_for_writes(1)
+    driver.protocol.connection_lost(None)
     task.cancel()
 
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    assert protocol.transport is None
-    assert not transport.closed
+    assert driver.protocol.transport is None
+    assert not driver.transport.closed
 
 
-async def test_protocol_data_command_cancelled_after_connection_lost() -> None:
-    protocol = SMTPProtocol()
-    transport = _PausingTransport(protocol)
-    protocol.connection_made(transport)
+async def test_protocol_data_command_cancelled_after_connection_lost(
+    driver: ProtocolDriver,
+) -> None:
+    driver.transport.pause_writes = True
 
-    task = asyncio.ensure_future(protocol.execute_data_command(b"hello", timeout=1.0))
-    await asyncio.sleep(0)
-    protocol.data_received(b"354 go\r\n")
-    await asyncio.sleep(0)
-    protocol.connection_lost(None)
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(b"hello", timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(2)
+    driver.protocol.connection_lost(None)
     task.cancel()
 
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    assert protocol.transport is None
-    assert not transport.closed
+    assert driver.protocol.transport is None
+    assert not driver.transport.closed
+
+
+async def test_protocol_drain_waiter_exception_marked_retrieved(
+    driver: ProtocolDriver,
+) -> None:
+    loop = asyncio.get_running_loop()
+    unhandled: list[object] = []
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+    try:
+        driver.transport.pause_writes = True
+
+        task = asyncio.create_task(
+            driver.protocol.execute_data_command(b"hello", timeout=1.0)
+        )
+        await driver.wait_for_writes(1)
+        driver.feed(b"354 go\r\n")
+        await driver.wait_for_writes(2)
+        driver.protocol.connection_lost(ConnectionResetError("boom"))
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        del task
+        gc.collect()
+    finally:
+        loop.set_exception_handler(previous_handler)
+
+    assert unhandled == []
 
 
 async def test_protocol_start_tls_transport_closing_after_reply(
-    client_tls_context: ssl.SSLContext,
+    driver: ProtocolDriver, client_tls_context: ssl.SSLContext
 ) -> None:
-    protocol = SMTPProtocol()
-    transport = _WriteRecordingTransport()
-    transport._extra.clear()  # not already over TLS
-    protocol.connection_made(transport)
-
-    task = asyncio.ensure_future(protocol.start_tls(client_tls_context, timeout=1.0))
-    await asyncio.sleep(0)
-    transport.close()
-    protocol.data_received(b"220 Go ahead\r\n")
+    task = asyncio.create_task(
+        driver.protocol.start_tls(client_tls_context, timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.transport.close()
+    driver.feed(b"220 Go ahead\r\n")
 
     with pytest.raises(SMTPServerDisconnected, match="Connection lost"):
         await task
+
+
+@pytest.mark.parametrize("split", (False, True), ids=("whole", "bytewise"))
+@pytest.mark.parametrize(
+    "data, expected",
+    (
+        (b"250\r\n", (250, "")),
+        (b"250 ok\n", (250, "ok")),
+        (b"220-wait\r\n220-more\r\n220 go\r\n", (220, "wait\nmore\ngo")),
+        (b"250-a\n250 b\n", (250, "a\nb")),
+        (b"250-\r\n250-STARTTLS\r\n250 SIZE\r\n", (250, "\nSTARTTLS\nSIZE")),
+        (b"250-ok\r\n550 no\r\n", (550, "ok\nno")),
+    ),
+    ids=(
+        "code only",
+        "bare LF",
+        "multiline",
+        "multiline bare LF",
+        "blank first line",
+        "mixed codes",
+    ),
+)
+async def test_protocol_response_framing(
+    driver: ProtocolDriver, data: bytes, expected: tuple[int, str], split: bool
+) -> None:
+    for chunk in [bytes([byte]) for byte in data] if split else [data]:
+        driver.feed(chunk)
+
+    assert await driver.protocol.read_response(timeout=1.0) == expected
+
+
+@pytest.mark.parametrize(
+    "data",
+    (b"25\r\n", b"+25 x\r\n", b"2_5 x\r\n", b"2500 x\r\n", b"250ok\r\n", b"\r\n"),
+)
+async def test_protocol_invalid_response_code(
+    driver: ProtocolDriver, data: bytes
+) -> None:
+    driver.feed(data)
+
+    with pytest.raises(SMTPResponseException, match="Malformed SMTP response line"):
+        await driver.protocol.read_response(timeout=1.0)
+
+    assert driver.transport.closed
+
+
+async def test_protocol_data_command_dot_stuffing(driver: ProtocolDriver) -> None:
+    message = b".a\n.\n..b\r.\rmid.dle\r\n."
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(message, timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(2)
+    driver.feed(b"250 ok\r\n")
+    await task
+
+    assert b"".join(driver.transport.writes[1:]) == (
+        b"..a\r\n..\r\n...b\r\n..\r\nmid.dle\r\n..\r\n.\r\n"
+    )
+
+
+async def test_protocol_response_timeout_aborts_transport(
+    driver: ProtocolDriver,
+) -> None:
+    with pytest.raises(SMTPReadTimeoutError):
+        await driver.protocol.execute_command(b"NOOP", timeout=0.01)
+
+    assert driver.transport.aborted
+
+
+async def test_protocol_read_response_base_exception_aborts_transport(
+    driver: ProtocolDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def interrupted_read(timeout: float | None = None) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(driver.protocol, "read_response", interrupted_read)
+
+    with pytest.raises(KeyboardInterrupt):
+        await driver.protocol.execute_command(b"NOOP", timeout=1.0)
+
+    assert driver.transport.aborted
+
+
+async def test_protocol_drain_base_exception_aborts_transport(
+    driver: ProtocolDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def interrupted_drain(timeout: float | None = None) -> None:
+        raise KeyboardInterrupt
+
+    orig_write = driver.transport.write
+
+    def feed_start_input(data: bytes) -> None:
+        orig_write(data)
+        if data == b"DATA\r\n":
+            driver.feed(b"354 go\r\n")
+
+    monkeypatch.setattr(driver.transport, "write", feed_start_input)
+    monkeypatch.setattr(driver.protocol, "_drain_helper", interrupted_drain)
+
+    with pytest.raises(KeyboardInterrupt):
+        await driver.protocol.execute_data_command(b"hello", timeout=1.0)
+
+    assert driver.transport.aborted
+
+
+async def test_protocol_incremental_multiline_response(
+    driver: ProtocolDriver,
+) -> None:
+    for _ in range(1000):
+        driver.feed(b"250-\n")
+    driver.feed(b"250 ok\r\n")
+
+    response = await driver.protocol.read_response(timeout=1.0)
+    assert response.code == 250
+    assert response.message == "\n" * 1000 + "ok"
+    assert driver.protocol._buffer == bytearray()
+    assert driver.protocol._response_lines == []
+    assert driver.protocol._response_bytes == 0
+
+
+async def test_protocol_incremental_continuation_overrun(
+    driver: ProtocolDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aiosmtplib.protocol.MAX_RESPONSE_LENGTH", 32)
+    for _ in range(10):
+        driver.feed(b"250-spam\r\n")
+
+    with pytest.raises(SMTPResponseException, match="Response too long"):
+        await driver.protocol.read_response(timeout=1.0)
+
+    assert driver.transport.closed
+    assert driver.protocol._buffer == bytearray()
+    assert driver.protocol._response_lines == []
+    assert driver.protocol._response_bytes == 0
+
+
+@given(binary())
+@example(b"")
+@example(b"\r")
+@example(b"\n")
+@example(b"\r\n")
+@example(b"\r\r\n")
+@example(b"\n\r")
+@example(b"a\r\nb\r\n")
+@example(b"a\nb\nc")
+@example(b"a\rb\r\nc")
+def test_normalized_message_length_matches_normalize(message: bytes) -> None:
+    normalized = normalize_message_line_endings(message)
+    assert normalized_message_length(message) == len(normalized)
+    assert normalized.endswith(b"\r\n")
+    assert b"\r" not in normalized.replace(b"\r\n", b"")
+    assert b"\n" not in normalized.replace(b"\r\n", b"")
+
+
+async def test_protocol_data_command_terminator_splits_full_chunk(
+    driver: ProtocolDriver,
+) -> None:
+    message = b"x" * (DATA_CHUNK_SIZE - 2) + b"\r\n"
+    task = asyncio.create_task(
+        driver.protocol.execute_data_command(message, timeout=1.0)
+    )
+    await driver.wait_for_writes(1)
+    driver.feed(b"354 go\r\n")
+    await driver.wait_for_writes(3)
+    driver.feed(b"250 ok\r\n")
+    await task
+
+    assert driver.transport.writes[1:] == [message, b".\r\n"]
+    assert all(len(chunk) <= DATA_CHUNK_SIZE for chunk in driver.transport.writes[1:])

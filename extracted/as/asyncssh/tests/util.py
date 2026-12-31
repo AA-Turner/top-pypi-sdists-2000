@@ -1,4 +1,4 @@
-# Copyright (c) 2015-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2015-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -34,6 +34,7 @@ import sys
 import tempfile
 import unittest
 
+from typing import Any, Dict, List, Tuple
 from unittest.mock import patch
 
 from asyncssh import set_default_skip_rsa_key_validation
@@ -41,9 +42,10 @@ from asyncssh.gss import gss_available
 from asyncssh.logging import logger
 from asyncssh.misc import ChannelListenError, ConnectionLost, SignalReceived
 from asyncssh.packet import Byte, String, UInt32, UInt64
-from asyncssh.public_key import generate_private_key
+from asyncssh.public_key import SSHKey, generate_private_key
 
-from .gssapi_stub import Name, Credentials, RequirementFlag, SecurityContext
+from .gssapi_stub import Name, Credentials, MechType, RequirementFlag
+from .gssapi_stub import SecurityContext
 
 
 # pylint: disable=ungrouped-imports, unused-import
@@ -73,21 +75,10 @@ except ImportError: # pragma: no cover
 if gss_available and sys.platform == 'win32': # pragma: cover only win32
     from .sspi_stub import SSPIAuth
 else:
-    SSPIAuth = None
-
-# pylint: disable=no-member
-
-if hasattr(asyncio, 'all_tasks'):
-    all_tasks = asyncio.all_tasks
-    current_task = asyncio.current_task
-else: # pragma: no cover
-    all_tasks = asyncio.Task.all_tasks
-    current_task = asyncio.Task.current_task
-
-# pylint: enable=no-member
+    SSPIAuth = None # type: ignore[assignment,misc]
 
 
-_test_keys = {}
+_test_keys: Dict[Tuple[object, ...], SSHKey] = {}
 
 set_default_skip_rsa_key_validation(True)
 
@@ -258,6 +249,7 @@ def patch_gss(cls):
     else:
         cls = patch('asyncssh.gss_unix.Name', Name)(cls)
         cls = patch('asyncssh.gss_unix.Credentials', Credentials)(cls)
+        cls = patch('asyncssh.gss_unix.MechType', MechType)(cls)
         cls = patch('asyncssh.gss_unix.RequirementFlag', RequirementFlag)(cls)
         cls = patch('asyncssh.gss_unix.SecurityContext', SecurityContext)(cls)
 
@@ -291,10 +283,65 @@ def track_calls(target):
         return result
 
     method = pkgutil.resolve_name(target)
-    calls = []
+    calls: List[Any] = []
 
     with patch(target, _tracked):
         yield calls
+
+
+def close_after(method):
+    """Return a channel method which also closes the SSH connection
+
+       The connection is closed right after the original method returns,
+       before any task that it woke up has a chance to run.
+
+    """
+
+    def _close_after(chan, *args):
+        """Call the original method and then clean up the channel"""
+
+        method(chan, *args)
+        chan.process_connection_close(None)
+
+    return _close_after
+
+
+async def cancel_during(coro, target, after=False):
+    """Run a coroutine, cancelling it when a method is called
+
+       The coroutine is cancelled just before the original method runs,
+       or just after it if after is set. In both cases, this is before
+       any task that the method wakes up has a chance to run.
+
+    """
+
+    def _cancel(obj, *args, **kwargs):
+        """Call the original method and cancel the coroutine"""
+
+        if not after:
+            task.cancel()
+
+        result = method(obj, *args, **kwargs)
+
+        if after:
+            task.cancel()
+
+        return result
+
+    method = pkgutil.resolve_name(target)
+
+    with patch(target, _cancel):
+        task = asyncio.ensure_future(coro)
+        await asyncio.wait([task])
+
+    assert task.cancelled()
+
+
+async def wait_channels_closed(conn):
+    """Wait for all of the channels on a connection to close"""
+
+    # pylint: disable-next=protected-access
+    await wait_for_condition(lambda: not conn._channels)
 
 
 async def sync_with_server(conn):
@@ -401,10 +448,11 @@ def start_ssh_agent(agent_dir=None):
     """
 
     try:
-        proc = subprocess.Popen(['ssh-agent', '-a', 'agent', 'sh', '-c',
-                                 'echo $SSH_AGENT_PID; exec cat >/dev/null'],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, cwd=agent_dir)
+        proc: Any = subprocess.Popen(
+            ['ssh-agent', '-a', 'agent', 'sh', '-c',
+             'echo $SSH_AGENT_PID; exec cat >/dev/null'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, cwd=agent_dir)
     except OSError: # pragma: no cover
         return None
 
@@ -443,6 +491,12 @@ def run(cmd):
         raise
 
 
+try:
+    openssh_key_algs = run('ssh -Q key').split()
+except subprocess.CalledProcessError: # pragma: no cover
+    openssh_key_algs = []
+
+
 def try_remove(filename):
     """Try to remove a file, ignoring errors"""
 
@@ -460,7 +514,7 @@ class ConnectionStub:
         self._server = server
 
         if peer:
-            self._packet_queue = asyncio.queues.Queue()
+            self._packet_queue: Any = asyncio.queues.Queue()
             self._queue_task = self.create_task(self._process_packets())
         else:
             self._packet_queue = None
@@ -554,37 +608,10 @@ class ConnectionStub:
             self._queue_task = None
 
 
-if hasattr(unittest.TestCase, 'addClassCleanup'):
-    ClassCleanupTestCase = unittest.TestCase
-else: # pragma: no cover
-    class ClassCleanupTestCase(unittest.TestCase):
-        """Stripped down version of class cleanup for Python 3.7 & earlier"""
-
-        _class_cleanups = []
-
-        # pylint: disable=arguments-differ
-
-        @classmethod
-        def addClassCleanup(cls, function, *args, **kwargs):
-            """Add a cleanup to run after tearDownClass"""
-
-            cls._class_cleanups.append((function, args, kwargs))
-
-        @classmethod
-        def tearDownClass(cls):
-            """Run cleanups after tearDown"""
-
-            super().tearDownClass()
-
-            while cls._class_cleanups:
-                function, args, kwargs = cls._class_cleanups.pop()
-                function(*args, **kwargs)
-
-
-class TempDirTestCase(ClassCleanupTestCase):
+class TempDirTestCase(unittest.TestCase):
     """Unit test class which operates in a temporary directory"""
 
-    _tempdir = None
+    _tempdir: Any = None
 
     @classmethod
     def setUpClass(cls):
@@ -604,7 +631,7 @@ class TempDirTestCase(ClassCleanupTestCase):
 class AsyncTestCase(TempDirTestCase):
     """Unit test class which supports tests using asyncio"""
 
-    loop = None
+    loop: Any = None
 
     @classmethod
     def setUpClass(cls):
@@ -618,7 +645,8 @@ class AsyncTestCase(TempDirTestCase):
             cls.loop = asyncio.new_event_loop()
 
         try:
-            cls.loop.run_until_complete(cls.asyncSetUpClass())
+            cls.loop.run_until_complete(
+                cls.asyncSetUpClass()) # type: ignore[attr-defined]
         except AttributeError:
             pass
 
@@ -627,7 +655,8 @@ class AsyncTestCase(TempDirTestCase):
         """Run async class teardown and close event loop"""
 
         try:
-            cls.loop.run_until_complete(cls.asyncTearDownClass())
+            cls.loop.run_until_complete(
+                cls.asyncTearDownClass()) # type: ignore[attr-defined]
         except AttributeError:
             pass
 
@@ -639,7 +668,8 @@ class AsyncTestCase(TempDirTestCase):
         """Run async setup if any"""
 
         try:
-            self.loop.run_until_complete(self.asyncSetUp())
+            self.loop.run_until_complete(
+                self.asyncSetUp()) # type: ignore[attr-defined]
         except AttributeError:
             pass
 
@@ -647,6 +677,7 @@ class AsyncTestCase(TempDirTestCase):
         """Run async teardown if any"""
 
         try:
-            self.loop.run_until_complete(self.asyncTearDown())
+            self.loop.run_until_complete(
+                self.asyncTearDown()) # type: ignore[attr-defined]
         except AttributeError:
             pass

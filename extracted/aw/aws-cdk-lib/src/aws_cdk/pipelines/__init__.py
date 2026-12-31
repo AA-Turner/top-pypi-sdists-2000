@@ -70,8 +70,8 @@ class ComputeStack(Stack):
 # Stack to hold the pipeline
 #
 class MyPipelineStack(Stack):
-    def __init__(self, scope, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
-        super().__init__(scope, id, description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
+        super().__init__(scope, id, description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors)
 
         pipeline = pipelines.CodePipeline(self, "Pipeline",
             synth=pipelines.ShellStep("Synth",
@@ -104,8 +104,8 @@ class MyPipelineStack(Stack):
 # we make sure they are deployed together, or not at all.
 #
 class MyApplication(Stage):
-    def __init__(self, scope, id, *, env=None, outdir=None, stageName=None, permissionsBoundary=None, policyValidationBeta1=None, propertyInjectors=None):
-        super().__init__(scope, id, env=env, outdir=outdir, stageName=stageName, permissionsBoundary=permissionsBoundary, policyValidationBeta1=policyValidationBeta1, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, env=None, outdir=None, stage_name=None, permissions_boundary=None, policy_validation_beta1=None, property_injectors=None):
+        super().__init__(scope, id, env=env, outdir=outdir, stage_name=stage_name, permissions_boundary=permissions_boundary, policy_validation_beta1=policy_validation_beta1, property_injectors=property_injectors)
 
         db_stack = DatabaseStack(self, "Database")
         ComputeStack(self, "Compute",
@@ -512,8 +512,8 @@ The creation of change sets can be switched off by setting `useChangeSets: false
 
 
 class PipelineStack(Stack):
-    def __init__(self, scope, id, *, description=None, env=None, stackName=None, tags=None, notificationArns=None, synthesizer=None, terminationProtection=None, analyticsReporting=None, crossRegionReferences=None, permissionsBoundary=None, suppressTemplateIndentation=None, propertyInjectors=None):
-        super().__init__(scope, id, description=description, env=env, stackName=stackName, tags=tags, notificationArns=notificationArns, synthesizer=synthesizer, terminationProtection=terminationProtection, analyticsReporting=analyticsReporting, crossRegionReferences=crossRegionReferences, permissionsBoundary=permissionsBoundary, suppressTemplateIndentation=suppressTemplateIndentation, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, description=None, env=None, stack_name=None, tags=None, notification_arns=None, synthesizer=None, termination_protection=None, analytics_reporting=None, cross_region_references=None, permissions_boundary=None, suppress_template_indentation=None, property_injectors=None):
+        super().__init__(scope, id, description=description, env=env, stack_name=stack_name, tags=tags, notification_arns=notification_arns, synthesizer=synthesizer, termination_protection=termination_protection, analytics_reporting=analytics_reporting, cross_region_references=cross_region_references, permissions_boundary=permissions_boundary, suppress_template_indentation=suppress_template_indentation, property_injectors=property_injectors)
 
         pipeline = pipelines.CodePipeline(self, "Pipeline",
             synth=synth,
@@ -586,8 +586,8 @@ You can also specify steps to be executed at the stack level. To achieve this, y
 # pipeline: pipelines.CodePipeline
 class MyStacksStage(Stage):
 
-    def __init__(self, scope, id, *, env=None, outdir=None, stageName=None, permissionsBoundary=None, policyValidationBeta1=None, propertyInjectors=None):
-        super().__init__(scope, id, env=env, outdir=outdir, stageName=stageName, permissionsBoundary=permissionsBoundary, policyValidationBeta1=policyValidationBeta1, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, env=None, outdir=None, stage_name=None, permissions_boundary=None, policy_validation_beta1=None, property_injectors=None):
+        super().__init__(scope, id, env=env, outdir=outdir, stage_name=stage_name, permissions_boundary=permissions_boundary, policy_validation_beta1=policy_validation_beta1, property_injectors=property_injectors)
         self.stack1 = Stack(self, "stack1")
         self.stack2 = Stack(self, "stack2")
 prod = MyStacksStage(self, "Prod")
@@ -640,8 +640,8 @@ pass it to `envFromCfnOutputs` of the `ShellStep`:
 # pipeline: pipelines.CodePipeline
 class MyOutputStage(Stage):
 
-    def __init__(self, scope, id, *, env=None, outdir=None, stageName=None, permissionsBoundary=None, policyValidationBeta1=None, propertyInjectors=None):
-        super().__init__(scope, id, env=env, outdir=outdir, stageName=stageName, permissionsBoundary=permissionsBoundary, policyValidationBeta1=policyValidationBeta1, propertyInjectors=propertyInjectors)
+    def __init__(self, scope, id, *, env=None, outdir=None, stage_name=None, permissions_boundary=None, policy_validation_beta1=None, property_injectors=None):
+        super().__init__(scope, id, env=env, outdir=outdir, stage_name=stage_name, permissions_boundary=permissions_boundary, policy_validation_beta1=policy_validation_beta1, property_injectors=property_injectors)
         self.load_balancer_address = CfnOutput(self, "Output",
             value="value"
         )
@@ -832,7 +832,7 @@ class MyJenkinsStep(pipelines.Step):
             "env": {}
         })
 
-    def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
+    def produce_action(self, stage, *, scope, action_name, run_order, variables_namespace=None, artifacts, fallback_artifact=None, pipeline, code_build_defaults=None, before_self_mutation=None, stack_outputs_map):
         # This is where you control what type of Action gets added to the
         # CodePipeline
         stage.add_action(
@@ -863,7 +863,7 @@ class MyLambdaStep(pipelines.Step):
         super().__init__("MyLambdaStep")
         self.stack_output_reference = pipelines.StackOutputReference.from_cfn_output(stack_output)
 
-    def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
+    def produce_action(self, stage, *, scope, action_name, run_order, variables_namespace=None, artifacts, fallback_artifact=None, pipeline, code_build_defaults=None, before_self_mutation=None, stack_outputs_map):
         stage.add_action(
             cpactions.LambdaInvokeAction(
                 action_name=action_name,
@@ -5379,7 +5379,7 @@ class StackOutputReference(
                 super().__init__("MyLambdaStep")
                 self.stack_output_reference = pipelines.StackOutputReference.from_cfn_output(stack_output)
         
-            def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
+            def produce_action(self, stage, *, scope, action_name, run_order, variables_namespace=None, artifacts, fallback_artifact=None, pipeline, code_build_defaults=None, before_self_mutation=None, stack_outputs_map):
                 stage.add_action(
                     cpactions.LambdaInvokeAction(
                         action_name=action_name,
@@ -5853,7 +5853,7 @@ class Step(metaclass=jsii.JSIIAbstractClass, jsii_type="aws-cdk-lib.pipelines.St
                     "env": {}
                 })
         
-            def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
+            def produce_action(self, stage, *, scope, action_name, run_order, variables_namespace=None, artifacts, fallback_artifact=None, pipeline, code_build_defaults=None, before_self_mutation=None, stack_outputs_map):
                 # This is where you control what type of Action gets added to the
                 # CodePipeline
                 stage.add_action(
@@ -7386,7 +7386,7 @@ class FileSet(metaclass=jsii.JSIIMeta, jsii_type="aws-cdk-lib.pipelines.FileSet"
                     "env": {}
                 })
         
-            def produce_action(self, stage, *, scope, actionName, runOrder, variablesNamespace=None, artifacts, fallbackArtifact=None, pipeline, codeBuildDefaults=None, beforeSelfMutation=None, stackOutputsMap):
+            def produce_action(self, stage, *, scope, action_name, run_order, variables_namespace=None, artifacts, fallback_artifact=None, pipeline, code_build_defaults=None, before_self_mutation=None, stack_outputs_map):
                 # This is where you control what type of Action gets added to the
                 # CodePipeline
                 stage.add_action(

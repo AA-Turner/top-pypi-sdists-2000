@@ -1,21 +1,20 @@
 import binascii
+import functools
 import os
 import re
 from datetime import UTC, datetime
 from io import BytesIO
 from itertools import product
 from pathlib import Path
-from unittest import mock
 
 import pytest
 from freezegun.api import freeze_time
 from pyhanko.pdf_utils import generic, misc
-from pyhanko.pdf_utils import reader as reader_module
 from pyhanko.pdf_utils.content import RawContent
 from pyhanko.pdf_utils.generic import Reference, TrailerReference, pdf_name
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 from pyhanko.pdf_utils.layout import BoxConstraints
-from pyhanko.pdf_utils.misc import PdfReadError, PdfStrictReadError
+from pyhanko.pdf_utils.misc import PdfError, PdfReadError, PdfStrictReadError
 from pyhanko.pdf_utils.reader import (
     HistoricalResolver,
     PdfFileReader,
@@ -27,6 +26,7 @@ from pyhanko.sign import PdfTimeStamper, fields, signers
 from pyhanko.sign.diff_analysis import (
     DEFAULT_DIFF_POLICY,
     NO_CHANGES_DIFF_POLICY,
+    DiffResult,
     DocInfoRule,
     ModificationLevel,
     QualifiedWhitelistRule,
@@ -39,6 +39,10 @@ from pyhanko.sign.diff_analysis.rules_api import (
     Context,
     RelativeContext,
     _eq_deref,
+)
+from pyhanko.sign.diff_analysis.usage_ledger import (
+    MAX_REPORTED_OBJECTS,
+    MAX_REPORTED_USAGES,
 )
 from pyhanko.sign.validation import (
     SignatureCoverageLevel,
@@ -75,6 +79,7 @@ from pyhanko_testing_commons.test_utils.signing_commons import (
     val_untrusted,
 )
 
+from .diff_analysis_golden import GOLDEN_OUTCOMES
 from .test_pades import PADES
 
 
@@ -189,31 +194,9 @@ def test_cross_linked_pages_do_not_blow_up_paths():
     # Following link destinations back into the page tree used to produce
     # hundreds of thousands of paths here (and never finished on real
     # documents with more pages).
-    resolver = r.get_historical_resolver(r.xrefs.total_revisions - 1)
-    resolver._load_reverse_xref_cache()
-    cache = resolver._indirect_object_access_cache
-    assert cache is not None
-    assert sum(len(paths) for paths in cache.values()) < 1000
-
     status = val_trusted(r.embedded_signatures[0], extd=True)
     assert status.modification_level == ModificationLevel.LTA_UPDATES
     assert status.docmdp_ok
-
-
-def test_tree_index_is_built_once_per_resolver():
-    r = PdfFileReader(BytesIO(MINIMAL_TWO_FIELDS_TAGGED))
-    resolver = r.get_historical_resolver(r.xrefs.total_revisions - 1)
-    refs = [Reference(i, 0, r) for i in range(1, 8)]
-    with mock.patch.object(
-        reader_module, '_TreeIndex', wraps=reader_module._TreeIndex
-    ) as tree_index_factory:
-        for ref in refs:
-            resolver._get_usages_of_ref(ref)
-        resolver._load_reverse_xref_cache()
-    assert tree_index_factory.call_count == 1
-    index = resolver._load_tree_index()
-    assert index.page_tree_nodes
-    assert index.struct_tree_nodes
 
 
 @freeze_time('2020-11-01')
@@ -230,106 +213,6 @@ def test_shared_resources_do_not_blow_up_paths():
     sig = r.embedded_signatures[0]
     status = val_trusted(sig, extd=True)
     assert status.modification_level == ModificationLevel.FORM_FILLING
-
-    # The difference analysis only needs the usages of the objects that the
-    # second signature overrides. None of them lies behind the shared
-    # resources, so the hundreds of thousands of paths into the form XObjects
-    # are never enumerated.
-    resolver = r.get_historical_resolver(sig.signed_revision)
-    cache = resolver._indirect_object_access_cache
-    assert cache is not None
-    assert sum(len(paths) for paths in cache.values()) < 1000
-
-
-@pytest.mark.parametrize(
-    'pdf_bytes',
-    [
-        MINIMAL_TWO_FIELDS_TAGGED,
-        MINIMAL_ONE_FIELD_TAGGED,
-        SIMPLE_FORM,
-        TEXTFIELD_GROUP,
-        _cross_linked_pages(4),
-        _shared_resources(4),
-    ],
-)
-def test_targeted_usage_paths_match_full_mapping(pdf_bytes):
-    def _resolver():
-        r = PdfFileReader(BytesIO(pdf_bytes))
-        return r.get_historical_resolver(r.xrefs.total_revisions - 1)
-
-    full = _resolver()
-    full._load_reverse_xref_cache()
-    full._load_reverse_xref_cache()  # no-op once complete
-    expected = full._indirect_object_access_cache
-    assert expected
-
-    # one ref at a time, on a fresh resolver
-    for ref, paths in expected.items():
-        assert _resolver()._get_usages_of_ref(ref) == paths
-
-    # all refs on one resolver, so later lookups reuse earlier results
-    shared = _resolver()
-    for ref, paths in expected.items():
-        shared._load_reverse_xref_cache(targets=(ref,))
-        assert shared._get_usages_of_ref(ref) == paths
-
-    # a full mapping after targeted ones still covers everything
-    shared._load_reverse_xref_cache()
-    assert shared._indirect_object_access_cache == expected
-
-
-def _build_and_map_paths(n_pages: int, tweak):
-    w = PdfFileWriter()
-    pages = [w.insert_page(simple_page(w, f'Page {i}')) for i in range(n_pages)]
-    tweak(w, pages)
-    out = BytesIO()
-    w.write(out)
-    r = PdfFileReader(out)
-    resolver = r.get_historical_resolver(r.xrefs.total_revisions - 1)
-    resolver._load_reverse_xref_cache()
-    cache = resolver._indirect_object_access_cache
-    assert cache is not None
-    first_page_contents = r.root['/Pages']['/Kids'][0].raw_get('/Contents')
-    return cache, cache[first_page_contents.reference]
-
-
-def test_page_tree_not_reentered_via_foreign_kids():
-    def tweak(w, pages):
-        # /Kids arrays outside the page tree must not count as tree edges
-        for p in pages:
-            p.get_object()['/Foo'] = generic.DictionaryObject(
-                {
-                    pdf_name('/Kids'): generic.ArrayObject(
-                        q for q in pages if q != p
-                    )
-                }
-            )
-
-    cache, contents_paths = _build_and_map_paths(7, tweak)
-    assert contents_paths == {
-        RawPdfPath('/Root', '/Pages', '/Kids', 0, '/Contents')
-    }
-    assert sum(len(paths) for paths in cache.values()) < 1000
-
-
-def test_page_tree_root_not_reentered_from_outside():
-    def tweak(w, pages):
-        w.root['/Foo'] = w.root.raw_get('/Pages')
-
-    _, contents_paths = _build_and_map_paths(4, tweak)
-    assert contents_paths == {
-        RawPdfPath('/Root', '/Pages', '/Kids', 0, '/Contents')
-    }
-
-
-def test_page_tree_direct_root_node():
-    def tweak(w, pages):
-        w.root['/Pages'] = w.root['/Pages']
-
-    _, contents_paths = _build_and_map_paths(4, tweak)
-    assert contents_paths == {
-        RawPdfPath('/Root', '/Pages', '/Kids', 0, '/Contents')
-    }
 
 
 @freeze_time('2020-11-01')
@@ -1053,6 +936,56 @@ def set_text_field_in_group(writer, ix, val):
 
 
 GROUP_VARIANTS = (TEXTFIELD_GROUP, TEXTFIELD_GROUP_VAR)
+
+
+def _unlist_second_field(w, group):
+    group['/Kids'].pop(1)
+    w.update_container(group)
+
+
+def _embed_copy_of_parent(w, group):
+    field = group['/Kids'][1]
+    field['/Parent'] = generic.DictionaryObject(group)
+    w.update_container(field)
+
+
+def _add_popup_to_first_field(w, group):
+    popup = generic.DictionaryObject(
+        {
+            pdf_name('/Type'): pdf_name('/Annot'),
+            pdf_name('/Subtype'): pdf_name('/Popup'),
+            pdf_name('/Parent'): group['/Kids'].raw_get(0),
+        }
+    )
+    annots = w.root['/Pages']['/Kids'][0]['/Annots']
+    annots.append(w.add_object(popup))
+    w.update_container(annots)
+
+
+@pytest.mark.parametrize('update_group', [True, False])
+@pytest.mark.parametrize(
+    'prepare',
+    [_unlist_second_field, _embed_copy_of_parent, _add_popup_to_first_field],
+)
+@freeze_time('2020-11-01')
+def test_fill_field_in_group_with_unusual_parent_entries(prepare, update_group):
+    w = IncrementalPdfFileWriter(BytesIO(TEXTFIELD_GROUP))
+    prepare(w, w.root['/AcroForm']['/Fields'][1])
+    meta = signers.PdfSignatureMetadata(field_name='Sig1')
+    out = signers.sign_pdf(w, meta, signer=FROM_CA)
+
+    w = IncrementalPdfFileWriter(out)
+    if update_group:
+        group = w.root['/AcroForm']['/Fields'][1]
+        group['/V'] = generic.pdf_string("Some text")
+        w.update_container(group)
+    else:
+        set_text_field_in_group(w, 0, "Some text")
+    w.write_in_place()
+
+    s = PdfFileReader(out).embedded_signatures[0]
+    assert s.field_name == 'Sig1'
+    val_trusted(s, extd=True)
 
 
 @pytest.mark.parametrize(
@@ -1967,6 +1900,44 @@ def test_sign_reject_freed(forbid_freeing):
 
 
 @freeze_time("2020-11-01")
+def test_sign_free_never_used_slot():
+    w = IncrementalPdfFileWriter(BytesIO(MINIMAL_ONE_FIELD))
+    out = signers.sign_pdf(
+        w,
+        signature_meta=signers.PdfSignatureMetadata(field_name='Sig1'),
+        signer=FROM_CA,
+    )
+
+    # append a free entry for an object ID that was never in use
+    r = PdfFileReader(out)
+    last_startxref = r.last_startxref
+    unused_idnum = r.trailer_view['/Size'] + 5
+    len_out = out.seek(0, os.SEEK_END)
+    out.write(
+        b'\n'.join(
+            [
+                b'xref',
+                b'%d 1' % unused_idnum,
+                b'0000000000 00001 f ',
+                b'trailer<</Prev %d/Size %d>>'
+                % (last_startxref, unused_idnum + 1),
+                b'startxref',
+                b'%d' % len_out,
+                b'%%EOF',
+            ]
+        )
+    )
+    r = PdfFileReader(out)
+    last_rev = r.xrefs.total_revisions - 1
+    assert r.xrefs.refs_freed_in_revision(last_rev) == set()
+
+    val_status = validate_pdf_signature(
+        r.embedded_signatures[0], simple_v_context()
+    )
+    assert val_status.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time("2020-11-01")
 def test_not_all_paths_cleared():
     w = IncrementalPdfFileWriter(BytesIO(MINIMAL_ONE_FIELD))
     # make /Fields indirect
@@ -2130,6 +2101,136 @@ def test_is_field_visible():
             ]
         }
     )
+
+
+@pytest.mark.parametrize(
+    'coords',
+    [
+        [],
+        [0, 0, 612],
+        [0, 0, 612, 792, 0],
+        [generic.NullObject(), 0, 612, 792],
+        [0, 0, generic.NameObject('/Foo'), 792],
+    ],
+)
+def test_annot_with_malformed_rect_is_visible(coords):
+    from pyhanko.sign.diff_analysis.rules.form_field_rules import (
+        is_annot_visible,
+        is_field_visible,
+    )
+
+    annot = generic.DictionaryObject(
+        {pdf_name('/Rect'): generic.ArrayObject(coords)}
+    )
+    assert is_annot_visible(annot)
+    assert is_field_visible({'/Kids': [annot]})
+
+
+def test_null_widget_is_invisible():
+    from pyhanko.sign.diff_analysis.rules.form_field_rules import (
+        is_field_visible,
+    )
+
+    assert not is_field_visible({'/Kids': [generic.NullObject()]})
+
+
+def _add_sig_field_after_certification(make_rect, in_kid=False):
+    w = IncrementalPdfFileWriter(BytesIO(MINIMAL_ONE_FIELD))
+    signed_number = w.add_object(generic.NumberObject(792))
+    out = signers.sign_pdf(
+        w,
+        signers.PdfSignatureMetadata(
+            field_name='Sig1',
+            certify=True,
+            docmdp_permissions=fields.MDPPerm.FILL_FORMS,
+        ),
+        signer=FROM_CA,
+    )
+
+    w = IncrementalPdfFileWriter(out)
+    fields.append_signature_field(
+        w, fields.SigFieldSpec('SigNew', box=(10, 74, 140, 134))
+    )
+    field = w.root['/AcroForm']['/Fields'][1].get_object()
+    appearance = RawContent(
+        box=BoxConstraints(height=792, width=612), data=b'q Q'
+    ).as_form_xobject()
+    field['/AP'] = generic.DictionaryObject(
+        {pdf_name('/N'): w.add_object(appearance)}
+    )
+    rect = make_rect(
+        w,
+        generic.IndirectObject(
+            signed_number.idnum, signed_number.generation, w
+        ),
+        appearance,
+    )
+    if in_kid:
+        widget = generic.DictionaryObject(
+            {pdf_name('/Rect'): generic.ArrayObject(rect)}
+        )
+        widget_ref = w.add_object(widget)
+        del field['/Rect']
+        field['/Kids'] = generic.ArrayObject([widget_ref])
+        # register the widget on the page instead of the field
+        page = w.root['/Pages']['/Kids'][0].get_object()
+        annots = page['/Annots']
+        annots[-1] = widget_ref
+        w.update_container(annots)
+    else:
+        field['/Rect'] = generic.ArrayObject(rect)
+    w.write_in_place()
+
+    s = PdfFileReader(out).embedded_signatures[0]
+    s.compute_integrity_info(DEFAULT_DIFF_POLICY)
+    return s.diff_result
+
+
+def _numbers(*values):
+    return [generic.NumberObject(v) for v in values]
+
+
+def _rect_with_signed_number(_writer, signed_number, _appearance):
+    return [*_numbers(0, 0, 612), signed_number]
+
+
+def _rect_with_number_from_appearance(writer, _signed_number, appearance):
+    # referring to the number from the appearance stream gets it approved
+    number = writer.add_object(generic.NumberObject(792))
+    appearance[pdf_name('/PadX')] = number
+    return [*_numbers(0, 0, 612), number]
+
+
+def _rect_with_null(*_):
+    return [generic.NullObject(), *_numbers(0, 612, 792)]
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('in_kid', [False, True])
+@pytest.mark.parametrize(
+    'make_rect',
+    [
+        lambda *_: _numbers(0, 0, 612, 792),
+        _rect_with_signed_number,
+        _rect_with_number_from_appearance,
+        _rect_with_null,
+    ],
+    ids=['direct', 'signed_number', 'number_from_appearance', 'null'],
+)
+def test_certified_reject_new_visible_sig_field(make_rect, in_kid):
+    diff_result = _add_sig_field_after_certification(make_rect, in_kid)
+    assert isinstance(diff_result, SuspiciousModification)
+    assert 'only allowed after an approval signature' in str(diff_result)
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('in_kid', [False, True])
+def test_certified_accept_new_zero_area_sig_field(in_kid):
+    diff_result = _add_sig_field_after_certification(
+        lambda *_: _numbers(0, 0, 0, 0), in_kid
+    )
+    assert not isinstance(diff_result, SuspiciousModification)
+    assert diff_result.modification_level == ModificationLevel.FORM_FILLING
 
 
 @freeze_time('2020-11-01')
@@ -2825,6 +2926,8 @@ def test_sign_with_hybrid_sneaky_edit():
             DEFAULT_DIFF_POLICY.form_rule,
             ignore_orphaned_objects=False,
             ignore_identical_objects=False,
+            # the bogus location would be rejected before the rules get to run
+            reject_uncovered_data=False,
         ),
     )
     assert status.modification_level == ModificationLevel.OTHER
@@ -3107,6 +3210,281 @@ def test_sign_twice_with_undefined_refs_strict():
     s = r.embedded_signatures[0]
     with pytest.raises(PdfStrictReadError, match='not found'):
         validate_pdf_signature(s, simple_v_context())
+
+
+# far beyond the /Size of any of the test files
+_DANGLING_ID = 100
+
+
+def _dangling_ref(writer):
+    return generic.IndirectObject(_DANGLING_ID, 0, writer)
+
+
+def _define_dangling(writer, obj):
+    writer.objects[(0, _DANGLING_ID)] = obj
+    # make sure /Size covers the object
+    writer._lastobj_id = _DANGLING_ID
+
+
+def _refer_to_dangling_from_xobject(writer):
+    page = writer.root['/Pages']['/Kids'][0]
+    page['/Resources'][pdf_name('/XObject')] = generic.DictionaryObject(
+        {pdf_name('/Fm0'): _dangling_ref(writer)}
+    )
+    writer.update_container(page['/Resources'])
+
+
+def _widget_with_dangling_parent(writer):
+    widget = generic.DictionaryObject(
+        {
+            pdf_name('/Type'): pdf_name('/Annot'),
+            pdf_name('/Subtype'): pdf_name('/Widget'),
+            pdf_name('/Rect'): generic.ArrayObject(_numbers(50, 50, 250, 100)),
+            pdf_name('/Parent'): _dangling_ref(writer),
+        }
+    )
+    page = writer.root['/Pages']['/Kids'][0]
+    page[pdf_name('/Annots')] = generic.ArrayObject([writer.add_object(widget)])
+    writer.update_container(page)
+
+
+def _refer_to_dangling_from_struct_tree(writer):
+    elem = generic.DictionaryObject(
+        {
+            pdf_name('/S'): pdf_name('/P'),
+            pdf_name('/P'): _dangling_ref(writer),
+        }
+    )
+    writer.root[pdf_name('/StructTreeRoot')] = writer.add_object(
+        generic.DictionaryObject({pdf_name('/K'): writer.add_object(elem)})
+    )
+    writer.update_root()
+
+
+def _refer_to_dangling_from_parent_of_parent(writer):
+    _widget_with_dangling_parent(writer)
+    page = writer.root['/Pages']['/Kids'][0].get_object()
+    widget = page['/Annots'][0]
+    intermediate = generic.DictionaryObject(
+        {pdf_name('/Parent'): _dangling_ref(writer)}
+    )
+    widget[pdf_name('/Parent')] = writer.add_object(intermediate)
+
+
+def _certify_with_dangling_ref(refer, password=None):
+    w = IncrementalPdfFileWriter(BytesIO(MINIMAL))
+    if password is not None:
+        out = BytesIO()
+        plain = copy_into_new_writer(w.prev)
+        plain.encrypt(password)
+        plain.write(out)
+        w = IncrementalPdfFileWriter(out)
+        w.encrypt(password)
+    refer(w)
+    return signers.sign_pdf(
+        w,
+        signers.PdfSignatureMetadata(
+            field_name='Sig1',
+            certify=True,
+            docmdp_permissions=fields.MDPPerm.NO_CHANGES,
+        ),
+        signer=FROM_CA,
+    )
+
+
+def _diff_after_certification(out, strict, password=None):
+    r = PdfFileReader(out, strict=strict)
+    if password is not None:
+        r.decrypt(password)
+    s = r.embedded_signatures[0]
+    s.compute_integrity_info(DEFAULT_DIFF_POLICY)
+    return s.diff_result
+
+
+def _form_xobject():
+    return RawContent(
+        box=BoxConstraints(height=100, width=100), data=b'q Q'
+    ).as_form_xobject()
+
+
+def _text_field():
+    return generic.DictionaryObject(
+        {
+            pdf_name('/FT'): pdf_name('/Tx'),
+            pdf_name('/T'): generic.pdf_string('Foo'),
+            pdf_name('/V'): generic.pdf_string('Bar'),
+        }
+    )
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize(
+    'refer,define,strict,password',
+    [
+        # in strict mode, reading a file with a dangling /XObject fails
+        (_refer_to_dangling_from_xobject, _form_xobject, False, None),
+        (_widget_with_dangling_parent, _text_field, False, None),
+        (_widget_with_dangling_parent, _text_field, True, None),
+        (_refer_to_dangling_from_parent_of_parent, _text_field, True, None),
+        (_widget_with_dangling_parent, _text_field, True, 'secret'),
+    ],
+    ids=[
+        'xobject',
+        'parent_nonstrict',
+        'parent_strict',
+        'parent_of_parent',
+        'parent_encrypted',
+    ],
+)
+def test_reject_definition_of_dangling_ref(refer, define, strict, password):
+    out = _certify_with_dangling_ref(refer, password)
+    w = IncrementalPdfFileWriter(out)
+    if password is not None:
+        w.encrypt(password)
+    _define_dangling(w, define())
+    w.write_in_place()
+
+    diff_result = _diff_after_certification(out, strict, password)
+    assert isinstance(diff_result, SuspiciousModification)
+    assert 'used but left undefined' in str(diff_result)
+
+
+def _cite_from_dss(writer, ref):
+    writer.root[pdf_name('/DSS')] = generic.DictionaryObject(
+        {pdf_name('/Certs'): generic.ArrayObject([ref])}
+    )
+    writer.update_root()
+
+
+def _cite_from_new_sig_field(writer, ref):
+    fields.append_signature_field(writer, fields.SigFieldSpec('SigNew'))
+    field = writer.root['/AcroForm']['/Fields'][1].get_object()
+    field[pdf_name('/AP')] = generic.DictionaryObject({pdf_name('/N'): ref})
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize(
+    'refer,cite,strict',
+    [
+        (_widget_with_dangling_parent, _cite_from_dss, True),
+        (_widget_with_dangling_parent, _cite_from_new_sig_field, True),
+        (_refer_to_dangling_from_struct_tree, _cite_from_dss, False),
+        (_refer_to_dangling_from_xobject, _cite_from_new_sig_field, False),
+    ],
+)
+def test_reject_approval_of_dangling_ref_by_rule(refer, cite, strict):
+    out = _certify_with_dangling_ref(refer)
+    w = IncrementalPdfFileWriter(out, strict=False)
+    # a stream, so that it passes as DSS content and as an appearance
+    stream = _form_xobject()
+    stream.update(_text_field())
+    _define_dangling(w, stream)
+    cite(w, _dangling_ref(w))
+    w.write_in_place()
+
+    diff_result = _diff_after_certification(out, strict)
+    assert isinstance(diff_result, SuspiciousModification)
+    assert 'used but left undefined' in str(diff_result)
+
+
+def _refer_to_dangling_from_mark_info(writer):
+    writer.root[pdf_name('/MarkInfo')] = _dangling_ref(writer)
+    writer.update_root()
+
+
+def _refer_to_dangling_from_info(writer):
+    writer.trailer['/Info'] = _dangling_ref(writer)
+    # keep the writer from replacing /Info
+    writer._update_meta = lambda: None
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize(
+    'refer,elsewhere',
+    [
+        (_widget_with_dangling_parent, _refer_to_dangling_from_mark_info),
+        (_widget_with_dangling_parent, _refer_to_dangling_from_info),
+        (
+            _refer_to_dangling_from_struct_tree,
+            _refer_to_dangling_from_mark_info,
+        ),
+    ],
+)
+def test_reject_definition_of_dangling_ref_used_elsewhere(refer, elsewhere):
+    def _refer_twice(writer):
+        refer(writer)
+        elsewhere(writer)
+
+    out = _certify_with_dangling_ref(_refer_twice)
+    w = IncrementalPdfFileWriter(out, strict=False)
+    w._update_meta = lambda: None
+    _define_dangling(w, _text_field())
+    w.write_in_place()
+
+    # in strict mode, the use in /MarkInfo or /Info is already an error
+    diff_result = _diff_after_certification(out, strict=False)
+    assert isinstance(diff_result, SuspiciousModification)
+    assert 'used but left undefined' in str(diff_result)
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('strict', [True, False])
+@pytest.mark.parametrize('elsewhere', ['/MarkInfo', '/Info'])
+def test_reject_override_of_parent_used_elsewhere(elsewhere, strict):
+    parent_id = None
+
+    def _refer(writer):
+        nonlocal parent_id
+        _widget_with_dangling_parent(writer)
+        page = writer.root['/Pages']['/Kids'][0]
+        parent = writer.add_object(_text_field())
+        page['/Annots'][0][pdf_name('/Parent')] = parent
+        parent_id = parent.idnum
+        if elsewhere == '/Info':
+            writer.trailer['/Info'] = parent
+            writer._update_meta = lambda: None
+        else:
+            writer.root[pdf_name('/MarkInfo')] = parent
+            writer.update_root()
+
+    out = _certify_with_dangling_ref(_refer)
+    w = IncrementalPdfFileWriter(out)
+    w._update_meta = lambda: None
+    changed = _text_field()
+    changed['/V'] = generic.pdf_string('Changed')
+    w.objects[(0, parent_id)] = changed
+    w.write_in_place()
+
+    diff_result = _diff_after_certification(out, strict)
+    assert isinstance(diff_result, SuspiciousModification)
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('strict', [True, False])
+def test_accept_orphan_next_to_dangling_ref(strict):
+    out = _certify_with_dangling_ref(_widget_with_dangling_parent)
+    w = IncrementalPdfFileWriter(out)
+    w.add_object(generic.pdf_string('Bleh'))
+    w.write_in_place()
+
+    diff_result = _diff_after_certification(out, strict)
+    assert not isinstance(diff_result, SuspiciousModification)
+    assert diff_result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('strict', [True, False])
+def test_accept_update_leaving_ref_dangling(strict):
+    out = _certify_with_dangling_ref(_widget_with_dangling_parent)
+    PdfTimeStamper(timestamper=DUMMY_TS).timestamp_pdf(
+        IncrementalPdfFileWriter(out),
+        md_algorithm='sha256',
+        in_place=True,
+    )
+
+    diff_result = _diff_after_certification(out, strict)
+    assert not isinstance(diff_result, SuspiciousModification)
+    assert diff_result.modification_level == ModificationLevel.LTA_UPDATES
 
 
 @pytest.mark.parametrize(
@@ -3563,3 +3941,907 @@ def test_literal_contents_with_consistent_geometry():
     status = validate_pdf_signature(emb, simple_v_context())
     assert status.intact and status.valid
     assert status.coverage == SignatureCoverageLevel.UNCLEAR
+
+
+def _tagged_pdf(variant: str) -> BytesIO:
+    w = PdfFileWriter()
+    page_ref = w.insert_page(
+        generic.DictionaryObject(
+            {
+                pdf_name('/Type'): pdf_name('/Page'),
+                pdf_name('/MediaBox'): generic.ArrayObject(
+                    [
+                        generic.NumberObject(0),
+                        generic.NumberObject(0),
+                        generic.NumberObject(200),
+                        generic.NumberObject(200),
+                    ]
+                ),
+                pdf_name('/Resources'): generic.DictionaryObject(),
+            }
+        )
+    )
+    page = page_ref.get_object()
+    fields.append_signature_field(
+        w, fields.SigFieldSpec('SigA', box=(10, 10, 90, 50))
+    )
+    fields.append_signature_field(
+        w, fields.SigFieldSpec('SigB', box=(110, 10, 190, 50))
+    )
+    widgets = list(page['/Annots'])
+    root_k = generic.ArrayObject()
+    nums = generic.ArrayObject()
+    doc_elem = generic.DictionaryObject(
+        {
+            pdf_name('/Type'): pdf_name('/StructElem'),
+            pdf_name('/S'): pdf_name('/Document'),
+        }
+    )
+    doc_ref = w.add_object(doc_elem)
+    for i, widget_ref in enumerate(widgets):
+        objr = generic.DictionaryObject(
+            {
+                pdf_name('/Type'): pdf_name('/OBJR'),
+                pdf_name('/Obj'): widget_ref,
+                pdf_name('/Pg'): page_ref,
+            }
+        )
+        if variant == 'direct':
+            kids = objr
+        elif variant == 'array':
+            kids = generic.ArrayObject([objr])
+        elif variant == 'array-second':
+            kids = generic.ArrayObject([generic.NumberObject(0), objr])
+        elif variant == 'indirect':
+            kids = generic.ArrayObject([w.add_object(objr)])
+        elif variant == 'indirect-array':
+            kids = w.add_object(generic.ArrayObject([objr]))
+        elif variant == 'nested-array':
+            # Structure elements do not contain nested arrays of children.
+            kids = generic.ArrayObject([generic.ArrayObject([objr])])
+        elif variant == 'other-key':
+            kids = generic.ArrayObject([generic.NumberObject(0)])
+        else:
+            raise ValueError(variant)
+        elem = generic.DictionaryObject(
+            {
+                pdf_name('/Type'): pdf_name('/StructElem'),
+                pdf_name('/S'): pdf_name('/Form'),
+                pdf_name('/P'): doc_ref,
+                pdf_name('/Pg'): page_ref,
+                pdf_name('/K'): kids,
+            }
+        )
+        if variant == 'other-key':
+            elem[pdf_name('/Private')] = generic.ArrayObject([objr])
+        elem_ref = w.add_object(elem)
+        root_k.append(elem_ref)
+        nums.extend([generic.NumberObject(i), elem_ref])
+        widget_ref.get_object()['/StructParent'] = generic.NumberObject(i)
+    doc_elem['/K'] = root_k
+    parent_tree = w.add_object(
+        generic.DictionaryObject({pdf_name('/Nums'): nums})
+    )
+    st_root = w.add_object(
+        generic.DictionaryObject(
+            {
+                pdf_name('/Type'): pdf_name('/StructTreeRoot'),
+                pdf_name('/K'): doc_ref,
+                pdf_name('/ParentTree'): parent_tree,
+                pdf_name('/ParentTreeNextKey'): generic.NumberObject(
+                    len(widgets)
+                ),
+            }
+        )
+    )
+    doc_elem['/P'] = st_root
+    w.root['/StructTreeRoot'] = st_root
+    w.root['/MarkInfo'] = generic.DictionaryObject(
+        {pdf_name('/Marked'): generic.BooleanObject(True)}
+    )
+    page['/StructParents'] = generic.NumberObject(0)
+    buf = BytesIO()
+    w.write(buf)
+    return buf
+
+
+def _sign_both(buf: BytesIO) -> PdfFileReader:
+    for field_name in ('SigA', 'SigB'):
+        buf.seek(0)
+        w = IncrementalPdfFileWriter(buf)
+        out = BytesIO()
+        signers.sign_pdf(
+            w,
+            signers.PdfSignatureMetadata(field_name=field_name),
+            signer=FROM_CA,
+            output=out,
+        )
+        buf = out
+    return PdfFileReader(BytesIO(buf.getvalue()))
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize(
+    'variant', ['direct', 'array', 'array-second', 'indirect', 'indirect-array']
+)
+def test_tagged_form_field_object_references(variant):
+    r = _sign_both(_tagged_pdf(variant))
+    first, second = r.embedded_signatures
+    status = validate_pdf_signature(first, simple_v_context())
+    assert status.intact and status.valid
+    assert isinstance(first.diff_result, DiffResult), first.diff_result
+    assert status.modification_level == ModificationLevel.FORM_FILLING
+    assert first.diff_result.changed_form_fields == {'SigB'}
+
+    status = validate_pdf_signature(second, simple_v_context())
+    assert status.intact and status.valid
+    assert status.modification_level == ModificationLevel.NONE
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('variant', ['nested-array', 'other-key'])
+def test_tagged_form_field_unrelated_references(variant):
+    r = _sign_both(_tagged_pdf(variant))
+    first = r.embedded_signatures[0]
+    status = validate_pdf_signature(first, simple_v_context())
+    assert status.intact and status.valid
+    assert isinstance(first.diff_result, SuspiciousModification)
+    assert status.modification_level == ModificationLevel.OTHER
+
+
+# Usage tracking of overridden objects
+
+
+def _signed_document(populate, n_pages: int = 2, **sig_kwargs) -> BytesIO:
+    w = PdfFileWriter()
+    pages = [w.insert_page(simple_page(w, f'Page {i}')) for i in range(n_pages)]
+    populate(w, pages)
+    fields.append_signature_field(
+        w, fields.SigFieldSpec('Sig1', box=(0, 0, 10, 10))
+    )
+    out = BytesIO()
+    w.write(out)
+    return signers.sign_pdf(
+        IncrementalPdfFileWriter(out),
+        signers.PdfSignatureMetadata(field_name='Sig1', **sig_kwargs),
+        signer=FROM_CA,
+    )
+
+
+def _review_update(policy: StandardDiffPolicy, data: BytesIO, update):
+    signed_revision = PdfFileReader(data).embedded_signatures[0].signed_revision
+    w = IncrementalPdfFileWriter(data)
+    update(w)
+    out = BytesIO()
+    w.write(out)
+    r = PdfFileReader(out)
+    return policy.apply(
+        old=r.get_historical_resolver(signed_revision),
+        new=r.get_historical_resolver(r.xrefs.total_revisions - 1),
+    )
+
+
+class _ApprovalsRule(QualifiedWhitelistRule):
+    def __init__(self, make_updates):
+        self.make_updates = make_updates
+
+    def apply_qualified(self, old, new):
+        for update in self.make_updates(old):
+            yield ModificationLevel.LTA_UPDATES, update
+
+
+def _approvals_policy(make_updates) -> StandardDiffPolicy:
+    return StandardDiffPolicy(
+        global_rules=[
+            _ApprovalsRule(make_updates),
+            DocInfoRule().as_qualified(ModificationLevel.LTA_UPDATES),
+        ],
+        form_rule=None,
+    )
+
+
+def _bump_value(w, ref):
+    obj = Reference(ref.idnum, ref.generation, w).get_object()
+    obj['/Value'] = generic.NumberObject(2)
+    w.update_container(obj)
+
+
+def _shared_object_document():
+    # /Root/Foo and /Root/Bar both lead to the same container,
+    # which points to the object that is overridden later
+    refs = {}
+
+    def populate(w, pages):
+        refs['target'] = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Value'): generic.NumberObject(1)}
+            )
+        )
+        refs['container'] = w.add_object(
+            generic.DictionaryObject({pdf_name('/X'): refs['target']})
+        )
+        w.root['/Foo'] = refs['container']
+        w.root['/Bar'] = refs['container']
+
+    data = _signed_document(populate)
+    return data, refs['target'].reference, refs['container'].reference
+
+
+def _path_approval(old, ref, *paths):
+    return [
+        ReferenceUpdate(ref, Context.from_absolute(old, RawPdfPath(*path)))
+        for path in paths
+    ]
+
+
+@freeze_time('2020-11-01')
+def test_path_approval_needs_every_path():
+    data, target, _ = _shared_object_document()
+    foo_path = ('/Root', '/Foo', '/X')
+    bar_path = ('/Root', '/Bar', '/X')
+
+    def review(*paths):
+        policy = _approvals_policy(
+            lambda old: _path_approval(old, target, *paths)
+        )
+        return _review_update(
+            policy, BytesIO(data.getvalue()), lambda w: _bump_value(w, target)
+        )
+
+    with pytest.raises(SuspiciousModification, match='.Root.Foo.X'):
+        review(foo_path)
+    assert review(foo_path, bar_path).modification_level == (
+        ModificationLevel.LTA_UPDATES
+    )
+    # approving a path twice doesn't count double
+    with pytest.raises(SuspiciousModification):
+        review(foo_path, foo_path)
+
+
+@freeze_time('2020-11-01')
+def test_relative_approval_ignores_container_usages():
+    data, target, container = _shared_object_document()
+
+    def make_updates(old):
+        context = RelativeContext(container, RawPdfPath('/X'))
+        return [ReferenceUpdate(target, context)]
+
+    result = _review_update(
+        _approvals_policy(make_updates), data, lambda w: _bump_value(w, target)
+    )
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def test_relative_approval_of_unrelated_context_is_ignored():
+    data, target, container = _shared_object_document()
+
+    def make_updates(old):
+        context = RelativeContext(container, RawPdfPath('/Y'))
+        return [ReferenceUpdate(target, context)]
+
+    with pytest.raises(SuspiciousModification, match='.Root.Foo.X'):
+        _review_update(
+            _approvals_policy(make_updates),
+            data,
+            lambda w: _bump_value(w, target),
+        )
+
+
+@pytest.mark.parametrize(
+    'bogus_path',
+    [
+        # does not exist
+        ('/Root', '/Nope', '/Kids', 0),
+        # leads to the page, but not via the page tree's canonical entry
+        ('/Root', '/Pages', '/Kids', 0, '/Parent', '/Kids', 1),
+    ],
+)
+@freeze_time('2020-11-01')
+def test_path_approval_invalid_path_ignored(bogus_path):
+    first_page = []
+
+    def populate(w, pages):
+        first_page.append(pages[1])
+        w.root['/Foo'] = pages[1]
+
+    data = _signed_document(populate)
+    page = first_page[0].reference
+    canonical_path = ('/Root', '/Pages', '/Kids', 1)
+    foo_path = ('/Root', '/Foo')
+
+    def review(*paths):
+        policy = _approvals_policy(
+            lambda old: _path_approval(old, page, *paths)
+        )
+        return _review_update(
+            policy,
+            BytesIO(data.getvalue()),
+            lambda w: _bump_value(w, page),
+        )
+
+    with pytest.raises(SuspiciousModification, match='.Root.Foo'):
+        review(canonical_path, bogus_path)
+    assert review(canonical_path, foo_path).modification_level == (
+        ModificationLevel.LTA_UPDATES
+    )
+
+
+@freeze_time('2020-11-01')
+def test_blanket_and_unrelated_approvals():
+    data, target, _ = _shared_object_document()
+
+    def make_updates(old):
+        # an approval for a ref that isn't tracked is passed through
+        return [ReferenceUpdate(target)]
+
+    result = _review_update(
+        _approvals_policy(make_updates), data, lambda w: _bump_value(w, target)
+    )
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+def _chain_document(k: int, variant: str) -> tuple[BytesIO, Reference]:
+    # a chain of dictionaries that each refer to the next one under two keys,
+    # so there are 2**k paths to the tail
+    w = PdfFileWriter()
+    w.insert_page(simple_page(w, 'Page'))
+    fields.append_signature_field(
+        w, fields.SigFieldSpec('Sig1', box=(0, 0, 10, 10))
+    )
+    if variant == 'acroform':
+        tail = w.root.raw_get('/AcroForm')
+        if not isinstance(tail, generic.IndirectObject):
+            tail = w.add_object(w.root['/AcroForm'])
+            w.root['/AcroForm'] = tail
+    else:
+        tail = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Leaf'): generic.NumberObject(0)}
+            )
+        )
+    current = tail
+    for _ in range(k):
+        current = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/A'): current, pdf_name('/B'): current}
+            )
+        )
+    w.root['/Chain'] = current
+    w.update_root()
+    out = BytesIO()
+    w.write(out)
+
+    out = signers.sign_pdf(
+        IncrementalPdfFileWriter(out),
+        signers.PdfSignatureMetadata(field_name='Sig1'),
+        signer=FROM_CA,
+    )
+    if variant == 'override':
+        # rewrite the tail without changing it
+        w = IncrementalPdfFileWriter(out)
+        w.mark_update(tail)
+        out = BytesIO()
+        w.write(out)
+    else:
+        out = signers.sign_pdf(
+            IncrementalPdfFileWriter(out),
+            signers.PdfSignatureMetadata(field_name='Sig2'),
+            signer=FROM_CA,
+        )
+    return out, tail.reference
+
+
+def _first_signature_diff_result(data: BytesIO):
+    sig = PdfFileReader(data).embedded_signatures[0]
+    sig.compute_integrity_info(DEFAULT_DIFF_POLICY)
+    return sig.diff_result
+
+
+@freeze_time('2020-11-01')
+def test_chain_dead_end_then_signature():
+    out, _ = _chain_document(200, 'dead')
+    result = _first_signature_diff_result(out)
+    assert result.modification_level == ModificationLevel.FORM_FILLING
+
+
+@freeze_time('2020-11-01')
+def test_chain_identical_tail_rewrite():
+    out, _ = _chain_document(200, 'override')
+    result = _first_signature_diff_result(out)
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def test_chain_into_acroform_honest_second_signature():
+    out, _ = _chain_document(200, 'acroform')
+    result = _first_signature_diff_result(out)
+    assert isinstance(result, SuspiciousModification)
+    message = str(result)
+    assert '.Root.Chain' in message
+    assert len(message) < 20_000
+
+
+def _report_for(make_updates, data, *targets) -> list[str]:
+    def update(w):
+        for target in targets:
+            _bump_value(w, target)
+
+    with pytest.raises(SuspiciousModification) as exc_info:
+        _review_update(
+            _approvals_policy(make_updates), BytesIO(data.getvalue()), update
+        )
+    _, report = str(exc_info.value).split('justification:\n')
+    return report.splitlines()
+
+
+@freeze_time('2020-11-01')
+def test_report_flags_approved_usages():
+    refs = {}
+
+    def populate(w, pages):
+        refs['target'] = target = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Value'): generic.NumberObject(1)}
+            )
+        )
+        w.root['/Foo'] = target
+        w.root['/Bar'] = generic.ArrayObject([target])
+        refs['root'] = w.root_ref
+
+    data = _signed_document(populate)
+    target = refs['target'].reference
+    root = f"{refs['root'].idnum} 0 R"
+    title = (
+        f'- Object {target.idnum} 0 R was overridden, but not all of its '
+        'usages were approved:'
+    )
+    assert _report_for(
+        lambda old: _path_approval(old, target, ('/Root', '/Bar', 0)),
+        data,
+        target,
+    ) == [
+        title,
+        f'    NOT APPROVED  .Root.Foo (in {root})',
+        f'    approved      .Root.Bar[0] (in {root})',
+    ]
+
+
+@freeze_time('2020-11-01')
+def test_report_points_out_unapproved_use_of_container():
+    data, target, container = _shared_object_document()
+    lines = _report_for(
+        lambda old: _path_approval(old, target, ('/Root', '/Foo', '/X')),
+        data,
+        target,
+    )
+    cont = f'{container.idnum} 0 R'
+    assert lines[0].startswith(f'- Object {target.idnum} 0 R was overridden')
+    assert lines[1] == f'    its container {cont} is used in several places:'
+    assert lines[2].startswith(
+        f'    NOT APPROVED  .Root.Bar.X ({cont} referenced from '
+    )
+    assert lines[3].startswith(
+        f'    approved      .Root.Foo.X ({cont} referenced from '
+    )
+    assert len(lines) == 4
+
+
+@freeze_time('2020-11-01')
+def test_report_limits_approved_and_unapproved_usages_separately():
+    refs = []
+
+    def populate(w, pages):
+        target = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Value'): generic.NumberObject(1)}
+            )
+        )
+        refs.append(target.reference)
+        w.root['/Foo'] = generic.ArrayObject([target] * 10)
+
+    data = _signed_document(populate)
+    (target,) = refs
+    lines = _report_for(
+        lambda old: _path_approval(
+            old, target, *(('/Root', '/Foo', ix) for ix in range(5))
+        ),
+        data,
+        target,
+    )
+    assert len(lines) - 1 == 2 * (MAX_REPORTED_USAGES + 1)
+    assert lines[MAX_REPORTED_USAGES + 1] == '    NOT APPROVED  and 2 more'
+    assert lines[-1] == '    approved      and 2 more'
+
+
+@freeze_time('2020-11-01')
+def test_relative_approval_overrides_path_approval():
+    # approving the reference regardless of context takes precedence, no matter
+    # in which order the approvals come in
+    data, target, container = _shared_object_document()
+
+    def make_updates(old):
+        path_approval = _path_approval(old, target, ('/Root', '/Foo', '/X'))
+        relative_approval = ReferenceUpdate(
+            target, RelativeContext(container, RawPdfPath('/X'))
+        )
+        return [
+            *path_approval,
+            relative_approval,
+            relative_approval,
+            *path_approval,
+        ]
+
+    result = _review_update(
+        _approvals_policy(make_updates), data, lambda w: _bump_value(w, target)
+    )
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def test_relative_approval_anchored_at_trailer():
+    refs = []
+
+    def populate(w, pages):
+        refs.append(w.add_object(generic.DictionaryObject()).reference)
+        w.set_custom_trailer_entry(
+            pdf_name('/Extra'), generic.IndirectObject(refs[0].idnum, 0, w)
+        )
+
+    data = _signed_document(populate)
+    (target,) = refs
+
+    def make_updates(old):
+        context = Context.relative_to(old.trailer_view, '/Extra')
+        return [ReferenceUpdate(target, context)]
+
+    result = _review_update(
+        _approvals_policy(make_updates), data, lambda w: _bump_value(w, target)
+    )
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def test_path_approvals_can_be_combined():
+    refs = {}
+
+    def populate(w, pages):
+        refs['target'] = target = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Value'): generic.NumberObject(1)}
+            )
+        )
+        inner = w.add_object(generic.DictionaryObject({pdf_name('/X'): target}))
+        outer = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/A'): inner, pdf_name('/B'): inner}
+            )
+        )
+        w.root['/Foo'] = w.root['/Bar'] = outer
+
+    data = _signed_document(populate)
+    target = refs['target'].reference
+
+    # Every reference is on one of these paths, so there's no need to list
+    # .Root.Foo.B.X and .Root.Bar.A.X as well.
+    result = _review_update(
+        _approvals_policy(
+            lambda old: _path_approval(
+                old,
+                target,
+                ('/Root', '/Foo', '/A', '/X'),
+                ('/Root', '/Bar', '/B', '/X'),
+            )
+        ),
+        data,
+        lambda w: _bump_value(w, target),
+    )
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def test_path_approval_with_reference_cycle():
+    # the container and the target's dependents refer to each other
+    refs = {}
+
+    def populate(w, pages):
+        ring = [w.add_object(generic.DictionaryObject()) for _ in range(3)]
+        for ix, elem in enumerate(ring):
+            elem.get_object()['/Next'] = ring[(ix + 1) % 3]
+        target = w.add_object(
+            generic.DictionaryObject(
+                {pdf_name('/Value'): generic.NumberObject(1)}
+            )
+        )
+        ring[0].get_object()['/X'] = target
+        w.root['/Ring'] = ring[0]
+        refs['target'] = target.reference
+
+    data = _signed_document(populate)
+    target = refs['target']
+    lines = _report_for(
+        lambda old: _path_approval(old, target, ('/Root', '/Ring', '/X')),
+        data,
+        target,
+    )
+    assert '.Root.Ring.Next.Next.Next.X' in lines[2]
+    assert 'NOT APPROVED' in lines[2]
+
+
+def _signed_with_shared_field_array(share: bool) -> tuple[BytesIO, Reference]:
+    w = PdfFileWriter()
+    w.insert_page(simple_page(w, 'Page'))
+    # both a text field and a file specification
+    field = w.add_object(
+        generic.DictionaryObject(
+            {
+                pdf_name('/T'): generic.pdf_string('Text'),
+                pdf_name('/FT'): pdf_name('/Tx'),
+                pdf_name('/F'): generic.pdf_string('invoice.pdf'),
+            }
+        )
+    )
+    field_array = w.add_object(generic.ArrayObject([field]))
+    w.root['/AcroForm'] = w.add_object(
+        generic.DictionaryObject({pdf_name('/Fields'): field_array})
+    )
+    if share:
+        w.root['/AF'] = field_array
+    out = BytesIO()
+    w.write(out)
+    out = signers.sign_pdf(
+        IncrementalPdfFileWriter(out),
+        signers.PdfSignatureMetadata(field_name='Sig1'),
+        signer=FROM_CA,
+    )
+    return out, field.reference
+
+
+@freeze_time('2020-11-01')
+@pytest.mark.parametrize('share', [True, False])
+def test_field_array_shared_with_other_structure(share):
+    out, field = _signed_with_shared_field_array(share)
+    w = IncrementalPdfFileWriter(out)
+    ref = Reference(field.idnum, 0, w)
+    ref.get_object()['/F'] = generic.pdf_string('other.pdf')
+    w.mark_update(ref)
+    out = BytesIO()
+    w.write(out)
+    result = _first_signature_diff_result(out)
+    if share:
+        assert isinstance(result, SuspiciousModification)
+        message = str(result)
+        assert 'NOT APPROVED  .Root.AF[0] ' in message
+        assert 'approved      .Root.AcroForm.Fields[0] ' in message
+    else:
+        assert result.modification_level == ModificationLevel.FORM_FILLING
+
+
+@freeze_time('2020-11-01')
+def test_unexplained_message_bounded():
+    n_objects, n_containers = 50, 8
+    refs = []
+
+    def populate(w, pages):
+        for _ in range(n_objects):
+            refs.append(
+                w.add_object(
+                    generic.DictionaryObject(
+                        {pdf_name('/Value'): generic.NumberObject(1)}
+                    )
+                )
+            )
+        for ix in range(n_containers):
+            w.root[f'/Container{ix}'] = generic.ArrayObject(refs)
+
+    data = _signed_document(populate)
+
+    def update(w):
+        for ref in refs:
+            _bump_value(w, ref)
+
+    with pytest.raises(SuspiciousModification) as exc_info:
+        _review_update(NO_CHANGES_DIFF_POLICY, data, update)
+    message = str(exc_info.value)
+    assert message.count(' was overridden') == MAX_REPORTED_OBJECTS
+    assert (
+        message.count('.Root.Container')
+        == MAX_REPORTED_OBJECTS * MAX_REPORTED_USAGES
+    )
+    omitted = n_containers - MAX_REPORTED_USAGES
+    assert (
+        message.count(f'NOT APPROVED  and {omitted} more\n')
+        == MAX_REPORTED_OBJECTS
+    )
+    # the 50 objects, and then some (the document info dictionary)
+    assert re.search(r'- and 3\d more objects', message)
+    assert len(message) < 20_000
+
+
+def _in_place_ap_update_result(share=None, indirect_ap=False):
+    w = IncrementalPdfFileWriter(BytesIO(SIMPLE_FORM))
+    set_text_field(w, 'Some text')
+    text_field = w.root['/AcroForm']['/Fields'][1].get_object()
+    ap_ref = None
+    if indirect_ap:
+        ap_ref = text_field['/AP'] = w.add_object(text_field['/AP'])
+    stream_ref = text_field['/AP'].raw_get('/N')
+    if share is not None:
+        share(w, stream_ref, ap_ref)
+    out = BytesIO()
+    w.write(out)
+    out = signers.sign_pdf(
+        IncrementalPdfFileWriter(out),
+        signers.PdfSignatureMetadata(field_name='Sig1'),
+        signer=FROM_CA,
+    )
+
+    # now rewrite the stream in-place
+    w = IncrementalPdfFileWriter(out)
+    stream_ref = Reference(stream_ref.idnum, 0, w)
+    stream = stream_ref.get_object()
+    stream._data = b'q 1 0 0 rg BT /Ti 12 Tf (Other) Tj ET Q'
+    stream._encoded_data = None
+    w.mark_update(stream_ref)
+    tf = w.root['/AcroForm']['/Fields'][1].get_object()
+    tf['/V'] = generic.pdf_string('Other')
+    w.update_container(tf)
+    out = BytesIO()
+    w.write(out)
+    sig = PdfFileReader(out).embedded_signatures[0]
+    sig.compute_integrity_info(DEFAULT_DIFF_POLICY)
+    return sig.diff_result
+
+
+@freeze_time('2020-11-01')
+def test_in_place_ap_update_rejected_when_stream_shared_with_page_content():
+    def share_with_page(w, stream_ref, ap_ref):
+        page = w.root['/Pages']['/Kids'][0].get_object()
+        page['/Resources']['/XObject'] = generic.DictionaryObject(
+            {pdf_name('/Shared'): stream_ref}
+        )
+        w.update_container(page)
+
+    result = _in_place_ap_update_result()
+    assert result.modification_level == ModificationLevel.FORM_FILLING
+    result = _in_place_ap_update_result(share_with_page)
+    assert isinstance(result, SuspiciousModification)
+
+
+@freeze_time('2020-11-01')
+def test_in_place_ap_update_rejected_when_ap_dictionary_is_shared():
+    def share_ap(w, stream_ref, ap_ref):
+        for ix in range(7):
+            w.root[f'/Shared{ix}'] = ap_ref
+        w.update_root()
+
+    result = _in_place_ap_update_result(indirect_ap=True)
+    assert result.modification_level == ModificationLevel.FORM_FILLING
+    result = _in_place_ap_update_result(share_ap, indirect_ap=True)
+    assert isinstance(result, SuspiciousModification)
+    message = str(result)
+    assert 'used in multiple contexts' in message
+    # the annotation itself and seven others
+    assert message.count('.AP') + message.count('.Root.Shared') == 3
+    assert 'and 5 more' in message
+
+
+@freeze_time('2020-11-01')
+def test_shared_nested_resources_signed_twice():
+    out = BytesIO(SHARED_NESTED_RESOURCES)
+    for field_name in ('Sig1', 'Sig2'):
+        out = signers.sign_pdf(
+            IncrementalPdfFileWriter(out),
+            signers.PdfSignatureMetadata(field_name=field_name),
+            signer=FROM_CA,
+        )
+    r = PdfFileReader(out)
+    sig = r.embedded_signatures[0]
+    status = val_trusted(sig, extd=True)
+    assert status.modification_level == ModificationLevel.FORM_FILLING
+
+
+@freeze_time('2020-11-01')
+def test_shared_nested_resources_override_behind_shared_resources():
+    out = signers.sign_pdf(
+        IncrementalPdfFileWriter(BytesIO(SHARED_NESTED_RESOURCES)),
+        signers.PdfSignatureMetadata(field_name='Sig1'),
+        signer=FROM_CA,
+    )
+    w = IncrementalPdfFileWriter(out)
+    # the forms behind the inner resource dictionary can be reached through
+    # a quadratic number of paths
+    w.mark_update(Reference(3, 0, w))
+    out = BytesIO()
+    w.write(out)
+    result = _first_signature_diff_result(out)
+    assert result.modification_level == ModificationLevel.LTA_UPDATES
+
+
+@freeze_time('2020-11-01')
+def _generated_documents():
+    for variant, k in product(('dead', 'override', 'acroform'), (3, 10)):
+        yield f'chain-{variant}-{k}', _chain_document(k, variant)[0]
+
+    out = BytesIO(SHARED_NESTED_RESOURCES)
+    for field_name in ('Sig1', 'Sig2'):
+        out = signers.sign_pdf(
+            IncrementalPdfFileWriter(out),
+            signers.PdfSignatureMetadata(field_name=field_name),
+            signer=FROM_CA,
+        )
+    yield 'shared-nested-resources-signed-twice', out
+
+    data, target, _ = _shared_object_document()
+    w = IncrementalPdfFileWriter(data)
+    _bump_value(w, target)
+    out = BytesIO()
+    w.write(out)
+    yield 'shared-object-overridden', out
+
+
+GENERATED_DOCUMENTS = dict(_generated_documents())
+
+
+GOLDEN_ERRORS = (PdfError, AssertionError, KeyError, TypeError, RecursionError)
+
+
+@functools.cache
+def _golden_corpus() -> dict[str, bytes]:
+    corpus = {
+        str(path.relative_to(PDF_DATA_DIR)): path.read_bytes()
+        for path in sorted(Path(PDF_DATA_DIR).glob('**/*.pdf'))
+    }
+    for name, data in sorted(GENERATED_DOCUMENTS.items()):
+        corpus[f'generated:{name}'] = data.getvalue()
+    return corpus
+
+
+def _open_golden_document(data: bytes):
+    try:
+        return PdfFileReader(BytesIO(data), strict=False)
+    except PdfError:
+        pytest.skip('unreadable')
+
+
+# These are malformed in ways that cause them to be rejected before the rules
+# get to run, so the coverage check is turned off to get to the actual analysis.
+GOLDEN_WITH_UNCOVERED_DATA = {
+    'minimal-annotless.pdf',
+    'minimal-broken-xref-size.pdf',
+    'minimal-signed-twice-both-created.pdf',
+    'minimal-signed-twice-second-created.pdf',
+    'minimal-two-fields-signed-twice.pdf',
+}
+
+
+def _golden_policy(name: str) -> StandardDiffPolicy:
+    if name not in GOLDEN_WITH_UNCOVERED_DATA:
+        return DEFAULT_DIFF_POLICY
+    return StandardDiffPolicy(
+        DEFAULT_DIFF_POLICY.global_rules,
+        DEFAULT_DIFF_POLICY.form_rule,
+        reject_uncovered_data=False,
+    )
+
+
+def _outcome_of_review(policy, reader, base_revision: int) -> str:
+    try:
+        result = policy.review_file(reader, base_revision)
+    except GOLDEN_ERRORS as e:
+        return type(e).__name__
+    if isinstance(result, SuspiciousModification):
+        return type(result).__name__
+    return result.modification_level.name
+
+
+@pytest.mark.parametrize('name', sorted(GOLDEN_OUTCOMES))
+def test_diff_outcomes_golden(name):
+    data = _golden_corpus()[name]
+    reader = _open_golden_document(data)
+    policy = _golden_policy(name)
+    outcomes = {
+        base: _outcome_of_review(policy, reader, base)
+        for base in range(reader.xrefs.total_revisions - 1)
+    }
+    assert outcomes == GOLDEN_OUTCOMES[name]

@@ -167,28 +167,42 @@ def _sgr_state_to_sequence(state: _SGRState) -> str:
     return f'\x1b[{";".join(params)}m'
 
 
-def _merge_hybrid_colors(params: list[int | tuple[int, ...]]) -> None:
+def _is_hybrid_color(item: tuple[int, ...]) -> bool:
+    """Return True when *item* is a colon color that pairs with a 38/48 base."""
+    mode, *components = item
+    return (mode == 5 and len(components) == 1) or (
+        mode == 2 and len(components) in (3, 4)
+    )
+
+
+def _merge_hybrid_colors(params: list[int | tuple[int, ...]]) -> list[int | tuple[int, ...]]:
     """
     Merge xterm's base-plus-colon form into a single color tuple.
 
     xterm and kitty accept ``38;5:196`` and ``38;2:1:2:3``, where the base
     code is a separate parameter and the mode and components form a colon
-    tuple.  Only that documented shape is merged; all other forms are left
-    for the ordinary parsers.
+    tuple.  This function normalizes those forms.
 
-    :param params: Parsed SGR parameters, modified in place.
+    :param params: Parsed SGR parameters.
+    :returns: The parameters with hybrid forms merged.
     """
-    for index in range(len(params) - 1):
-        base, mode_item = params[index], params[index + 1]
-        if not isinstance(base, int) or base not in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED):
-            continue
-        if not isinstance(mode_item, tuple):
-            continue
-        mode, *components = mode_item
-        if mode == 5 and len(components) == 1:
-            params[index:index + 2] = [(base, 5, components[0])]
-        elif mode == 2 and len(components) in (3, 4):
-            params[index:index + 2] = [(base, 2, *components)]
+    merged: list[int | tuple[int, ...]] = []
+    index = 0
+    while index < len(params):
+        base = params[index]
+        mode_item = params[index + 1] if index + 1 < len(params) else None
+        if (
+            isinstance(base, int)
+            and base in (_SGR.FG_EXTENDED, _SGR.BG_EXTENDED)
+            and isinstance(mode_item, tuple)
+            and _is_hybrid_color(mode_item)
+        ):
+            merged.append((base, *mode_item))
+            index += 2
+        else:
+            merged.append(base)
+            index += 1
+    return merged
 
 
 def _parse_sgr_params(sequence: str) -> list[int | tuple[int, ...]]:
@@ -219,8 +233,7 @@ def _parse_sgr_params(sequence: str) -> list[int | tuple[int, ...]]:
             result.append(tuple(parts))
         else:
             result.append(int(param) if param else 0)
-    _merge_hybrid_colors(result)
-    return result
+    return _merge_hybrid_colors(result)
 
 
 def _parse_extended_color(
@@ -366,9 +379,9 @@ def propagate_sgr(lines: Sequence[str]) -> list[str]:
     This is useful in cases of making special editors and viewers, and is used for the
     default modes (propagate_sgr=True) of :func:`wcwidth.wrap` and :func:`wcwidth.clip`.
 
-    When wrapping and clipping text containing SGR sequences, maybe a previous line enabled the BLUE
-    color--if we are viewing *only* the line following, we would want the carry over the BLUE color,
-    and all lines with sequences should end with terminating reset (``\x1b[0m``).
+    A previous line can enable a color such as BLUE. When you wrap or clip text that
+    contains SGR sequences, that color must carry over to the following line, and each
+    line that contains sequences must end with a reset (``\x1b[0m``).
     """
     # Fast path: check if any line contains SGR sequences
     if not any(_SGR_QUICK_CHECK.search(line) for line in lines) or not lines:

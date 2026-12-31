@@ -111,11 +111,25 @@ FLEET = (
         {},
     ),
     (
+        "clawdcall",
+        "clawdcall://sk_live_abc/+12125550001/+12125559999/",
+        "12125550001",
+        "12125559999",
+        {},
+    ),
+    (
         "httpsms",
         f"httpsms://{TOKEN}@12125550000/12125550001/12125559999/",
         "12125550001",
         "12125559999",
         {},
+    ),
+    (
+        "unlimitedmessaging",
+        "umsg://ak_token/12125550001/12125559999/",
+        "12125550001",
+        "12125559999",
+        {"__http__": requests.codes.created},
     ),
     (
         "teltonika",
@@ -174,6 +188,13 @@ FLEET = (
         "projects/project0001",
         "projects/project9999",
         {"item": [{"id": "task0001"}]},
+    ),
+    (
+        "tdcomms",
+        f"tdcomms://{TOKEN}/ChanAAAAAAAAAAAAAAAA/ChanZZZZZZZZZZZZZZZZ",
+        "ChanAAAAAAAAAAAAAAAA",
+        "ChanZZZZZZZZZZZZZZZZ",
+        {},
     ),
     (
         # Every VK message carries a random_id of up to 10 digits, so
@@ -257,6 +278,13 @@ FLEET = (
         {},
     ),
     (
+        "sequenzy",
+        f"sequenzy://{TOKEN}:user@example.com/one@example.ca/nine@example.ca",
+        "one@example.ca",
+        "nine@example.ca",
+        {},
+    ),
+    (
         "postmark",
         f"postmark://{TOKEN}:user@example.com/one@example.ca/nine@example.ca",
         "one@example.ca",
@@ -314,7 +342,7 @@ FLEET = (
         f"seven://{TOKEN}/12125550001/12125559999",
         "12125550001",
         "12125559999",
-        {},
+        {"success": "100"},
     ),
     (
         "smstunnel",
@@ -361,6 +389,27 @@ FLEET = (
         f"join://{TOKEN}/device0001/device9999",
         "device0001",
         "device9999",
+        {},
+    ),
+    (
+        "farazsms",
+        f"farazsms://{TOKEN}/90008361/09120000001/09120009999/",
+        "09120000001",
+        "09120009999",
+        {"status": "success"},
+    ),
+    (
+        "easysendsms",
+        f"easysendsms://{TOKEN}/Alert/12125550001/12125559999",
+        "12125550001",
+        "12125559999",
+        {"status": "OK", "messageIds": ["OK: 0001"]},
+    ),
+    (
+        "gatewayapi",
+        f"gatewayapi://{TOKEN}/12125550001/12125559999",
+        "12125550001",
+        "12125559999",
         {},
     ),
     (
@@ -433,6 +482,13 @@ FLEET = (
         "sfr://user:pass@spaceid/12125550001/12125559999",
         "12125550001",
         "12125559999",
+        {},
+    ),
+    (
+        "adafruitio",
+        "adafruitio://user:aio_key@feed1/feed999",
+        "feed1",
+        "feed999",
         {},
     ),
     (
@@ -620,6 +676,29 @@ FLEET = (
         "team0001",
         "team9999",
         {"__http__": requests.codes.created},
+    ),
+    (
+        # Simple Push carries 10 SPTs per request, so 20 make two batches
+        "wxpusher",
+        "wxpusher://"
+        + "/".join(f"SPT_{p}{n:02d}" for p in "ab" for n in range(10)),
+        "SPT_a00",
+        "SPT_b00",
+        {"code": 1000, "data": [{"code": 1000}] * 10},
+    ),
+    (
+        "supabird",
+        "supabird://sb_live_" + TOKEN + "/set1/set999/",
+        "set1",
+        "set999",
+        {},
+    ),
+    (
+        "arabybot",
+        "arabybot://abk_" + "a" * 48 + "/12125550001/12125559999/",
+        "12125550001",
+        "12125559999",
+        {},
     ),
 )
 

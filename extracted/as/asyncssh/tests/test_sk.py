@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2019-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -22,23 +22,19 @@
 
 from base64 import urlsafe_b64encode
 from hashlib import sha256
+from typing import Any
 import unittest
 from unittest.mock import patch
 
 import asyncssh
 from asyncssh.connection import _verify_auth_sig
 from asyncssh.packet import Byte, String, UInt32, SSHPacket
+from asyncssh.public_key import get_signature_alg
 
 from .server import ServerTestCase
 from .sk_stub import sk_available, stub_sk, unstub_sk, patch_sk, sk_error
-from .sk_stub import sk_user_verified
+from .sk_stub import sk_user_verified, CredentialManagement
 from .util import TempDirTestCase, asynctest, get_test_key
-
-
-_SK_ECDSA_ALG = b'sk-ecdsa-sha2-nistp256@openssh.com'
-_SK_ECDSA_CERT_ALG = b'sk-ecdsa-sha2-nistp256-cert-v01@openssh.com'
-_WEBAUTHN_ALG = b'webauthn-' + _SK_ECDSA_ALG
-_WEBAUTHN_CERT_ALG = b'webauthn-' + _SK_ECDSA_CERT_ALG
 
 
 class _WebAuthnCertClientConnection(asyncssh.SSHClientConnection):
@@ -47,10 +43,12 @@ class _WebAuthnCertClientConnection(asyncssh.SSHClientConnection):
     async def public_key_auth_requested(self):
         """Return a client key to authenticate with"""
 
-        key = await super().public_key_auth_requested()
+        key: Any = await super().public_key_auth_requested()
 
-        key.set_sig_algorithm(_WEBAUTHN_ALG)
-        key.algorithm = _WEBAUTHN_CERT_ALG
+        webauthn_cert_alg = b'webauthn-' + key.algorithm
+
+        key.set_sig_algorithm(get_signature_alg(webauthn_cert_alg))
+        key.algorithm = webauthn_cert_alg
 
         return key
 
@@ -68,6 +66,8 @@ class _CheckSKAuth(ServerTestCase):
     _sk_cert = False
     _sk_host = False
 
+    _privkey: asyncssh.SSHKey
+
     @classmethod
     async def start_server(cls):
         """Start an SSH server which supports security key authentication"""
@@ -84,7 +84,7 @@ class _CheckSKAuth(ServerTestCase):
                 cert = cls._privkey.generate_host_certificate(
                     cls._privkey, 'localhost', principals=['127.0.0.1'])
 
-                key = (cls._privkey, cert)
+                key: Any = (cls._privkey, cert)
             else:
                 key = cls._privkey
 
@@ -141,6 +141,13 @@ class _TestSKAuthCTAP1(_CheckSKAuth):
 
         with self.assertRaises(ValueError):
             asyncssh.generate_private_key('sk-ssh-ed25519@openssh.com')
+
+    @asynctest
+    async def test_sk_unsupported_curve(self):
+        """Test unsupported security key curve"""
+
+        with self.assertRaises(ValueError):
+            asyncssh.generate_private_key('sk-ecdsa-sha2-nistp384@openssh.com')
 
     @asynctest
     async def test_enroll_ctap1_error(self):
@@ -238,6 +245,40 @@ class _TestSKAuthWebAuthN(_CheckSKAuth):
         async with self.connect(username='ckey', client_keys=[self._privkey]):
             pass
 
+
+class _TestSKAuthWebAuthNP384(_TestSKAuthWebAuthN):
+    """Unit tests for P-384 security key authentication with WebAuthN"""
+
+    _sk_alg = 'sk-ecdsa-sha2-nistp384@openssh.com'
+
+
+@unittest.skipUnless(sk_available, 'security key support not available')
+class _TestSKAuthP384(_CheckSKAuth):
+    """Unit tests for security key authentication with P-384"""
+
+    _sk_alg = 'sk-ecdsa-sha2-nistp384@openssh.com'
+    _sk_resident = True
+
+    @asynctest
+    async def test_auth(self):
+        """Test authenticating with a P-384 security key"""
+
+        async with self.connect(username='ckey', client_keys=[self._privkey]):
+            pass
+
+    @asynctest
+    async def test_auth_resident(self):
+        """Test authenticating with a P-384 resident key"""
+
+        keys = asyncssh.load_resident_keys('123456')
+
+        self.assertEqual([key.public_data for key in keys],
+                         [self._privkey.public_data])
+
+        async with self.connect(username='ckey', client_keys=keys):
+            pass
+
+
 @unittest.skipUnless(sk_available, 'security key support not available')
 class _TestSKAuthMultipleKeys(_CheckSKAuth):
     """Unit tests for security key authentication with multiple keys"""
@@ -264,16 +305,38 @@ class _TestSKAuthResidentKeys(_CheckSKAuth):
     async def test_load_resident(self):
         """Test loading resident keys"""
 
-        keys = asyncssh.load_resident_keys(b'123456')
+        keys = asyncssh.load_resident_keys('123456')
 
         async with self.connect(username='ckey', client_keys=[keys[0]]):
             pass
 
     @asynctest
+    async def test_load_resident_pin_permission(self):
+        """Test permission to read resident keys is requested and required"""
+
+        sk_client_pin: Any = asyncssh.sk.ClientPin
+        get_pin_token = sk_client_pin.get_pin_token
+
+        def get_default_pin_token(self, pin, _permissions):
+            """Return a PIN token without requesting any permissions"""
+
+            return get_pin_token(self, pin)
+
+        keys = asyncssh.load_resident_keys('123456')
+
+        self.assertEqual([key.public_data for key in keys],
+                         [self._privkey.public_data])
+
+        with patch.object(sk_client_pin, 'get_pin_token',
+                          get_default_pin_token):
+            with self.assertRaises(asyncssh.KeyImportError):
+                asyncssh.load_resident_keys('123456')
+
+    @asynctest
     async def test_load_resident_user_match(self):
         """Test loading resident keys matching a specific user"""
 
-        keys = asyncssh.load_resident_keys(b'123456', user='AsyncSSH')
+        keys = asyncssh.load_resident_keys('123456', user='AsyncSSH')
 
         async with self.connect(username='ckey', client_keys=[keys[0]]):
             pass
@@ -282,22 +345,39 @@ class _TestSKAuthResidentKeys(_CheckSKAuth):
     async def test_load_resident_user_match_no_connect(self):
         """Test loading resident keys for a specific user without connecting"""
 
-        self.assertIsNotNone(asyncssh.load_resident_keys(b'123456',
+        self.assertIsNotNone(asyncssh.load_resident_keys('123456',
                                                          user='AsyncSSH'))
 
     @asynctest
     async def test_load_resident_no_match(self):
         """Test loading resident keys with no user match"""
 
-        self.assertEqual(asyncssh.load_resident_keys(b'123456',
+        self.assertEqual(asyncssh.load_resident_keys('123456',
                                                      user='xxx'), [])
+
+    @asynctest
+    async def test_load_resident_unsupported_alg(self):
+        """Test skipping resident keys with an unsupported algorithm"""
+
+        dev: Any = next(asyncssh.sk.CtapHidDevice.list_devices())
+        cred = dev.resident_keys[0]
+        public_key_id = CredentialManagement.RESULT.PUBLIC_KEY
+
+        rsa_cred = {**cred, public_key_id: {3: -257, -1: b'n', -2: b'e'}}
+        es512_cred = {**cred, public_key_id: {3: -36, -2: b'x', -3: b'y'}}
+
+        with patch.object(dev, 'resident_keys', [rsa_cred, es512_cred, cred]):
+            keys = asyncssh.load_resident_keys('123456')
+
+        self.assertEqual([key.public_data for key in keys],
+                         [self._privkey.public_data])
 
     @asynctest
     async def test_no_resident_keys(self):
         """Test retrieving empty list of resident keys"""
 
         with sk_error('nocred'):
-            self.assertEqual(asyncssh.load_resident_keys(b'123456'), [])
+            self.assertEqual(asyncssh.load_resident_keys('123456'), [])
 
     @asynctest
     async def test_load_resident_ctap2_error(self):
@@ -305,7 +385,7 @@ class _TestSKAuthResidentKeys(_CheckSKAuth):
 
         with sk_error('err'):
             with self.assertRaises(asyncssh.KeyImportError):
-                asyncssh.load_resident_keys(b'123456')
+                asyncssh.load_resident_keys('123456')
 
     @asynctest
     async def test_load_resident_pin_invalid(self):
@@ -313,7 +393,7 @@ class _TestSKAuthResidentKeys(_CheckSKAuth):
 
         with sk_error('badpin'):
             with self.assertRaises(ValueError):
-                asyncssh.load_resident_keys(b'123456')
+                asyncssh.load_resident_keys('123456')
 
     @asynctest
     async def test_pin_not_set(self):
@@ -321,7 +401,7 @@ class _TestSKAuthResidentKeys(_CheckSKAuth):
 
         with sk_error('nopin'):
             with self.assertRaises(ValueError):
-                asyncssh.load_resident_keys(b'123456')
+                asyncssh.load_resident_keys('123456')
 
 
 @unittest.skipUnless(sk_available, 'security key support not available')
@@ -368,16 +448,32 @@ class _TestSKCertAuthWebAuthn(_CheckSKAuth):
     async def test_cert_auth_webauthn_ca_signature(self):
         """Test a certificate with a WebAuthn CA signature"""
 
-        await self._check_auth(sig_alg=_WEBAUTHN_ALG.decode())
+        await self._check_auth(sig_alg='webauthn-' + self._sk_alg)
+
+
+class _TestSKCertAuthWebAuthnP384(_TestSKCertAuthWebAuthn):
+    """Unit tests for WebAuthn certificate authentication with P-384"""
+
+    _sk_alg = 'sk-ecdsa-sha2-nistp384@openssh.com'
 
 
 @unittest.skipUnless(sk_available, 'security key support not available')
 class _TestWebAuthnVerify(TempDirTestCase):
     """Unit tests for verifying WebAuthn signatures"""
 
+    _curve = b'nistp256'
     _data = b'data'
     _app = 'example.com'
     _origin = b'https://example.com'
+
+    _ecdsa_alg: bytes
+    _sk_alg: bytes
+    _sk_cert_alg: bytes
+    _webauthn_alg: bytes
+    _webauthn_cert_alg: bytes
+
+    _privkey: asyncssh.SSHKey
+    _pubkey: asyncssh.SSHKey
 
     @classmethod
     def setUpClass(cls):
@@ -385,18 +481,27 @@ class _TestWebAuthnVerify(TempDirTestCase):
 
         super().setUpClass()
 
-        cls._privkey = asyncssh.generate_private_key('ecdsa-sha2-nistp256')
+        cls._ecdsa_alg = b'ecdsa-sha2-' + cls._curve
+        cls._sk_alg = b'sk-' + cls._ecdsa_alg + b'@openssh.com'
+        cls._sk_cert_alg = b'sk-' + cls._ecdsa_alg + b'-cert-v01@openssh.com'
+        cls._webauthn_alg = b'webauthn-' + cls._sk_alg
+        cls._webauthn_cert_alg = b'webauthn-' + cls._sk_cert_alg
+
+        cls._privkey = asyncssh.generate_private_key(cls._ecdsa_alg.decode())
 
         packet = SSHPacket(cls._privkey.public_data)
         packet.get_string()
 
         cls._pubkey = asyncssh.public_key.decode_ssh_public_key(
-            String(_SK_ECDSA_ALG) + packet.get_remaining_payload() +
+            String(cls._sk_alg) + packet.get_remaining_payload() +
             String(cls._app))
 
     def _sign(self, origin=_origin, sent_origin=None, flags=1,
-              extensions=b'', sent_extensions=None, alg=_WEBAUTHN_ALG):
+              extensions=b'', sent_extensions=None, alg=None):
         """Return a WebAuthn signature"""
+
+        if alg is None:
+            alg = self._webauthn_alg
 
         if sent_origin is None:
             sent_origin = origin
@@ -411,7 +516,7 @@ class _TestWebAuthnVerify(TempDirTestCase):
         sig = SSHPacket(self._privkey.sign(
             sha256(self._app.encode()).digest() + Byte(flags) + UInt32(1) +
             extensions + sha256(client_data).digest(),
-            b'ecdsa-sha2-nistp256'))
+            self._ecdsa_alg))
         sig.get_string()
 
         return String(alg) + String(sig.get_string()) + Byte(flags) + \
@@ -464,11 +569,11 @@ class _TestWebAuthnVerify(TempDirTestCase):
     def test_cert_signature_label(self):
         """Test signature labeled with the WebAuthn certificate algorithm"""
 
-        sig = self._sign(alg=_WEBAUTHN_CERT_ALG)
+        sig = self._sign(alg=self._webauthn_cert_alg)
 
-        for alg, result in ((_WEBAUTHN_CERT_ALG, True),
-                            (_SK_ECDSA_CERT_ALG, False),
-                            (_WEBAUTHN_ALG, False)):
+        for alg, result in ((self._webauthn_cert_alg, True),
+                            (self._sk_cert_alg, False),
+                            (self._webauthn_alg, False)):
             with self.subTest(alg=alg):
                 self.assertEqual(_verify_auth_sig(
                     self._pubkey, alg, [alg], self._data, sig), result)
@@ -478,7 +583,13 @@ class _TestWebAuthnVerify(TempDirTestCase):
 
         with self.assertRaises(asyncssh.KeyImportError):
             asyncssh.public_key.decode_ssh_certificate(
-                String(_WEBAUTHN_CERT_ALG))
+                String(self._webauthn_cert_alg))
+
+
+class _TestWebAuthnVerifyP384(_TestWebAuthnVerify):
+    """Unit tests for verifying WebAuthn signatures with P-384"""
+
+    _curve = b'nistp384'
 
 
 @unittest.skipUnless(sk_available, 'security key support not available')

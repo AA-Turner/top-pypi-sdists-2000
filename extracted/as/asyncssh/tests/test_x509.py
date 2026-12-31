@@ -1,4 +1,4 @@
-# Copyright (c) 2017-2020 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2017-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 import os
 import tempfile
 import time
+from typing import Any
 import unittest
 
 from cryptography import x509
@@ -51,6 +52,10 @@ _int_hash = '6b562108'
 @unittest.skipUnless(x509_available, 'X.509 not available')
 class _TestX509(unittest.TestCase):
     """Unit tests for X.509 module"""
+
+    _privkey: Any
+    _pubkey: Any
+    _pubdata: bytes
 
     @classmethod
     def setUpClass(cls):
@@ -384,3 +389,9 @@ class _TestX509(unittest.TestCase):
         pattern = X509NamePattern('O=Org,*')
         self.assertTrue(pattern.matches(X509Name('O=Org,OU=Unit')))
         self.assertFalse(pattern.matches(X509Name('O=Org2,OU=Unit')))
+
+    def test_compare_other_type(self):
+        """Test comparing X.509 objects against other types"""
+
+        self.assertNotEqual(X509NamePattern('O=Org'), None)
+        self.assertNotEqual(self.generate_certificate(), None)

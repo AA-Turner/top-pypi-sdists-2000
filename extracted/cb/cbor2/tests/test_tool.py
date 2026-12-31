@@ -2,8 +2,10 @@ import binascii
 import json
 import subprocess
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+from email.message import Message
 from io import BytesIO, TextIOWrapper
+from ipaddress import IPv4Interface, IPv6Interface
 from pathlib import Path
 
 import pytest
@@ -149,7 +151,7 @@ def test_date() -> None:
 
 
 def test_datetime() -> None:
-    value = datetime(2026, 10, 18, 12, 30, tzinfo=timezone.utc)
+    value = datetime(2026, 10, 18, 12, 30, tzinfo=UTC)
     assert json.dumps(value, cls=cbor2.tool.DefaultEncoder) == '"2026-10-18T12:30:00+00:00"'
 
 
@@ -230,3 +232,18 @@ def test_json_incompatible_options(option: str, monkeypatch: MonkeyPatch, tmp_pa
 
     assert exc.value.code == 2
     assert output.read_bytes() == b"existing output"
+
+
+def test_decoded_types_without_json_equivalent() -> None:
+    message = Message()
+    message.set_payload("hi")
+    value = [
+        frozenset({1}),
+        1 + 2j,
+        IPv4Interface("192.168.0.1/24"),
+        IPv6Interface("2001:db8::1/64"),
+        message,
+    ]
+    assert json.dumps(value, cls=cbor2.tool.DefaultEncoder) == (
+        r'[[1], "(1+2j)", "192.168.0.1/24", "2001:db8::1/64", "\nhi"]'
+    )

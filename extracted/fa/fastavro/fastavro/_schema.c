@@ -2211,6 +2211,9 @@ static PyObject *__Pyx_PyDict_GetItem(PyObject *d, PyObject* key);
 static PyObject *__Pyx_PyObject_FastCallMethod(PyObject *name, PyObject *const *args, size_t nargsf);
 #endif
 
+/* PyLongCompare.proto */
+static CYTHON_INLINE int __Pyx_PyLong_BoolNeObjC(PyObject *op1, PyObject *op2, long intval, long inplace);
+
 /* PyObjectFormatSimple.proto */
 #if CYTHON_COMPILING_IN_PYPY
     #define __Pyx_PyObject_FormatSimple(s, f) (\
@@ -2688,9 +2691,6 @@ static PyObject* __Pyx__PyList_PopIndex(PyObject* L, PyObject* py_ix, Py_ssize_t
         __Pyx__PyObject_PopIndex(L, py_ix))
 #endif
 
-/* PyLongCompare.proto */
-static CYTHON_INLINE int __Pyx_PyLong_BoolNeObjC(PyObject *op1, PyObject *op2, long intval, long inplace);
-
 /* HasAttr.proto (used by ImportImpl) */
 #if __PYX_LIMITED_VERSION_HEX >= 0x030d0000
 #define __Pyx_HasAttr(o, n)  PyObject_HasAttrWithError(o, n)
@@ -3094,8 +3094,8 @@ namespace {
     PyObject *__pyx_slice[1];
     PyObject *__pyx_tuple[5];
     PyObject *__pyx_codeobj_tab[15];
-    PyObject *__pyx_string_tab[202];
-    PyObject *__pyx_number_tab[4];
+    PyObject *__pyx_string_tab[203];
+    PyObject *__pyx_number_tab[5];
 /* #### Code section: module_state_contents ### */
 /* PyFrozenDict.module_state_decls */
 #if CYTHON_COMPILING_IN_LIMITED_API
@@ -3329,27 +3329,29 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_n_u_top_first_order __pyx_string_tab[182]
 #define __pyx_n_u_type __pyx_string_tab[183]
 #define __pyx_n_u_union __pyx_string_tab[184]
-#define __pyx_n_u_value __pyx_string_tab[185]
-#define __pyx_n_u_values __pyx_string_tab[186]
-#define __pyx_n_u_write __pyx_string_tab[187]
-#define __pyx_kp_b_iso88591_vQa_B_1_d_t3a_t7_5_4q_A_t1 __pyx_string_tab[188]
-#define __pyx_kp_b_iso88591_t_Qha_q_q_t1A_q_r_aq_1 __pyx_string_tab[189]
-#define __pyx_kp_b_iso88591_z_vQa_z_q_1 __pyx_string_tab[190]
-#define __pyx_kp_b_iso88591_z_j_31A_aq_A_z_A_7wa_t1K_5WA_1J __pyx_string_tab[191]
-#define __pyx_kp_b_iso88591_a_1IQ_2Ya __pyx_string_tab[192]
-#define __pyx_kp_b_iso88591_axs_1 __pyx_string_tab[193]
-#define __pyx_kp_b_iso88591_q_v __pyx_string_tab[194]
-#define __pyx_kp_b_iso88591_1_S __pyx_string_tab[195]
-#define __pyx_kp_b_iso88591_A_Q_AQ_C_c_Q_6_A __pyx_string_tab[196]
-#define __pyx_kp_b_iso88591_fAQ_4z_s_l_AQ_a_s_9Cs_3aq_1_z_G __pyx_string_tab[197]
-#define __pyx_kp_b_iso88591_q_Q_AQ_Q_Cwc_1_G1_Q __pyx_string_tab[198]
-#define __pyx_kp_b_iso88591_S_z_8_1_S_YfA_7vQ_QgQ_wc_A_1HF __pyx_string_tab[199]
-#define __pyx_kp_b_iso88591_uCq_d_Yaq_S_A_q_q_V_q __pyx_string_tab[200]
-#define __pyx_kp_b_iso88591_A_Q_A__IQa_t2Rs_Q_DA_A_l_gQa_nD __pyx_string_tab[201]
+#define __pyx_n_u_uuid __pyx_string_tab[185]
+#define __pyx_n_u_value __pyx_string_tab[186]
+#define __pyx_n_u_values __pyx_string_tab[187]
+#define __pyx_n_u_write __pyx_string_tab[188]
+#define __pyx_kp_b_iso88591_vQa_B_1_d_t3a_t7_5_4q_A_t1 __pyx_string_tab[189]
+#define __pyx_kp_b_iso88591_t_Qha_q_q_t1A_s_XT_Cwd_AXS_q_q __pyx_string_tab[190]
+#define __pyx_kp_b_iso88591_z_vQa_z_q_1 __pyx_string_tab[191]
+#define __pyx_kp_b_iso88591_z_t7_Q_q_z_G7_fD_Qm5_L_1_1_axs __pyx_string_tab[192]
+#define __pyx_kp_b_iso88591_z_j_31A_aq_A_z_A_7wa_t1K_5WA_1J __pyx_string_tab[193]
+#define __pyx_kp_b_iso88591_a_1IQ_2Ya __pyx_string_tab[194]
+#define __pyx_kp_b_iso88591_q_v __pyx_string_tab[195]
+#define __pyx_kp_b_iso88591_1_S __pyx_string_tab[196]
+#define __pyx_kp_b_iso88591_A_Q_AQ_C_c_Q_6_A __pyx_string_tab[197]
+#define __pyx_kp_b_iso88591_fAQ_4z_s_l_AQ_a_s_9Cs_3aq_1_z_G __pyx_string_tab[198]
+#define __pyx_kp_b_iso88591_q_Q_AQ_Q_Cwc_1_G1_Q __pyx_string_tab[199]
+#define __pyx_kp_b_iso88591_S_z_8_1_S_YfA_7vQ_QgQ_wc_A_1HF __pyx_string_tab[200]
+#define __pyx_kp_b_iso88591_uCq_d_Yaq_S_A_q_q_V_q __pyx_string_tab[201]
+#define __pyx_kp_b_iso88591_A_Q_A__IQa_t2Rs_Q_DA_A_l_gQa_nD __pyx_string_tab[202]
 #define __pyx_int_0 __pyx_number_tab[0]
 #define __pyx_int_neg_1 __pyx_number_tab[1]
 #define __pyx_int_1 __pyx_number_tab[2]
 #define __pyx_int_8 __pyx_number_tab[3]
+#define __pyx_int_16 __pyx_number_tab[4]
 /* #### Code section: module_state_clear ### */
 #if CYTHON_USE_MODULE_STATE
 static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
@@ -3371,8 +3373,8 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   for (int i=0; i<1; ++i) { Py_CLEAR(clear_module_state->__pyx_slice[i]); }
   for (int i=0; i<5; ++i) { Py_CLEAR(clear_module_state->__pyx_tuple[i]); }
   for (int i=0; i<15; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<202; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
-  for (int i=0; i<4; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
+  for (int i=0; i<203; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<5; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
 Py_CLEAR(clear_module_state->__pyx_CommonTypesMetaclassType);
@@ -3402,8 +3404,8 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   for (int i=0; i<1; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_slice[i]); }
   for (int i=0; i<5; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_tuple[i]); }
   for (int i=0; i<15; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<202; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
-  for (int i=0; i<4; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
+  for (int i=0; i<203; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<5; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
 Py_VISIT(traverse_module_state->__pyx_CommonTypesMetaclassType);
@@ -4900,7 +4902,7 @@ static CYTHON_INLINE PyObject *__pyx_f_8fastavro_7_schema_extract_logical_type(P
  *         return None
  *     rt = schema["type"]             # <<<<<<<<<<<<<<
  *     lt = schema.get("logicalType")
- *     if lt:
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
 */
   __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 82, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
@@ -4911,8 +4913,8 @@ static CYTHON_INLINE PyObject *__pyx_f_8fastavro_7_schema_extract_logical_type(P
  *         return None
  *     rt = schema["type"]
  *     lt = schema.get("logicalType")             # <<<<<<<<<<<<<<
- *     if lt:
- *         # TODO: Building this string every time is going to be relatively slow.
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
+ *         return None
 */
   __pyx_t_4 = __pyx_v_schema;
   __Pyx_INCREF(__pyx_t_4);
@@ -4930,24 +4932,94 @@ static CYTHON_INLINE PyObject *__pyx_f_8fastavro_7_schema_extract_logical_type(P
   /* "fastavro/_schema.pyx":84
  *     rt = schema["type"]
  *     lt = schema.get("logicalType")
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:             # <<<<<<<<<<<<<<
+ *         return None
+ *     if lt:
+*/
+  __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_rt, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 84, __pyx_L1_error)
+  if (__pyx_t_1) {
+
+  } else {
+
+    __pyx_t_2 = __pyx_t_1;
+
+    goto __pyx_L5_bool_binop_done;
+  }
+  __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_lt, __pyx_mstate_global->__pyx_n_u_uuid, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 84, __pyx_L1_error)
+  if (__pyx_t_1) {
+
+  } else {
+
+    __pyx_t_2 = __pyx_t_1;
+
+    goto __pyx_L5_bool_binop_done;
+  }
+  __pyx_t_4 = __pyx_v_schema;
+  __Pyx_INCREF(__pyx_t_4);
+  __pyx_t_5 = 0;
+  {
+    PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_mstate_global->__pyx_n_u_size};
+    __pyx_t_3 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+    __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
+    if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 84, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_3);
+  }
+  __pyx_t_1 = (__Pyx_PyLong_BoolNeObjC(__pyx_t_3, __pyx_mstate_global->__pyx_int_16, 16, 0)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 84, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+
+  __pyx_t_2 = __pyx_t_1;
+
+  __pyx_L5_bool_binop_done:;
+  if (__pyx_t_2) {
+
+
+    /* "fastavro/_schema.pyx":85
+ *     lt = schema.get("logicalType")
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
+ *         return None             # <<<<<<<<<<<<<<
+ *     if lt:
+ *         # TODO: Building this string every time is going to be relatively slow.
+*/
+    {
+      PyObject *__pyx_temp;
+      {
+        __pyx_temp = __pyx_r;
+        __pyx_r = ((PyObject*)Py_None); __Pyx_INCREF(Py_None);
+      }
+      __Pyx_XDECREF(__pyx_temp);
+    }
+    goto __pyx_L0;
+
+    /* "fastavro/_schema.pyx":84
+ *     rt = schema["type"]
+ *     lt = schema.get("logicalType")
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:             # <<<<<<<<<<<<<<
+ *         return None
+ *     if lt:
+*/
+  }
+
+  /* "fastavro/_schema.pyx":86
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
+ *         return None
  *     if lt:             # <<<<<<<<<<<<<<
  *         # TODO: Building this string every time is going to be relatively slow.
  *         return f"{rt}-{lt}"
 */
-  __pyx_t_2 = __Pyx_PyObject_IsTrue(__pyx_v_lt); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 84, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_IsTrue(__pyx_v_lt); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 86, __pyx_L1_error)
   if (__pyx_t_2) {
 
 
-    /* "fastavro/_schema.pyx":86
+    /* "fastavro/_schema.pyx":88
  *     if lt:
  *         # TODO: Building this string every time is going to be relatively slow.
  *         return f"{rt}-{lt}"             # <<<<<<<<<<<<<<
  *     return None
  * 
 */
-    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_rt, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 86, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_rt, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 88, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_v_lt, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 86, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_v_lt, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 88, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __pyx_t_6[0] = __pyx_t_3;
     __pyx_t_6[1] = __pyx_mstate_global->__pyx_kp_u_;
@@ -4961,7 +5033,7 @@ static CYTHON_INLINE PyObject *__pyx_f_8fastavro_7_schema_extract_logical_type(P
     __pyx_t_8 |= __Pyx_PyUnicode_KIND_04(__pyx_t_6[0]) | __Pyx_PyUnicode_KIND_04(__pyx_t_6[2]);
     #endif
     __pyx_t_9 = __Pyx_PyUnicode_Join(__pyx_t_6, 3, __pyx_t_7, __pyx_t_8);
-    if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 86, __pyx_L1_error)
+    if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 88, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
@@ -4976,16 +5048,16 @@ static CYTHON_INLINE PyObject *__pyx_f_8fastavro_7_schema_extract_logical_type(P
     __pyx_t_9 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":84
- *     rt = schema["type"]
- *     lt = schema.get("logicalType")
+    /* "fastavro/_schema.pyx":86
+ *     if rt == "fixed" and lt == "uuid" and schema.get("size") != 16:
+ *         return None
  *     if lt:             # <<<<<<<<<<<<<<
  *         # TODO: Building this string every time is going to be relatively slow.
  *         return f"{rt}-{lt}"
 */
   }
 
-  /* "fastavro/_schema.pyx":87
+  /* "fastavro/_schema.pyx":89
  *         # TODO: Building this string every time is going to be relatively slow.
  *         return f"{rt}-{lt}"
  *     return None             # <<<<<<<<<<<<<<
@@ -5142,12 +5214,12 @@ static PyObject *__pyx_pf_8fastavro_7_schema_10extract_logical_type(CYTHON_UNUSE
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":90
+/* "fastavro/_schema.pyx":92
  * 
  * 
  * cpdef fullname(schema):             # <<<<<<<<<<<<<<
- *     return schema_name(schema, "")[1]
- * 
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema
 */
 
 static PyObject *__pyx_pw_8fastavro_7_schema_13fullname(PyObject *__pyx_self, 
@@ -5158,53 +5230,219 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
 static PyObject *__pyx_f_8fastavro_7_schema_fullname(PyObject *__pyx_v_schema, CYTHON_UNUSED int __pyx_skip_dispatch) {
+  PyObject *__pyx_v_schema_type = NULL;
   PyObject *__pyx_r = NULL;
   __Pyx_RefNannyDeclarations
-  PyObject *__pyx_t_1 = NULL;
-  PyObject *__pyx_t_2 = NULL;
+  int __pyx_t_1;
+  int __pyx_t_2;
+  PyObject *__pyx_t_3 = NULL;
+  PyObject *__pyx_t_4 = NULL;
+  size_t __pyx_t_5;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("fullname", 0);
 
-  /* "fastavro/_schema.pyx":91
+  /* "fastavro/_schema.pyx":93
  * 
  * cpdef fullname(schema):
+ *     if isinstance(schema, str) and schema in PRIMITIVES:             # <<<<<<<<<<<<<<
+ *         return schema
+ *     if isinstance(schema, dict) and "name" not in schema:
+*/
+  __pyx_t_2 = PyUnicode_Check(__pyx_v_schema); 
+  if (__pyx_t_2) {
+
+  } else {
+
+    __pyx_t_1 = __pyx_t_2;
+
+    goto __pyx_L4_bool_binop_done;
+  }
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 93, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_3);
+  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema, __pyx_t_3, Py_EQ)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 93, __pyx_L1_error)
+  __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+
+  __pyx_t_1 = __pyx_t_2;
+
+  __pyx_L4_bool_binop_done:;
+  if (__pyx_t_1) {
+
+
+    /* "fastavro/_schema.pyx":94
+ * cpdef fullname(schema):
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema             # <<<<<<<<<<<<<<
+ *     if isinstance(schema, dict) and "name" not in schema:
+ *         schema_type = schema.get("type")
+*/
+    {
+      PyObject *__pyx_temp;
+      {
+        __pyx_temp = __pyx_r;
+        __Pyx_INCREF(__pyx_v_schema);
+        __pyx_r = __pyx_v_schema;
+      }
+      __Pyx_XDECREF(__pyx_temp);
+    }
+    goto __pyx_L0;
+
+    /* "fastavro/_schema.pyx":93
+ * 
+ * cpdef fullname(schema):
+ *     if isinstance(schema, str) and schema in PRIMITIVES:             # <<<<<<<<<<<<<<
+ *         return schema
+ *     if isinstance(schema, dict) and "name" not in schema:
+*/
+  }
+
+  /* "fastavro/_schema.pyx":95
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema
+ *     if isinstance(schema, dict) and "name" not in schema:             # <<<<<<<<<<<<<<
+ *         schema_type = schema.get("type")
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+*/
+  __pyx_t_2 = PyDict_Check(__pyx_v_schema); 
+  if (__pyx_t_2) {
+
+  } else {
+
+    __pyx_t_1 = __pyx_t_2;
+
+    goto __pyx_L7_bool_binop_done;
+  }
+  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_name, __pyx_v_schema, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 95, __pyx_L1_error)
+
+  __pyx_t_1 = __pyx_t_2;
+
+  __pyx_L7_bool_binop_done:;
+  if (__pyx_t_1) {
+
+
+    /* "fastavro/_schema.pyx":96
+ *         return schema
+ *     if isinstance(schema, dict) and "name" not in schema:
+ *         schema_type = schema.get("type")             # <<<<<<<<<<<<<<
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+ *             return schema_type
+*/
+    __pyx_t_4 = __pyx_v_schema;
+    __Pyx_INCREF(__pyx_t_4);
+    __pyx_t_5 = 0;
+    {
+      PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_mstate_global->__pyx_n_u_type};
+      __pyx_t_3 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+      __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 96, __pyx_L1_error)
+      __Pyx_GOTREF(__pyx_t_3);
+    }
+    __pyx_v_schema_type = __pyx_t_3;
+    __pyx_t_3 = 0;
+
+    /* "fastavro/_schema.pyx":97
+ *     if isinstance(schema, dict) and "name" not in schema:
+ *         schema_type = schema.get("type")
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:             # <<<<<<<<<<<<<<
+ *             return schema_type
+ *     return schema_name(schema, "")[1]
+*/
+    __pyx_t_2 = PyUnicode_Check(__pyx_v_schema_type); 
+    if (__pyx_t_2) {
+
+    } else {
+
+      __pyx_t_1 = __pyx_t_2;
+
+      goto __pyx_L10_bool_binop_done;
+    }
+    __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 97, __pyx_L1_error)
+    __Pyx_GOTREF(__pyx_t_3);
+    __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema_type, __pyx_t_3, Py_EQ)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 97, __pyx_L1_error)
+    __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
+
+    __pyx_t_1 = __pyx_t_2;
+
+    __pyx_L10_bool_binop_done:;
+    if (__pyx_t_1) {
+
+
+      /* "fastavro/_schema.pyx":98
+ *         schema_type = schema.get("type")
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+ *             return schema_type             # <<<<<<<<<<<<<<
+ *     return schema_name(schema, "")[1]
+ * 
+*/
+      {
+        PyObject *__pyx_temp;
+        {
+          __pyx_temp = __pyx_r;
+          __Pyx_INCREF(__pyx_v_schema_type);
+          __pyx_r = __pyx_v_schema_type;
+        }
+        __Pyx_XDECREF(__pyx_temp);
+      }
+      goto __pyx_L0;
+
+      /* "fastavro/_schema.pyx":97
+ *     if isinstance(schema, dict) and "name" not in schema:
+ *         schema_type = schema.get("type")
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:             # <<<<<<<<<<<<<<
+ *             return schema_type
+ *     return schema_name(schema, "")[1]
+*/
+    }
+
+    /* "fastavro/_schema.pyx":95
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema
+ *     if isinstance(schema, dict) and "name" not in schema:             # <<<<<<<<<<<<<<
+ *         schema_type = schema.get("type")
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+*/
+  }
+
+  /* "fastavro/_schema.pyx":99
+ *         if isinstance(schema_type, str) and schema_type in PRIMITIVES:
+ *             return schema_type
  *     return schema_name(schema, "")[1]             # <<<<<<<<<<<<<<
  * 
  * 
 */
-  __pyx_t_1 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, 0); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 91, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_1);
-  __pyx_t_2 = __Pyx_GetItemInt(__pyx_t_1, 1, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 91, __pyx_L1_error)
-  __Pyx_GOTREF(__pyx_t_2);
-  __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  __pyx_t_3 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, 0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 99, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_3);
+  __pyx_t_4 = __Pyx_GetItemInt(__pyx_t_3, 1, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 99, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_4);
+  __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   {
     PyObject *__pyx_temp;
     {
       __pyx_temp = __pyx_r;
-      __pyx_r = __pyx_t_2;
+      __pyx_r = __pyx_t_4;
     }
     __Pyx_XDECREF(__pyx_temp);
   }
-  __pyx_t_2 = 0;
+  __pyx_t_4 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_schema.pyx":90
+  /* "fastavro/_schema.pyx":92
  * 
  * 
  * cpdef fullname(schema):             # <<<<<<<<<<<<<<
- *     return schema_name(schema, "")[1]
- * 
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema
 */
 
   /* function exit code */
   __pyx_L1_error:;
-  __Pyx_XDECREF(__pyx_t_1);
-  __Pyx_XDECREF(__pyx_t_2);
+  __Pyx_XDECREF(__pyx_t_3);
+  __Pyx_XDECREF(__pyx_t_4);
   __Pyx_AddTraceback("fastavro._schema.fullname", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
+  __Pyx_XDECREF(__pyx_v_schema_type);
   __Pyx_XGIVEREF(__pyx_r);
   __Pyx_RefNannyFinishContext();
   return __pyx_r;
@@ -5249,32 +5487,32 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 90, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 92, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 90, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 92, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "fullname", 0) < (0)) __PYX_ERR(0, 90, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "fullname", 0) < (0)) __PYX_ERR(0, 92, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("fullname", 1, 1, 1, i); __PYX_ERR(0, 90, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("fullname", 1, 1, 1, i); __PYX_ERR(0, 92, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 90, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 92, __pyx_L3_error)
     }
     __pyx_v_schema = values[0];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("fullname", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 90, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("fullname", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 92, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5303,7 +5541,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_12fullname(CYTHON_UNUSED PyObject *
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("fullname", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_7_schema_fullname(__pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 90, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_7_schema_fullname(__pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 92, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -5327,7 +5565,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_12fullname(CYTHON_UNUSED PyObject *
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":94
+/* "fastavro/_schema.pyx":102
  * 
  * 
  * cpdef schema_name(schema, parent_ns):             # <<<<<<<<<<<<<<
@@ -5368,7 +5606,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("schema_name", 0);
 
-  /* "fastavro/_schema.pyx":95
+  /* "fastavro/_schema.pyx":103
  * 
  * cpdef schema_name(schema, parent_ns):
  *     try:             # <<<<<<<<<<<<<<
@@ -5384,19 +5622,19 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __Pyx_XGOTREF(__pyx_t_3);
     /*try:*/ {
 
-      /* "fastavro/_schema.pyx":96
+      /* "fastavro/_schema.pyx":104
  * cpdef schema_name(schema, parent_ns):
  *     try:
  *         name = schema["name"]             # <<<<<<<<<<<<<<
  *     except KeyError:
  *         raise SchemaParseException(
 */
-      __pyx_t_4 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 96, __pyx_L3_error)
+      __pyx_t_4 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 104, __pyx_L3_error)
       __Pyx_GOTREF(__pyx_t_4);
       __pyx_v_name = __pyx_t_4;
       __pyx_t_4 = 0;
 
-      /* "fastavro/_schema.pyx":95
+      /* "fastavro/_schema.pyx":103
  * 
  * cpdef schema_name(schema, parent_ns):
  *     try:             # <<<<<<<<<<<<<<
@@ -5411,7 +5649,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_L3_error:;
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "fastavro/_schema.pyx":97
+    /* "fastavro/_schema.pyx":105
  *     try:
  *         name = schema["name"]
  *     except KeyError:             # <<<<<<<<<<<<<<
@@ -5421,12 +5659,12 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_t_5 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_KeyError))));
     if (__pyx_t_5) {
       __Pyx_AddTraceback("fastavro._schema.schema_name", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_4, &__pyx_t_6, &__pyx_t_7) < 0) __PYX_ERR(0, 97, __pyx_L5_except_error)
+      if (__Pyx_GetException(&__pyx_t_4, &__pyx_t_6, &__pyx_t_7) < 0) __PYX_ERR(0, 105, __pyx_L5_except_error)
       __Pyx_XGOTREF(__pyx_t_4);
       __Pyx_XGOTREF(__pyx_t_6);
       __Pyx_XGOTREF(__pyx_t_7);
 
-      /* "fastavro/_schema.pyx":98
+      /* "fastavro/_schema.pyx":106
  *         name = schema["name"]
  *     except KeyError:
  *         raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -5434,19 +5672,19 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
  *         )
 */
       __pyx_t_9 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_10, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 98, __pyx_L5_except_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_10, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 106, __pyx_L5_except_error)
       __Pyx_GOTREF(__pyx_t_10);
 
-      /* "fastavro/_schema.pyx":99
+      /* "fastavro/_schema.pyx":107
  *     except KeyError:
  *         raise SchemaParseException(
  *             f'"name" is a required field missing from the schema: {schema}'             # <<<<<<<<<<<<<<
  *         )
  * 
 */
-      __pyx_t_11 = __Pyx_PyObject_FormatSimple(__pyx_v_schema, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 99, __pyx_L5_except_error)
+      __pyx_t_11 = __Pyx_PyObject_FormatSimple(__pyx_v_schema, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 107, __pyx_L5_except_error)
       __Pyx_GOTREF(__pyx_t_11);
-      __pyx_t_12 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_name_is_a_required_field_missin, __pyx_t_11); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 99, __pyx_L5_except_error)
+      __pyx_t_12 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_name_is_a_required_field_missin, __pyx_t_11); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 107, __pyx_L5_except_error)
       __Pyx_GOTREF(__pyx_t_12);
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
       __pyx_t_13 = 1;
@@ -5467,16 +5705,16 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
         __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
         __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
         __Pyx_DECREF(__pyx_t_10); __pyx_t_10 = 0;
-        if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 98, __pyx_L5_except_error)
+        if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 106, __pyx_L5_except_error)
         __Pyx_GOTREF(__pyx_t_8);
       }
       __Pyx_Raise(__pyx_t_8, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-      __PYX_ERR(0, 98, __pyx_L5_except_error)
+      __PYX_ERR(0, 106, __pyx_L5_except_error)
     }
     goto __pyx_L5_except_error;
 
-    /* "fastavro/_schema.pyx":95
+    /* "fastavro/_schema.pyx":103
  * 
  * cpdef schema_name(schema, parent_ns):
  *     try:             # <<<<<<<<<<<<<<
@@ -5492,7 +5730,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_L8_try_end:;
   }
 
-  /* "fastavro/_schema.pyx":102
+  /* "fastavro/_schema.pyx":110
  *         )
  * 
  *     namespace = schema.get("namespace", parent_ns)             # <<<<<<<<<<<<<<
@@ -5506,45 +5744,45 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     PyObject *__pyx_callargs[3] = {__pyx_t_6, __pyx_mstate_global->__pyx_n_u_namespace, __pyx_v_parent_ns};
     __pyx_t_7 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_13, (3-__pyx_t_13) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-    if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 102, __pyx_L1_error)
+    if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 110, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
   }
   __pyx_v_namespace = __pyx_t_7;
   __pyx_t_7 = 0;
 
-  /* "fastavro/_schema.pyx":103
+  /* "fastavro/_schema.pyx":111
  * 
  *     namespace = schema.get("namespace", parent_ns)
  *     if "." in name:             # <<<<<<<<<<<<<<
  *         return name.rsplit(".", 1)[0], name
  *     elif namespace:
 */
-  __pyx_t_14 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_kp_u__3, __pyx_v_name, Py_EQ)); if (unlikely((__pyx_t_14 < 0))) __PYX_ERR(0, 103, __pyx_L1_error)
+  __pyx_t_14 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_kp_u__3, __pyx_v_name, Py_EQ)); if (unlikely((__pyx_t_14 < 0))) __PYX_ERR(0, 111, __pyx_L1_error)
   if (__pyx_t_14) {
 
 
-    /* "fastavro/_schema.pyx":104
+    /* "fastavro/_schema.pyx":112
  *     namespace = schema.get("namespace", parent_ns)
  *     if "." in name:
  *         return name.rsplit(".", 1)[0], name             # <<<<<<<<<<<<<<
  *     elif namespace:
  *         return namespace, f"{namespace}.{name}"
 */
-    __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_v_name, __pyx_mstate_global->__pyx_n_u_rsplit); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 104, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyObject_GetAttrStr(__pyx_v_name, __pyx_mstate_global->__pyx_n_u_rsplit); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 112, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
-    __pyx_t_6 = __Pyx_PyObject_Call(__pyx_t_7, __pyx_mstate_global->__pyx_tuple[0], NULL); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 104, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_Call(__pyx_t_7, __pyx_mstate_global->__pyx_tuple[0], NULL); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 112, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    __pyx_t_7 = __Pyx_GetItemInt(__pyx_t_6, 0, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 104, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_GetItemInt(__pyx_t_6, 0, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 112, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    __pyx_t_6 = PyTuple_New(2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 104, __pyx_L1_error)
+    __pyx_t_6 = PyTuple_New(2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 112, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_GIVEREF(__pyx_t_7);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_6, 0, __pyx_t_7) != (0)) __PYX_ERR(0, 104, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_6, 0, __pyx_t_7) != (0)) __PYX_ERR(0, 112, __pyx_L1_error);
     __Pyx_INCREF(__pyx_v_name);
     __Pyx_GIVEREF(__pyx_v_name);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_6, 1, __pyx_v_name) != (0)) __PYX_ERR(0, 104, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_6, 1, __pyx_v_name) != (0)) __PYX_ERR(0, 112, __pyx_L1_error);
     __pyx_t_7 = 0;
     {
       PyObject *__pyx_temp;
@@ -5557,7 +5795,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_t_6 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":103
+    /* "fastavro/_schema.pyx":111
  * 
  *     namespace = schema.get("namespace", parent_ns)
  *     if "." in name:             # <<<<<<<<<<<<<<
@@ -5566,27 +5804,27 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
 */
   }
 
-  /* "fastavro/_schema.pyx":105
+  /* "fastavro/_schema.pyx":113
  *     if "." in name:
  *         return name.rsplit(".", 1)[0], name
  *     elif namespace:             # <<<<<<<<<<<<<<
  *         return namespace, f"{namespace}.{name}"
  *     else:
 */
-  __pyx_t_14 = __Pyx_PyObject_IsTrue(__pyx_v_namespace); if (unlikely((__pyx_t_14 < 0))) __PYX_ERR(0, 105, __pyx_L1_error)
+  __pyx_t_14 = __Pyx_PyObject_IsTrue(__pyx_v_namespace); if (unlikely((__pyx_t_14 < 0))) __PYX_ERR(0, 113, __pyx_L1_error)
   if (__pyx_t_14) {
 
 
-    /* "fastavro/_schema.pyx":106
+    /* "fastavro/_schema.pyx":114
  *         return name.rsplit(".", 1)[0], name
  *     elif namespace:
  *         return namespace, f"{namespace}.{name}"             # <<<<<<<<<<<<<<
  *     else:
  *         return "", name
 */
-    __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_namespace, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 106, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_namespace, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 114, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 106, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 114, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __pyx_t_15[0] = __pyx_t_6;
     __pyx_t_15[1] = __pyx_mstate_global->__pyx_kp_u__3;
@@ -5600,17 +5838,17 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_t_5 |= __Pyx_PyUnicode_KIND_04(__pyx_t_15[0]) | __Pyx_PyUnicode_KIND_04(__pyx_t_15[2]);
     #endif
     __pyx_t_4 = __Pyx_PyUnicode_Join(__pyx_t_15, 3, __pyx_t_16, __pyx_t_5);
-    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 106, __pyx_L1_error)
+    if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 114, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-    __pyx_t_7 = PyTuple_New(2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 106, __pyx_L1_error)
+    __pyx_t_7 = PyTuple_New(2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 114, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_INCREF(__pyx_v_namespace);
     __Pyx_GIVEREF(__pyx_v_namespace);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 0, __pyx_v_namespace) != (0)) __PYX_ERR(0, 106, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 0, __pyx_v_namespace) != (0)) __PYX_ERR(0, 114, __pyx_L1_error);
     __Pyx_GIVEREF(__pyx_t_4);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 1, __pyx_t_4) != (0)) __PYX_ERR(0, 106, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 1, __pyx_t_4) != (0)) __PYX_ERR(0, 114, __pyx_L1_error);
     __pyx_t_4 = 0;
     {
       PyObject *__pyx_temp;
@@ -5623,7 +5861,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     __pyx_t_7 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":105
+    /* "fastavro/_schema.pyx":113
  *     if "." in name:
  *         return name.rsplit(".", 1)[0], name
  *     elif namespace:             # <<<<<<<<<<<<<<
@@ -5632,7 +5870,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
 */
   }
 
-  /* "fastavro/_schema.pyx":108
+  /* "fastavro/_schema.pyx":116
  *         return namespace, f"{namespace}.{name}"
  *     else:
  *         return "", name             # <<<<<<<<<<<<<<
@@ -5640,14 +5878,14 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
  * 
 */
   /*else*/ {
-    __pyx_t_7 = PyTuple_New(2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 108, __pyx_L1_error)
+    __pyx_t_7 = PyTuple_New(2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 116, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_INCREF(__pyx_mstate_global->__pyx_kp_u__2);
     __Pyx_GIVEREF(__pyx_mstate_global->__pyx_kp_u__2);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 0, __pyx_mstate_global->__pyx_kp_u__2) != (0)) __PYX_ERR(0, 108, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 0, __pyx_mstate_global->__pyx_kp_u__2) != (0)) __PYX_ERR(0, 116, __pyx_L1_error);
     __Pyx_INCREF(__pyx_v_name);
     __Pyx_GIVEREF(__pyx_v_name);
-    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 1, __pyx_v_name) != (0)) __PYX_ERR(0, 108, __pyx_L1_error);
+    if (__Pyx_PyTuple_SET_ITEM(__pyx_t_7, 1, __pyx_v_name) != (0)) __PYX_ERR(0, 116, __pyx_L1_error);
     {
       PyObject *__pyx_temp;
       {
@@ -5660,7 +5898,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_schema_name(PyObject *__pyx_v_schema
     goto __pyx_L0;
   }
 
-  /* "fastavro/_schema.pyx":94
+  /* "fastavro/_schema.pyx":102
  * 
  * 
  * cpdef schema_name(schema, parent_ns):             # <<<<<<<<<<<<<<
@@ -5728,39 +5966,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_parent_ns,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 94, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 102, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 94, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 102, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 94, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 102, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "schema_name", 0) < (0)) __PYX_ERR(0, 94, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "schema_name", 0) < (0)) __PYX_ERR(0, 102, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 2; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("schema_name", 1, 2, 2, i); __PYX_ERR(0, 94, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("schema_name", 1, 2, 2, i); __PYX_ERR(0, 102, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 2)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 94, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 102, __pyx_L3_error)
       values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 94, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 102, __pyx_L3_error)
     }
     __pyx_v_schema = values[0];
     __pyx_v_parent_ns = values[1];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("schema_name", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 94, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("schema_name", 1, 2, 2, __pyx_nargs); __PYX_ERR(0, 102, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -5789,7 +6027,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_14schema_name(CYTHON_UNUSED PyObjec
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("schema_name", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_parent_ns, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 94, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_parent_ns, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 102, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -5813,7 +6051,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_14schema_name(CYTHON_UNUSED PyObjec
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":111
+/* "fastavro/_schema.pyx":119
  * 
  * 
  * cpdef expand_schema(schema):             # <<<<<<<<<<<<<<
@@ -5841,7 +6079,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_expand_schema(PyObject *__pyx_v_sche
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("expand_schema", 0);
 
-  /* "fastavro/_schema.pyx":112
+  /* "fastavro/_schema.pyx":120
  * 
  * cpdef expand_schema(schema):
  *     return parse_schema(schema, expand=True, _write_hint=False)             # <<<<<<<<<<<<<<
@@ -5849,7 +6087,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_expand_schema(PyObject *__pyx_v_sche
  * 
 */
   __pyx_t_2 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 112, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 120, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   #if CYTHON_VECTORCALL
   #endif
@@ -5869,13 +6107,13 @@ static PyObject *__pyx_f_8fastavro_7_schema_expand_schema(PyObject *__pyx_v_sche
     PyObject *__pyx_callargs[4] = {__pyx_t_2, __pyx_v_schema, Py_True, Py_False};
     #if CYTHON_VECTORCALL
     __pyx_t_5 = __pyx_mstate_global->__pyx_tuple[1];
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 112, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 120, __pyx_L1_error)
     __Pyx_INCREF(__pyx_t_5);
     #else
     {
       PyObject *__pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_expand, __pyx_mstate_global->__pyx_n_u_write_hint};
       __pyx_t_5 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+2, 2);
-      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 112, __pyx_L1_error)
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 120, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
     }
     #endif
@@ -5885,7 +6123,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_expand_schema(PyObject *__pyx_v_sche
     #endif
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 112, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 120, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
   {
@@ -5899,7 +6137,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_expand_schema(PyObject *__pyx_v_sche
   __pyx_t_1 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_schema.pyx":111
+  /* "fastavro/_schema.pyx":119
  * 
  * 
  * cpdef expand_schema(schema):             # <<<<<<<<<<<<<<
@@ -5960,32 +6198,32 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_schema,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 111, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 119, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 111, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 119, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "expand_schema", 0) < (0)) __PYX_ERR(0, 111, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "expand_schema", 0) < (0)) __PYX_ERR(0, 119, __pyx_L3_error)
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("expand_schema", 1, 1, 1, i); __PYX_ERR(0, 111, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("expand_schema", 1, 1, 1, i); __PYX_ERR(0, 119, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 111, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 119, __pyx_L3_error)
     }
     __pyx_v_schema = values[0];
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("expand_schema", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 111, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("expand_schema", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 119, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -6014,7 +6252,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_16expand_schema(CYTHON_UNUSED PyObj
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("expand_schema", 0);
-  __pyx_t_1 = __pyx_f_8fastavro_7_schema_expand_schema(__pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 111, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_8fastavro_7_schema_expand_schema(__pyx_v_schema, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 119, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   {
     PyObject *__pyx_temp;
@@ -6038,7 +6276,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_16expand_schema(CYTHON_UNUSED PyObj
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":115
+/* "fastavro/_schema.pyx":123
  * 
  * 
  * def parse_schema(             # <<<<<<<<<<<<<<
@@ -6090,24 +6328,24 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_schema,&__pyx_mstate_global->__pyx_n_u_named_schemas,&__pyx_mstate_global->__pyx_n_u_expand,&__pyx_mstate_global->__pyx_n_u_write_hint,&__pyx_mstate_global->__pyx_n_u_force,&__pyx_mstate_global->__pyx_n_u_ignore_default_error,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 115, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 123, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 115, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 123, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 115, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 123, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "parse_schema", 0) < (0)) __PYX_ERR(0, 115, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "parse_schema", 0) < (0)) __PYX_ERR(0, 123, __pyx_L3_error)
 
-      /* "fastavro/_schema.pyx":117
+      /* "fastavro/_schema.pyx":125
  * def parse_schema(
  *     schema,
  *     named_schemas=None,             # <<<<<<<<<<<<<<
@@ -6116,7 +6354,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_schema.pyx":119
+      /* "fastavro/_schema.pyx":127
  *     named_schemas=None,
  *     *,
  *     expand=False,             # <<<<<<<<<<<<<<
@@ -6125,7 +6363,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
 
-      /* "fastavro/_schema.pyx":120
+      /* "fastavro/_schema.pyx":128
  *     *,
  *     expand=False,
  *     _write_hint=True,             # <<<<<<<<<<<<<<
@@ -6134,7 +6372,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_True)));
 
-      /* "fastavro/_schema.pyx":121
+      /* "fastavro/_schema.pyx":129
  *     expand=False,
  *     _write_hint=True,
  *     _force=False,             # <<<<<<<<<<<<<<
@@ -6143,7 +6381,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[4]) values[4] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
 
-      /* "fastavro/_schema.pyx":122
+      /* "fastavro/_schema.pyx":130
  *     _write_hint=True,
  *     _force=False,
  *     _ignore_default_error=False,             # <<<<<<<<<<<<<<
@@ -6152,22 +6390,22 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[5]) values[5] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_False)));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("parse_schema", 0, 1, 2, i); __PYX_ERR(0, 115, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("parse_schema", 0, 1, 2, i); __PYX_ERR(0, 123, __pyx_L3_error) }
       }
     } else {
       switch (__pyx_nargs) {
         case  2:
         values[1] = __Pyx_ArgRef_FASTCALL(__pyx_args, 1);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 115, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[1])) __PYX_ERR(0, 123, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 115, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 123, __pyx_L3_error)
         break;
         default: goto __pyx_L5_argtuple_error;
       }
 
-      /* "fastavro/_schema.pyx":117
+      /* "fastavro/_schema.pyx":125
  * def parse_schema(
  *     schema,
  *     named_schemas=None,             # <<<<<<<<<<<<<<
@@ -6189,7 +6427,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("parse_schema", 0, 1, 2, __pyx_nargs); __PYX_ERR(0, 115, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("parse_schema", 0, 1, 2, __pyx_nargs); __PYX_ERR(0, 123, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -6202,7 +6440,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_7_schema_18parse_schema(__pyx_self, __pyx_v_schema, __pyx_v_named_schemas, __pyx_v_expand, __pyx_v__write_hint, __pyx_v__force, __pyx_v__ignore_default_error);
 
-  /* "fastavro/_schema.pyx":115
+  /* "fastavro/_schema.pyx":123
  * 
  * 
  * def parse_schema(             # <<<<<<<<<<<<<<
@@ -6244,7 +6482,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   __Pyx_RefNannySetupContext("parse_schema", 0);
   __Pyx_INCREF(__pyx_v_named_schemas);
 
-  /* "fastavro/_schema.pyx":124
+  /* "fastavro/_schema.pyx":132
  *     _ignore_default_error=False,
  * ):
  *     if named_schemas is None:             # <<<<<<<<<<<<<<
@@ -6255,19 +6493,19 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":125
+    /* "fastavro/_schema.pyx":133
  * ):
  *     if named_schemas is None:
  *         named_schemas = {}             # <<<<<<<<<<<<<<
  * 
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:
 */
-    __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 125, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 133, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF_SET(__pyx_v_named_schemas, __pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_schema.pyx":124
+    /* "fastavro/_schema.pyx":132
  *     _ignore_default_error=False,
  * ):
  *     if named_schemas is None:             # <<<<<<<<<<<<<<
@@ -6276,7 +6514,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   }
 
-  /* "fastavro/_schema.pyx":127
+  /* "fastavro/_schema.pyx":135
  *         named_schemas = {}
  * 
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:             # <<<<<<<<<<<<<<
@@ -6292,7 +6530,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 
     goto __pyx_L5_bool_binop_done;
   }
-  __pyx_t_3 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_fastavro_parsed, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 127, __pyx_L1_error)
+  __pyx_t_3 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_fastavro_parsed, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 135, __pyx_L1_error)
 
   __pyx_t_1 = __pyx_t_3;
 
@@ -6300,18 +6538,18 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":128
+    /* "fastavro/_schema.pyx":136
  * 
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         if "__named_schemas" in schema:             # <<<<<<<<<<<<<<
  *             for key, value in schema["__named_schemas"].items():
  *                 named_schemas[key] = value
 */
-    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_named_schemas_2, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 128, __pyx_L1_error)
+    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_named_schemas_2, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 136, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":129
+      /* "fastavro/_schema.pyx":137
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         if "__named_schemas" in schema:
  *             for key, value in schema["__named_schemas"].items():             # <<<<<<<<<<<<<<
@@ -6319,13 +6557,13 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
  *         else:
 */
       __pyx_t_4 = 0;
-      __pyx_t_7 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_named_schemas_2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 129, __pyx_L1_error)
+      __pyx_t_7 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_named_schemas_2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 137, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
       if (unlikely(__pyx_t_7 == Py_None)) {
         PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-        __PYX_ERR(0, 129, __pyx_L1_error)
+        __PYX_ERR(0, 137, __pyx_L1_error)
       }
-      __pyx_t_8 = __Pyx_dict_iterator(__pyx_t_7, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_5), (&__pyx_t_6)); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 129, __pyx_L1_error)
+      __pyx_t_8 = __Pyx_dict_iterator(__pyx_t_7, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_5), (&__pyx_t_6)); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 137, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_8);
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_XDECREF(__pyx_t_2);
@@ -6334,7 +6572,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
       while (1) {
         __pyx_t_9 = __Pyx_dict_iter_next(__pyx_t_2, __pyx_t_5, &__pyx_t_4, &__pyx_t_8, &__pyx_t_7, NULL, __pyx_t_6);
         if (unlikely(__pyx_t_9 == 0)) break;
-        if (unlikely(__pyx_t_9 == -1)) __PYX_ERR(0, 129, __pyx_L1_error)
+        if (unlikely(__pyx_t_9 == -1)) __PYX_ERR(0, 137, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_8);
         __Pyx_GOTREF(__pyx_t_7);
         __Pyx_XDECREF_SET(__pyx_v_key, __pyx_t_8);
@@ -6342,18 +6580,18 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
         __Pyx_XDECREF_SET(__pyx_v_value, __pyx_t_7);
         __pyx_t_7 = 0;
 
-        /* "fastavro/_schema.pyx":130
+        /* "fastavro/_schema.pyx":138
  *         if "__named_schemas" in schema:
  *             for key, value in schema["__named_schemas"].items():
  *                 named_schemas[key] = value             # <<<<<<<<<<<<<<
  *         else:
  *             # Some old schemas might only have __fastavro_parsed and not
 */
-        if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_key, __pyx_v_value) < 0))) __PYX_ERR(0, 130, __pyx_L1_error)
+        if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_key, __pyx_v_value) < 0))) __PYX_ERR(0, 138, __pyx_L1_error)
       }
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":128
+      /* "fastavro/_schema.pyx":136
  * 
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         if "__named_schemas" in schema:             # <<<<<<<<<<<<<<
@@ -6363,7 +6601,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
       goto __pyx_L7;
     }
 
-    /* "fastavro/_schema.pyx":135
+    /* "fastavro/_schema.pyx":143
  *             # __named_schemas since that came later. For these schemas, we need
  *             # to re-parse the schema to handle named types
  *             return _parse_schema(             # <<<<<<<<<<<<<<
@@ -6372,34 +6610,34 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
     /*else*/ {
 
-      /* "fastavro/_schema.pyx":139
+      /* "fastavro/_schema.pyx":147
  *                 "",
  *                 expand,
  *                 _write_hint,             # <<<<<<<<<<<<<<
  *                 set(),
  *                 named_schemas,
 */
-      __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 140, __pyx_L1_error)
+      __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 148, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
 
-      /* "fastavro/_schema.pyx":142
+      /* "fastavro/_schema.pyx":150
  *                 set(),
  *                 named_schemas,
  *                 NO_DEFAULT,             # <<<<<<<<<<<<<<
  *                 _ignore_default_error,
  *                 "",
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 142, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 150, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
 
-      /* "fastavro/_schema.pyx":135
+      /* "fastavro/_schema.pyx":143
  *             # __named_schemas since that came later. For these schemas, we need
  *             # to re-parse the schema to handle named types
  *             return _parse_schema(             # <<<<<<<<<<<<<<
  *                 schema,
  *                 "",
 */
-      __pyx_t_8 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_2, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 135, __pyx_L1_error)
+      __pyx_t_8 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_2, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 143, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_8);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
@@ -6416,7 +6654,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
     }
     __pyx_L7:;
 
-    /* "fastavro/_schema.pyx":127
+    /* "fastavro/_schema.pyx":135
  *         named_schemas = {}
  * 
  *     if isinstance(schema, dict) and "__fastavro_parsed" in schema:             # <<<<<<<<<<<<<<
@@ -6425,14 +6663,14 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   }
 
-  /* "fastavro/_schema.pyx":147
+  /* "fastavro/_schema.pyx":155
  *             )
  * 
  *     if _force or expand:             # <<<<<<<<<<<<<<
  *         return _parse_schema(
  *             schema,
 */
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v__force); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 147, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v__force); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 155, __pyx_L1_error)
   if (!__pyx_t_3) {
 
   } else {
@@ -6441,7 +6679,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 
     goto __pyx_L11_bool_binop_done;
   }
-  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_expand); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 147, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_IsTrue(__pyx_v_expand); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 155, __pyx_L1_error)
 
   __pyx_t_1 = __pyx_t_3;
 
@@ -6449,34 +6687,34 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":152
+    /* "fastavro/_schema.pyx":160
  *             "",
  *             expand,
  *             _write_hint,             # <<<<<<<<<<<<<<
  *             set(),
  *             named_schemas,
 */
-    __pyx_t_8 = PySet_New(0); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 153, __pyx_L1_error)
+    __pyx_t_8 = PySet_New(0); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 161, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
 
-    /* "fastavro/_schema.pyx":155
+    /* "fastavro/_schema.pyx":163
  *             set(),
  *             named_schemas,
  *             NO_DEFAULT,             # <<<<<<<<<<<<<<
  *             _ignore_default_error,
  *             "",
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 155, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 163, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
 
-    /* "fastavro/_schema.pyx":148
+    /* "fastavro/_schema.pyx":156
  * 
  *     if _force or expand:
  *         return _parse_schema(             # <<<<<<<<<<<<<<
  *             schema,
  *             "",
 */
-    __pyx_t_2 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_8, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 148, __pyx_L1_error)
+    __pyx_t_2 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_8, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 156, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
@@ -6491,7 +6729,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":147
+    /* "fastavro/_schema.pyx":155
  *             )
  * 
  *     if _force or expand:             # <<<<<<<<<<<<<<
@@ -6500,7 +6738,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   }
 
-  /* "fastavro/_schema.pyx":159
+  /* "fastavro/_schema.pyx":167
  *             "",
  *         )
  *     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:             # <<<<<<<<<<<<<<
@@ -6516,7 +6754,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 
     goto __pyx_L13_bool_binop_done;
   }
-  __pyx_t_3 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_fastavro_parsed, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 159, __pyx_L1_error)
+  __pyx_t_3 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_fastavro_parsed, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 167, __pyx_L1_error)
 
   __pyx_t_1 = __pyx_t_3;
 
@@ -6524,7 +6762,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":160
+    /* "fastavro/_schema.pyx":168
  *         )
  *     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         return schema             # <<<<<<<<<<<<<<
@@ -6542,7 +6780,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
     }
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":159
+    /* "fastavro/_schema.pyx":167
  *             "",
  *         )
  *     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:             # <<<<<<<<<<<<<<
@@ -6551,7 +6789,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   }
 
-  /* "fastavro/_schema.pyx":161
+  /* "fastavro/_schema.pyx":169
  *     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         return schema
  *     elif isinstance(schema, list):             # <<<<<<<<<<<<<<
@@ -6562,7 +6800,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":164
+    /* "fastavro/_schema.pyx":172
  *         # If we are given a list we should make sure that the immediate sub
  *         # schemas have the hint in them
  *         return [             # <<<<<<<<<<<<<<
@@ -6570,10 +6808,10 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
  *                 s,
 */
     { /* enter inner scope */
-      __pyx_t_2 = PyList_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 164, __pyx_L17_error)
+      __pyx_t_2 = PyList_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 172, __pyx_L17_error)
       __Pyx_GOTREF(__pyx_t_2);
 
-      /* "fastavro/_schema.pyx":173
+      /* "fastavro/_schema.pyx":181
  *                 _ignore_default_error=_ignore_default_error,
  *             )
  *             for s in schema             # <<<<<<<<<<<<<<
@@ -6585,9 +6823,9 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
         __pyx_t_5 = 0;
         __pyx_t_10 = NULL;
       } else {
-        __pyx_t_5 = -1; __pyx_t_7 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 173, __pyx_L17_error)
+        __pyx_t_5 = -1; __pyx_t_7 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 181, __pyx_L17_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_10 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 173, __pyx_L17_error)
+        __pyx_t_10 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7); if (unlikely(!__pyx_t_10)) __PYX_ERR(0, 181, __pyx_L17_error)
       }
       for (;;) {
         if (likely(!__pyx_t_10)) {
@@ -6595,7 +6833,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
             {
               Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_7);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 173, __pyx_L17_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 181, __pyx_L17_error)
               #endif
               if (__pyx_t_5 >= __pyx_temp) break;
             }
@@ -6605,7 +6843,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
             {
               Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_7);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 173, __pyx_L17_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 181, __pyx_L17_error)
               #endif
               if (__pyx_t_5 >= __pyx_temp) break;
             }
@@ -6616,13 +6854,13 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
             #endif
             ++__pyx_t_5;
           }
-          if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 173, __pyx_L17_error)
+          if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 181, __pyx_L17_error)
         } else {
           __pyx_t_8 = __pyx_t_10(__pyx_t_7);
           if (unlikely(!__pyx_t_8)) {
             PyObject* exc_type = PyErr_Occurred();
             if (exc_type) {
-              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 173, __pyx_L17_error)
+              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 181, __pyx_L17_error)
               PyErr_Clear();
             }
             break;
@@ -6632,7 +6870,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
         __Pyx_XDECREF_SET(__pyx_7genexpr__pyx_v_s, __pyx_t_8);
         __pyx_t_8 = 0;
 
-        /* "fastavro/_schema.pyx":165
+        /* "fastavro/_schema.pyx":173
  *         # schemas have the hint in them
  *         return [
  *             parse_schema(             # <<<<<<<<<<<<<<
@@ -6640,10 +6878,10 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
  *                 named_schemas,
 */
         __pyx_t_11 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 165, __pyx_L17_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_12, __pyx_mstate_global->__pyx_n_u_parse_schema); if (unlikely(!__pyx_t_12)) __PYX_ERR(0, 173, __pyx_L17_error)
         __Pyx_GOTREF(__pyx_t_12);
 
-        /* "fastavro/_schema.pyx":171
+        /* "fastavro/_schema.pyx":179
  *                 _write_hint=_write_hint,
  *                 _force=_force,
  *                 _ignore_default_error=_ignore_default_error,             # <<<<<<<<<<<<<<
@@ -6652,7 +6890,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
         #if CYTHON_VECTORCALL
 
-        /* "fastavro/_schema.pyx":165
+        /* "fastavro/_schema.pyx":173
  *         # schemas have the hint in them
  *         return [
  *             parse_schema(             # <<<<<<<<<<<<<<
@@ -6676,13 +6914,13 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
           PyObject *__pyx_callargs[7] = {__pyx_t_11, __pyx_7genexpr__pyx_v_s, __pyx_v_named_schemas, __pyx_v_expand, __pyx_v__write_hint, __pyx_v__force, __pyx_v__ignore_default_error};
           #if CYTHON_VECTORCALL
           __pyx_t_14 = __pyx_mstate_global->__pyx_tuple[2];
-          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 165, __pyx_L17_error)
+          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 173, __pyx_L17_error)
           __Pyx_INCREF(__pyx_t_14);
           #else
           {
             PyObject *__pyx_temp[4] = {__pyx_mstate_global->__pyx_n_u_expand, __pyx_mstate_global->__pyx_n_u_write_hint, __pyx_mstate_global->__pyx_n_u_force, __pyx_mstate_global->__pyx_n_u_ignore_default_error};
             __pyx_t_14 = __Pyx_MakeKwargDict(__pyx_temp, __pyx_callargs+3, 4);
-            if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 165, __pyx_L17_error)
+            if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 173, __pyx_L17_error)
             __Pyx_GOTREF(__pyx_t_14);
           }
           #endif
@@ -6692,14 +6930,14 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
           #endif
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
-          if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 165, __pyx_L17_error)
+          if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 173, __pyx_L17_error)
           __Pyx_GOTREF(__pyx_t_8);
         }
         __Pyx_GIVEREF(__pyx_t_8);
-        if (unlikely(__Pyx_ListComp_AppendAndDecref(__pyx_t_2, __pyx_t_8))) __PYX_ERR(0, 164, __pyx_L17_error)
+        if (unlikely(__Pyx_ListComp_AppendAndDecref(__pyx_t_2, __pyx_t_8))) __PYX_ERR(0, 172, __pyx_L17_error)
         __pyx_t_8 = 0;
 
-        /* "fastavro/_schema.pyx":173
+        /* "fastavro/_schema.pyx":181
  *                 _ignore_default_error=_ignore_default_error,
  *             )
  *             for s in schema             # <<<<<<<<<<<<<<
@@ -6726,7 +6964,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
     __pyx_t_2 = 0;
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":161
+    /* "fastavro/_schema.pyx":169
  *     elif isinstance(schema, dict) and "__fastavro_parsed" in schema:
  *         return schema
  *     elif isinstance(schema, list):             # <<<<<<<<<<<<<<
@@ -6735,7 +6973,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   }
 
-  /* "fastavro/_schema.pyx":176
+  /* "fastavro/_schema.pyx":184
  *         ]
  *     else:
  *         return _parse_schema(             # <<<<<<<<<<<<<<
@@ -6744,34 +6982,34 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
 */
   /*else*/ {
 
-    /* "fastavro/_schema.pyx":180
+    /* "fastavro/_schema.pyx":188
  *             "",
  *             expand,
  *             _write_hint,             # <<<<<<<<<<<<<<
  *             set(),
  *             named_schemas,
 */
-    __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 181, __pyx_L1_error)
+    __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 189, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
 
-    /* "fastavro/_schema.pyx":183
+    /* "fastavro/_schema.pyx":191
  *             set(),
  *             named_schemas,
  *             NO_DEFAULT,             # <<<<<<<<<<<<<<
  *             _ignore_default_error,
  *             "",
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 183, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 191, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
 
-    /* "fastavro/_schema.pyx":176
+    /* "fastavro/_schema.pyx":184
  *         ]
  *     else:
  *         return _parse_schema(             # <<<<<<<<<<<<<<
  *             schema,
  *             "",
 */
-    __pyx_t_8 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_2, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 176, __pyx_L1_error)
+    __pyx_t_8 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_v_schema, __pyx_mstate_global->__pyx_kp_u__2, __pyx_v_expand, __pyx_v__write_hint, __pyx_t_2, __pyx_v_named_schemas, __pyx_t_7, __pyx_v__ignore_default_error, __pyx_mstate_global->__pyx_kp_u__2); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 184, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_8);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
@@ -6787,7 +7025,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
     goto __pyx_L0;
   }
 
-  /* "fastavro/_schema.pyx":115
+  /* "fastavro/_schema.pyx":123
  * 
  * 
  * def parse_schema(             # <<<<<<<<<<<<<<
@@ -6815,7 +7053,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_18parse_schema(CYTHON_UNUSED PyObje
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":189
+/* "fastavro/_schema.pyx":197
  * 
  * 
  * cdef _raise_default_value_error(             # <<<<<<<<<<<<<<
@@ -6842,18 +7080,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("_raise_default_value_error", 0);
 
-  /* "fastavro/_schema.pyx":192
+  /* "fastavro/_schema.pyx":200
  *     default, schema_type, ignore_default_error
  * ):
  *     if ignore_default_error:             # <<<<<<<<<<<<<<
  *         return
  *     elif isinstance(schema_type, list):
 */
-  __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_ignore_default_error); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 192, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_ignore_default_error); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 200, __pyx_L1_error)
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":193
+    /* "fastavro/_schema.pyx":201
  * ):
  *     if ignore_default_error:
  *         return             # <<<<<<<<<<<<<<
@@ -6870,7 +7108,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
     }
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":192
+    /* "fastavro/_schema.pyx":200
  *     default, schema_type, ignore_default_error
  * ):
  *     if ignore_default_error:             # <<<<<<<<<<<<<<
@@ -6879,7 +7117,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
 */
   }
 
-  /* "fastavro/_schema.pyx":194
+  /* "fastavro/_schema.pyx":202
  *     if ignore_default_error:
  *         return
  *     elif isinstance(schema_type, list):             # <<<<<<<<<<<<<<
@@ -6890,22 +7128,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":195
+    /* "fastavro/_schema.pyx":203
  *         return
  *     elif isinstance(schema_type, list):
  *         text = f"a schema in union with type: {schema_type}"             # <<<<<<<<<<<<<<
  *     else:
  *         text = f"schema type: {schema_type}"
 */
-    __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_schema_type, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 195, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_schema_type, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 203, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_3 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_a_schema_in_union_with_type, __pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 195, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_a_schema_in_union_with_type, __pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 203, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_v_text = ((PyObject*)__pyx_t_3);
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":194
+    /* "fastavro/_schema.pyx":202
  *     if ignore_default_error:
  *         return
  *     elif isinstance(schema_type, list):             # <<<<<<<<<<<<<<
@@ -6915,7 +7153,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
     goto __pyx_L3;
   }
 
-  /* "fastavro/_schema.pyx":197
+  /* "fastavro/_schema.pyx":205
  *         text = f"a schema in union with type: {schema_type}"
  *     else:
  *         text = f"schema type: {schema_type}"             # <<<<<<<<<<<<<<
@@ -6923,9 +7161,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
  *     raise SchemaParseException(f"Default value <{default}> must match {text}")
 */
   /*else*/ {
-    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_schema_type, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 197, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_schema_type, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 205, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_2 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_schema_type, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 197, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_schema_type, __pyx_t_3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 205, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
     __pyx_v_text = ((PyObject*)__pyx_t_2);
@@ -6933,7 +7171,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
   }
   __pyx_L3:;
 
-  /* "fastavro/_schema.pyx":199
+  /* "fastavro/_schema.pyx":207
  *         text = f"schema type: {schema_type}"
  * 
  *     raise SchemaParseException(f"Default value <{default}> must match {text}")             # <<<<<<<<<<<<<<
@@ -6941,9 +7179,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
  * 
 */
   __pyx_t_3 = NULL;
-  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 199, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 207, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
-  __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_default, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 199, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_default, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 207, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __pyx_t_6[0] = __pyx_mstate_global->__pyx_kp_u_Default_value;
   __pyx_t_6[1] = __pyx_t_5;
@@ -6958,7 +7196,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
   __pyx_t_8 |= __Pyx_PyUnicode_KIND_04(__pyx_t_6[1]) | __Pyx_PyUnicode_KIND_04(__pyx_t_6[3]);
   #endif
   __pyx_t_9 = __Pyx_PyUnicode_Join(__pyx_t_6, 4, __pyx_t_7, __pyx_t_8);
-  if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 199, __pyx_L1_error)
+  if (unlikely(!__pyx_t_9)) __PYX_ERR(0, 207, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_9);
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
   __pyx_t_10 = 1;
@@ -6979,14 +7217,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
     __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
     __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 199, __pyx_L1_error)
+    if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 207, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
   }
   __Pyx_Raise(__pyx_t_2, 0, 0, 0);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  __PYX_ERR(0, 199, __pyx_L1_error)
+  __PYX_ERR(0, 207, __pyx_L1_error)
 
-  /* "fastavro/_schema.pyx":189
+  /* "fastavro/_schema.pyx":197
  * 
  * 
  * cdef _raise_default_value_error(             # <<<<<<<<<<<<<<
@@ -7010,7 +7248,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__raise_default_value_error(PyObject 
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":202
+/* "fastavro/_schema.pyx":210
  * 
  * 
  * cdef _maybe_float(value):             # <<<<<<<<<<<<<<
@@ -7031,7 +7269,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("_maybe_float", 0);
 
-  /* "fastavro/_schema.pyx":203
+  /* "fastavro/_schema.pyx":211
  * 
  * cdef _maybe_float(value):
  *     try:             # <<<<<<<<<<<<<<
@@ -7047,16 +7285,16 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
     __Pyx_XGOTREF(__pyx_t_3);
     /*try:*/ {
 
-      /* "fastavro/_schema.pyx":204
+      /* "fastavro/_schema.pyx":212
  * cdef _maybe_float(value):
  *     try:
  *         return float(value)             # <<<<<<<<<<<<<<
  *     except (TypeError, ValueError):
  *         return value
 */
-      __pyx_t_4 = __Pyx_PyNumber_Float(__pyx_v_value); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 204, __pyx_L3_error)
+      __pyx_t_4 = __Pyx_PyNumber_Float(__pyx_v_value); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 212, __pyx_L3_error)
       __Pyx_GOTREF(__pyx_t_4);
-      if (__Pyx_PyFloat_FromNumber(&__pyx_t_4, NULL, 0) < (0)) __PYX_ERR(0, 204, __pyx_L3_error)
+      if (__Pyx_PyFloat_FromNumber(&__pyx_t_4, NULL, 0) < (0)) __PYX_ERR(0, 212, __pyx_L3_error)
       {
         PyObject *__pyx_temp;
         {
@@ -7068,7 +7306,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
       __pyx_t_4 = 0;
       goto __pyx_L7_try_return;
 
-      /* "fastavro/_schema.pyx":203
+      /* "fastavro/_schema.pyx":211
  * 
  * cdef _maybe_float(value):
  *     try:             # <<<<<<<<<<<<<<
@@ -7079,7 +7317,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
     __pyx_L3_error:;
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "fastavro/_schema.pyx":205
+    /* "fastavro/_schema.pyx":213
  *     try:
  *         return float(value)
  *     except (TypeError, ValueError):             # <<<<<<<<<<<<<<
@@ -7090,7 +7328,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
     if (__pyx_t_5) {
       __Pyx_ErrRestore(0,0,0);
 
-      /* "fastavro/_schema.pyx":206
+      /* "fastavro/_schema.pyx":214
  *         return float(value)
  *     except (TypeError, ValueError):
  *         return value             # <<<<<<<<<<<<<<
@@ -7110,7 +7348,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
     }
     goto __pyx_L5_except_error;
 
-    /* "fastavro/_schema.pyx":203
+    /* "fastavro/_schema.pyx":211
  * 
  * cdef _maybe_float(value):
  *     try:             # <<<<<<<<<<<<<<
@@ -7137,7 +7375,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
     goto __pyx_L0;
   }
 
-  /* "fastavro/_schema.pyx":202
+  /* "fastavro/_schema.pyx":210
  * 
  * 
  * cdef _maybe_float(value):             # <<<<<<<<<<<<<<
@@ -7156,7 +7394,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__maybe_float(PyObject *__pyx_v_value
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":209
+/* "fastavro/_schema.pyx":217
  * 
  * 
  * cdef _default_matches_schema(default, schema):             # <<<<<<<<<<<<<<
@@ -7176,14 +7414,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("_default_matches_schema", 0);
 
-  /* "fastavro/_schema.pyx":211
+  /* "fastavro/_schema.pyx":219
  * cdef _default_matches_schema(default, schema):
  *     if (
  *         (schema == "null" and default is not None)             # <<<<<<<<<<<<<<
  *         or (schema == "boolean" and not isinstance(default, bool))
  *         or (schema == "string" and not isinstance(default, str))
 */
-  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 211, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 219, __pyx_L1_error)
   if (!__pyx_t_2) {
 
     goto __pyx_L5_next_or;
@@ -7201,14 +7439,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L5_next_or:;
 
-  /* "fastavro/_schema.pyx":212
+  /* "fastavro/_schema.pyx":220
  *     if (
  *         (schema == "null" and default is not None)
  *         or (schema == "boolean" and not isinstance(default, bool))             # <<<<<<<<<<<<<<
  *         or (schema == "string" and not isinstance(default, str))
  *         or (schema == "bytes" and not isinstance(default, str))
 */
-  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 212, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 220, __pyx_L1_error)
   if (!__pyx_t_2) {
 
     goto __pyx_L7_next_or;
@@ -7229,14 +7467,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L7_next_or:;
 
-  /* "fastavro/_schema.pyx":213
+  /* "fastavro/_schema.pyx":221
  *         (schema == "null" and default is not None)
  *         or (schema == "boolean" and not isinstance(default, bool))
  *         or (schema == "string" and not isinstance(default, str))             # <<<<<<<<<<<<<<
  *         or (schema == "bytes" and not isinstance(default, str))
  *         or (schema == "double" and not isinstance(_maybe_float(default), float))
 */
-  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 213, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 221, __pyx_L1_error)
   if (!__pyx_t_3) {
 
     goto __pyx_L9_next_or;
@@ -7257,14 +7495,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L9_next_or:;
 
-  /* "fastavro/_schema.pyx":214
+  /* "fastavro/_schema.pyx":222
  *         or (schema == "boolean" and not isinstance(default, bool))
  *         or (schema == "string" and not isinstance(default, str))
  *         or (schema == "bytes" and not isinstance(default, str))             # <<<<<<<<<<<<<<
  *         or (schema == "double" and not isinstance(_maybe_float(default), float))
  *         or (schema == "float" and not isinstance(_maybe_float(default), float))
 */
-  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 214, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 222, __pyx_L1_error)
   if (!__pyx_t_2) {
 
     goto __pyx_L11_next_or;
@@ -7285,21 +7523,21 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L11_next_or:;
 
-  /* "fastavro/_schema.pyx":215
+  /* "fastavro/_schema.pyx":223
  *         or (schema == "string" and not isinstance(default, str))
  *         or (schema == "bytes" and not isinstance(default, str))
  *         or (schema == "double" and not isinstance(_maybe_float(default), float))             # <<<<<<<<<<<<<<
  *         or (schema == "float" and not isinstance(_maybe_float(default), float))
  *         or (schema == "int" and not isinstance(default, int))
 */
-  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 215, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 223, __pyx_L1_error)
   if (!__pyx_t_3) {
 
     goto __pyx_L13_next_or;
   } else {
 
   }
-  __pyx_t_4 = __pyx_f_8fastavro_7_schema__maybe_float(__pyx_v_default); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 215, __pyx_L1_error)
+  __pyx_t_4 = __pyx_f_8fastavro_7_schema__maybe_float(__pyx_v_default); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 223, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __pyx_t_3 = PyFloat_Check(__pyx_t_4); 
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
@@ -7316,21 +7554,21 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L13_next_or:;
 
-  /* "fastavro/_schema.pyx":216
+  /* "fastavro/_schema.pyx":224
  *         or (schema == "bytes" and not isinstance(default, str))
  *         or (schema == "double" and not isinstance(_maybe_float(default), float))
  *         or (schema == "float" and not isinstance(_maybe_float(default), float))             # <<<<<<<<<<<<<<
  *         or (schema == "int" and not isinstance(default, int))
  *         or (schema == "long" and not isinstance(default, int))
 */
-  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 216, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 224, __pyx_L1_error)
   if (!__pyx_t_2) {
 
     goto __pyx_L15_next_or;
   } else {
 
   }
-  __pyx_t_4 = __pyx_f_8fastavro_7_schema__maybe_float(__pyx_v_default); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 216, __pyx_L1_error)
+  __pyx_t_4 = __pyx_f_8fastavro_7_schema__maybe_float(__pyx_v_default); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 224, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
   __pyx_t_2 = PyFloat_Check(__pyx_t_4); 
   __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
@@ -7347,14 +7585,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L15_next_or:;
 
-  /* "fastavro/_schema.pyx":217
+  /* "fastavro/_schema.pyx":225
  *         or (schema == "double" and not isinstance(_maybe_float(default), float))
  *         or (schema == "float" and not isinstance(_maybe_float(default), float))
  *         or (schema == "int" and not isinstance(default, int))             # <<<<<<<<<<<<<<
  *         or (schema == "long" and not isinstance(default, int))
  *     ):
 */
-  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 217, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_3 < 0))) __PYX_ERR(0, 225, __pyx_L1_error)
   if (!__pyx_t_3) {
 
     goto __pyx_L17_next_or;
@@ -7375,14 +7613,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   __pyx_L17_next_or:;
 
-  /* "fastavro/_schema.pyx":218
+  /* "fastavro/_schema.pyx":226
  *         or (schema == "float" and not isinstance(_maybe_float(default), float))
  *         or (schema == "int" and not isinstance(default, int))
  *         or (schema == "long" and not isinstance(default, int))             # <<<<<<<<<<<<<<
  *     ):
  *         return False
 */
-  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 218, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 226, __pyx_L1_error)
   if (__pyx_t_2) {
 
   } else {
@@ -7400,7 +7638,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
 
   __pyx_L4_bool_binop_done:;
 
-  /* "fastavro/_schema.pyx":210
+  /* "fastavro/_schema.pyx":218
  * 
  * cdef _default_matches_schema(default, schema):
  *     if (             # <<<<<<<<<<<<<<
@@ -7410,7 +7648,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":220
+    /* "fastavro/_schema.pyx":228
  *         or (schema == "long" and not isinstance(default, int))
  *     ):
  *         return False             # <<<<<<<<<<<<<<
@@ -7428,7 +7666,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
     }
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":210
+    /* "fastavro/_schema.pyx":218
  * 
  * cdef _default_matches_schema(default, schema):
  *     if (             # <<<<<<<<<<<<<<
@@ -7437,7 +7675,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
 */
   }
 
-  /* "fastavro/_schema.pyx":221
+  /* "fastavro/_schema.pyx":229
  *     ):
  *         return False
  *     return True             # <<<<<<<<<<<<<<
@@ -7455,7 +7693,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   }
   goto __pyx_L0;
 
-  /* "fastavro/_schema.pyx":209
+  /* "fastavro/_schema.pyx":217
  * 
  * 
  * cdef _default_matches_schema(default, schema):             # <<<<<<<<<<<<<<
@@ -7474,7 +7712,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__default_matches_schema(PyObject *__
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":224
+/* "fastavro/_schema.pyx":232
  * 
  * 
  * cdef _parse_schema(             # <<<<<<<<<<<<<<
@@ -7532,7 +7770,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
   __Pyx_INCREF(__pyx_v_namespace);
   __Pyx_INCREF(__pyx_v_location);
 
-  /* "fastavro/_schema.pyx":236
+  /* "fastavro/_schema.pyx":244
  * ):
  *     # union schemas
  *     if isinstance(schema, list):             # <<<<<<<<<<<<<<
@@ -7543,7 +7781,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":237
+    /* "fastavro/_schema.pyx":245
  *     # union schemas
  *     if isinstance(schema, list):
  *         parsed_schemas = [             # <<<<<<<<<<<<<<
@@ -7551,10 +7789,10 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                 s,
 */
     { /* enter inner scope */
-      __pyx_t_2 = PyList_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 237, __pyx_L6_error)
+      __pyx_t_2 = PyList_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 245, __pyx_L6_error)
       __Pyx_GOTREF(__pyx_t_2);
 
-      /* "fastavro/_schema.pyx":249
+      /* "fastavro/_schema.pyx":257
  *                 location,
  *             )
  *             for s in schema             # <<<<<<<<<<<<<<
@@ -7566,9 +7804,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_4 = 0;
         __pyx_t_5 = NULL;
       } else {
-        __pyx_t_4 = -1; __pyx_t_3 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 249, __pyx_L6_error)
+        __pyx_t_4 = -1; __pyx_t_3 = PyObject_GetIter(__pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 257, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_5 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 249, __pyx_L6_error)
+        __pyx_t_5 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_3); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 257, __pyx_L6_error)
       }
       for (;;) {
         if (likely(!__pyx_t_5)) {
@@ -7576,7 +7814,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             {
               Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_3);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 249, __pyx_L6_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 257, __pyx_L6_error)
               #endif
               if (__pyx_t_4 >= __pyx_temp) break;
             }
@@ -7586,7 +7824,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             {
               Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_3);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 249, __pyx_L6_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 257, __pyx_L6_error)
               #endif
               if (__pyx_t_4 >= __pyx_temp) break;
             }
@@ -7597,13 +7835,13 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             #endif
             ++__pyx_t_4;
           }
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 249, __pyx_L6_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 257, __pyx_L6_error)
         } else {
           __pyx_t_6 = __pyx_t_5(__pyx_t_3);
           if (unlikely(!__pyx_t_6)) {
             PyObject* exc_type = PyErr_Occurred();
             if (exc_type) {
-              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 249, __pyx_L6_error)
+              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 257, __pyx_L6_error)
               PyErr_Clear();
             }
             break;
@@ -7613,31 +7851,31 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_XDECREF_SET(__pyx_8genexpr1__pyx_v_s, __pyx_t_6);
         __pyx_t_6 = 0;
 
-        /* "fastavro/_schema.pyx":245
+        /* "fastavro/_schema.pyx":253
  *                 names,
  *                 named_schemas,
  *                 NO_DEFAULT,             # <<<<<<<<<<<<<<
  *                 ignore_default_error,
  *                 location,
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 245, __pyx_L6_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 253, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_6);
 
-        /* "fastavro/_schema.pyx":238
+        /* "fastavro/_schema.pyx":246
  *     if isinstance(schema, list):
  *         parsed_schemas = [
  *             _parse_schema(             # <<<<<<<<<<<<<<
  *                 s,
  *                 namespace,
 */
-        __pyx_t_7 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_8genexpr1__pyx_v_s, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_6, __pyx_v_ignore_default_error, __pyx_v_location); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 238, __pyx_L6_error)
+        __pyx_t_7 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_8genexpr1__pyx_v_s, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_6, __pyx_v_ignore_default_error, __pyx_v_location); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 246, __pyx_L6_error)
         __Pyx_GOTREF(__pyx_t_7);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_GIVEREF(__pyx_t_7);
-        if (unlikely(__Pyx_ListComp_AppendAndDecref(__pyx_t_2, __pyx_t_7))) __PYX_ERR(0, 237, __pyx_L6_error)
+        if (unlikely(__Pyx_ListComp_AppendAndDecref(__pyx_t_2, __pyx_t_7))) __PYX_ERR(0, 245, __pyx_L6_error)
         __pyx_t_7 = 0;
 
-        /* "fastavro/_schema.pyx":249
+        /* "fastavro/_schema.pyx":257
  *                 location,
  *             )
  *             for s in schema             # <<<<<<<<<<<<<<
@@ -7656,21 +7894,21 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     __pyx_v_parsed_schemas = ((PyObject*)__pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_schema.pyx":251
+    /* "fastavro/_schema.pyx":259
  *             for s in schema
  *         ]
  *         if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
  *             for s in parsed_schemas:
  *                 if _default_matches_schema(default, s):
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 251, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 259, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __pyx_t_1 = (__pyx_v_default != __pyx_t_2);
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":252
+      /* "fastavro/_schema.pyx":260
  *         ]
  *         if default is not NO_DEFAULT:
  *             for s in parsed_schemas:             # <<<<<<<<<<<<<<
@@ -7683,32 +7921,32 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_2);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 252, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 260, __pyx_L1_error)
           #endif
           if (__pyx_t_4 >= __pyx_temp) break;
         }
         __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_2, __pyx_t_4, __Pyx_ReferenceSharing_OwnStrongReference);
         ++__pyx_t_4;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 252, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 260, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_XDECREF_SET(__pyx_v_s, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_schema.pyx":253
+        /* "fastavro/_schema.pyx":261
  *         if default is not NO_DEFAULT:
  *             for s in parsed_schemas:
  *                 if _default_matches_schema(default, s):             # <<<<<<<<<<<<<<
  *                     break
  *             else:
 */
-        __pyx_t_3 = __pyx_f_8fastavro_7_schema__default_matches_schema(__pyx_v_default, __pyx_v_s); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 253, __pyx_L1_error)
+        __pyx_t_3 = __pyx_f_8fastavro_7_schema__default_matches_schema(__pyx_v_default, __pyx_v_s); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 261, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 253, __pyx_L1_error)
+        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 261, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_schema.pyx":254
+          /* "fastavro/_schema.pyx":262
  *             for s in parsed_schemas:
  *                 if _default_matches_schema(default, s):
  *                     break             # <<<<<<<<<<<<<<
@@ -7717,7 +7955,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
           goto __pyx_L13_break;
 
-          /* "fastavro/_schema.pyx":253
+          /* "fastavro/_schema.pyx":261
  *         if default is not NO_DEFAULT:
  *             for s in parsed_schemas:
  *                 if _default_matches_schema(default, s):             # <<<<<<<<<<<<<<
@@ -7726,7 +7964,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
         }
 
-        /* "fastavro/_schema.pyx":252
+        /* "fastavro/_schema.pyx":260
  *         ]
  *         if default is not NO_DEFAULT:
  *             for s in parsed_schemas:             # <<<<<<<<<<<<<<
@@ -7742,20 +7980,20 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       /*else*/ {
         __pyx_L15_for_else:;
 
-        /* "fastavro/_schema.pyx":256
+        /* "fastavro/_schema.pyx":264
  *                     break
  *             else:
  *                 _raise_default_value_error(default, schema, ignore_default_error)             # <<<<<<<<<<<<<<
  *         return parsed_schemas
  * 
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 256, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 264, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       }
       __pyx_L16_for_end:;
 
-      /* "fastavro/_schema.pyx":251
+      /* "fastavro/_schema.pyx":259
  *             for s in schema
  *         ]
  *         if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
@@ -7764,7 +8002,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":257
+    /* "fastavro/_schema.pyx":265
  *             else:
  *                 _raise_default_value_error(default, schema, ignore_default_error)
  *         return parsed_schemas             # <<<<<<<<<<<<<<
@@ -7782,7 +8020,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     }
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":236
+    /* "fastavro/_schema.pyx":244
  * ):
  *     # union schemas
  *     if isinstance(schema, list):             # <<<<<<<<<<<<<<
@@ -7791,7 +8029,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
   }
 
-  /* "fastavro/_schema.pyx":260
+  /* "fastavro/_schema.pyx":268
  * 
  *     # string schemas; this could be either a named schema or a primitive type
  *     elif not isinstance(schema, dict):             # <<<<<<<<<<<<<<
@@ -7805,44 +8043,44 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
   if (__pyx_t_8) {
 
 
-    /* "fastavro/_schema.pyx":261
+    /* "fastavro/_schema.pyx":269
  *     # string schemas; this could be either a named schema or a primitive type
  *     elif not isinstance(schema, dict):
  *         if schema in PRIMITIVES:             # <<<<<<<<<<<<<<
  *             if default is not NO_DEFAULT:
  *                 if not _default_matches_schema(default, schema):
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 261, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 269, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema, __pyx_t_2, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 261, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema, __pyx_t_2, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 269, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     if (__pyx_t_8) {
 
 
-      /* "fastavro/_schema.pyx":262
+      /* "fastavro/_schema.pyx":270
  *     elif not isinstance(schema, dict):
  *         if schema in PRIMITIVES:
  *             if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
  *                 if not _default_matches_schema(default, schema):
  *                     _raise_default_value_error(
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 262, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 270, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __pyx_t_8 = (__pyx_v_default != __pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       if (__pyx_t_8) {
 
 
-        /* "fastavro/_schema.pyx":263
+        /* "fastavro/_schema.pyx":271
  *         if schema in PRIMITIVES:
  *             if default is not NO_DEFAULT:
  *                 if not _default_matches_schema(default, schema):             # <<<<<<<<<<<<<<
  *                     _raise_default_value_error(
  *                         default, schema, ignore_default_error
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__default_matches_schema(__pyx_v_default, __pyx_v_schema); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 263, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__default_matches_schema(__pyx_v_default, __pyx_v_schema); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 271, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 263, __pyx_L1_error)
+        __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_t_2); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 271, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_t_1 = (!__pyx_t_8);
 
@@ -7850,18 +8088,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_schema.pyx":264
+          /* "fastavro/_schema.pyx":272
  *             if default is not NO_DEFAULT:
  *                 if not _default_matches_schema(default, schema):
  *                     _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                         default, schema, ignore_default_error
  *                     )
 */
-          __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 264, __pyx_L1_error)
+          __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 272, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-          /* "fastavro/_schema.pyx":263
+          /* "fastavro/_schema.pyx":271
  *         if schema in PRIMITIVES:
  *             if default is not NO_DEFAULT:
  *                 if not _default_matches_schema(default, schema):             # <<<<<<<<<<<<<<
@@ -7870,7 +8108,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
         }
 
-        /* "fastavro/_schema.pyx":262
+        /* "fastavro/_schema.pyx":270
  *     elif not isinstance(schema, dict):
  *         if schema in PRIMITIVES:
  *             if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
@@ -7879,7 +8117,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":267
+      /* "fastavro/_schema.pyx":275
  *                         default, schema, ignore_default_error
  *                     )
  *             return schema             # <<<<<<<<<<<<<<
@@ -7897,7 +8135,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       }
       goto __pyx_L0;
 
-      /* "fastavro/_schema.pyx":261
+      /* "fastavro/_schema.pyx":269
  *     # string schemas; this could be either a named schema or a primitive type
  *     elif not isinstance(schema, dict):
  *         if schema in PRIMITIVES:             # <<<<<<<<<<<<<<
@@ -7906,14 +8144,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":269
+    /* "fastavro/_schema.pyx":277
  *             return schema
  * 
  *         if "." not in schema and namespace:             # <<<<<<<<<<<<<<
  *             schema = namespace + "." + schema
  * 
 */
-    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_kp_u__3, __pyx_v_schema, Py_NE)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 269, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_kp_u__3, __pyx_v_schema, Py_NE)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 277, __pyx_L1_error)
     if (__pyx_t_8) {
 
     } else {
@@ -7922,7 +8160,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 
       goto __pyx_L21_bool_binop_done;
     }
-    __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_v_namespace); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 269, __pyx_L1_error)
+    __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_v_namespace); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 277, __pyx_L1_error)
 
     __pyx_t_1 = __pyx_t_8;
 
@@ -7930,22 +8168,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":270
+      /* "fastavro/_schema.pyx":278
  * 
  *         if "." not in schema and namespace:
  *             schema = namespace + "." + schema             # <<<<<<<<<<<<<<
  * 
  *         if schema not in named_schemas:
 */
-      __pyx_t_2 = PyNumber_Add(__pyx_v_namespace, __pyx_mstate_global->__pyx_kp_u__3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 270, __pyx_L1_error)
+      __pyx_t_2 = PyNumber_Add(__pyx_v_namespace, __pyx_mstate_global->__pyx_kp_u__3); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 278, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      __pyx_t_3 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 270, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyNumber_Add_object_object(__pyx_t_2, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 278, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF_SET(__pyx_v_schema, __pyx_t_3);
       __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":269
+      /* "fastavro/_schema.pyx":277
  *             return schema
  * 
  *         if "." not in schema and namespace:             # <<<<<<<<<<<<<<
@@ -7954,18 +8192,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":272
+    /* "fastavro/_schema.pyx":280
  *             schema = namespace + "." + schema
  * 
  *         if schema not in named_schemas:             # <<<<<<<<<<<<<<
  *             raise UnknownType(schema, location)
  * 
 */
-    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema, __pyx_v_named_schemas, Py_NE)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 272, __pyx_L1_error)
+    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema, __pyx_v_named_schemas, Py_NE)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 280, __pyx_L1_error)
     if (unlikely(__pyx_t_1)) {
 
 
-      /* "fastavro/_schema.pyx":273
+      /* "fastavro/_schema.pyx":281
  * 
  *         if schema not in named_schemas:
  *             raise UnknownType(schema, location)             # <<<<<<<<<<<<<<
@@ -7973,7 +8211,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *         if expand and "name" in named_schemas[schema]:
 */
       __pyx_t_2 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 273, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 281, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
       __pyx_t_9 = 1;
       #if CYTHON_UNPACK_METHODS
@@ -7992,14 +8230,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_9, (3-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 273, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 281, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
       }
       __Pyx_Raise(__pyx_t_3, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-      __PYX_ERR(0, 273, __pyx_L1_error)
+      __PYX_ERR(0, 281, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":272
+      /* "fastavro/_schema.pyx":280
  *             schema = namespace + "." + schema
  * 
  *         if schema not in named_schemas:             # <<<<<<<<<<<<<<
@@ -8008,14 +8246,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":275
+    /* "fastavro/_schema.pyx":283
  *             raise UnknownType(schema, location)
  * 
  *         if expand and "name" in named_schemas[schema]:             # <<<<<<<<<<<<<<
  *             # If `name` is in the schema, it has been fully resolved and so we
  *             # can include the full schema. If `name` is not in the schema yet,
 */
-    __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_v_expand); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_8 = __Pyx_PyObject_IsTrue(__pyx_v_expand); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 283, __pyx_L1_error)
     if (__pyx_t_8) {
 
     } else {
@@ -8024,9 +8262,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 
       goto __pyx_L25_bool_binop_done;
     }
-    __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_named_schemas, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_named_schemas, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_name, __pyx_t_3, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 275, __pyx_L1_error)
+    __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_name, __pyx_t_3, Py_EQ)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 283, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
     __pyx_t_1 = __pyx_t_8;
@@ -8035,14 +8273,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":281
+      /* "fastavro/_schema.pyx":289
  *             # schema or else we will have infinite recursion when printing the
  *             # final schema
  *             return named_schemas[schema]             # <<<<<<<<<<<<<<
  *         return schema
  * 
 */
-      __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_named_schemas, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 281, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_named_schemas, __pyx_v_schema); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 289, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       {
         PyObject *__pyx_temp;
@@ -8055,7 +8293,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       __pyx_t_3 = 0;
       goto __pyx_L0;
 
-      /* "fastavro/_schema.pyx":275
+      /* "fastavro/_schema.pyx":283
  *             raise UnknownType(schema, location)
  * 
  *         if expand and "name" in named_schemas[schema]:             # <<<<<<<<<<<<<<
@@ -8064,7 +8302,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":282
+    /* "fastavro/_schema.pyx":290
  *             # final schema
  *             return named_schemas[schema]
  *         return schema             # <<<<<<<<<<<<<<
@@ -8082,7 +8320,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     }
     goto __pyx_L0;
 
-    /* "fastavro/_schema.pyx":260
+    /* "fastavro/_schema.pyx":268
  * 
  *     # string schemas; this could be either a named schema or a primitive type
  *     elif not isinstance(schema, dict):             # <<<<<<<<<<<<<<
@@ -8091,7 +8329,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
   }
 
-  /* "fastavro/_schema.pyx":286
+  /* "fastavro/_schema.pyx":294
  *     else:
  *         # Remaining valid schemas must be dict types
  *         schema_type = schema["type"]             # <<<<<<<<<<<<<<
@@ -8099,12 +8337,12 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *         parsed_schema = {
 */
   /*else*/ {
-    __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 286, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_type); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 294, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     __pyx_v_schema_type = __pyx_t_3;
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":288
+    /* "fastavro/_schema.pyx":296
  *         schema_type = schema["type"]
  * 
  *         parsed_schema = {             # <<<<<<<<<<<<<<
@@ -8112,10 +8350,10 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *             for key, value in schema.items()
 */
     { /* enter inner scope */
-      __pyx_t_3 = PyDict_New(); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 288, __pyx_L29_error)
+      __pyx_t_3 = PyDict_New(); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 296, __pyx_L29_error)
       __Pyx_GOTREF(__pyx_t_3);
 
-      /* "fastavro/_schema.pyx":290
+      /* "fastavro/_schema.pyx":298
  *         parsed_schema = {
  *             key: value
  *             for key, value in schema.items()             # <<<<<<<<<<<<<<
@@ -8125,9 +8363,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       __pyx_t_4 = 0;
       if (unlikely(__pyx_v_schema == Py_None)) {
         PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-        __PYX_ERR(0, 290, __pyx_L29_error)
+        __PYX_ERR(0, 298, __pyx_L29_error)
       }
-      __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_schema, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_10), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 290, __pyx_L29_error)
+      __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_schema, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_10), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 298, __pyx_L29_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_XDECREF(__pyx_t_7);
       __pyx_t_7 = __pyx_t_2;
@@ -8135,7 +8373,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       while (1) {
         __pyx_t_12 = __Pyx_dict_iter_next(__pyx_t_7, __pyx_t_10, &__pyx_t_4, &__pyx_t_2, &__pyx_t_6, NULL, __pyx_t_11);
         if (unlikely(__pyx_t_12 == 0)) break;
-        if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 290, __pyx_L29_error)
+        if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 298, __pyx_L29_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_XDECREF_SET(__pyx_8genexpr2__pyx_v_key, __pyx_t_2);
@@ -8143,30 +8381,30 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_XDECREF_SET(__pyx_8genexpr2__pyx_v_value, __pyx_t_6);
         __pyx_t_6 = 0;
 
-        /* "fastavro/_schema.pyx":291
+        /* "fastavro/_schema.pyx":299
  *             key: value
  *             for key, value in schema.items()
  *             if key not in RESERVED_PROPERTIES             # <<<<<<<<<<<<<<
  *         }
  *         parsed_schema["type"] = schema_type
 */
-        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_RESERVED_PROPERTIES); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 291, __pyx_L29_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_RESERVED_PROPERTIES); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 299, __pyx_L29_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_8genexpr2__pyx_v_key, __pyx_t_6, Py_NE)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 291, __pyx_L29_error)
+        __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_8genexpr2__pyx_v_key, __pyx_t_6, Py_NE)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 299, __pyx_L29_error)
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         if (__pyx_t_1) {
 
 
-          /* "fastavro/_schema.pyx":289
+          /* "fastavro/_schema.pyx":297
  * 
  *         parsed_schema = {
  *             key: value             # <<<<<<<<<<<<<<
  *             for key, value in schema.items()
  *             if key not in RESERVED_PROPERTIES
 */
-          if (unlikely(PyDict_SetItem(__pyx_t_3, __pyx_8genexpr2__pyx_v_key, __pyx_8genexpr2__pyx_v_value))) __PYX_ERR(0, 289, __pyx_L29_error)
+          if (unlikely(PyDict_SetItem(__pyx_t_3, __pyx_8genexpr2__pyx_v_key, __pyx_8genexpr2__pyx_v_value))) __PYX_ERR(0, 297, __pyx_L29_error)
 
-          /* "fastavro/_schema.pyx":291
+          /* "fastavro/_schema.pyx":299
  *             key: value
  *             for key, value in schema.items()
  *             if key not in RESERVED_PROPERTIES             # <<<<<<<<<<<<<<
@@ -8188,39 +8426,39 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     __pyx_v_parsed_schema = ((PyObject*)__pyx_t_3);
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":293
+    /* "fastavro/_schema.pyx":301
  *             if key not in RESERVED_PROPERTIES
  *         }
  *         parsed_schema["type"] = schema_type             # <<<<<<<<<<<<<<
  * 
  *         if "doc" in schema:
 */
-    if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_type, __pyx_v_schema_type) < 0))) __PYX_ERR(0, 293, __pyx_L1_error)
+    if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_type, __pyx_v_schema_type) < 0))) __PYX_ERR(0, 301, __pyx_L1_error)
 
-    /* "fastavro/_schema.pyx":295
+    /* "fastavro/_schema.pyx":303
  *         parsed_schema["type"] = schema_type
  * 
  *         if "doc" in schema:             # <<<<<<<<<<<<<<
  *             parsed_schema["doc"] = schema["doc"]
  * 
 */
-    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_doc, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 295, __pyx_L1_error)
+    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_doc, __pyx_v_schema, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 303, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":296
+      /* "fastavro/_schema.pyx":304
  * 
  *         if "doc" in schema:
  *             parsed_schema["doc"] = schema["doc"]             # <<<<<<<<<<<<<<
  * 
  *         if schema_type == "fixed":
 */
-      __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_doc); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 296, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_doc); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 304, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_doc, __pyx_t_3) < 0))) __PYX_ERR(0, 296, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_doc, __pyx_t_3) < 0))) __PYX_ERR(0, 304, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":295
+      /* "fastavro/_schema.pyx":303
  *         parsed_schema["type"] = schema_type
  * 
  *         if "doc" in schema:             # <<<<<<<<<<<<<<
@@ -8229,18 +8467,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":298
+    /* "fastavro/_schema.pyx":306
  *             parsed_schema["doc"] = schema["doc"]
  * 
  *         if schema_type == "fixed":             # <<<<<<<<<<<<<<
  *             size = schema.get("size")
  *             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 298, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 306, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":299
+      /* "fastavro/_schema.pyx":307
  * 
  *         if schema_type == "fixed":
  *             size = schema.get("size")             # <<<<<<<<<<<<<<
@@ -8254,13 +8492,13 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_mstate_global->__pyx_n_u_size};
         __pyx_t_3 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 299, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 307, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
       }
       __pyx_v_size = __pyx_t_3;
       __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":300
+      /* "fastavro/_schema.pyx":308
  *         if schema_type == "fixed":
  *             size = schema.get("size")
  *             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:             # <<<<<<<<<<<<<<
@@ -8288,7 +8526,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 
         goto __pyx_L37_bool_binop_done;
       }
-      __pyx_t_13 = __Pyx_PyObject_CompareBoolLe_object_int(__pyx_v_size, __pyx_mstate_global->__pyx_int_0, Py_LE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 300, __pyx_L1_error)
+      __pyx_t_13 = __Pyx_PyObject_CompareBoolLe_object_int(__pyx_v_size, __pyx_mstate_global->__pyx_int_0, Py_LE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 308, __pyx_L1_error)
 
       __pyx_t_1 = __pyx_t_13;
 
@@ -8296,7 +8534,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":301
+        /* "fastavro/_schema.pyx":309
  *             size = schema.get("size")
  *             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
  *                 raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -8304,19 +8542,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                 )
 */
         __pyx_t_7 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 301, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 309, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
 
-        /* "fastavro/_schema.pyx":302
+        /* "fastavro/_schema.pyx":310
  *             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
  *                 raise SchemaParseException(
  *                     f"fixed size must be a positive integer, not {size}"             # <<<<<<<<<<<<<<
  *                 )
  * 
 */
-        __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_size, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 302, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_size, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 310, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_fixed_size_must_be_a_positive_in, __pyx_t_2); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 302, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_fixed_size_must_be_a_positive_in, __pyx_t_2); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 310, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_t_9 = 1;
@@ -8337,14 +8575,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 301, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 309, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_Raise(__pyx_t_3, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __PYX_ERR(0, 301, __pyx_L1_error)
+        __PYX_ERR(0, 309, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":300
+        /* "fastavro/_schema.pyx":308
  *         if schema_type == "fixed":
  *             size = schema.get("size")
  *             if not isinstance(size, int) or isinstance(size, bool) or size <= 0:             # <<<<<<<<<<<<<<
@@ -8353,7 +8591,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":298
+      /* "fastavro/_schema.pyx":306
  *             parsed_schema["doc"] = schema["doc"]
  * 
  *         if schema_type == "fixed":             # <<<<<<<<<<<<<<
@@ -8362,42 +8600,42 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":306
+    /* "fastavro/_schema.pyx":314
  * 
  *         # Correctness checks for logical types
  *         logical_type = parsed_schema.get("logicalType")             # <<<<<<<<<<<<<<
  *         if logical_type == "decimal":
  *             scale = parsed_schema.get("scale", 0)
 */
-    __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_logicalType, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 306, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_logicalType, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 314, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
     __pyx_v_logical_type = __pyx_t_3;
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":307
+    /* "fastavro/_schema.pyx":315
  *         # Correctness checks for logical types
  *         logical_type = parsed_schema.get("logicalType")
  *         if logical_type == "decimal":             # <<<<<<<<<<<<<<
  *             scale = parsed_schema.get("scale", 0)
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_logical_type, __pyx_mstate_global->__pyx_n_u_decimal, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 307, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_logical_type, __pyx_mstate_global->__pyx_n_u_decimal, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 315, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":308
+      /* "fastavro/_schema.pyx":316
  *         logical_type = parsed_schema.get("logicalType")
  *         if logical_type == "decimal":
  *             scale = parsed_schema.get("scale", 0)             # <<<<<<<<<<<<<<
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
  *                 raise SchemaParseException(
 */
-      __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_scale, __pyx_mstate_global->__pyx_int_0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 308, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_scale, __pyx_mstate_global->__pyx_int_0); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 316, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __pyx_v_scale = __pyx_t_3;
       __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":309
+      /* "fastavro/_schema.pyx":317
  *         if logical_type == "decimal":
  *             scale = parsed_schema.get("scale", 0)
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:             # <<<<<<<<<<<<<<
@@ -8425,7 +8663,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 
         goto __pyx_L42_bool_binop_done;
       }
-      __pyx_t_8 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_scale, __pyx_mstate_global->__pyx_int_0, Py_LT); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 309, __pyx_L1_error)
+      __pyx_t_8 = __Pyx_PyObject_CompareBoolLt_object_int(__pyx_v_scale, __pyx_mstate_global->__pyx_int_0, Py_LT); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 317, __pyx_L1_error)
 
       __pyx_t_1 = __pyx_t_8;
 
@@ -8433,7 +8671,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":310
+        /* "fastavro/_schema.pyx":318
  *             scale = parsed_schema.get("scale", 0)
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
  *                 raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -8441,19 +8679,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                 )
 */
         __pyx_t_6 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 310, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 318, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
 
-        /* "fastavro/_schema.pyx":311
+        /* "fastavro/_schema.pyx":319
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:
  *                 raise SchemaParseException(
  *                     f"decimal scale must be a positive integer, not {scale}"             # <<<<<<<<<<<<<<
  *                 )
  * 
 */
-        __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_scale, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 311, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_scale, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 319, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_2 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_scale_must_be_a_positive, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 311, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_scale_must_be_a_positive, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 319, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
         __pyx_t_9 = 1;
@@ -8474,14 +8712,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 310, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 318, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_Raise(__pyx_t_3, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __PYX_ERR(0, 310, __pyx_L1_error)
+        __PYX_ERR(0, 318, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":309
+        /* "fastavro/_schema.pyx":317
  *         if logical_type == "decimal":
  *             scale = parsed_schema.get("scale", 0)
  *             if not isinstance(scale, int) or isinstance(scale, bool) or scale < 0:             # <<<<<<<<<<<<<<
@@ -8490,19 +8728,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":314
+      /* "fastavro/_schema.pyx":322
  *                 )
  * 
  *             precision = parsed_schema.get("precision")             # <<<<<<<<<<<<<<
  *             if (
  *                 not isinstance(precision, int)
 */
-      __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_precision, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 314, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_precision, Py_None); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 322, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __pyx_v_precision = __pyx_t_3;
       __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":316
+      /* "fastavro/_schema.pyx":324
  *             precision = parsed_schema.get("precision")
  *             if (
  *                 not isinstance(precision, int)             # <<<<<<<<<<<<<<
@@ -8522,7 +8760,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         goto __pyx_L46_bool_binop_done;
       }
 
-      /* "fastavro/_schema.pyx":317
+      /* "fastavro/_schema.pyx":325
  *             if (
  *                 not isinstance(precision, int)
  *                 or isinstance(precision, bool)             # <<<<<<<<<<<<<<
@@ -8539,20 +8777,20 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         goto __pyx_L46_bool_binop_done;
       }
 
-      /* "fastavro/_schema.pyx":318
+      /* "fastavro/_schema.pyx":326
  *                 not isinstance(precision, int)
  *                 or isinstance(precision, bool)
  *                 or precision <= 0             # <<<<<<<<<<<<<<
  *             ):
  *                 raise SchemaParseException(
 */
-      __pyx_t_13 = __Pyx_PyObject_CompareBoolLe_object_int(__pyx_v_precision, __pyx_mstate_global->__pyx_int_0, Py_LE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 318, __pyx_L1_error)
+      __pyx_t_13 = __Pyx_PyObject_CompareBoolLe_object_int(__pyx_v_precision, __pyx_mstate_global->__pyx_int_0, Py_LE); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 326, __pyx_L1_error)
 
       __pyx_t_1 = __pyx_t_13;
 
       __pyx_L46_bool_binop_done:;
 
-      /* "fastavro/_schema.pyx":315
+      /* "fastavro/_schema.pyx":323
  * 
  *             precision = parsed_schema.get("precision")
  *             if (             # <<<<<<<<<<<<<<
@@ -8562,7 +8800,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":320
+        /* "fastavro/_schema.pyx":328
  *                 or precision <= 0
  *             ):
  *                 raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -8570,22 +8808,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                     + f"not {precision}"
 */
         __pyx_t_14 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 320, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 328, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
 
-        /* "fastavro/_schema.pyx":322
+        /* "fastavro/_schema.pyx":330
  *                 raise SchemaParseException(
  *                     "decimal precision must be a positive integer, "
  *                     + f"not {precision}"             # <<<<<<<<<<<<<<
  *                 )
  *             if schema_type == "fixed":
 */
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 322, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 330, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_7 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_not, __pyx_t_6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 322, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_not, __pyx_t_6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 330, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_precision_must_be_a_posi, __pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 322, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_precision_must_be_a_posi, __pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 330, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
         __pyx_t_9 = 1;
@@ -8606,14 +8844,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 320, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 328, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_Raise(__pyx_t_3, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __PYX_ERR(0, 320, __pyx_L1_error)
+        __PYX_ERR(0, 328, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":315
+        /* "fastavro/_schema.pyx":323
  * 
  *             precision = parsed_schema.get("precision")
  *             if (             # <<<<<<<<<<<<<<
@@ -8622,67 +8860,67 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":324
+      /* "fastavro/_schema.pyx":332
  *                     + f"not {precision}"
  *                 )
  *             if schema_type == "fixed":             # <<<<<<<<<<<<<<
  *                 # Avro spec, decimal logical type: a fixed of size n
  *                 # can store at most floor(log10(2) * (8 * n - 1)) digits.
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 324, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 332, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":327
+        /* "fastavro/_schema.pyx":335
  *                 # Avro spec, decimal logical type: a fixed of size n
  *                 # can store at most floor(log10(2) * (8 * n - 1)) digits.
  *                 size = schema["size"]             # <<<<<<<<<<<<<<
  *                 max_precision = int(floor(log10(2) * (8 * size - 1)))
  *                 if precision > max_precision:
 */
-        __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 327, __pyx_L1_error)
+        __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 335, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_XDECREF_SET(__pyx_v_size, __pyx_t_3);
         __pyx_t_3 = 0;
 
-        /* "fastavro/_schema.pyx":328
+        /* "fastavro/_schema.pyx":336
  *                 # can store at most floor(log10(2) * (8 * n - 1)) digits.
  *                 size = schema["size"]
  *                 max_precision = int(floor(log10(2) * (8 * size - 1)))             # <<<<<<<<<<<<<<
  *                 if precision > max_precision:
  *                     raise SchemaParseException(
 */
-        __pyx_t_3 = PyFloat_FromDouble(log10(2.0)); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_3 = PyFloat_FromDouble(log10(2.0)); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_2 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_size, 8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyLong_MultiplyCObj(__pyx_mstate_global->__pyx_int_8, __pyx_v_size, 8, 0, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
-        __pyx_t_6 = __Pyx_PyLong_SubtractObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyLong_SubtractObjC(__pyx_t_2, __pyx_mstate_global->__pyx_int_1, 1, 0, 0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __pyx_t_2 = __Pyx_PyNumber_Multiply_float_object(__pyx_t_3, __pyx_t_6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyNumber_Multiply_float_object(__pyx_t_3, __pyx_t_6); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        __pyx_t_15 = __Pyx_PyFloat_AsDouble(__pyx_t_2); if (unlikely((__pyx_t_15 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_15 = __Pyx_PyFloat_AsDouble(__pyx_t_2); if (unlikely((__pyx_t_15 == (double)-1) && PyErr_Occurred())) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __pyx_t_2 = PyLong_FromDouble(floor(__pyx_t_15)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 328, __pyx_L1_error)
+        __pyx_t_2 = PyLong_FromDouble(floor(__pyx_t_15)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 336, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
 
         __pyx_v_max_precision = ((PyObject*)__pyx_t_2);
         __pyx_t_2 = 0;
 
-        /* "fastavro/_schema.pyx":329
+        /* "fastavro/_schema.pyx":337
  *                 size = schema["size"]
  *                 max_precision = int(floor(log10(2) * (8 * size - 1)))
  *                 if precision > max_precision:             # <<<<<<<<<<<<<<
  *                     raise SchemaParseException(
  *                         f"decimal precision of {precision} doesn't fit "
 */
-        __pyx_t_1 = __Pyx_PyObject_CompareBoolGt_object_int(__pyx_v_precision, __pyx_v_max_precision, Py_GT); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 329, __pyx_L1_error)
+        __pyx_t_1 = __Pyx_PyObject_CompareBoolGt_object_int(__pyx_v_precision, __pyx_v_max_precision, Py_GT); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 337, __pyx_L1_error)
         if (unlikely(__pyx_t_1)) {
 
 
-          /* "fastavro/_schema.pyx":330
+          /* "fastavro/_schema.pyx":338
  *                 max_precision = int(floor(log10(2) * (8 * size - 1)))
  *                 if precision > max_precision:
  *                     raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -8690,27 +8928,27 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                         + f"into array of length {size} which has a "
 */
           __pyx_t_6 = NULL;
-          __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 330, __pyx_L1_error)
+          __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 338, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
 
-          /* "fastavro/_schema.pyx":331
+          /* "fastavro/_schema.pyx":339
  *                 if precision > max_precision:
  *                     raise SchemaParseException(
  *                         f"decimal precision of {precision} doesn't fit "             # <<<<<<<<<<<<<<
  *                         + f"into array of length {size} which has a "
  *                         + f"max precision of {max_precision}"
 */
-          __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 331, __pyx_L1_error)
+          __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 339, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_14);
 
-          /* "fastavro/_schema.pyx":332
+          /* "fastavro/_schema.pyx":340
  *                     raise SchemaParseException(
  *                         f"decimal precision of {precision} doesn't fit "
  *                         + f"into array of length {size} which has a "             # <<<<<<<<<<<<<<
  *                         + f"max precision of {max_precision}"
  *                     )
 */
-          __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_size, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 332, __pyx_L1_error)
+          __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_size, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 340, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_7);
           __pyx_t_16[0] = __pyx_mstate_global->__pyx_kp_u_decimal_precision_of;
           __pyx_t_16[1] = __pyx_t_14;
@@ -8718,7 +8956,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __pyx_t_16[3] = __pyx_t_7;
           __pyx_t_16[4] = __pyx_mstate_global->__pyx_kp_u_which_has_a;
 
-          /* "fastavro/_schema.pyx":331
+          /* "fastavro/_schema.pyx":339
  *                 if precision > max_precision:
  *                     raise SchemaParseException(
  *                         f"decimal precision of {precision} doesn't fit "             # <<<<<<<<<<<<<<
@@ -8734,24 +8972,24 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_16[1]) | __Pyx_PyUnicode_KIND_04(__pyx_t_16[3]);
           #endif
           __pyx_t_17 = __Pyx_PyUnicode_Join(__pyx_t_16, 5, __pyx_t_10, __pyx_t_11);
-          if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 331, __pyx_L1_error)
+          if (unlikely(!__pyx_t_17)) __PYX_ERR(0, 339, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_17);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
 
-          /* "fastavro/_schema.pyx":333
+          /* "fastavro/_schema.pyx":341
  *                         f"decimal precision of {precision} doesn't fit "
  *                         + f"into array of length {size} which has a "
  *                         + f"max precision of {max_precision}"             # <<<<<<<<<<<<<<
  *                     )
  * 
 */
-          __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_max_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 333, __pyx_L1_error)
+          __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_max_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 341, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_7);
-          __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_max_precision_of, __pyx_t_7); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 333, __pyx_L1_error)
+          __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_max_precision_of, __pyx_t_7); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 341, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_14);
           __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-          __pyx_t_7 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_17, __pyx_t_14); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 333, __pyx_L1_error)
+          __pyx_t_7 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_17, __pyx_t_14); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 341, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_7);
           __Pyx_DECREF(__pyx_t_17); __pyx_t_17 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
@@ -8773,14 +9011,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
             __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
             __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 330, __pyx_L1_error)
+            if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 338, __pyx_L1_error)
             __Pyx_GOTREF(__pyx_t_2);
           }
           __Pyx_Raise(__pyx_t_2, 0, 0, 0);
           __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-          __PYX_ERR(0, 330, __pyx_L1_error)
+          __PYX_ERR(0, 338, __pyx_L1_error)
 
-          /* "fastavro/_schema.pyx":329
+          /* "fastavro/_schema.pyx":337
  *                 size = schema["size"]
  *                 max_precision = int(floor(log10(2) * (8 * size - 1)))
  *                 if precision > max_precision:             # <<<<<<<<<<<<<<
@@ -8789,7 +9027,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
         }
 
-        /* "fastavro/_schema.pyx":324
+        /* "fastavro/_schema.pyx":332
  *                     + f"not {precision}"
  *                 )
  *             if schema_type == "fixed":             # <<<<<<<<<<<<<<
@@ -8798,18 +9036,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":336
+      /* "fastavro/_schema.pyx":344
  *                     )
  * 
  *             if precision < scale:             # <<<<<<<<<<<<<<
  *                 raise SchemaParseException(
  *                     "decimal scale must be less than or equal to "
 */
-      __pyx_t_1 = __Pyx_PyObject_CompareBoolLt_object_object(__pyx_v_precision, __pyx_v_scale, Py_LT); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 336, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_CompareBoolLt_object_object(__pyx_v_precision, __pyx_v_scale, Py_LT); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 344, __pyx_L1_error)
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":337
+        /* "fastavro/_schema.pyx":345
  * 
  *             if precision < scale:
  *                 raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -8817,22 +9055,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                     + f"the precision of {precision}"
 */
         __pyx_t_3 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 337, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 345, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
 
-        /* "fastavro/_schema.pyx":339
+        /* "fastavro/_schema.pyx":347
  *                 raise SchemaParseException(
  *                     "decimal scale must be less than or equal to "
  *                     + f"the precision of {precision}"             # <<<<<<<<<<<<<<
  *                 )
  * 
 */
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 339, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_precision, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 347, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_the_precision_of, __pyx_t_6); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 339, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_the_precision_of, __pyx_t_6); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 347, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_scale_must_be_less_than, __pyx_t_14); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 339, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_decimal_scale_must_be_less_than, __pyx_t_14); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 347, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
         __pyx_t_9 = 1;
@@ -8853,14 +9091,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 337, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 345, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(0, 337, __pyx_L1_error)
+        __PYX_ERR(0, 345, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":336
+        /* "fastavro/_schema.pyx":344
  *                     )
  * 
  *             if precision < scale:             # <<<<<<<<<<<<<<
@@ -8869,7 +9107,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":307
+      /* "fastavro/_schema.pyx":315
  *         # Correctness checks for logical types
  *         logical_type = parsed_schema.get("logicalType")
  *         if logical_type == "decimal":             # <<<<<<<<<<<<<<
@@ -8878,70 +9116,70 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     }
 
-    /* "fastavro/_schema.pyx":342
+    /* "fastavro/_schema.pyx":350
  *                 )
  * 
  *         if schema_type == "array":             # <<<<<<<<<<<<<<
  *             parsed_schema["items"] = _parse_schema(
  *                 schema["items"],
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 342, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_array, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 350, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":344
+      /* "fastavro/_schema.pyx":352
  *         if schema_type == "array":
  *             parsed_schema["items"] = _parse_schema(
  *                 schema["items"],             # <<<<<<<<<<<<<<
  *                 namespace,
  *                 expand,
 */
-      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_items); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 344, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_items); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 352, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
 
-      /* "fastavro/_schema.pyx":350
+      /* "fastavro/_schema.pyx":358
  *                 names,
  *                 named_schemas,
  *                 NO_DEFAULT,             # <<<<<<<<<<<<<<
  *                 ignore_default_error,
  *                 location + "[]",
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 350, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 358, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
 
-      /* "fastavro/_schema.pyx":352
+      /* "fastavro/_schema.pyx":360
  *                 NO_DEFAULT,
  *                 ignore_default_error,
  *                 location + "[]",             # <<<<<<<<<<<<<<
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, list):
 */
-      __pyx_t_6 = PyNumber_Add(__pyx_v_location, __pyx_mstate_global->__pyx_kp_u__5); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 352, __pyx_L1_error)
+      __pyx_t_6 = PyNumber_Add(__pyx_v_location, __pyx_mstate_global->__pyx_kp_u__5); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 360, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
 
-      /* "fastavro/_schema.pyx":343
+      /* "fastavro/_schema.pyx":351
  * 
  *         if schema_type == "array":
  *             parsed_schema["items"] = _parse_schema(             # <<<<<<<<<<<<<<
  *                 schema["items"],
  *                 namespace,
 */
-      __pyx_t_3 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_2, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_7, __pyx_v_ignore_default_error, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 343, __pyx_L1_error)
+      __pyx_t_3 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_2, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_7, __pyx_v_ignore_default_error, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 351, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_items, __pyx_t_3) < 0))) __PYX_ERR(0, 343, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_items, __pyx_t_3) < 0))) __PYX_ERR(0, 351, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":354
+      /* "fastavro/_schema.pyx":362
  *                 location + "[]",
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, list):             # <<<<<<<<<<<<<<
  *                 _raise_default_value_error(
  *                     default, schema_type, ignore_default_error
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 354, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 362, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __pyx_t_13 = (__pyx_v_default != __pyx_t_3);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -8964,18 +9202,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":355
+        /* "fastavro/_schema.pyx":363
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, list):
  *                 _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                     default, schema_type, ignore_default_error
  *                 )
 */
-        __pyx_t_3 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 355, __pyx_L1_error)
+        __pyx_t_3 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 363, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-        /* "fastavro/_schema.pyx":354
+        /* "fastavro/_schema.pyx":362
  *                 location + "[]",
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, list):             # <<<<<<<<<<<<<<
@@ -8984,7 +9222,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":342
+      /* "fastavro/_schema.pyx":350
  *                 )
  * 
  *         if schema_type == "array":             # <<<<<<<<<<<<<<
@@ -8994,70 +9232,70 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":359
+    /* "fastavro/_schema.pyx":367
  *                 )
  * 
  *         elif schema_type == "map":             # <<<<<<<<<<<<<<
  *             parsed_schema["values"] = _parse_schema(
  *                 schema["values"],
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 359, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_map, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 367, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":361
+      /* "fastavro/_schema.pyx":369
  *         elif schema_type == "map":
  *             parsed_schema["values"] = _parse_schema(
  *                 schema["values"],             # <<<<<<<<<<<<<<
  *                 namespace,
  *                 expand,
 */
-      __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_values); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 361, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_values); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 369, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
 
-      /* "fastavro/_schema.pyx":367
+      /* "fastavro/_schema.pyx":375
  *                 names,
  *                 named_schemas,
  *                 NO_DEFAULT,             # <<<<<<<<<<<<<<
  *                 ignore_default_error,
  *                 location + "{}",
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 367, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 375, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
 
-      /* "fastavro/_schema.pyx":369
+      /* "fastavro/_schema.pyx":377
  *                 NO_DEFAULT,
  *                 ignore_default_error,
  *                 location + "{}",             # <<<<<<<<<<<<<<
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, dict):
 */
-      __pyx_t_7 = PyNumber_Add(__pyx_v_location, __pyx_mstate_global->__pyx_kp_u__6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 369, __pyx_L1_error)
+      __pyx_t_7 = PyNumber_Add(__pyx_v_location, __pyx_mstate_global->__pyx_kp_u__6); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 377, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_7);
 
-      /* "fastavro/_schema.pyx":360
+      /* "fastavro/_schema.pyx":368
  * 
  *         elif schema_type == "map":
  *             parsed_schema["values"] = _parse_schema(             # <<<<<<<<<<<<<<
  *                 schema["values"],
  *                 namespace,
 */
-      __pyx_t_2 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_3, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_6, __pyx_v_ignore_default_error, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 360, __pyx_L1_error)
+      __pyx_t_2 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_3, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_t_6, __pyx_v_ignore_default_error, __pyx_t_7); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 368, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_values, __pyx_t_2) < 0))) __PYX_ERR(0, 360, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_values, __pyx_t_2) < 0))) __PYX_ERR(0, 368, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":371
+      /* "fastavro/_schema.pyx":379
  *                 location + "{}",
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, dict):             # <<<<<<<<<<<<<<
  *                 _raise_default_value_error(
  *                     default, schema_type, ignore_default_error
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 371, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 379, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __pyx_t_8 = (__pyx_v_default != __pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
@@ -9080,18 +9318,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":372
+        /* "fastavro/_schema.pyx":380
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, dict):
  *                 _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                     default, schema_type, ignore_default_error
  *                 )
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 372, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 380, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_schema.pyx":371
+        /* "fastavro/_schema.pyx":379
  *                 location + "{}",
  *             )
  *             if default is not NO_DEFAULT and not isinstance(default, dict):             # <<<<<<<<<<<<<<
@@ -9100,7 +9338,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":359
+      /* "fastavro/_schema.pyx":367
  *                 )
  * 
  *         elif schema_type == "map":             # <<<<<<<<<<<<<<
@@ -9110,25 +9348,25 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":376
+    /* "fastavro/_schema.pyx":384
  *                 )
  * 
  *         elif schema_type == "enum":             # <<<<<<<<<<<<<<
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 376, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_enum, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 384, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":377
+      /* "fastavro/_schema.pyx":385
  * 
  *         elif schema_type == "enum":
  *             _, fullname = schema_name(schema, namespace)             # <<<<<<<<<<<<<<
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
 */
-      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 377, __pyx_L1_error)
+      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 385, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       if ((likely(PyTuple_CheckExact(__pyx_t_2))) || (PyList_CheckExact(__pyx_t_2))) {
         PyObject* sequence = __pyx_t_2;
@@ -9136,7 +9374,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         if (unlikely(size != 2)) {
           if (size > 2) __Pyx_RaiseTooManyValuesError(2);
           else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-          __PYX_ERR(0, 377, __pyx_L1_error)
+          __PYX_ERR(0, 385, __pyx_L1_error)
         }
         #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
         if (likely(PyTuple_CheckExact(sequence))) {
@@ -9146,22 +9384,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_INCREF(__pyx_t_6);
         } else {
           __pyx_t_7 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 377, __pyx_L1_error)
+          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 385, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_7);
           __pyx_t_6 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 377, __pyx_L1_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 385, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_6);
         }
         #else
-        __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 377, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 385, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 377, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 385, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         #endif
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       } else {
         Py_ssize_t index = -1;
-        __pyx_t_3 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 377, __pyx_L1_error)
+        __pyx_t_3 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 385, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_t_18 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_3);
@@ -9169,7 +9407,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_GOTREF(__pyx_t_7);
         index = 1; __pyx_t_6 = __pyx_t_18(__pyx_t_3); if (unlikely(!__pyx_t_6)) goto __pyx_L59_unpacking_failed;
         __Pyx_GOTREF(__pyx_t_6);
-        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_3), 2) < (0)) __PYX_ERR(0, 377, __pyx_L1_error)
+        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_3), 2) < (0)) __PYX_ERR(0, 385, __pyx_L1_error)
         __pyx_t_18 = NULL;
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
         goto __pyx_L60_unpacking_done;
@@ -9177,7 +9415,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
         __pyx_t_18 = NULL;
         if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-        __PYX_ERR(0, 377, __pyx_L1_error)
+        __PYX_ERR(0, 385, __pyx_L1_error)
         __pyx_L60_unpacking_done:;
       }
       __pyx_v__ = __pyx_t_7;
@@ -9185,18 +9423,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       __pyx_v_fullname = __pyx_t_6;
       __pyx_t_6 = 0;
 
-      /* "fastavro/_schema.pyx":378
+      /* "fastavro/_schema.pyx":386
  *         elif schema_type == "enum":
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)
 */
-      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 378, __pyx_L1_error)
+      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 386, __pyx_L1_error)
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":379
+        /* "fastavro/_schema.pyx":387
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")             # <<<<<<<<<<<<<<
@@ -9204,11 +9442,11 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  * 
 */
         __pyx_t_6 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 379, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_7, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 387, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 379, __pyx_L1_error)
+        __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 387, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
-        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_3); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 379, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_3); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 387, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
         __pyx_t_9 = 1;
@@ -9229,14 +9467,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
           __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 379, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 387, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(0, 379, __pyx_L1_error)
+        __PYX_ERR(0, 387, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":378
+        /* "fastavro/_schema.pyx":386
  *         elif schema_type == "enum":
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
@@ -9245,7 +9483,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":380
+      /* "fastavro/_schema.pyx":388
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)             # <<<<<<<<<<<<<<
@@ -9259,12 +9497,12 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_fullname};
         __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_add, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 380, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 388, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":382
+      /* "fastavro/_schema.pyx":390
  *             names.add(fullname)
  * 
  *             _validate_enum_symbols(schema)             # <<<<<<<<<<<<<<
@@ -9272,7 +9510,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *             if default is not NO_DEFAULT and not isinstance(default, str):
 */
       __pyx_t_7 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_validate_enum_symbols); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 382, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_validate_enum_symbols); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 390, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_14);
       __pyx_t_9 = 1;
       #if CYTHON_UNPACK_METHODS
@@ -9291,19 +9529,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_14, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 382, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 390, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":384
+      /* "fastavro/_schema.pyx":392
  *             _validate_enum_symbols(schema)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):             # <<<<<<<<<<<<<<
  *                 _raise_default_value_error(
  *                     default, schema_type, ignore_default_error
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 384, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 392, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __pyx_t_13 = (__pyx_v_default != __pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
@@ -9326,18 +9564,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":385
+        /* "fastavro/_schema.pyx":393
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):
  *                 _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                     default, schema_type, ignore_default_error
  *                 )
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 385, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 393, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_schema.pyx":384
+        /* "fastavro/_schema.pyx":392
  *             _validate_enum_symbols(schema)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):             # <<<<<<<<<<<<<<
@@ -9346,37 +9584,37 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":389
+      /* "fastavro/_schema.pyx":397
  *                 )
  * 
  *             named_schemas[fullname] = parsed_schema             # <<<<<<<<<<<<<<
  * 
  *             parsed_schema["name"] = fullname
 */
-      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 389, __pyx_L1_error)
+      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 397, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":391
+      /* "fastavro/_schema.pyx":399
  *             named_schemas[fullname] = parsed_schema
  * 
  *             parsed_schema["name"] = fullname             # <<<<<<<<<<<<<<
  *             parsed_schema["symbols"] = schema["symbols"]
  * 
 */
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 391, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 399, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":392
+      /* "fastavro/_schema.pyx":400
  * 
  *             parsed_schema["name"] = fullname
  *             parsed_schema["symbols"] = schema["symbols"]             # <<<<<<<<<<<<<<
  * 
  *         elif schema_type == "fixed":
 */
-      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_symbols); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 392, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_symbols); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 400, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_symbols, __pyx_t_2) < 0))) __PYX_ERR(0, 392, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_symbols, __pyx_t_2) < 0))) __PYX_ERR(0, 400, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":376
+      /* "fastavro/_schema.pyx":384
  *                 )
  * 
  *         elif schema_type == "enum":             # <<<<<<<<<<<<<<
@@ -9386,25 +9624,25 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":394
+    /* "fastavro/_schema.pyx":402
  *             parsed_schema["symbols"] = schema["symbols"]
  * 
  *         elif schema_type == "fixed":             # <<<<<<<<<<<<<<
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:
 */
-    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 394, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_fixed, Py_EQ); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 402, __pyx_L1_error)
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":395
+      /* "fastavro/_schema.pyx":403
  * 
  *         elif schema_type == "fixed":
  *             _, fullname = schema_name(schema, namespace)             # <<<<<<<<<<<<<<
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
 */
-      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 395, __pyx_L1_error)
+      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 403, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       if ((likely(PyTuple_CheckExact(__pyx_t_2))) || (PyList_CheckExact(__pyx_t_2))) {
         PyObject* sequence = __pyx_t_2;
@@ -9412,7 +9650,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         if (unlikely(size != 2)) {
           if (size > 2) __Pyx_RaiseTooManyValuesError(2);
           else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-          __PYX_ERR(0, 395, __pyx_L1_error)
+          __PYX_ERR(0, 403, __pyx_L1_error)
         }
         #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
         if (likely(PyTuple_CheckExact(sequence))) {
@@ -9422,22 +9660,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_INCREF(__pyx_t_7);
         } else {
           __pyx_t_14 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 395, __pyx_L1_error)
+          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 403, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_14);
           __pyx_t_7 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 395, __pyx_L1_error)
+          if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 403, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_7);
         }
         #else
-        __pyx_t_14 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 395, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 403, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 395, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 403, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
         #endif
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       } else {
         Py_ssize_t index = -1;
-        __pyx_t_6 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 395, __pyx_L1_error)
+        __pyx_t_6 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 403, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_t_18 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6);
@@ -9445,7 +9683,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_GOTREF(__pyx_t_14);
         index = 1; __pyx_t_7 = __pyx_t_18(__pyx_t_6); if (unlikely(!__pyx_t_7)) goto __pyx_L65_unpacking_failed;
         __Pyx_GOTREF(__pyx_t_7);
-        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_6), 2) < (0)) __PYX_ERR(0, 395, __pyx_L1_error)
+        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_6), 2) < (0)) __PYX_ERR(0, 403, __pyx_L1_error)
         __pyx_t_18 = NULL;
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         goto __pyx_L66_unpacking_done;
@@ -9453,7 +9691,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __pyx_t_18 = NULL;
         if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-        __PYX_ERR(0, 395, __pyx_L1_error)
+        __PYX_ERR(0, 403, __pyx_L1_error)
         __pyx_L66_unpacking_done:;
       }
       __pyx_v__ = __pyx_t_14;
@@ -9461,18 +9699,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       __pyx_v_fullname = __pyx_t_7;
       __pyx_t_7 = 0;
 
-      /* "fastavro/_schema.pyx":396
+      /* "fastavro/_schema.pyx":404
  *         elif schema_type == "fixed":
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)
 */
-      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 396, __pyx_L1_error)
+      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 404, __pyx_L1_error)
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":397
+        /* "fastavro/_schema.pyx":405
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")             # <<<<<<<<<<<<<<
@@ -9480,11 +9718,11 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  * 
 */
         __pyx_t_7 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 397, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 405, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 397, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 405, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_3 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 397, __pyx_L1_error)
+        __pyx_t_3 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 405, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __pyx_t_9 = 1;
@@ -9505,14 +9743,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
           __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 397, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 405, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(0, 397, __pyx_L1_error)
+        __PYX_ERR(0, 405, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":396
+        /* "fastavro/_schema.pyx":404
  *         elif schema_type == "fixed":
  *             _, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
@@ -9521,7 +9759,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":398
+      /* "fastavro/_schema.pyx":406
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)             # <<<<<<<<<<<<<<
@@ -9535,19 +9773,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         PyObject *__pyx_callargs[2] = {__pyx_t_14, __pyx_v_fullname};
         __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_add, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_14); __pyx_t_14 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 398, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 406, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":400
+      /* "fastavro/_schema.pyx":408
  *             names.add(fullname)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):             # <<<<<<<<<<<<<<
  *                 _raise_default_value_error(
  *                     default, schema_type, ignore_default_error
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 400, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 408, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __pyx_t_8 = (__pyx_v_default != __pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
@@ -9570,18 +9808,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":401
+        /* "fastavro/_schema.pyx":409
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):
  *                 _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                     default, schema_type, ignore_default_error
  *                 )
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 401, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 409, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_schema.pyx":400
+        /* "fastavro/_schema.pyx":408
  *             names.add(fullname)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, str):             # <<<<<<<<<<<<<<
@@ -9590,37 +9828,37 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":405
+      /* "fastavro/_schema.pyx":413
  *                 )
  * 
  *             named_schemas[fullname] = parsed_schema             # <<<<<<<<<<<<<<
  * 
  *             parsed_schema["name"] = fullname
 */
-      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 405, __pyx_L1_error)
+      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 413, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":407
+      /* "fastavro/_schema.pyx":415
  *             named_schemas[fullname] = parsed_schema
  * 
  *             parsed_schema["name"] = fullname             # <<<<<<<<<<<<<<
  *             parsed_schema["size"] = schema["size"]
  * 
 */
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 407, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 415, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":408
+      /* "fastavro/_schema.pyx":416
  * 
  *             parsed_schema["name"] = fullname
  *             parsed_schema["size"] = schema["size"]             # <<<<<<<<<<<<<<
  * 
  *         elif schema_type == "record" or schema_type == "error":
 */
-      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 408, __pyx_L1_error)
+      __pyx_t_2 = __Pyx_PyObject_Dict_GetItem(__pyx_v_schema, __pyx_mstate_global->__pyx_n_u_size); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 416, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_size, __pyx_t_2) < 0))) __PYX_ERR(0, 408, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_size, __pyx_t_2) < 0))) __PYX_ERR(0, 416, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":394
+      /* "fastavro/_schema.pyx":402
  *             parsed_schema["symbols"] = schema["symbols"]
  * 
  *         elif schema_type == "fixed":             # <<<<<<<<<<<<<<
@@ -9630,14 +9868,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":410
+    /* "fastavro/_schema.pyx":418
  *             parsed_schema["size"] = schema["size"]
  * 
  *         elif schema_type == "record" or schema_type == "error":             # <<<<<<<<<<<<<<
  *             # records
  *             namespace, fullname = schema_name(schema, namespace)
 */
-    __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 410, __pyx_L1_error)
+    __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_record, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 418, __pyx_L1_error)
     if (!__pyx_t_13) {
 
     } else {
@@ -9646,7 +9884,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 
       goto __pyx_L71_bool_binop_done;
     }
-    __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 410, __pyx_L1_error)
+    __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_error, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 418, __pyx_L1_error)
 
     __pyx_t_1 = __pyx_t_13;
 
@@ -9654,14 +9892,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     if (__pyx_t_1) {
 
 
-      /* "fastavro/_schema.pyx":412
+      /* "fastavro/_schema.pyx":420
  *         elif schema_type == "record" or schema_type == "error":
  *             # records
  *             namespace, fullname = schema_name(schema, namespace)             # <<<<<<<<<<<<<<
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
 */
-      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 412, __pyx_L1_error)
+      __pyx_t_2 = __pyx_f_8fastavro_7_schema_schema_name(__pyx_v_schema, __pyx_v_namespace, 0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 420, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       if ((likely(PyTuple_CheckExact(__pyx_t_2))) || (PyList_CheckExact(__pyx_t_2))) {
         PyObject* sequence = __pyx_t_2;
@@ -9669,7 +9907,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         if (unlikely(size != 2)) {
           if (size > 2) __Pyx_RaiseTooManyValuesError(2);
           else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-          __PYX_ERR(0, 412, __pyx_L1_error)
+          __PYX_ERR(0, 420, __pyx_L1_error)
         }
         #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
         if (likely(PyTuple_CheckExact(sequence))) {
@@ -9679,22 +9917,22 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_INCREF(__pyx_t_3);
         } else {
           __pyx_t_14 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 412, __pyx_L1_error)
+          if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 420, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_14);
           __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 412, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 420, __pyx_L1_error)
           __Pyx_XGOTREF(__pyx_t_3);
         }
         #else
-        __pyx_t_14 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 412, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 420, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 412, __pyx_L1_error)
+        __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 420, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
         #endif
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       } else {
         Py_ssize_t index = -1;
-        __pyx_t_7 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 412, __pyx_L1_error)
+        __pyx_t_7 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 420, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __pyx_t_18 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_7);
@@ -9702,7 +9940,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_GOTREF(__pyx_t_14);
         index = 1; __pyx_t_3 = __pyx_t_18(__pyx_t_7); if (unlikely(!__pyx_t_3)) goto __pyx_L73_unpacking_failed;
         __Pyx_GOTREF(__pyx_t_3);
-        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_7), 2) < (0)) __PYX_ERR(0, 412, __pyx_L1_error)
+        if (__Pyx_IternextUnpackEndCheck(__pyx_t_18(__pyx_t_7), 2) < (0)) __PYX_ERR(0, 420, __pyx_L1_error)
         __pyx_t_18 = NULL;
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
         goto __pyx_L74_unpacking_done;
@@ -9710,7 +9948,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
         __pyx_t_18 = NULL;
         if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-        __PYX_ERR(0, 412, __pyx_L1_error)
+        __PYX_ERR(0, 420, __pyx_L1_error)
         __pyx_L74_unpacking_done:;
       }
       __Pyx_DECREF_SET(__pyx_v_namespace, __pyx_t_14);
@@ -9718,18 +9956,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       __pyx_v_fullname = __pyx_t_3;
       __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":413
+      /* "fastavro/_schema.pyx":421
  *             # records
  *             namespace, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)
 */
-      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 413, __pyx_L1_error)
+      __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_fullname, __pyx_v_names, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 421, __pyx_L1_error)
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "fastavro/_schema.pyx":414
+        /* "fastavro/_schema.pyx":422
  *             namespace, fullname = schema_name(schema, namespace)
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")             # <<<<<<<<<<<<<<
@@ -9737,11 +9975,11 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  * 
 */
         __pyx_t_3 = NULL;
-        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 414, __pyx_L1_error)
+        __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 422, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 414, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_v_fullname, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 422, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 414, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_redefined_named_type, __pyx_t_7); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 422, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
         __pyx_t_9 = 1;
@@ -9762,14 +10000,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 414, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 422, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(0, 414, __pyx_L1_error)
+        __PYX_ERR(0, 422, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":413
+        /* "fastavro/_schema.pyx":421
  *             # records
  *             namespace, fullname = schema_name(schema, namespace)
  *             if fullname in names:             # <<<<<<<<<<<<<<
@@ -9778,7 +10016,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":415
+      /* "fastavro/_schema.pyx":423
  *             if fullname in names:
  *                 raise SchemaParseException(f"redefined named type: {fullname}")
  *             names.add(fullname)             # <<<<<<<<<<<<<<
@@ -9792,19 +10030,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         PyObject *__pyx_callargs[2] = {__pyx_t_14, __pyx_v_fullname};
         __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_add, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_14); __pyx_t_14 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 415, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 423, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-      /* "fastavro/_schema.pyx":417
+      /* "fastavro/_schema.pyx":425
  *             names.add(fullname)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, dict):             # <<<<<<<<<<<<<<
  *                 _raise_default_value_error(
  *                     default, schema_type, ignore_default_error
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 417, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 425, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
       __pyx_t_13 = (__pyx_v_default != __pyx_t_2);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
@@ -9827,18 +10065,18 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":418
+        /* "fastavro/_schema.pyx":426
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, dict):
  *                 _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                     default, schema_type, ignore_default_error
  *                 )
 */
-        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 418, __pyx_L1_error)
+        __pyx_t_2 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 426, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-        /* "fastavro/_schema.pyx":417
+        /* "fastavro/_schema.pyx":425
  *             names.add(fullname)
  * 
  *             if default is not NO_DEFAULT and not isinstance(default, dict):             # <<<<<<<<<<<<<<
@@ -9847,16 +10085,16 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":422
+      /* "fastavro/_schema.pyx":430
  *                 )
  * 
  *             named_schemas[fullname] = parsed_schema             # <<<<<<<<<<<<<<
  * 
  *             record_name = fullname.rpartition(".")[2]
 */
-      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 422, __pyx_L1_error)
+      if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_v_parsed_schema) < 0))) __PYX_ERR(0, 430, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":424
+      /* "fastavro/_schema.pyx":432
  *             named_schemas[fullname] = parsed_schema
  * 
  *             record_name = fullname.rpartition(".")[2]             # <<<<<<<<<<<<<<
@@ -9870,36 +10108,36 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         PyObject *__pyx_callargs[2] = {__pyx_t_14, __pyx_mstate_global->__pyx_kp_u__3};
         __pyx_t_2 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_rpartition, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_14); __pyx_t_14 = 0;
-        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 424, __pyx_L1_error)
+        if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 432, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
       }
-      __pyx_t_14 = __Pyx_GetItemInt(__pyx_t_2, 2, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 424, __pyx_L1_error)
+      __pyx_t_14 = __Pyx_GetItemInt(__pyx_t_2, 2, long, 1, __Pyx_PyLong_From_long, 0, 1, 1, __Pyx_ReferenceSharing_OwnStrongReference); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 432, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_14);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_v_record_name = __pyx_t_14;
       __pyx_t_14 = 0;
 
-      /* "fastavro/_schema.pyx":425
+      /* "fastavro/_schema.pyx":433
  * 
  *             record_name = fullname.rpartition(".")[2]
  *             if location:             # <<<<<<<<<<<<<<
  *                 location = f"{location}.{record_name}"
  *             else:
 */
-      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_location); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 425, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_location); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 433, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":426
+        /* "fastavro/_schema.pyx":434
  *             record_name = fullname.rpartition(".")[2]
  *             if location:
  *                 location = f"{location}.{record_name}"             # <<<<<<<<<<<<<<
  *             else:
  *                 location = record_name
 */
-        __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_location, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 426, __pyx_L1_error)
+        __pyx_t_14 = __Pyx_PyObject_FormatSimple(__pyx_v_location, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 434, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_record_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 426, __pyx_L1_error)
+        __pyx_t_2 = __Pyx_PyObject_FormatSimple(__pyx_v_record_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 434, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_2);
         __pyx_t_19[0] = __pyx_t_14;
         __pyx_t_19[1] = __pyx_mstate_global->__pyx_kp_u__3;
@@ -9913,14 +10151,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_19[0]) | __Pyx_PyUnicode_KIND_04(__pyx_t_19[2]);
         #endif
         __pyx_t_6 = __Pyx_PyUnicode_Join(__pyx_t_19, 3, __pyx_t_10, __pyx_t_11);
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 426, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 434, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
         __Pyx_DECREF_SET(__pyx_v_location, __pyx_t_6);
         __pyx_t_6 = 0;
 
-        /* "fastavro/_schema.pyx":425
+        /* "fastavro/_schema.pyx":433
  * 
  *             record_name = fullname.rpartition(".")[2]
  *             if location:             # <<<<<<<<<<<<<<
@@ -9930,7 +10168,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         goto __pyx_L79;
       }
 
-      /* "fastavro/_schema.pyx":428
+      /* "fastavro/_schema.pyx":436
  *                 location = f"{location}.{record_name}"
  *             else:
  *                 location = record_name             # <<<<<<<<<<<<<<
@@ -9943,19 +10181,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       }
       __pyx_L79:;
 
-      /* "fastavro/_schema.pyx":430
+      /* "fastavro/_schema.pyx":438
  *                 location = record_name
  * 
  *             fields = []             # <<<<<<<<<<<<<<
  *             for field in schema.get("fields", []):
  *                 fields.append(
 */
-      __pyx_t_6 = PyList_New(0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 430, __pyx_L1_error)
+      __pyx_t_6 = PyList_New(0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 438, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
       __pyx_v_fields = ((PyObject*)__pyx_t_6);
       __pyx_t_6 = 0;
 
-      /* "fastavro/_schema.pyx":431
+      /* "fastavro/_schema.pyx":439
  * 
  *             fields = []
  *             for field in schema.get("fields", []):             # <<<<<<<<<<<<<<
@@ -9964,7 +10202,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       __pyx_t_2 = __pyx_v_schema;
       __Pyx_INCREF(__pyx_t_2);
-      __pyx_t_14 = PyList_New(0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 431, __pyx_L1_error)
+      __pyx_t_14 = PyList_New(0); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 439, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_14);
       __pyx_t_9 = 0;
       {
@@ -9972,7 +10210,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_9, (3-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 431, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 439, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
       }
       if (likely(PyList_CheckExact(__pyx_t_6)) || PyTuple_CheckExact(__pyx_t_6)) {
@@ -9980,9 +10218,9 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_10 = 0;
         __pyx_t_5 = NULL;
       } else {
-        __pyx_t_10 = -1; __pyx_t_14 = PyObject_GetIter(__pyx_t_6); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 431, __pyx_L1_error)
+        __pyx_t_10 = -1; __pyx_t_14 = PyObject_GetIter(__pyx_t_6); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 439, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
-        __pyx_t_5 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_14); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 431, __pyx_L1_error)
+        __pyx_t_5 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_14); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 439, __pyx_L1_error)
       }
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
       for (;;) {
@@ -9991,7 +10229,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             {
               Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_14);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 431, __pyx_L1_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 439, __pyx_L1_error)
               #endif
               if (__pyx_t_10 >= __pyx_temp) break;
             }
@@ -10001,7 +10239,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             {
               Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_14);
               #if !CYTHON_ASSUME_SAFE_SIZE
-              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 431, __pyx_L1_error)
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 439, __pyx_L1_error)
               #endif
               if (__pyx_t_10 >= __pyx_temp) break;
             }
@@ -10012,13 +10250,13 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
             #endif
             ++__pyx_t_10;
           }
-          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 431, __pyx_L1_error)
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 439, __pyx_L1_error)
         } else {
           __pyx_t_6 = __pyx_t_5(__pyx_t_14);
           if (unlikely(!__pyx_t_6)) {
             PyObject* exc_type = PyErr_Occurred();
             if (exc_type) {
-              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 431, __pyx_L1_error)
+              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 439, __pyx_L1_error)
               PyErr_Clear();
             }
             break;
@@ -10028,28 +10266,28 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __Pyx_XDECREF_SET(__pyx_v_field, __pyx_t_6);
         __pyx_t_6 = 0;
 
-        /* "fastavro/_schema.pyx":433
+        /* "fastavro/_schema.pyx":441
  *             for field in schema.get("fields", []):
  *                 fields.append(
  *                     parse_field(             # <<<<<<<<<<<<<<
  *                         field,
  *                         namespace,
 */
-        __pyx_t_6 = __pyx_f_8fastavro_7_schema_parse_field(__pyx_v_field, __pyx_v_namespace, __pyx_v_expand, __pyx_v_names, __pyx_v_named_schemas, __pyx_v_ignore_default_error, __pyx_v_location); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 433, __pyx_L1_error)
+        __pyx_t_6 = __pyx_f_8fastavro_7_schema_parse_field(__pyx_v_field, __pyx_v_namespace, __pyx_v_expand, __pyx_v_names, __pyx_v_named_schemas, __pyx_v_ignore_default_error, __pyx_v_location); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 441, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
 
-        /* "fastavro/_schema.pyx":432
+        /* "fastavro/_schema.pyx":440
  *             fields = []
  *             for field in schema.get("fields", []):
  *                 fields.append(             # <<<<<<<<<<<<<<
  *                     parse_field(
  *                         field,
 */
-        __pyx_t_20 = __Pyx_PyList_Append(__pyx_v_fields, __pyx_t_6); if (unlikely(__pyx_t_20 == ((int)-1))) __PYX_ERR(0, 432, __pyx_L1_error)
+        __pyx_t_20 = __Pyx_PyList_Append(__pyx_v_fields, __pyx_t_6); if (unlikely(__pyx_t_20 == ((int)-1))) __PYX_ERR(0, 440, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
 
-        /* "fastavro/_schema.pyx":431
+        /* "fastavro/_schema.pyx":439
  * 
  *             fields = []
  *             for field in schema.get("fields", []):             # <<<<<<<<<<<<<<
@@ -10059,36 +10297,36 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       }
       __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
 
-      /* "fastavro/_schema.pyx":444
+      /* "fastavro/_schema.pyx":452
  *                 )
  * 
  *             parsed_schema["name"] = fullname             # <<<<<<<<<<<<<<
  *             parsed_schema["fields"] = fields
  * 
 */
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 444, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_name, __pyx_v_fullname) < 0))) __PYX_ERR(0, 452, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":445
+      /* "fastavro/_schema.pyx":453
  * 
  *             parsed_schema["name"] = fullname
  *             parsed_schema["fields"] = fields             # <<<<<<<<<<<<<<
  * 
  *             # Hint that we have parsed the record
 */
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_fields, __pyx_v_fields) < 0))) __PYX_ERR(0, 445, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_fields, __pyx_v_fields) < 0))) __PYX_ERR(0, 453, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":448
+      /* "fastavro/_schema.pyx":456
  * 
  *             # Hint that we have parsed the record
  *             if _write_hint:             # <<<<<<<<<<<<<<
  *                 # Make a copy of parsed_schema so that we don't have a cyclical
  *                 # reference. Using deepcopy is pretty slow, and we don't need a
 */
-      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v__write_hint); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 448, __pyx_L1_error)
+      __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v__write_hint); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 456, __pyx_L1_error)
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":452
+        /* "fastavro/_schema.pyx":460
  *                 # reference. Using deepcopy is pretty slow, and we don't need a
  *                 # true deepcopy so this works good enough
  *                 named_schemas[fullname] = {             # <<<<<<<<<<<<<<
@@ -10096,10 +10334,10 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  *                 }
 */
         { /* enter inner scope */
-          __pyx_t_14 = PyDict_New(); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 452, __pyx_L86_error)
+          __pyx_t_14 = PyDict_New(); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 460, __pyx_L86_error)
           __Pyx_GOTREF(__pyx_t_14);
 
-          /* "fastavro/_schema.pyx":453
+          /* "fastavro/_schema.pyx":461
  *                 # true deepcopy so this works good enough
  *                 named_schemas[fullname] = {
  *                     k: v for k, v in parsed_schema.items()             # <<<<<<<<<<<<<<
@@ -10107,7 +10345,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
  * 
 */
           __pyx_t_10 = 0;
-          __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_parsed_schema, 1, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_4), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 453, __pyx_L86_error)
+          __pyx_t_2 = __Pyx_dict_iterator(__pyx_v_parsed_schema, 1, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_4), (&__pyx_t_11)); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 461, __pyx_L86_error)
           __Pyx_GOTREF(__pyx_t_2);
           __Pyx_XDECREF(__pyx_t_6);
           __pyx_t_6 = __pyx_t_2;
@@ -10115,14 +10353,14 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           while (1) {
             __pyx_t_12 = __Pyx_dict_iter_next(__pyx_t_6, __pyx_t_4, &__pyx_t_10, &__pyx_t_2, &__pyx_t_3, NULL, __pyx_t_11);
             if (unlikely(__pyx_t_12 == 0)) break;
-            if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 453, __pyx_L86_error)
+            if (unlikely(__pyx_t_12 == -1)) __PYX_ERR(0, 461, __pyx_L86_error)
             __Pyx_GOTREF(__pyx_t_2);
             __Pyx_GOTREF(__pyx_t_3);
             __Pyx_XDECREF_SET(__pyx_8genexpr3__pyx_v_k, __pyx_t_2);
             __pyx_t_2 = 0;
             __Pyx_XDECREF_SET(__pyx_8genexpr3__pyx_v_v, __pyx_t_3);
             __pyx_t_3 = 0;
-            if (unlikely(PyDict_SetItem(__pyx_t_14, __pyx_8genexpr3__pyx_v_k, __pyx_8genexpr3__pyx_v_v))) __PYX_ERR(0, 453, __pyx_L86_error)
+            if (unlikely(PyDict_SetItem(__pyx_t_14, __pyx_8genexpr3__pyx_v_k, __pyx_8genexpr3__pyx_v_v))) __PYX_ERR(0, 461, __pyx_L86_error)
           }
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_XDECREF(__pyx_8genexpr3__pyx_v_k); __pyx_8genexpr3__pyx_v_k = 0;
@@ -10135,35 +10373,35 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
           __pyx_L89_exit_scope:;
         } /* exit inner scope */
 
-        /* "fastavro/_schema.pyx":452
+        /* "fastavro/_schema.pyx":460
  *                 # reference. Using deepcopy is pretty slow, and we don't need a
  *                 # true deepcopy so this works good enough
  *                 named_schemas[fullname] = {             # <<<<<<<<<<<<<<
  *                     k: v for k, v in parsed_schema.items()
  *                 }
 */
-        if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_t_14) < 0))) __PYX_ERR(0, 452, __pyx_L1_error)
+        if (unlikely((PyObject_SetItem(__pyx_v_named_schemas, __pyx_v_fullname, __pyx_t_14) < 0))) __PYX_ERR(0, 460, __pyx_L1_error)
         __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
 
-        /* "fastavro/_schema.pyx":456
+        /* "fastavro/_schema.pyx":464
  *                 }
  * 
  *                 parsed_schema["__fastavro_parsed"] = True             # <<<<<<<<<<<<<<
  *                 parsed_schema["__named_schemas"] = named_schemas
  * 
 */
-        if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_fastavro_parsed, Py_True) < 0))) __PYX_ERR(0, 456, __pyx_L1_error)
+        if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_fastavro_parsed, Py_True) < 0))) __PYX_ERR(0, 464, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":457
+        /* "fastavro/_schema.pyx":465
  * 
  *                 parsed_schema["__fastavro_parsed"] = True
  *                 parsed_schema["__named_schemas"] = named_schemas             # <<<<<<<<<<<<<<
  * 
  *         elif schema_type in PRIMITIVES:
 */
-        if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_named_schemas_2, __pyx_v_named_schemas) < 0))) __PYX_ERR(0, 457, __pyx_L1_error)
+        if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_named_schemas_2, __pyx_v_named_schemas) < 0))) __PYX_ERR(0, 465, __pyx_L1_error)
 
-        /* "fastavro/_schema.pyx":448
+        /* "fastavro/_schema.pyx":456
  * 
  *             # Hint that we have parsed the record
  *             if _write_hint:             # <<<<<<<<<<<<<<
@@ -10172,7 +10410,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
       }
 
-      /* "fastavro/_schema.pyx":410
+      /* "fastavro/_schema.pyx":418
  *             parsed_schema["size"] = schema["size"]
  * 
  *         elif schema_type == "record" or schema_type == "error":             # <<<<<<<<<<<<<<
@@ -10182,301 +10420,90 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":459
+    /* "fastavro/_schema.pyx":467
  *                 parsed_schema["__named_schemas"] = named_schemas
  * 
  *         elif schema_type in PRIMITIVES:             # <<<<<<<<<<<<<<
  *             parsed_schema["type"] = schema_type
  *             if default is not NO_DEFAULT:
 */
-    __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 459, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_PRIMITIVES); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 467, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_14);
-    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema_type, __pyx_t_14, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 459, __pyx_L1_error)
+    __pyx_t_1 = (__Pyx_PySequence_ContainsTF(__pyx_v_schema_type, __pyx_t_14, Py_EQ)); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 467, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
     if (likely(__pyx_t_1)) {
 
 
-      /* "fastavro/_schema.pyx":460
+      /* "fastavro/_schema.pyx":468
  * 
  *         elif schema_type in PRIMITIVES:
  *             parsed_schema["type"] = schema_type             # <<<<<<<<<<<<<<
  *             if default is not NO_DEFAULT:
- *                 if (
+ *                 if not _default_matches_schema(default, schema_type):
 */
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_type, __pyx_v_schema_type) < 0))) __PYX_ERR(0, 460, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_schema, __pyx_mstate_global->__pyx_n_u_type, __pyx_v_schema_type) < 0))) __PYX_ERR(0, 468, __pyx_L1_error)
 
-      /* "fastavro/_schema.pyx":461
+      /* "fastavro/_schema.pyx":469
  *         elif schema_type in PRIMITIVES:
  *             parsed_schema["type"] = schema_type
  *             if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
- *                 if (
- *                     (schema_type == "null" and default is not None)
+ *                 if not _default_matches_schema(default, schema_type):
+ *                     _raise_default_value_error(
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 461, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_14, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 469, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_14);
       __pyx_t_1 = (__pyx_v_default != __pyx_t_14);
       __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
       if (__pyx_t_1) {
 
 
-        /* "fastavro/_schema.pyx":463
- *             if default is not NO_DEFAULT:
- *                 if (
- *                     (schema_type == "null" and default is not None)             # <<<<<<<<<<<<<<
- *                     or (schema_type == "boolean" and not isinstance(default, bool))
- *                     or (schema_type == "string" and not isinstance(default, str))
-*/
-        __pyx_t_8 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_null, Py_EQ); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 463, __pyx_L1_error)
-        if (!__pyx_t_8) {
-
-          goto __pyx_L93_next_or;
-        } else {
-
-        }
-        __pyx_t_8 = (__pyx_v_default != Py_None);
-        if (!__pyx_t_8) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_8;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L93_next_or:;
-
-        /* "fastavro/_schema.pyx":464
- *                 if (
- *                     (schema_type == "null" and default is not None)
- *                     or (schema_type == "boolean" and not isinstance(default, bool))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "string" and not isinstance(default, str))
- *                     or (schema_type == "bytes" and not isinstance(default, str))
-*/
-        __pyx_t_8 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_boolean, Py_EQ); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 464, __pyx_L1_error)
-        if (!__pyx_t_8) {
-
-          goto __pyx_L95_next_or;
-        } else {
-
-        }
-        __pyx_t_8 = PyBool_Check(__pyx_v_default); 
-        __pyx_t_13 = (!__pyx_t_8);
-
-
-        if (!__pyx_t_13) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_13;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L95_next_or:;
-
-        /* "fastavro/_schema.pyx":465
- *                     (schema_type == "null" and default is not None)
- *                     or (schema_type == "boolean" and not isinstance(default, bool))
- *                     or (schema_type == "string" and not isinstance(default, str))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "bytes" and not isinstance(default, str))
- *                     or (schema_type == "double" and not isinstance(default, float))
-*/
-        __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_string, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 465, __pyx_L1_error)
-        if (!__pyx_t_13) {
-
-          goto __pyx_L97_next_or;
-        } else {
-
-        }
-        __pyx_t_13 = PyUnicode_Check(__pyx_v_default); 
-        __pyx_t_8 = (!__pyx_t_13);
-
-
-        if (!__pyx_t_8) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_8;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L97_next_or:;
-
-        /* "fastavro/_schema.pyx":466
- *                     or (schema_type == "boolean" and not isinstance(default, bool))
- *                     or (schema_type == "string" and not isinstance(default, str))
- *                     or (schema_type == "bytes" and not isinstance(default, str))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "double" and not isinstance(default, float))
- *                     or (schema_type == "float" and not isinstance(default, float))
-*/
-        __pyx_t_8 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_bytes, Py_EQ); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 466, __pyx_L1_error)
-        if (!__pyx_t_8) {
-
-          goto __pyx_L99_next_or;
-        } else {
-
-        }
-        __pyx_t_8 = PyUnicode_Check(__pyx_v_default); 
-        __pyx_t_13 = (!__pyx_t_8);
-
-
-        if (!__pyx_t_13) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_13;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L99_next_or:;
-
-        /* "fastavro/_schema.pyx":467
- *                     or (schema_type == "string" and not isinstance(default, str))
- *                     or (schema_type == "bytes" and not isinstance(default, str))
- *                     or (schema_type == "double" and not isinstance(default, float))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "float" and not isinstance(default, float))
- *                     or (schema_type == "int" and not isinstance(default, int))
-*/
-        __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_double, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 467, __pyx_L1_error)
-        if (!__pyx_t_13) {
-
-          goto __pyx_L101_next_or;
-        } else {
-
-        }
-        __pyx_t_13 = PyFloat_Check(__pyx_v_default); 
-        __pyx_t_8 = (!__pyx_t_13);
-
-
-        if (!__pyx_t_8) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_8;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L101_next_or:;
-
-        /* "fastavro/_schema.pyx":468
- *                     or (schema_type == "bytes" and not isinstance(default, str))
- *                     or (schema_type == "double" and not isinstance(default, float))
- *                     or (schema_type == "float" and not isinstance(default, float))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "int" and not isinstance(default, int))
- *                     or (schema_type == "long" and not isinstance(default, int))
-*/
-        __pyx_t_8 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_float, Py_EQ); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 468, __pyx_L1_error)
-        if (!__pyx_t_8) {
-
-          goto __pyx_L103_next_or;
-        } else {
-
-        }
-        __pyx_t_8 = PyFloat_Check(__pyx_v_default); 
-        __pyx_t_13 = (!__pyx_t_8);
-
-
-        if (!__pyx_t_13) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_13;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L103_next_or:;
-
-        /* "fastavro/_schema.pyx":469
- *                     or (schema_type == "double" and not isinstance(default, float))
- *                     or (schema_type == "float" and not isinstance(default, float))
- *                     or (schema_type == "int" and not isinstance(default, int))             # <<<<<<<<<<<<<<
- *                     or (schema_type == "long" and not isinstance(default, int))
- *                 ):
-*/
-        __pyx_t_13 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_int, Py_EQ); if (unlikely((__pyx_t_13 < 0))) __PYX_ERR(0, 469, __pyx_L1_error)
-        if (!__pyx_t_13) {
-
-          goto __pyx_L105_next_or;
-        } else {
-
-        }
-        __pyx_t_13 = PyLong_Check(__pyx_v_default); 
-        __pyx_t_8 = (!__pyx_t_13);
-
-
-        if (!__pyx_t_8) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_8;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_L105_next_or:;
-
         /* "fastavro/_schema.pyx":470
- *                     or (schema_type == "float" and not isinstance(default, float))
- *                     or (schema_type == "int" and not isinstance(default, int))
- *                     or (schema_type == "long" and not isinstance(default, int))             # <<<<<<<<<<<<<<
- *                 ):
- *                     _raise_default_value_error(
-*/
-        __pyx_t_8 = __Pyx_PyObject_CompareBoolEq_object_str(__pyx_v_schema_type, __pyx_mstate_global->__pyx_n_u_long, Py_EQ); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(0, 470, __pyx_L1_error)
-        if (__pyx_t_8) {
-
-        } else {
-
-          __pyx_t_1 = __pyx_t_8;
-
-          goto __pyx_L92_bool_binop_done;
-        }
-        __pyx_t_8 = PyLong_Check(__pyx_v_default); 
-        __pyx_t_13 = (!__pyx_t_8);
-
-
-
-        __pyx_t_1 = __pyx_t_13;
-
-        __pyx_L92_bool_binop_done:;
-
-        /* "fastavro/_schema.pyx":462
  *             parsed_schema["type"] = schema_type
  *             if default is not NO_DEFAULT:
- *                 if (             # <<<<<<<<<<<<<<
- *                     (schema_type == "null" and default is not None)
- *                     or (schema_type == "boolean" and not isinstance(default, bool))
+ *                 if not _default_matches_schema(default, schema_type):             # <<<<<<<<<<<<<<
+ *                     _raise_default_value_error(
+ *                         default, schema_type, ignore_default_error
 */
-        if (__pyx_t_1) {
+        __pyx_t_14 = __pyx_f_8fastavro_7_schema__default_matches_schema(__pyx_v_default, __pyx_v_schema_type); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 470, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_14);
+        __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_t_14); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(0, 470, __pyx_L1_error)
+        __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
+        __pyx_t_8 = (!__pyx_t_1);
 
 
-          /* "fastavro/_schema.pyx":472
- *                     or (schema_type == "long" and not isinstance(default, int))
- *                 ):
+        if (__pyx_t_8) {
+
+
+          /* "fastavro/_schema.pyx":471
+ *             if default is not NO_DEFAULT:
+ *                 if not _default_matches_schema(default, schema_type):
  *                     _raise_default_value_error(             # <<<<<<<<<<<<<<
  *                         default, schema_type, ignore_default_error
  *                     )
 */
-          __pyx_t_14 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 472, __pyx_L1_error)
+          __pyx_t_14 = __pyx_f_8fastavro_7_schema__raise_default_value_error(__pyx_v_default, __pyx_v_schema_type, __pyx_v_ignore_default_error); if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 471, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_14);
           __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
 
-          /* "fastavro/_schema.pyx":462
+          /* "fastavro/_schema.pyx":470
  *             parsed_schema["type"] = schema_type
  *             if default is not NO_DEFAULT:
- *                 if (             # <<<<<<<<<<<<<<
- *                     (schema_type == "null" and default is not None)
- *                     or (schema_type == "boolean" and not isinstance(default, bool))
+ *                 if not _default_matches_schema(default, schema_type):             # <<<<<<<<<<<<<<
+ *                     _raise_default_value_error(
+ *                         default, schema_type, ignore_default_error
 */
         }
 
-        /* "fastavro/_schema.pyx":461
+        /* "fastavro/_schema.pyx":469
  *         elif schema_type in PRIMITIVES:
  *             parsed_schema["type"] = schema_type
  *             if default is not NO_DEFAULT:             # <<<<<<<<<<<<<<
- *                 if (
- *                     (schema_type == "null" and default is not None)
+ *                 if not _default_matches_schema(default, schema_type):
+ *                     _raise_default_value_error(
 */
       }
 
-      /* "fastavro/_schema.pyx":459
+      /* "fastavro/_schema.pyx":467
  *                 parsed_schema["__named_schemas"] = named_schemas
  * 
  *         elif schema_type in PRIMITIVES:             # <<<<<<<<<<<<<<
@@ -10486,7 +10513,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
       goto __pyx_L52;
     }
 
-    /* "fastavro/_schema.pyx":477
+    /* "fastavro/_schema.pyx":476
  * 
  *         else:
  *             raise UnknownType(schema, location)             # <<<<<<<<<<<<<<
@@ -10495,7 +10522,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
 */
     /*else*/ {
       __pyx_t_6 = NULL;
-      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 477, __pyx_L1_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_UnknownType); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 476, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       __pyx_t_9 = 1;
       #if CYTHON_UNPACK_METHODS
@@ -10514,16 +10541,16 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
         __pyx_t_14 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_3, __pyx_callargs+__pyx_t_9, (3-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 477, __pyx_L1_error)
+        if (unlikely(!__pyx_t_14)) __PYX_ERR(0, 476, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_14);
       }
       __Pyx_Raise(__pyx_t_14, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_14); __pyx_t_14 = 0;
-      __PYX_ERR(0, 477, __pyx_L1_error)
+      __PYX_ERR(0, 476, __pyx_L1_error)
     }
     __pyx_L52:;
 
-    /* "fastavro/_schema.pyx":479
+    /* "fastavro/_schema.pyx":478
  *             raise UnknownType(schema, location)
  * 
  *         return parsed_schema             # <<<<<<<<<<<<<<
@@ -10542,7 +10569,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
     goto __pyx_L0;
   }
 
-  /* "fastavro/_schema.pyx":224
+  /* "fastavro/_schema.pyx":232
  * 
  * 
  * cdef _parse_schema(             # <<<<<<<<<<<<<<
@@ -10588,7 +10615,7 @@ static PyObject *__pyx_f_8fastavro_7_schema__parse_schema(PyObject *__pyx_v_sche
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":482
+/* "fastavro/_schema.pyx":481
  * 
  * 
  * cdef parse_field(             # <<<<<<<<<<<<<<
@@ -10627,7 +10654,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("parse_field", 0);
 
-  /* "fastavro/_schema.pyx":485
+  /* "fastavro/_schema.pyx":484
  *     field, namespace, expand, names, named_schemas, ignore_default_error, location
  * ):
  *     if not isinstance(field, dict):             # <<<<<<<<<<<<<<
@@ -10641,7 +10668,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   if (unlikely(__pyx_t_2)) {
 
 
-    /* "fastavro/_schema.pyx":486
+    /* "fastavro/_schema.pyx":485
  * ):
  *     if not isinstance(field, dict):
  *         raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -10649,22 +10676,22 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
  *         )
 */
     __pyx_t_4 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 486, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 485, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
 
-    /* "fastavro/_schema.pyx":487
+    /* "fastavro/_schema.pyx":486
  *     if not isinstance(field, dict):
  *         raise SchemaParseException(
  *             f"Record field must be a dict, not {type(field).__name__}: {field}"             # <<<<<<<<<<<<<<
  *         )
  *     if "name" not in field:
 */
-    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(((PyObject *)Py_TYPE(__pyx_v_field)), __pyx_mstate_global->__pyx_n_u_name_2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 487, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_GetAttrStr(((PyObject *)Py_TYPE(__pyx_v_field)), __pyx_mstate_global->__pyx_n_u_name_2); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 486, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_t_6, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 487, __pyx_L1_error)
+    __pyx_t_7 = __Pyx_PyObject_FormatSimple(__pyx_t_6, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 486, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_7);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_field, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 487, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_field, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 486, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __pyx_t_8[0] = __pyx_mstate_global->__pyx_kp_u_Record_field_must_be_a_dict_not;
     __pyx_t_8[1] = __pyx_t_7;
@@ -10679,7 +10706,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     __pyx_t_10 |= __Pyx_PyUnicode_KIND_04(__pyx_t_8[1]) | __Pyx_PyUnicode_KIND_04(__pyx_t_8[3]);
     #endif
     __pyx_t_11 = __Pyx_PyUnicode_Join(__pyx_t_8, 4, __pyx_t_9, __pyx_t_10);
-    if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 487, __pyx_L1_error)
+    if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 486, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_11);
     __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
@@ -10701,14 +10728,14 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
       __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 486, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 485, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
     }
     __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __PYX_ERR(0, 486, __pyx_L1_error)
+    __PYX_ERR(0, 485, __pyx_L1_error)
 
-    /* "fastavro/_schema.pyx":485
+    /* "fastavro/_schema.pyx":484
  *     field, namespace, expand, names, named_schemas, ignore_default_error, location
  * ):
  *     if not isinstance(field, dict):             # <<<<<<<<<<<<<<
@@ -10717,18 +10744,18 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
   }
 
-  /* "fastavro/_schema.pyx":489
+  /* "fastavro/_schema.pyx":488
  *             f"Record field must be a dict, not {type(field).__name__}: {field}"
  *         )
  *     if "name" not in field:             # <<<<<<<<<<<<<<
  *         raise SchemaParseException(f"Record field is missing 'name': {field}")
  *     if "type" not in field:
 */
-  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_name, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 489, __pyx_L1_error)
+  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_name, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 488, __pyx_L1_error)
   if (unlikely(__pyx_t_2)) {
 
 
-    /* "fastavro/_schema.pyx":490
+    /* "fastavro/_schema.pyx":489
  *         )
  *     if "name" not in field:
  *         raise SchemaParseException(f"Record field is missing 'name': {field}")             # <<<<<<<<<<<<<<
@@ -10736,11 +10763,11 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
  *         raise SchemaParseException(
 */
     __pyx_t_5 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 490, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 489, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_11);
-    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_v_field, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 490, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_v_field, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 489, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_Record_field_is_missing_name, __pyx_t_4); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 490, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_Record_field_is_missing_name, __pyx_t_4); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 489, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __pyx_t_12 = 1;
@@ -10761,14 +10788,14 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
       __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 490, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 489, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
     }
     __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __PYX_ERR(0, 490, __pyx_L1_error)
+    __PYX_ERR(0, 489, __pyx_L1_error)
 
-    /* "fastavro/_schema.pyx":489
+    /* "fastavro/_schema.pyx":488
  *             f"Record field must be a dict, not {type(field).__name__}: {field}"
  *         )
  *     if "name" not in field:             # <<<<<<<<<<<<<<
@@ -10777,18 +10804,18 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
   }
 
-  /* "fastavro/_schema.pyx":491
+  /* "fastavro/_schema.pyx":490
  *     if "name" not in field:
  *         raise SchemaParseException(f"Record field is missing 'name': {field}")
  *     if "type" not in field:             # <<<<<<<<<<<<<<
  *         raise SchemaParseException(
  *             f"Record field '{field['name']}' is missing 'type'"
 */
-  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_type, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 491, __pyx_L1_error)
+  __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_mstate_global->__pyx_n_u_type, __pyx_v_field, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 490, __pyx_L1_error)
   if (unlikely(__pyx_t_2)) {
 
 
-    /* "fastavro/_schema.pyx":492
+    /* "fastavro/_schema.pyx":491
  *         raise SchemaParseException(f"Record field is missing 'name': {field}")
  *     if "type" not in field:
  *         raise SchemaParseException(             # <<<<<<<<<<<<<<
@@ -10796,19 +10823,19 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
  *         )
 */
     __pyx_t_11 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 492, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 491, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
 
-    /* "fastavro/_schema.pyx":493
+    /* "fastavro/_schema.pyx":492
  *     if "type" not in field:
  *         raise SchemaParseException(
  *             f"Record field '{field['name']}' is missing 'type'"             # <<<<<<<<<<<<<<
  *         )
  *     parsed_field = {
 */
-    __pyx_t_5 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 493, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 492, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_t_5, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 493, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_FormatSimple(__pyx_t_5, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 492, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_t_13[0] = __pyx_mstate_global->__pyx_kp_u_Record_field;
@@ -10823,7 +10850,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     __pyx_t_10 |= __Pyx_PyUnicode_KIND_04(__pyx_t_13[1]);
     #endif
     __pyx_t_5 = __Pyx_PyUnicode_Join(__pyx_t_13, 3, __pyx_t_9, __pyx_t_10);
-    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 493, __pyx_L1_error)
+    if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 492, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __pyx_t_12 = 1;
@@ -10844,14 +10871,14 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
       __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 492, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 491, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
     }
     __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __PYX_ERR(0, 492, __pyx_L1_error)
+    __PYX_ERR(0, 491, __pyx_L1_error)
 
-    /* "fastavro/_schema.pyx":491
+    /* "fastavro/_schema.pyx":490
  *     if "name" not in field:
  *         raise SchemaParseException(f"Record field is missing 'name': {field}")
  *     if "type" not in field:             # <<<<<<<<<<<<<<
@@ -10860,7 +10887,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
   }
 
-  /* "fastavro/_schema.pyx":495
+  /* "fastavro/_schema.pyx":494
  *             f"Record field '{field['name']}' is missing 'type'"
  *         )
  *     parsed_field = {             # <<<<<<<<<<<<<<
@@ -10868,10 +10895,10 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
  *         for key, value in field.items()
 */
   { /* enter inner scope */
-    __pyx_t_3 = PyDict_New(); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 495, __pyx_L8_error)
+    __pyx_t_3 = PyDict_New(); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 494, __pyx_L8_error)
     __Pyx_GOTREF(__pyx_t_3);
 
-    /* "fastavro/_schema.pyx":497
+    /* "fastavro/_schema.pyx":496
  *     parsed_field = {
  *         key: value
  *         for key, value in field.items()             # <<<<<<<<<<<<<<
@@ -10881,9 +10908,9 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     __pyx_t_9 = 0;
     if (unlikely(__pyx_v_field == Py_None)) {
       PyErr_Format(PyExc_AttributeError, "\047NoneType\047 object has no attribute \047%.30s\047", "items");
-      __PYX_ERR(0, 497, __pyx_L8_error)
+      __PYX_ERR(0, 496, __pyx_L8_error)
     }
-    __pyx_t_5 = __Pyx_dict_iterator(__pyx_v_field, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_14), (&__pyx_t_10)); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 497, __pyx_L8_error)
+    __pyx_t_5 = __Pyx_dict_iterator(__pyx_v_field, 0, __pyx_mstate_global->__pyx_n_u_items, (&__pyx_t_14), (&__pyx_t_10)); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 496, __pyx_L8_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_XDECREF(__pyx_t_6);
     __pyx_t_6 = __pyx_t_5;
@@ -10891,7 +10918,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     while (1) {
       __pyx_t_15 = __Pyx_dict_iter_next(__pyx_t_6, __pyx_t_14, &__pyx_t_9, &__pyx_t_5, &__pyx_t_11, NULL, __pyx_t_10);
       if (unlikely(__pyx_t_15 == 0)) break;
-      if (unlikely(__pyx_t_15 == -1)) __PYX_ERR(0, 497, __pyx_L8_error)
+      if (unlikely(__pyx_t_15 == -1)) __PYX_ERR(0, 496, __pyx_L8_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_GOTREF(__pyx_t_11);
       __Pyx_XDECREF_SET(__pyx_8genexpr4__pyx_v_key, __pyx_t_5);
@@ -10899,30 +10926,30 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
       __Pyx_XDECREF_SET(__pyx_8genexpr4__pyx_v_value, __pyx_t_11);
       __pyx_t_11 = 0;
 
-      /* "fastavro/_schema.pyx":498
+      /* "fastavro/_schema.pyx":497
  *         key: value
  *         for key, value in field.items()
  *         if key not in RESERVED_FIELD_PROPERTIES             # <<<<<<<<<<<<<<
  *     }
  * 
 */
-      __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_RESERVED_FIELD_PROPERTIES); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 498, __pyx_L8_error)
+      __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_RESERVED_FIELD_PROPERTIES); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 497, __pyx_L8_error)
       __Pyx_GOTREF(__pyx_t_11);
-      __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_8genexpr4__pyx_v_key, __pyx_t_11, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 498, __pyx_L8_error)
+      __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_8genexpr4__pyx_v_key, __pyx_t_11, Py_NE)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 497, __pyx_L8_error)
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
       if (__pyx_t_2) {
 
 
-        /* "fastavro/_schema.pyx":496
+        /* "fastavro/_schema.pyx":495
  *         )
  *     parsed_field = {
  *         key: value             # <<<<<<<<<<<<<<
  *         for key, value in field.items()
  *         if key not in RESERVED_FIELD_PROPERTIES
 */
-        if (unlikely(PyDict_SetItem(__pyx_t_3, __pyx_8genexpr4__pyx_v_key, __pyx_8genexpr4__pyx_v_value))) __PYX_ERR(0, 496, __pyx_L8_error)
+        if (unlikely(PyDict_SetItem(__pyx_t_3, __pyx_8genexpr4__pyx_v_key, __pyx_8genexpr4__pyx_v_value))) __PYX_ERR(0, 495, __pyx_L8_error)
 
-        /* "fastavro/_schema.pyx":498
+        /* "fastavro/_schema.pyx":497
  *         key: value
  *         for key, value in field.items()
  *         if key not in RESERVED_FIELD_PROPERTIES             # <<<<<<<<<<<<<<
@@ -10944,23 +10971,23 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   __pyx_v_parsed_field = ((PyObject*)__pyx_t_3);
   __pyx_t_3 = 0;
 
-  /* "fastavro/_schema.pyx":501
+  /* "fastavro/_schema.pyx":500
  *     }
  * 
  *     for prop in OPTIONAL_FIELD_PROPERTIES:             # <<<<<<<<<<<<<<
  *         if prop in field:
  *             parsed_field[prop] = field[prop]
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_OPTIONAL_FIELD_PROPERTIES); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 501, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_OPTIONAL_FIELD_PROPERTIES); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 500, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   if (likely(PyList_CheckExact(__pyx_t_3)) || PyTuple_CheckExact(__pyx_t_3)) {
     __pyx_t_6 = __pyx_t_3; __Pyx_INCREF(__pyx_t_6);
     __pyx_t_14 = 0;
     __pyx_t_16 = NULL;
   } else {
-    __pyx_t_14 = -1; __pyx_t_6 = PyObject_GetIter(__pyx_t_3); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 501, __pyx_L1_error)
+    __pyx_t_14 = -1; __pyx_t_6 = PyObject_GetIter(__pyx_t_3); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 500, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
-    __pyx_t_16 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 501, __pyx_L1_error)
+    __pyx_t_16 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_16)) __PYX_ERR(0, 500, __pyx_L1_error)
   }
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   for (;;) {
@@ -10969,7 +10996,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
         {
           Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_6);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 501, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 500, __pyx_L1_error)
           #endif
           if (__pyx_t_14 >= __pyx_temp) break;
         }
@@ -10979,7 +11006,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
         {
           Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_6);
           #if !CYTHON_ASSUME_SAFE_SIZE
-          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 501, __pyx_L1_error)
+          if (unlikely((__pyx_temp < 0))) __PYX_ERR(0, 500, __pyx_L1_error)
           #endif
           if (__pyx_t_14 >= __pyx_temp) break;
         }
@@ -10990,13 +11017,13 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
         #endif
         ++__pyx_t_14;
       }
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 501, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 500, __pyx_L1_error)
     } else {
       __pyx_t_3 = __pyx_t_16(__pyx_t_6);
       if (unlikely(!__pyx_t_3)) {
         PyObject* exc_type = PyErr_Occurred();
         if (exc_type) {
-          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 501, __pyx_L1_error)
+          if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(0, 500, __pyx_L1_error)
           PyErr_Clear();
         }
         break;
@@ -11006,30 +11033,30 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     __Pyx_XDECREF_SET(__pyx_v_prop, __pyx_t_3);
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":502
+    /* "fastavro/_schema.pyx":501
  * 
  *     for prop in OPTIONAL_FIELD_PROPERTIES:
  *         if prop in field:             # <<<<<<<<<<<<<<
  *             parsed_field[prop] = field[prop]
  * 
 */
-    __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_v_prop, __pyx_v_field, Py_EQ)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 502, __pyx_L1_error)
+    __pyx_t_2 = (__Pyx_PySequence_ContainsTF(__pyx_v_prop, __pyx_v_field, Py_EQ)); if (unlikely((__pyx_t_2 < 0))) __PYX_ERR(0, 501, __pyx_L1_error)
     if (__pyx_t_2) {
 
 
-      /* "fastavro/_schema.pyx":503
+      /* "fastavro/_schema.pyx":502
  *     for prop in OPTIONAL_FIELD_PROPERTIES:
  *         if prop in field:
  *             parsed_field[prop] = field[prop]             # <<<<<<<<<<<<<<
  * 
  *     # Aliases must be a list
 */
-      __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_field, __pyx_v_prop); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 503, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PyObject_GetItem(__pyx_v_field, __pyx_v_prop); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 502, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
-      if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_v_prop, __pyx_t_3) < 0))) __PYX_ERR(0, 503, __pyx_L1_error)
+      if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_v_prop, __pyx_t_3) < 0))) __PYX_ERR(0, 502, __pyx_L1_error)
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
 
-      /* "fastavro/_schema.pyx":502
+      /* "fastavro/_schema.pyx":501
  * 
  *     for prop in OPTIONAL_FIELD_PROPERTIES:
  *         if prop in field:             # <<<<<<<<<<<<<<
@@ -11038,7 +11065,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
     }
 
-    /* "fastavro/_schema.pyx":501
+    /* "fastavro/_schema.pyx":500
  *     }
  * 
  *     for prop in OPTIONAL_FIELD_PROPERTIES:             # <<<<<<<<<<<<<<
@@ -11048,22 +11075,22 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   }
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_schema.pyx":506
+  /* "fastavro/_schema.pyx":505
  * 
  *     # Aliases must be a list
  *     aliases = parsed_field.get("aliases", [])             # <<<<<<<<<<<<<<
  *     if not isinstance(aliases, list):
  *         msg = f"aliases must be a list, not {aliases}"
 */
-  __pyx_t_6 = PyList_New(0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 506, __pyx_L1_error)
+  __pyx_t_6 = PyList_New(0); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 505, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
-  __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_aliases, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 506, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyDict_GetItemDefault(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_aliases, __pyx_t_6); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 505, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
   __pyx_v_aliases = __pyx_t_3;
   __pyx_t_3 = 0;
 
-  /* "fastavro/_schema.pyx":507
+  /* "fastavro/_schema.pyx":506
  *     # Aliases must be a list
  *     aliases = parsed_field.get("aliases", [])
  *     if not isinstance(aliases, list):             # <<<<<<<<<<<<<<
@@ -11077,22 +11104,22 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   if (unlikely(__pyx_t_1)) {
 
 
-    /* "fastavro/_schema.pyx":508
+    /* "fastavro/_schema.pyx":507
  *     aliases = parsed_field.get("aliases", [])
  *     if not isinstance(aliases, list):
  *         msg = f"aliases must be a list, not {aliases}"             # <<<<<<<<<<<<<<
  *         raise SchemaParseException(msg)
  * 
 */
-    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_aliases, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 508, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_aliases, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 507, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_3);
-    __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_aliases_must_be_a_list_not, __pyx_t_3); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 508, __pyx_L1_error)
+    __pyx_t_6 = __Pyx_PyUnicode_Concat(__pyx_mstate_global->__pyx_kp_u_aliases_must_be_a_list_not, __pyx_t_3); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 507, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
     __pyx_v_msg = ((PyObject*)__pyx_t_6);
     __pyx_t_6 = 0;
 
-    /* "fastavro/_schema.pyx":509
+    /* "fastavro/_schema.pyx":508
  *     if not isinstance(aliases, list):
  *         msg = f"aliases must be a list, not {aliases}"
  *         raise SchemaParseException(msg)             # <<<<<<<<<<<<<<
@@ -11100,7 +11127,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
  *     default = field.get("default", NO_DEFAULT)
 */
     __pyx_t_3 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 509, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_11, __pyx_mstate_global->__pyx_n_u_SchemaParseException); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 508, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_11);
     __pyx_t_12 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -11119,14 +11146,14 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
       __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_11, __pyx_callargs+__pyx_t_12, (2-__pyx_t_12) | (__pyx_t_12*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 509, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 508, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
     __Pyx_Raise(__pyx_t_6, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-    __PYX_ERR(0, 509, __pyx_L1_error)
+    __PYX_ERR(0, 508, __pyx_L1_error)
 
-    /* "fastavro/_schema.pyx":507
+    /* "fastavro/_schema.pyx":506
  *     # Aliases must be a list
  *     aliases = parsed_field.get("aliases", [])
  *     if not isinstance(aliases, list):             # <<<<<<<<<<<<<<
@@ -11135,7 +11162,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
   }
 
-  /* "fastavro/_schema.pyx":511
+  /* "fastavro/_schema.pyx":510
  *         raise SchemaParseException(msg)
  * 
  *     default = field.get("default", NO_DEFAULT)             # <<<<<<<<<<<<<<
@@ -11144,7 +11171,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
 */
   __pyx_t_11 = __pyx_v_field;
   __Pyx_INCREF(__pyx_t_11);
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 511, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_NO_DEFAULT); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 510, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_12 = 0;
   {
@@ -11152,46 +11179,46 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
     __pyx_t_6 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_get, __pyx_callargs+__pyx_t_12, (3-__pyx_t_12) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 511, __pyx_L1_error)
+    if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 510, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
   }
   __pyx_v_default = __pyx_t_6;
   __pyx_t_6 = 0;
 
-  /* "fastavro/_schema.pyx":513
+  /* "fastavro/_schema.pyx":512
  *     default = field.get("default", NO_DEFAULT)
  * 
  *     parsed_field["name"] = field["name"]             # <<<<<<<<<<<<<<
  *     parsed_field["type"] = _parse_schema(
  *         field["type"],
 */
-  __pyx_t_6 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 513, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 512, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
-  if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_name, __pyx_t_6) < 0))) __PYX_ERR(0, 513, __pyx_L1_error)
+  if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_name, __pyx_t_6) < 0))) __PYX_ERR(0, 512, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_schema.pyx":515
+  /* "fastavro/_schema.pyx":514
  *     parsed_field["name"] = field["name"]
  *     parsed_field["type"] = _parse_schema(
  *         field["type"],             # <<<<<<<<<<<<<<
  *         namespace,
  *         expand,
 */
-  __pyx_t_6 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 515, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_type); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 514, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
 
-  /* "fastavro/_schema.pyx":523
+  /* "fastavro/_schema.pyx":522
  *         default,
  *         ignore_default_error,
  *         f"{location}.{field['name']}",             # <<<<<<<<<<<<<<
  *     )
  * 
 */
-  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_location, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 523, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_FormatSimple(__pyx_v_location, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 522, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_11 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 523, __pyx_L1_error)
+  __pyx_t_11 = __Pyx_PyObject_Dict_GetItem(__pyx_v_field, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 522, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_11);
-  __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_t_11, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 523, __pyx_L1_error)
+  __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_t_11, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 522, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
   __pyx_t_13[0] = __pyx_t_3;
@@ -11206,26 +11233,26 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   __pyx_t_10 |= __Pyx_PyUnicode_KIND_04(__pyx_t_13[0]) | __Pyx_PyUnicode_KIND_04(__pyx_t_13[2]);
   #endif
   __pyx_t_11 = __Pyx_PyUnicode_Join(__pyx_t_13, 3, __pyx_t_14, __pyx_t_10);
-  if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 523, __pyx_L1_error)
+  if (unlikely(!__pyx_t_11)) __PYX_ERR(0, 522, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_11);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_schema.pyx":514
+  /* "fastavro/_schema.pyx":513
  * 
  *     parsed_field["name"] = field["name"]
  *     parsed_field["type"] = _parse_schema(             # <<<<<<<<<<<<<<
  *         field["type"],
  *         namespace,
 */
-  __pyx_t_5 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_6, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_v_default, __pyx_v_ignore_default_error, __pyx_t_11); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 514, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_8fastavro_7_schema__parse_schema(__pyx_t_6, __pyx_v_namespace, __pyx_v_expand, Py_False, __pyx_v_names, __pyx_v_named_schemas, __pyx_v_default, __pyx_v_ignore_default_error, __pyx_t_11); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 513, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_5);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
   __Pyx_DECREF(__pyx_t_11); __pyx_t_11 = 0;
-  if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_type, __pyx_t_5) < 0))) __PYX_ERR(0, 514, __pyx_L1_error)
+  if (unlikely((PyDict_SetItem(__pyx_v_parsed_field, __pyx_mstate_global->__pyx_n_u_type, __pyx_t_5) < 0))) __PYX_ERR(0, 513, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
 
-  /* "fastavro/_schema.pyx":526
+  /* "fastavro/_schema.pyx":525
  *     )
  * 
  *     return parsed_field             # <<<<<<<<<<<<<<
@@ -11243,7 +11270,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   }
   goto __pyx_L0;
 
-  /* "fastavro/_schema.pyx":482
+  /* "fastavro/_schema.pyx":481
  * 
  * 
  * cdef parse_field(             # <<<<<<<<<<<<<<
@@ -11274,7 +11301,7 @@ static PyObject *__pyx_f_8fastavro_7_schema_parse_field(PyObject *__pyx_v_field,
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":529
+/* "fastavro/_schema.pyx":528
  * 
  * 
  * def load_schema(             # <<<<<<<<<<<<<<
@@ -11325,20 +11352,20 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   {
     PyObject ** const __pyx_pyargnames[] = {&__pyx_mstate_global->__pyx_n_u_schema_path,&__pyx_mstate_global->__pyx_n_u_repo,&__pyx_mstate_global->__pyx_n_u_named_schemas,&__pyx_mstate_global->__pyx_n_u_write_hint,&__pyx_mstate_global->__pyx_n_u_injected_schemas,0};
     const Py_ssize_t __pyx_kwds_len = (__pyx_kwds) ? __Pyx_NumKwargs_FASTCALL(__pyx_kwds) : 0;
-    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 529, __pyx_L3_error)
+    if (unlikely(__pyx_kwds_len < 0)) __PYX_ERR(0, 528, __pyx_L3_error)
     if (__pyx_kwds_len > 0) {
       switch (__pyx_nargs) {
         case  1:
         values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 529, __pyx_L3_error)
+        if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 528, __pyx_L3_error)
         CYTHON_FALLTHROUGH;
         case  0: break;
         default: goto __pyx_L5_argtuple_error;
       }
       const Py_ssize_t kwd_pos_args = __pyx_nargs;
-      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "load_schema", 0) < (0)) __PYX_ERR(0, 529, __pyx_L3_error)
+      if (__Pyx_ParseKeywords(__pyx_kwds, __pyx_kwvalues, __pyx_pyargnames, 0, values, kwd_pos_args, __pyx_kwds_len, "load_schema", 0) < (0)) __PYX_ERR(0, 528, __pyx_L3_error)
 
-      /* "fastavro/_schema.pyx":532
+      /* "fastavro/_schema.pyx":531
  *     schema_path,
  *     *,
  *     repo=None,             # <<<<<<<<<<<<<<
@@ -11347,7 +11374,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_schema.pyx":533
+      /* "fastavro/_schema.pyx":532
  *     *,
  *     repo=None,
  *     named_schemas=None,             # <<<<<<<<<<<<<<
@@ -11356,7 +11383,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_schema.pyx":534
+      /* "fastavro/_schema.pyx":533
  *     repo=None,
  *     named_schemas=None,
  *     _write_hint=True,             # <<<<<<<<<<<<<<
@@ -11365,7 +11392,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_True)));
 
-      /* "fastavro/_schema.pyx":535
+      /* "fastavro/_schema.pyx":534
  *     named_schemas=None,
  *     _write_hint=True,
  *     _injected_schemas=None,             # <<<<<<<<<<<<<<
@@ -11374,15 +11401,15 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[4]) values[4] = __Pyx_NewRef(((PyObject *)Py_None));
       for (Py_ssize_t i = __pyx_nargs; i < 1; i++) {
-        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("load_schema", 1, 1, 1, i); __PYX_ERR(0, 529, __pyx_L3_error) }
+        if (unlikely(!values[i])) { __Pyx_RaiseArgtupleInvalid("load_schema", 1, 1, 1, i); __PYX_ERR(0, 528, __pyx_L3_error) }
       }
     } else if (unlikely(__pyx_nargs != 1)) {
       goto __pyx_L5_argtuple_error;
     } else {
       values[0] = __Pyx_ArgRef_FASTCALL(__pyx_args, 0);
-      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 529, __pyx_L3_error)
+      if (!CYTHON_ASSUME_SAFE_MACROS && unlikely(!values[0])) __PYX_ERR(0, 528, __pyx_L3_error)
 
-      /* "fastavro/_schema.pyx":532
+      /* "fastavro/_schema.pyx":531
  *     schema_path,
  *     *,
  *     repo=None,             # <<<<<<<<<<<<<<
@@ -11391,7 +11418,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 */
       if (!values[1]) values[1] = __Pyx_NewRef(((PyObject *)Py_None));
 
-      /* "fastavro/_schema.pyx":533
+      /* "fastavro/_schema.pyx":532
  *     *,
  *     repo=None,
  *     named_schemas=None,             # <<<<<<<<<<<<<<
@@ -11401,7 +11428,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
       if (!values[2]) values[2] = __Pyx_NewRef(((PyObject *)Py_None));
       if (!values[3]) values[3] = __Pyx_NewRef(((PyObject *)((PyObject*)Py_True)));
 
-      /* "fastavro/_schema.pyx":535
+      /* "fastavro/_schema.pyx":534
  *     named_schemas=None,
  *     _write_hint=True,
  *     _injected_schemas=None,             # <<<<<<<<<<<<<<
@@ -11418,7 +11445,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   }
   goto __pyx_L6_skip;
   __pyx_L5_argtuple_error:;
-  __Pyx_RaiseArgtupleInvalid("load_schema", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 529, __pyx_L3_error)
+  __Pyx_RaiseArgtupleInvalid("load_schema", 1, 1, 1, __pyx_nargs); __PYX_ERR(0, 528, __pyx_L3_error)
   __pyx_L6_skip:;
   goto __pyx_L4_argument_unpacking_done;
   __pyx_L3_error:;
@@ -11431,7 +11458,7 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
   __pyx_L4_argument_unpacking_done:;
   __pyx_r = __pyx_pf_8fastavro_7_schema_20load_schema(__pyx_self, __pyx_v_schema_path, __pyx_v_repo, __pyx_v_named_schemas, __pyx_v__write_hint, __pyx_v__injected_schemas);
 
-  /* "fastavro/_schema.pyx":529
+  /* "fastavro/_schema.pyx":528
  * 
  * 
  * def load_schema(             # <<<<<<<<<<<<<<
@@ -11469,7 +11496,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   __Pyx_INCREF(__pyx_v_named_schemas);
   __Pyx_INCREF(__pyx_v__injected_schemas);
 
-  /* "fastavro/_schema.pyx":537
+  /* "fastavro/_schema.pyx":536
  *     _injected_schemas=None,
  * ):
  *     schema_name = schema_path             # <<<<<<<<<<<<<<
@@ -11479,7 +11506,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   __Pyx_INCREF(__pyx_v_schema_path);
   __pyx_v_schema_name = __pyx_v_schema_path;
 
-  /* "fastavro/_schema.pyx":538
+  /* "fastavro/_schema.pyx":537
  * ):
  *     schema_name = schema_path
  *     if repo is None:             # <<<<<<<<<<<<<<
@@ -11490,7 +11517,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":539
+    /* "fastavro/_schema.pyx":538
  *     schema_name = schema_path
  *     if repo is None:
  *         file_dir, file_name = path.split(schema_path)             # <<<<<<<<<<<<<<
@@ -11498,9 +11525,9 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
  *         repo = FlatDictRepository(file_dir)
 */
     __pyx_t_3 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_path); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_path); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 538, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_split); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 539, __pyx_L1_error)
+    __pyx_t_5 = __Pyx_PyObject_GetAttrStr(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_split); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 538, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __pyx_t_6 = 1;
@@ -11520,7 +11547,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_5, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 539, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 538, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     if ((likely(PyTuple_CheckExact(__pyx_t_2))) || (PyList_CheckExact(__pyx_t_2))) {
@@ -11529,7 +11556,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       if (unlikely(size != 2)) {
         if (size > 2) __Pyx_RaiseTooManyValuesError(2);
         else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-        __PYX_ERR(0, 539, __pyx_L1_error)
+        __PYX_ERR(0, 538, __pyx_L1_error)
       }
       #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
       if (likely(PyTuple_CheckExact(sequence))) {
@@ -11539,22 +11566,22 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
         __Pyx_INCREF(__pyx_t_3);
       } else {
         __pyx_t_5 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 539, __pyx_L1_error)
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 538, __pyx_L1_error)
         __Pyx_XGOTREF(__pyx_t_5);
         __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 539, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 538, __pyx_L1_error)
         __Pyx_XGOTREF(__pyx_t_3);
       }
       #else
-      __pyx_t_5 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 539, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 538, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
-      __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 539, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 538, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       #endif
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     } else {
       Py_ssize_t index = -1;
-      __pyx_t_4 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L1_error)
+      __pyx_t_4 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 538, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_t_7 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_4);
@@ -11562,7 +11589,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __Pyx_GOTREF(__pyx_t_5);
       index = 1; __pyx_t_3 = __pyx_t_7(__pyx_t_4); if (unlikely(!__pyx_t_3)) goto __pyx_L4_unpacking_failed;
       __Pyx_GOTREF(__pyx_t_3);
-      if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_4), 2) < (0)) __PYX_ERR(0, 539, __pyx_L1_error)
+      if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_4), 2) < (0)) __PYX_ERR(0, 538, __pyx_L1_error)
       __pyx_t_7 = NULL;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       goto __pyx_L5_unpacking_done;
@@ -11570,7 +11597,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __pyx_t_7 = NULL;
       if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-      __PYX_ERR(0, 539, __pyx_L1_error)
+      __PYX_ERR(0, 538, __pyx_L1_error)
       __pyx_L5_unpacking_done:;
     }
     __pyx_v_file_dir = __pyx_t_5;
@@ -11578,7 +11605,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
     __pyx_v_file_name = __pyx_t_3;
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":540
+    /* "fastavro/_schema.pyx":539
  *     if repo is None:
  *         file_dir, file_name = path.split(schema_path)
  *         schema_name, _file_ext = path.splitext(file_name)             # <<<<<<<<<<<<<<
@@ -11586,9 +11613,9 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
  * 
 */
     __pyx_t_3 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_path); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 540, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_path); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 539, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_5);
-    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_splitext); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 540, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyObject_GetAttrStr(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_splitext); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_t_6 = 1;
@@ -11608,7 +11635,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 540, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 539, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     if ((likely(PyTuple_CheckExact(__pyx_t_2))) || (PyList_CheckExact(__pyx_t_2))) {
@@ -11617,7 +11644,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       if (unlikely(size != 2)) {
         if (size > 2) __Pyx_RaiseTooManyValuesError(2);
         else if (size >= 0) __Pyx_RaiseNeedMoreValuesError(size);
-        __PYX_ERR(0, 540, __pyx_L1_error)
+        __PYX_ERR(0, 539, __pyx_L1_error)
       }
       #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
       if (likely(PyTuple_CheckExact(sequence))) {
@@ -11627,22 +11654,22 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
         __Pyx_INCREF(__pyx_t_3);
       } else {
         __pyx_t_4 = __Pyx_PyList_GET_ITEM_REF(sequence, 0, __Pyx_ReferenceSharing_SharedReference);
-        if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 540, __pyx_L1_error)
+        if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L1_error)
         __Pyx_XGOTREF(__pyx_t_4);
         __pyx_t_3 = __Pyx_PyList_GET_ITEM_REF(sequence, 1, __Pyx_ReferenceSharing_SharedReference);
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 540, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 539, __pyx_L1_error)
         __Pyx_XGOTREF(__pyx_t_3);
       }
       #else
-      __pyx_t_4 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 540, __pyx_L1_error)
+      __pyx_t_4 = __Pyx_PySequence_ITEM(sequence, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 539, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 540, __pyx_L1_error)
+      __pyx_t_3 = __Pyx_PySequence_ITEM(sequence, 1); if (unlikely(!__pyx_t_3)) __PYX_ERR(0, 539, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
       #endif
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     } else {
       Py_ssize_t index = -1;
-      __pyx_t_5 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 540, __pyx_L1_error)
+      __pyx_t_5 = PyObject_GetIter(__pyx_t_2); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 539, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
       __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
       __pyx_t_7 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_5);
@@ -11650,7 +11677,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __Pyx_GOTREF(__pyx_t_4);
       index = 1; __pyx_t_3 = __pyx_t_7(__pyx_t_5); if (unlikely(!__pyx_t_3)) goto __pyx_L6_unpacking_failed;
       __Pyx_GOTREF(__pyx_t_3);
-      if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_5), 2) < (0)) __PYX_ERR(0, 540, __pyx_L1_error)
+      if (__Pyx_IternextUnpackEndCheck(__pyx_t_7(__pyx_t_5), 2) < (0)) __PYX_ERR(0, 539, __pyx_L1_error)
       __pyx_t_7 = NULL;
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       goto __pyx_L7_unpacking_done;
@@ -11658,7 +11685,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __pyx_t_7 = NULL;
       if (__Pyx_IterFinish() == 0) __Pyx_RaiseNeedMoreValuesError(index);
-      __PYX_ERR(0, 540, __pyx_L1_error)
+      __PYX_ERR(0, 539, __pyx_L1_error)
       __pyx_L7_unpacking_done:;
     }
     __Pyx_DECREF_SET(__pyx_v_schema_name, __pyx_t_4);
@@ -11666,7 +11693,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
     __pyx_v__file_ext = __pyx_t_3;
     __pyx_t_3 = 0;
 
-    /* "fastavro/_schema.pyx":541
+    /* "fastavro/_schema.pyx":540
  *         file_dir, file_name = path.split(schema_path)
  *         schema_name, _file_ext = path.splitext(file_name)
  *         repo = FlatDictRepository(file_dir)             # <<<<<<<<<<<<<<
@@ -11674,7 +11701,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
  *     if named_schemas is None:
 */
     __pyx_t_3 = NULL;
-    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_FlatDictRepository); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 541, __pyx_L1_error)
+    __Pyx_GetModuleGlobalName(__pyx_t_4, __pyx_mstate_global->__pyx_n_u_FlatDictRepository); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 540, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
     __pyx_t_6 = 1;
     #if CYTHON_UNPACK_METHODS
@@ -11693,13 +11720,13 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
       __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_4, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (__pyx_t_6*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 541, __pyx_L1_error)
+      if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 540, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_2);
     }
     __Pyx_DECREF_SET(__pyx_v_repo, __pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_schema.pyx":538
+    /* "fastavro/_schema.pyx":537
  * ):
  *     schema_name = schema_path
  *     if repo is None:             # <<<<<<<<<<<<<<
@@ -11708,7 +11735,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
 */
   }
 
-  /* "fastavro/_schema.pyx":543
+  /* "fastavro/_schema.pyx":542
  *         repo = FlatDictRepository(file_dir)
  * 
  *     if named_schemas is None:             # <<<<<<<<<<<<<<
@@ -11719,19 +11746,19 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":544
+    /* "fastavro/_schema.pyx":543
  * 
  *     if named_schemas is None:
  *         named_schemas = {}             # <<<<<<<<<<<<<<
  * 
  *     if _injected_schemas is None:
 */
-    __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 544, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 543, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF_SET(__pyx_v_named_schemas, __pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_schema.pyx":543
+    /* "fastavro/_schema.pyx":542
  *         repo = FlatDictRepository(file_dir)
  * 
  *     if named_schemas is None:             # <<<<<<<<<<<<<<
@@ -11740,7 +11767,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
 */
   }
 
-  /* "fastavro/_schema.pyx":546
+  /* "fastavro/_schema.pyx":545
  *         named_schemas = {}
  * 
  *     if _injected_schemas is None:             # <<<<<<<<<<<<<<
@@ -11751,19 +11778,19 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   if (__pyx_t_1) {
 
 
-    /* "fastavro/_schema.pyx":547
+    /* "fastavro/_schema.pyx":546
  * 
  *     if _injected_schemas is None:
  *         _injected_schemas = set()             # <<<<<<<<<<<<<<
  * 
  *     return _load_schema(
 */
-    __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 547, __pyx_L1_error)
+    __pyx_t_2 = PySet_New(0); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 546, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
     __Pyx_DECREF_SET(__pyx_v__injected_schemas, __pyx_t_2);
     __pyx_t_2 = 0;
 
-    /* "fastavro/_schema.pyx":546
+    /* "fastavro/_schema.pyx":545
  *         named_schemas = {}
  * 
  *     if _injected_schemas is None:             # <<<<<<<<<<<<<<
@@ -11772,14 +11799,14 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
 */
   }
 
-  /* "fastavro/_schema.pyx":549
+  /* "fastavro/_schema.pyx":548
  *         _injected_schemas = set()
  * 
  *     return _load_schema(             # <<<<<<<<<<<<<<
  *         schema_name, repo, named_schemas, _write_hint, _injected_schemas
  *     )
 */
-  __pyx_t_2 = __pyx_f_8fastavro_7_schema__load_schema(__pyx_v_schema_name, __pyx_v_repo, __pyx_v_named_schemas, __pyx_v__write_hint, __pyx_v__injected_schemas); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 549, __pyx_L1_error)
+  __pyx_t_2 = __pyx_f_8fastavro_7_schema__load_schema(__pyx_v_schema_name, __pyx_v_repo, __pyx_v_named_schemas, __pyx_v__write_hint, __pyx_v__injected_schemas); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 548, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   {
     PyObject *__pyx_temp;
@@ -11792,7 +11819,7 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   __pyx_t_2 = 0;
   goto __pyx_L0;
 
-  /* "fastavro/_schema.pyx":529
+  /* "fastavro/_schema.pyx":528
  * 
  * 
  * def load_schema(             # <<<<<<<<<<<<<<
@@ -11821,12 +11848,12 @@ static PyObject *__pyx_pf_8fastavro_7_schema_20load_schema(CYTHON_UNUSED PyObjec
   return __pyx_r;
 }
 
-/* "fastavro/_schema.pyx":554
+/* "fastavro/_schema.pyx":553
  * 
  * 
  * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):             # <<<<<<<<<<<<<<
  *     try:
- *         schema = repo.load(schema_name)
+ *         # Injection edits the schema, while a repository may return a cached object.
 */
 
 static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schema_name, PyObject *__pyx_v_repo, PyObject *__pyx_v_named_schemas, PyObject *__pyx_v_write_hint, PyObject *__pyx_v_injected_schemas) {
@@ -11839,29 +11866,30 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
   PyObject *__pyx_t_3 = NULL;
   PyObject *__pyx_t_4 = NULL;
   PyObject *__pyx_t_5 = NULL;
-  size_t __pyx_t_6;
+  PyObject *__pyx_t_6 = NULL;
   PyObject *__pyx_t_7 = NULL;
   PyObject *__pyx_t_8 = NULL;
-  int __pyx_t_9;
+  size_t __pyx_t_9;
   int __pyx_t_10;
-  char const *__pyx_t_11;
-  PyObject *__pyx_t_12 = NULL;
+  int __pyx_t_11;
+  char const *__pyx_t_12;
   PyObject *__pyx_t_13 = NULL;
   PyObject *__pyx_t_14 = NULL;
   PyObject *__pyx_t_15 = NULL;
   PyObject *__pyx_t_16 = NULL;
   PyObject *__pyx_t_17 = NULL;
+  PyObject *__pyx_t_18 = NULL;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("_load_schema", 0);
 
-  /* "fastavro/_schema.pyx":555
+  /* "fastavro/_schema.pyx":554
  * 
  * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
  *     try:             # <<<<<<<<<<<<<<
- *         schema = repo.load(schema_name)
- *         return _parse_schema_with_repo(
+ *         # Injection edits the schema, while a repository may return a cached object.
+ *         schema = deepcopy(repo.load(schema_name))
 */
   {
     __Pyx_PyThreadState_declare
@@ -11873,19 +11901,43 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
     /*try:*/ {
 
       /* "fastavro/_schema.pyx":556
- * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
  *     try:
- *         schema = repo.load(schema_name)             # <<<<<<<<<<<<<<
+ *         # Injection edits the schema, while a repository may return a cached object.
+ *         schema = deepcopy(repo.load(schema_name))             # <<<<<<<<<<<<<<
  *         return _parse_schema_with_repo(
  *             schema,
 */
-      __pyx_t_5 = __pyx_v_repo;
-      __Pyx_INCREF(__pyx_t_5);
-      __pyx_t_6 = 0;
+      __pyx_t_5 = NULL;
+      __Pyx_GetModuleGlobalName(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_deepcopy); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 556, __pyx_L3_error)
+      __Pyx_GOTREF(__pyx_t_6);
+      __pyx_t_8 = __pyx_v_repo;
+      __Pyx_INCREF(__pyx_t_8);
+      __pyx_t_9 = 0;
       {
-        PyObject *__pyx_callargs[2] = {__pyx_t_5, __pyx_v_schema_name};
-        __pyx_t_4 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_load, __pyx_callargs+__pyx_t_6, (2-__pyx_t_6) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        PyObject *__pyx_callargs[2] = {__pyx_t_8, __pyx_v_schema_name};
+        __pyx_t_7 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_load, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
+        if (unlikely(!__pyx_t_7)) __PYX_ERR(0, 556, __pyx_L3_error)
+        __Pyx_GOTREF(__pyx_t_7);
+      }
+      __pyx_t_9 = 1;
+      #if CYTHON_UNPACK_METHODS
+      if (unlikely(PyMethod_Check(__pyx_t_6))) {
+        __pyx_t_5 = PyMethod_GET_SELF(__pyx_t_6);
+        assert(__pyx_t_5);
+        PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_6);
+        __Pyx_INCREF(__pyx_t_5);
+        __Pyx_INCREF(__pyx__function);
+        __Pyx_DECREF_SET(__pyx_t_6, __pyx__function);
+        __pyx_t_9 = 0;
+      }
+      #endif
+      {
+        PyObject *__pyx_callargs[2] = {__pyx_t_5, __pyx_t_7};
+        __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
+        __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+        __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 556, __pyx_L3_error)
         __Pyx_GOTREF(__pyx_t_4);
       }
@@ -11893,8 +11945,8 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
       __pyx_t_4 = 0;
 
       /* "fastavro/_schema.pyx":557
- *     try:
- *         schema = repo.load(schema_name)
+ *         # Injection edits the schema, while a repository may return a cached object.
+ *         schema = deepcopy(repo.load(schema_name))
  *         return _parse_schema_with_repo(             # <<<<<<<<<<<<<<
  *             schema,
  *             repo,
@@ -11912,17 +11964,20 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
       __pyx_t_4 = 0;
       goto __pyx_L7_try_return;
 
-      /* "fastavro/_schema.pyx":555
+      /* "fastavro/_schema.pyx":554
  * 
  * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
  *     try:             # <<<<<<<<<<<<<<
- *         schema = repo.load(schema_name)
- *         return _parse_schema_with_repo(
+ *         # Injection edits the schema, while a repository may return a cached object.
+ *         schema = deepcopy(repo.load(schema_name))
 */
     }
     __pyx_L3_error:;
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
+    __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
+    __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
 
     /* "fastavro/_schema.pyx":564
  *             injected_schemas,
@@ -11931,21 +11986,21 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
  *         raise error
  * 
 */
-    __Pyx_ErrFetch(&__pyx_t_4, &__pyx_t_5, &__pyx_t_7);
-    __Pyx_GetModuleGlobalName(__pyx_t_8, __pyx_mstate_global->__pyx_n_u_SchemaRepositoryError); if (unlikely(!__pyx_t_8)) __PYX_ERR(0, 564, __pyx_L5_except_error)
-    __Pyx_GOTREF(__pyx_t_8);
-    __pyx_t_9 = __Pyx_PyErr_GivenExceptionMatches(__pyx_t_4, __pyx_t_8);
-    __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-    __Pyx_ErrRestore(__pyx_t_4, __pyx_t_5, __pyx_t_7);
-    __pyx_t_4 = 0; __pyx_t_5 = 0; __pyx_t_7 = 0;
-    if (__pyx_t_9) {
+    __Pyx_ErrFetch(&__pyx_t_4, &__pyx_t_6, &__pyx_t_7);
+    __Pyx_GetModuleGlobalName(__pyx_t_5, __pyx_mstate_global->__pyx_n_u_SchemaRepositoryError); if (unlikely(!__pyx_t_5)) __PYX_ERR(0, 564, __pyx_L5_except_error)
+    __Pyx_GOTREF(__pyx_t_5);
+    __pyx_t_10 = __Pyx_PyErr_GivenExceptionMatches(__pyx_t_4, __pyx_t_5);
+    __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
+    __Pyx_ErrRestore(__pyx_t_4, __pyx_t_6, __pyx_t_7);
+    __pyx_t_4 = 0; __pyx_t_6 = 0; __pyx_t_7 = 0;
+    if (__pyx_t_10) {
       __Pyx_AddTraceback("fastavro._schema._load_schema", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_7, &__pyx_t_5, &__pyx_t_4) < 0) __PYX_ERR(0, 564, __pyx_L5_except_error)
+      if (__Pyx_GetException(&__pyx_t_7, &__pyx_t_6, &__pyx_t_4) < 0) __PYX_ERR(0, 564, __pyx_L5_except_error)
       __Pyx_XGOTREF(__pyx_t_7);
-      __Pyx_XGOTREF(__pyx_t_5);
+      __Pyx_XGOTREF(__pyx_t_6);
       __Pyx_XGOTREF(__pyx_t_4);
-      __Pyx_INCREF(__pyx_t_5);
-      __pyx_v_error = __pyx_t_5;
+      __Pyx_INCREF(__pyx_t_6);
+      __pyx_v_error = __pyx_t_6;
       /*try:*/ {
 
         /* "fastavro/_schema.pyx":565
@@ -11971,42 +12026,43 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
         /*exception exit:*/{
           __Pyx_PyThreadState_declare
           __Pyx_PyThreadState_assign
-          __pyx_t_12 = 0; __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0; __pyx_t_17 = 0;
+          __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0; __pyx_t_17 = 0; __pyx_t_18 = 0;
+          __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
-           __Pyx_ExceptionSwap(&__pyx_t_15, &__pyx_t_16, &__pyx_t_17);
-          if ( unlikely(__Pyx_GetException(&__pyx_t_12, &__pyx_t_13, &__pyx_t_14) < 0)) __Pyx_ErrFetch(&__pyx_t_12, &__pyx_t_13, &__pyx_t_14);
-          __Pyx_XGOTREF(__pyx_t_12);
+           __Pyx_ExceptionSwap(&__pyx_t_16, &__pyx_t_17, &__pyx_t_18);
+          if ( unlikely(__Pyx_GetException(&__pyx_t_13, &__pyx_t_14, &__pyx_t_15) < 0)) __Pyx_ErrFetch(&__pyx_t_13, &__pyx_t_14, &__pyx_t_15);
           __Pyx_XGOTREF(__pyx_t_13);
           __Pyx_XGOTREF(__pyx_t_14);
           __Pyx_XGOTREF(__pyx_t_15);
           __Pyx_XGOTREF(__pyx_t_16);
           __Pyx_XGOTREF(__pyx_t_17);
-          __pyx_t_9 = __pyx_lineno; __pyx_t_10 = __pyx_clineno; __pyx_t_11 = __pyx_filename;
+          __Pyx_XGOTREF(__pyx_t_18);
+          __pyx_t_10 = __pyx_lineno; __pyx_t_11 = __pyx_clineno; __pyx_t_12 = __pyx_filename;
           {
             __Pyx_DECREF(__pyx_v_error); __pyx_v_error = 0;
           }
-          __Pyx_XGIVEREF(__pyx_t_15);
           __Pyx_XGIVEREF(__pyx_t_16);
           __Pyx_XGIVEREF(__pyx_t_17);
-          __Pyx_ExceptionReset(__pyx_t_15, __pyx_t_16, __pyx_t_17);
-          __Pyx_XGIVEREF(__pyx_t_12);
+          __Pyx_XGIVEREF(__pyx_t_18);
+          __Pyx_ExceptionReset(__pyx_t_16, __pyx_t_17, __pyx_t_18);
           __Pyx_XGIVEREF(__pyx_t_13);
           __Pyx_XGIVEREF(__pyx_t_14);
-          __Pyx_ErrRestore(__pyx_t_12, __pyx_t_13, __pyx_t_14);
-          __pyx_t_12 = 0; __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0; __pyx_t_17 = 0;
-          __pyx_lineno = __pyx_t_9; __pyx_clineno = __pyx_t_10; __pyx_filename = __pyx_t_11;
+          __Pyx_XGIVEREF(__pyx_t_15);
+          __Pyx_ErrRestore(__pyx_t_13, __pyx_t_14, __pyx_t_15);
+          __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0; __pyx_t_17 = 0; __pyx_t_18 = 0;
+          __pyx_lineno = __pyx_t_10; __pyx_clineno = __pyx_t_11; __pyx_filename = __pyx_t_12;
           goto __pyx_L5_except_error;
         }
       }
     }
     goto __pyx_L5_except_error;
 
-    /* "fastavro/_schema.pyx":555
+    /* "fastavro/_schema.pyx":554
  * 
  * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):
  *     try:             # <<<<<<<<<<<<<<
- *         schema = repo.load(schema_name)
- *         return _parse_schema_with_repo(
+ *         # Injection edits the schema, while a repository may return a cached object.
+ *         schema = deepcopy(repo.load(schema_name))
 */
     __pyx_L5_except_error:;
     __Pyx_XGIVEREF(__pyx_t_1);
@@ -12022,18 +12078,19 @@ static PyObject *__pyx_f_8fastavro_7_schema__load_schema(PyObject *__pyx_v_schem
     goto __pyx_L0;
   }
 
-  /* "fastavro/_schema.pyx":554
+  /* "fastavro/_schema.pyx":553
  * 
  * 
  * cdef _load_schema(schema_name, repo, named_schemas, write_hint, injected_schemas):             # <<<<<<<<<<<<<<
  *     try:
- *         schema = repo.load(schema_name)
+ *         # Injection edits the schema, while a repository may return a cached object.
 */
 
   /* function exit code */
   __pyx_L1_error:;
   __Pyx_XDECREF(__pyx_t_4);
   __Pyx_XDECREF(__pyx_t_5);
+  __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_7);
   __Pyx_XDECREF(__pyx_t_8);
   __Pyx_AddTraceback("fastavro._schema._load_schema", __pyx_clineno, __pyx_lineno, __pyx_filename);
@@ -17526,65 +17583,65 @@ __Pyx_RefNannySetupContext("PyInit__schema", 0);
   if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_extract_logical_type, __pyx_t_2) < (0)) __PYX_ERR(0, 79, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_schema.pyx":90
+  /* "fastavro/_schema.pyx":92
  * 
  * 
  * cpdef fullname(schema):             # <<<<<<<<<<<<<<
- *     return schema_name(schema, "")[1]
- * 
+ *     if isinstance(schema, str) and schema in PRIMITIVES:
+ *         return schema
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_13fullname, 0, __pyx_mstate_global->__pyx_n_u_fullname, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 90, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_13fullname, 0, __pyx_mstate_global->__pyx_n_u_fullname, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[6])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 92, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_fullname, __pyx_t_2) < (0)) __PYX_ERR(0, 90, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_fullname, __pyx_t_2) < (0)) __PYX_ERR(0, 92, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_schema.pyx":94
+  /* "fastavro/_schema.pyx":102
  * 
  * 
  * cpdef schema_name(schema, parent_ns):             # <<<<<<<<<<<<<<
  *     try:
  *         name = schema["name"]
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_15schema_name, 0, __pyx_mstate_global->__pyx_n_u_schema_name, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 94, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_15schema_name, 0, __pyx_mstate_global->__pyx_n_u_schema_name, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[7])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 102, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_schema_name, __pyx_t_2) < (0)) __PYX_ERR(0, 94, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_schema_name, __pyx_t_2) < (0)) __PYX_ERR(0, 102, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_schema.pyx":111
+  /* "fastavro/_schema.pyx":119
  * 
  * 
  * cpdef expand_schema(schema):             # <<<<<<<<<<<<<<
  *     return parse_schema(schema, expand=True, _write_hint=False)
  * 
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_17expand_schema, 0, __pyx_mstate_global->__pyx_n_u_expand_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 111, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_17expand_schema, 0, __pyx_mstate_global->__pyx_n_u_expand_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[8])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 119, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_expand_schema, __pyx_t_2) < (0)) __PYX_ERR(0, 111, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_expand_schema, __pyx_t_2) < (0)) __PYX_ERR(0, 119, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
-  /* "fastavro/_schema.pyx":115
+  /* "fastavro/_schema.pyx":123
  * 
  * 
  * def parse_schema(             # <<<<<<<<<<<<<<
  *     schema,
  *     named_schemas=None,
 */
-  __pyx_t_2 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 115, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 123, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_expand, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 115, __pyx_L1_error)
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_write_hint, ((PyObject*)Py_True)) < (0)) __PYX_ERR(0, 115, __pyx_L1_error)
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_force, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 115, __pyx_L1_error)
-  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_ignore_default_error, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 115, __pyx_L1_error)
-  __pyx_t_6 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_19parse_schema, 0, __pyx_mstate_global->__pyx_n_u_parse_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 115, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_expand, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 123, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_write_hint, ((PyObject*)Py_True)) < (0)) __PYX_ERR(0, 123, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_force, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 123, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_2, __pyx_mstate_global->__pyx_n_u_ignore_default_error, ((PyObject*)Py_False)) < (0)) __PYX_ERR(0, 123, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_19parse_schema, 0, __pyx_mstate_global->__pyx_n_u_parse_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[9])); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 123, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_6);
@@ -17592,62 +17649,62 @@ __Pyx_RefNannySetupContext("PyInit__schema", 0);
   __Pyx_CyFunction_SetDefaultsTuple(__pyx_t_6, __pyx_mstate_global->__pyx_tuple[4]);
   __Pyx_CyFunction_SetDefaultsKwDict(__pyx_t_6, __pyx_t_2);
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_parse_schema, __pyx_t_6) < (0)) __PYX_ERR(0, 115, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_parse_schema, __pyx_t_6) < (0)) __PYX_ERR(0, 123, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
 
-  /* "fastavro/_schema.pyx":529
+  /* "fastavro/_schema.pyx":528
  * 
  * 
  * def load_schema(             # <<<<<<<<<<<<<<
  *     schema_path,
  *     *,
 */
-  __pyx_t_6 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 529, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyDict_NewPresized(4); if (unlikely(!__pyx_t_6)) __PYX_ERR(0, 528, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_6);
 
-  /* "fastavro/_schema.pyx":532
+  /* "fastavro/_schema.pyx":531
  *     schema_path,
  *     *,
  *     repo=None,             # <<<<<<<<<<<<<<
  *     named_schemas=None,
  *     _write_hint=True,
 */
-  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_repo, Py_None) < (0)) __PYX_ERR(0, 529, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_repo, Py_None) < (0)) __PYX_ERR(0, 528, __pyx_L1_error)
 
-  /* "fastavro/_schema.pyx":533
+  /* "fastavro/_schema.pyx":532
  *     *,
  *     repo=None,
  *     named_schemas=None,             # <<<<<<<<<<<<<<
  *     _write_hint=True,
  *     _injected_schemas=None,
 */
-  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_named_schemas, Py_None) < (0)) __PYX_ERR(0, 529, __pyx_L1_error)
-  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_write_hint, ((PyObject*)Py_True)) < (0)) __PYX_ERR(0, 529, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_named_schemas, Py_None) < (0)) __PYX_ERR(0, 528, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_write_hint, ((PyObject*)Py_True)) < (0)) __PYX_ERR(0, 528, __pyx_L1_error)
 
-  /* "fastavro/_schema.pyx":535
+  /* "fastavro/_schema.pyx":534
  *     named_schemas=None,
  *     _write_hint=True,
  *     _injected_schemas=None,             # <<<<<<<<<<<<<<
  * ):
  *     schema_name = schema_path
 */
-  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_injected_schemas, Py_None) < (0)) __PYX_ERR(0, 529, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_t_6, __pyx_mstate_global->__pyx_n_u_injected_schemas, Py_None) < (0)) __PYX_ERR(0, 528, __pyx_L1_error)
 
-  /* "fastavro/_schema.pyx":529
+  /* "fastavro/_schema.pyx":528
  * 
  * 
  * def load_schema(             # <<<<<<<<<<<<<<
  *     schema_path,
  *     *,
 */
-  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_21load_schema, 0, __pyx_mstate_global->__pyx_n_u_load_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 529, __pyx_L1_error)
+  __pyx_t_2 = __Pyx_CyFunction_New(&__pyx_mdef_8fastavro_7_schema_21load_schema, 0, __pyx_mstate_global->__pyx_n_u_load_schema, NULL, __pyx_mstate_global->__pyx_n_u_fastavro__schema, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[10])); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 528, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_2);
   #if CYTHON_COMPILING_IN_CPYTHON && PY_VERSION_HEX >= 0x030E0000
   PyUnstable_Object_EnableDeferredRefcount(__pyx_t_2);
   #endif
   __Pyx_CyFunction_SetDefaultsKwDict(__pyx_t_2, __pyx_t_6);
   __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_load_schema, __pyx_t_2) < (0)) __PYX_ERR(0, 529, __pyx_L1_error)
+  if (PyDict_SetItem(__pyx_mstate_global->__pyx_d, __pyx_mstate_global->__pyx_n_u_load_schema, __pyx_t_2) < (0)) __PYX_ERR(0, 528, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
 
   /* "fastavro/_schema.pyx":692
@@ -17793,7 +17850,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   __Pyx_RefNannySetupContext("__Pyx_InitCachedConstants", 0);
 
-  /* "fastavro/_schema.pyx":104
+  /* "fastavro/_schema.pyx":112
  *     namespace = schema.get("namespace", parent_ns)
  *     if "." in name:
  *         return name.rsplit(".", 1)[0], name             # <<<<<<<<<<<<<<
@@ -17802,12 +17859,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_kp_u__3, __pyx_mstate_global->__pyx_int_1};
-    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 104, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[0] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[0])) __PYX_ERR(0, 112, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[0]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[0]);
 
-  /* "fastavro/_schema.pyx":112
+  /* "fastavro/_schema.pyx":120
  * 
  * cpdef expand_schema(schema):
  *     return parse_schema(schema, expand=True, _write_hint=False)             # <<<<<<<<<<<<<<
@@ -17816,12 +17873,12 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[2] = {__pyx_mstate_global->__pyx_n_u_expand, __pyx_mstate_global->__pyx_n_u_write_hint};
-    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 112, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[1] = __Pyx_PyTuple_FromArray(__pyx_temp, 2); if (unlikely(!__pyx_mstate_global->__pyx_tuple[1])) __PYX_ERR(0, 120, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[1]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[1]);
 
-  /* "fastavro/_schema.pyx":165
+  /* "fastavro/_schema.pyx":173
  *         # schemas have the hint in them
  *         return [
  *             parse_schema(             # <<<<<<<<<<<<<<
@@ -17830,7 +17887,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[4] = {__pyx_mstate_global->__pyx_n_u_expand, __pyx_mstate_global->__pyx_n_u_write_hint, __pyx_mstate_global->__pyx_n_u_force, __pyx_mstate_global->__pyx_n_u_ignore_default_error};
-    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 4); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 165, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[2] = __Pyx_PyTuple_FromArray(__pyx_temp, 4); if (unlikely(!__pyx_mstate_global->__pyx_tuple[2])) __PYX_ERR(0, 173, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[2]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[2]);
@@ -17860,7 +17917,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_slice[0]);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_slice[0]);
 
-  /* "fastavro/_schema.pyx":115
+  /* "fastavro/_schema.pyx":123
  * 
  * 
  * def parse_schema(             # <<<<<<<<<<<<<<
@@ -17869,7 +17926,7 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
 */
   {
     PyObject* __pyx_temp[1] = {Py_None};
-    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 115, __pyx_L1_error)
+    __pyx_mstate_global->__pyx_tuple[4] = __Pyx_PyTuple_FromArray(__pyx_temp, 1); if (unlikely(!__pyx_mstate_global->__pyx_tuple[4])) __PYX_ERR(0, 123, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_mstate_global->__pyx_tuple[4]);
   }
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_tuple[4]);
@@ -17933,38 +17990,38 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 7; } str_length_index[] = {{0},{34},{13},{1},{10},{9},{13},{9},{10},{28},{11},{52},{19},{1},{1},{1},{2},{2},{13},{1},{37},{15},{46},{69},{75},{14},{32},{33},{37},{22},{1},{22},{2},{1},{2},{29},{28},{46},{21},{46},{44},{23},{14},{19},{20},{43},{17},{4},{22},{13},{17},{9},{9},{2},{1},{10},{22},{18},{24},{10},{25},{10},{8},{25},{19},{12},{20},{21},{8},{11},{20},{12},{17},{17},{8},{8},{10},{8},{15},{12},{8},{9},{6},{38},{21},{17},{13},{5},{14},{22},{11},{3},{9},{7},{5},{18},{7},{5},{18},{7},{5},{4},{7},{8},{7},{3},{6},{6},{4},{9},{5},{6},{13},{20},{19},{16},{6},{8},{9},{11},{5},{5},{2},{9},{8},{3},{8},{1},{7},{9},{3},{3},{2},{17},{20},{22},{5},{4},{3},{4},{11},{19},{14},{11},{4},{3},{4},{13},{9},{3},{4},{6},{15},{2},{12},{9},{12},{22},{4},{3},{9},{17},{2},{6},{4},{10},{10},{6},{1},{5},{6},{11},{11},{10},{4},{5},{8},{6},{10},{6},{7},{25},{15},{4},{5},{5},{6},{5}};
-    const struct { const unsigned int length: 9; } bytes_length_index[] = {{100},{63},{43},{102},{31},{17},{19},{20},{55},{116},{95},{282},{113},{127}};
+    const struct { const unsigned int length: 7; } str_length_index[] = {{0},{34},{13},{1},{10},{9},{13},{9},{10},{28},{11},{52},{19},{1},{1},{1},{2},{2},{13},{1},{37},{15},{46},{69},{75},{14},{32},{33},{37},{22},{1},{22},{2},{1},{2},{29},{28},{46},{21},{46},{44},{23},{14},{19},{20},{43},{17},{4},{22},{13},{17},{9},{9},{2},{1},{10},{22},{18},{24},{10},{25},{10},{8},{25},{19},{12},{20},{21},{8},{11},{20},{12},{17},{17},{8},{8},{10},{8},{15},{12},{8},{9},{6},{38},{21},{17},{13},{5},{14},{22},{11},{3},{9},{7},{5},{18},{7},{5},{18},{7},{5},{4},{7},{8},{7},{3},{6},{6},{4},{9},{5},{6},{13},{20},{19},{16},{6},{8},{9},{11},{5},{5},{2},{9},{8},{3},{8},{1},{7},{9},{3},{3},{2},{17},{20},{22},{5},{4},{3},{4},{11},{19},{14},{11},{4},{3},{4},{13},{9},{3},{4},{6},{15},{2},{12},{9},{12},{22},{4},{3},{9},{17},{2},{6},{4},{10},{10},{6},{1},{5},{6},{11},{11},{10},{4},{5},{8},{6},{10},{6},{7},{25},{15},{4},{5},{4},{5},{6},{5}};
+    const struct { const unsigned int length: 9; } bytes_length_index[] = {{100},{99},{43},{95},{102},{31},{19},{20},{55},{116},{95},{282},{113},{127}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (1975 bytes) */
-static const char cstring[] = "x\332\205UOs\333\306\025\267Z\331\246-\331\022-\377\211\047i\274\224\025\313\223\221\324*v\342FI\352\201-Za*K\"\251\250U\025\315\316\022X\222\260A,\t,$\322\256\023\035q\304\021G\034y\344\221G}\004\036y\324G\360G\350{\013P$cO:\003\022\273o\337\337\337\373\275\0051\004w\355EI\312\246$\246-\005a\216\303ZD\224\211\305\355\212\254\022r\\5\365*\2512\22702?\2774oJ^s\347\327`\345\232ox\274h\325J\302\002\341\001ld\253\036K\223\305p\345p]8\006\354\313&\267\214D\375\210Y\036G\1776\253\361ybb\030\2077<\323\341\006Q\212\244f\272\256iWH\331\0215\"\253\234\270z\225\327\330\032YD\365\301\351\"FY\\Z^Y!k\344\037\244\346\271\222\324\230\204\334\237j\226E\222\034\241H\302l\302m\257\026\253\2248\361l\263\341\361u^f\236%\211J\210|?\276-\013g\334\006\334\014<Z\246+\263G\334i%\222\321\320\230\255\303+\236\305\300\276Yw8\344*lr\240-\377\207-\277\241\207\311\342o\313\337\322\303/s\266\344\216\315,\302\035G8\337\221}\341\021\267*<\200\300a\246\3131q(\326S\321\321s\231\271\222\0359\202TLY\365J\020\251.\\S\n\247UPP\047\370-\216\355F!C\314\027\327\310\330\371\240BF\014S\227K\304\026\222\374l\277\266\305\261\235\000\017\212v\205;u\007\010C\230U\021\016\204\257\221=f\231F\214\027\302\254[\236\301\327\310\301\307k=8<<|\307\006\016\241\036h\002\000s\014\236\0106r\r\034\233\314\005O\303|\020\3508\037\203\353f\r\200\002@uS!:\324R\020\230G\010\222\344\220\346\322G\264\201\336\003\241\2533\213\377\241\371h\300qm\013\332\t\215\200\266 =\032\036(\300\004\r\272\262B\343\352\250.j5a\237\213ua\273\362|7\354\331@\364\327\304n\245\336j\226\315&\214\001\016\332\377M\261\306\232\343\025\242\020\206\210C\267\300\007\266\332H\240MP\2177H\2441\273\267\361(\256\315\277\035\014\356\333w\357\264\275\3026\335\335\337\311\026_\344\2666\262\205\235Bnk\227j\233\033\333\205\334\356\217/\213/,&\327\201/\205\363r~\322\3664:\252\374R\333\331\201\355\3266]\317\276\320~\336\334\335\336\331\315moi\233\240\225\335\\\247;\205\355\235la7\227-\202\376\313\334nn/[,h\317r[\364\233\307\205l1[\330\313\256\177\240z~0\024\025\367_>\333""\336\244\205\354F\366\337EU\351\016s\\\236m\352\274.\241\306X6L4\213\323V\224\300\346Jn;a\372.\024N\351N\253\t?,\213n\361&\324V\246\224\331\200+\223pJ\251n1\327\245\025.\361ND\301\240\205\264\216\021\r\020x\266\216\0075f\332\352-\014\317R\266\210\361\340m$\035w)E\022\r\216$w%:5\301\002\302S\270\204t\216\341bcf\0334\276R\201a\236-]\212\027$U\203D\315\212-\034N\215\370\026\243\352F\241\246\375\212\353r$\234\351\202\251#<\t\024\241P\214\034\247,=\302\221\306b\361\356\243\311\205G\217a\3369\255\002\373\230a\234\317\1772\257\352\373\301\334\226\255\233H\365\304\271[\022\302\342\314.\265\240(\335\302p\000\210t\230\316KL\177\r\341\352P\245\232\014]\324[\311\270\031\234\327\343\255\252\302\020\272!\274\222\305\271\255\0138\203\234\324\317\201\014U\201p\303\002(\361\177R\t\340\006A$\265D\305\204\331\245\310\350\201,\001\017E\277\237\331\370\013\245\2207LG\275\021\363\221\213OMf\331\022L\226E\331\263,u\337\343\002\365\240G\360\250\253\260\n_\316\252e\226\252\274i\230\025\350\250i4\301\334\024\200\275\r\352\014\352\211{\006\002\274\225\223P\277\227%\311\306R\374\004\277r\205\375\232\267 \003\003\177I\342#K\n\372\034.\000\024\r{\236\000\201\004\267\204]\251\261:F\033c!n\334:\264\306\346\307\230\242(!m\022o\003%\341Bg\271\223l\201\357\334\006^\272\212\370C!&OufC\316\210>0\270Vg\262Z\027\365\363+\307a%\240\302\010\262\016\217k\305\233qx;:\340\r\346\014\r\334\272eJW]\305I2q\275*\357x\211A\\.\023\342\340\375\031\033\341\037\264\337U\323\356z\245A51\263\343\177\031\217\357\207\231KQ\207<\035\230\022\205\005\362F\265C\3659\376\356\251\3218\231\350O^\354\247f\374\243 \037\260\376\324t?u\275w}>\312\364\247\237\235fNW\337_\272p1\035\\\n\2140\023\376\320\006\345\313\047\322\177\34434\221\301\023\220~\035\375)\312D\217\243F\377\312U\224\276\r\347C-<hO\264\323gJi\365$1[\203\020\325P\2316\372\223W\374\333~#\230\210\027\240\025h\250\325@\033\047H\007\013\001\013@k\312O\314\337\200\354a\2309O\365l\\\3268\033U\275\023N@\035\376+xM?\352\254v\264\3764T\365 bQ\343}\n\n\352\315>lO\266\265\366Aw""\"\3663\007\321S3\275\031\022M\3642O:\307]\360\237\362/\253\274\376\331\273\367u\347_]M%\343\377\024\260\023\225\364\047A\272?\371y\310\302\377\266W\333\271N\036\217\277\362\367\343\343)\377;\310\277\031\272\000\315j,\370>h\204\251\350rt\324\376\245\233V\242\336\324j\047\335Y\354\246\273\367\273\305\323\t\224M\373\020&\345_\364\363\375\324\335\336\335%\310\021VS\376\323p1\372\264\375\274\375[W?M\367\247o\005y\254\367\033\314\033\315\256\373\345@\013\362hz5\310\240\301c\377M\230\016\037F_Dn{\241mu\277<\325N\363\375\351\033\275\033\200B\1776\215e\273~\306\3776x\036\270\320\305GPHc\320\373hu\200\312F\3708<\212\362\321\353\316\235\356\304\360\030c~\002\340N\336\301\036}4\337\373!\204\313D\220,`\332\277\366Y\370<<\216\364\366\275\356\237\273\253\347\262\215(^CS\256\315G\220\024`\362\2270\177\002]\271\010O\177\360`:\277\006E\354*\204\035\266\376A4\331[\370\273r\231R\246E\360;=\033\\\014\366\303r\244\365\276x\3229\352\346\373\263\3403\254D\371\367W/\\\273\031\374\000:\263\351\3413wst\213\204O\235\034\373:\264\027x\365.\004\356\\\033>3\263\243\333\263+s@\220\037\303\027\321B\357\301\032\2641\037\223;\021k\340\354\312,\354\247\021\254$\002B6\373\031\270\215W\320\2163\225q>V\376\343\200\047\023\230\337\245\021`n@\277\001\017\317\177\016qR7\202\245\320\210\036\340\360\365S\267\202_\242\233\321~\233\265\033\212\334\320\215(\363\001\224\275\313w\3039\010\232\272\027\252!\002\236\242\351^\370\264\275\334i\364.@O\373\223\267\220\\7\203\204\2344\314\001\047\330Yj6\230\te\364UT\000\226\335o\347{+\353\247\340(\035|\212E\334\r?\217~\353X\247\231\263\324\355\240\002\035\200\231\272\035\330\321:^#s\301\323h\001\347\361l\362\252\237\301\200\024\0170\355\33309\277F\212\340\253\377\003\2606@\337";
-    PyObject *data = __Pyx_DecompressString(cstring, 1975, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (2042 bytes) */
+static const char cstring[] = "x\332\205UOS\033G\0267\033ld#\033d\374\047\256d\343\026\306\340J\001\273\304v\330\220d]\262\221\211\262\030\220D\210YBu\265fZ\322\330\243\031i\246\007\220\275N8\316q\216s\234\343\034u\324\221\217\240\243\216\372\010\376\010y\257g\204$\333\225\255\032i\272_\277\277\277\367{=D5\271m,\010R\326\004\321\014a\022fY\254I\3142\321\271Q\021UB\216\253\232R%Uf\023Ffg\027g5\301k\366\354\032\254l\355\r\217\026\315Z\311\324Ax\000\033\321\254G\322x1XY\\1-\025\366e\215\353j\254~\304t\207\243?\203\325\370,\3210\214\305\033\216fq\225HER\323l[3*\244l\2315\"\252\234\330J\225\327\330\032Y@\365\376\351\002FYX\\Z^&k\344\337\244\346\330\202\324\230\200\334\237dt\235\3049B\221\204\031\204\033N-R)q\342\030Z\303\341\353\274\314\034]\020\231\020\371at[6\255Q\033p\323\367\250k\266\310\036q\253\031K\206Cc\266\026\2578:\003\373\223\272\305!W\323 \007\231\245\377\262\2457\3640^\374s\351;z\370u\316\020\3342\230N\270e\231\326\367d\337t\210]5\035\200\300b\232\3151q(\326\221\321\321s\231\331\202\035Y&\251h\242\352\224 R\335\2645aZ\315\202\204:\306oad7\014\031b\276\260FF\316\373\0252\242j\212X$\206)\310/\306k\303<6b\340A\321\250p\253n\001a\010\323+\246\005\341kd\217\351\232\032\341\2050+\272\243\3625r\360\351Z\017\016\017\017\337\261\276C\250\007\232\000\300\034\203\047\202\215\\\003\307\032\263\301\323 \037\004:\312G\345\212V\003\240\000PE\223\210\016\264$\004\332\021\202$8\244\271\370\tm\240w_h+L\347\177i>\034pT[\207vB#\240-H\217\206\003\n0A\375\256,\323\250:\252\230\265\232i\234\213\025\323\260\305\371n\320\263\276\350\037\261\335r\275yR\326N`\014p\320\376o\2125v2Z!\na\2108t\013|`\253\325\030\332\030\365h\203D\032\261{\033\215\342\332\354\333\376\340\276}\367.\263W\330\246\273\373;\331\342\363\334\326F\266\260S\310m\355\322\314\346\306v!\267\373\323\213\342s\235\211u\340K\341\274\234\2373{\031:\254\374\"\263\263\003\333\255m\272\236}\236\371esw{g7\267\275\225\331\004\255\354\346:\335)l\357d\013\273\271l\021\364_\344vs{\331b!\3634\267E\277}T\310\026\263\205\275\354\372G\252\347\007\003Qq\377\305\323""\355MZ\310nd_\026e\245;\314\262y\366D\341u\0015F\262A\242Y\234\266\242\0006Wr\3331\323w\241pJw\232\047\360\303\262\350\026?\201\332\312\2242\003pe\002N)Utf\333\264\302\005\336\211(\350\267\220\3261\242\n\002\307P\360\240\3064C\276M\325\321\245-b\334\177\253q\307mJ\221D\375#\301m\201N5\260\200\360\024.!\205c\270\310\230\031*\215\256T`\230c\010\233\342\005I\345 Q\255b\230\026\247jt\213Qy\243P\315x\305\0251\024N\263\301\3242\035\001\024\241P\214\030\245,=\302\221\306b\361\356\243\361\205G\217a\3369\255\002\373\230\252\236\317\177<\257\362\373\301\354\246\241hH\365\330\271]2M\2353\243\324\204\242\024\035\303\001 \302b\n/1\3455\204\253C\225r2\024\263\336\214\307M\345\274\036me\025\252\251\250\246S\32297\024\023\316 \047\371\263 CY \334\260\000J\364\037W\002\270A\020Au\263\242\301\354Rdt_\026\203\207\242\017g6\372BI\344U\315\222o\304|\350\342\223\223Y\326M&\312f\331\321uy\337\343\002\365\240G\360\310\253\260\n_\316\252\256\225\252\374D\325*\320QM=\001s\315\004\354\rPgPO\3243\020\340\255\034\207\372P\026\047\033I\361\023\374\3126\215\327\274\t\031\250\370\213\023\037ZR\320\347p\001\240h\320\363\030\010$\270n\032\225\032\253c\264\021\026\342\306\256Ck\014~\214)\232%\244M\354\255\257d\332\320Yn\305[\340;7\200\227\266$\376@\210\311S\205\031\2203\242\017\014\256\325\231\250\326\315\372\371\225c\261\022Pa\010Y\213G\265\342\3158\270\035-\360\006s\206\006v]\327\204-\257\3428\231\250^\231w\264\304 6\0271q\360\376\214\214\360\017\332o\313i\267\235R\277\232\210\331\321\277\210\306\367\343\314\205Y\207<-\230\022\211\005\362F\266\303q4U\366:\372\366\311\3618\035\353\216_\354&\246\334#/\357\261\356d\262\233\270\326\2716\033\244\273\311\247g\351\263\225\367\227.\\Ly\227<\325O\373?\206\240<q*\334\207.C\023\341\255\202\364q\360\267 \035<\n\032\335\313WP\372\326\237\3653\376A8\026\246zRi\34546[\203\020U_\2326\272\343\227\335[n\303\033\213\026\240\345eP\313v\357\271/\275]\177\306\177\346\037\007j8\337\032oeZ/\333\305\263\261\330n\342\264\201~-/\345\315y\314\003\311\244\033\207x\003\262\007~""\372\274\234\336\250\254\321\373P\365\276/\202\325\360^\230?\367\035\311\347\203\361`#\\m\201\331-\257\354\257\007cA\252\233\230\224\025\324\202\307\341x\270\331\376\254\275\322M\316x+\030\377{H\344\304\267\001\207s\367\267}H\370\232\373\n^\311\207\255\225V\246\233\004`\347\003\0264\336\047\000\323\316\364\003p\223\t\017\332cQ\2323\000@b\2523E\202\261Nz\265u\334\206\364\023\356\204\204\346?\235\273\217[\277\2663\262V\367g\217\235J\334>\367R\335\361\257|\346\377/\\\ts\255<\036\177\343\356G\307\223\356\017^\303O\004\023\301Q\370[;%E\235\311\225V\252\265\320N\265\357!\242(K\272\3405\341^t\001\203;\235;\213\220R\036K}\342/\004_\204\317\302?\332\312Y\252\233\274\351\345\021\275o1M4\273\346\226\275\214\227G\323+^\032\r\036\271o\374\224\377 \270\037\330\341\\\250\267\277>\313\234\345\273\311\353\235\353Ptw:\325\223\335M\273\337y\317<\033x\363\020\362n\364\331\026\254\364A\330\360\037\371GA>x\335\272\335\036\033\034c\314\317\001\313\361\333\330\361O\346{\317\207pihT\022 \354^\375R2H\t\357F\235\212e\033A\264\206\036\\\235\r )\300\344\357~\376\024\232p\021\236n\377\301t~\367\212\330D\010\333\033fFg\356_\322eB\232\026\301or\332\273\350\355\373\345 \323\271\277\332:j\347\273\323\340\323\257\004\371\367W.\\\275\341\375\010:\323\251\3013scx\213#\2268=v\025\350&\320\360\235\017T\271:x\246\246\207\267\275\313@9\357\047\377y0\327\231_\2036\306\324\215\305\031pvy\032\366I\004+\216\200\220M\177\tn\243\025\264\243\0473\316G\312\177\035\360t\014\363\2734\004\314u\3507\340\341\270\317 N\342\272\267\350\253\301<\216{7q\323\373-\270\021\354\207,lH.C7\202\364GPv&\356\300|\003\333\357\372r$\201\247h\272\347?\t\227Z\215\316\005\350iw\374&\222\353\206\027\223\223\3729\340\004\353%\246\275)\230\331o\202\002\260\014\346\266\263\274~\006\216R\336\027X\304\035\377\253\340\217\226~\226\356\301\330V\240\0030B\267<#X\307\213k\306{\022\314\341\370\365\306\257\270i\014H\361\000\323\276\005\343\373{ \t\276\362\047\321 o\312";
+    PyObject *data = __Pyx_DecompressString(cstring, 2042, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (2582 bytes) */
-static const char cstring[] = "\377 doesn\047t\377 fit int\377o array \377of lengt\377h  which\377 has a \"\377\",\"items{\":\007\000size\003\003_ymbol\022\000[\035\000\307typ\020\003\002\004\t\007re\357cord@\000fie\373ld(\004value\376L\001name\" i\376c\001require\373d $\002 miss\377ing from\377 the sch?ema: \047+\001\026\005\375\047u\001\047,-.. \377: > must\357 mat\271\000?Al\347l s\236\003\342\000 an\337 enum\035\003be\377 uniqueD\177efault \214\002\273 <\001\013for&\013i\375nI\006listEv\307ery]\004o\t\252\001re\357gula=\000xpr\375e\307\000on [A-\277Za-z_]\002\0040\377-9_]*Int\377ernal er\377ror; You\377 should \237raise\265\001\210 u\371e\301\001\204!fasta\377vro gith\377ub repos?itoryR\346\"\271$\341\047\001\n\337 \252&\360!\047: \370!\n\264\"\223 a dic\377t, not U?nknown\362$\252`\277ngerpr\256` \337algor|\000m _Valid\271#s\311`\377clude: [~\326\023[]]]}aI\005\250\313 \202@\226 w\306\000 \276a:\276V\000iases\235Fa\371 \345!\212\003decim<\246 \316 cisi\317 \254\007\266\376\002iv\241!te\244\000,\355 \034\017of\014\006sca\207le #\031\375\001i\005 \013l\316\314@ th\315`\233aqun\270@to \216E._\242\204\003\177_common\016\006\037const\034\006\252G\306E\375/1\004.pyxfi\317xed \345\205\001\202\036ma\333x \206\047of\264Bre\377defined \202\333\205\001d\324$\272\205\003\341$\315\205\001+\n{\275\"\206\206\002:\"{\"\305\206\004{\377}}AVRO_T\377YPESFING\377ERPRINT_\377ALGORITH\177MSFlatD\255`}R\372fJAVA_!\t\357MAPP9\000NO_\377DEFAULTO\177PTIONAL#\000\377ELD_PROP\277ERTIESZ\000M\377ITIVESRA\377BIN_64RE?SERVED\032\016\020\006\3764\007SYMBOL_\277REGEXS\245\207\002P\377arseExce\243pt\251`\016\003\237\007E\352\205\001S\177tringIO\343\204\004\377Type__Py\371x\001\000\323\001_Next\377Ref__ann\357otat\033\000__c\377lass_get\336\220\211\001____\211\206\005_p\272n\001d\016\000unc\025\001m\367ain\003\002odul\3407\002\353\210\001/\001\223B\243ds__\274\301a\023\005testQ\001i\374/\000|\000_forcezk\001_8\002and_\315\211\003\276\337`unts_\235\211\001_\376\304\205\002_ignore\353_d\317\210\003_\315\207\002_in\277jectedf""\006i\377s_coroutj\240`_\312\000t\245\204\013_v\317\206\001\364\351\001\254\211\001_\274\211\004_wri\376\375\000hintadd\346\367\206\006al\253\206\002\273\213\002asy\337ncio.T\006sb\377ooleanby\346\322\000clk\001\216 tra\377cebackco\363mp\343\000\225\205\002copy\236\331\206\004deep\t\003\226\212\002d\377ocdouble\357enco\031\000num\346\304\212\001er\214@\256\211\002exp\340\222 \000\003\366\205\004\264@b\000t_l\177ogical_\232\214\001\240\014\005\266$\255\214\001\244\206\r\234\214\003f\366!d3ir\003\002\234\214\001fi\360\210\006\225\206\002\377floatfof\007ull\346\213\002\005\001\304\214\001\220`\223`\376\326\214\002hhashli\177bhexdig\317@\377idxintio\n\371 n5\000a\315\000\256C\212@\343\214\001\200\234`\227b\214\211\002\n\007\343D\020\003\377\215\001j\277sonkey\177\000d\370\000\001\346\207\004\000\010_orde\303re\031\002\352G\202$\335\204\001lo\037ngmap\365\215\001\371j\206\216\001\273sp\230@new\237\001o\261b\263aG\004\243\204\005os\264`e\375r\335\210\004parent\307_ns\364\204\002\013\007\264\216\001_c\357anon\371\"for\377mpathpop~\262\212\006rabin_\317(\343re\243\217\003\312\214\001\310\214\007rpa\367rti\274\206\001rspl\007its\264\212\002\204\217\003\341\211\004\263\002\226\217\002\035_a\001set\370\204\004\245\220\001/\003\3366\001exts\351\206\002su\261b\361\205\005\273\220\003\301\220\003to\272\206\002i\273ng\253\014top\245\000r\003st\324#\345\220\001\261\214\002\276\220\002\302\220\003\226\205\002\377\200\001\330\004\005\330\010\017\377\210v\220Q\220a\330\013\377\014\330\010\016\320\016\"\240\377!\330\014B\300!\3001\377\360\006\000\005\021\220\006\220\277d\230!\230=\250*\000\007\277\200t\2103\210a/\001t\373\2207\023\0005\240\002\240!\177\2404\240q\330\t\nE\001\377{\230\"\230A\230[\250\357\001\250\021\340U\000t\2201\265\2000\004:`\000h\2306\002q\377\330\004\t\210\026\210q\220\371\001\003\003#\000\220A\330\004\007\373\200q0\001r\220\021\220$\267\220a\220#\000\013\2108\004z.\021\000(\230!\242\006\340*\000\t\010wq\340\004 \010\027\230\001\305\000\373\210j\004\000\0143\2601""\260\367A\330\014\323\000&\240a\240\367q\360\010\316\000\320\020(\250\177\004\250A\250[\270\001B\003\375\023{\000\010\017\320\017 \240\377\001\320!7\260w\270a\277\340\004\010\210\007\210\224\001K?\320\0375\260W\270\234\000\212\000\357\210J\220a\260!\t\210\030\377\220\021\330\004\036\230a\230\377|\2501\250I\260Q\330\356~\0002\210Y\031\003\013\210;\316\275\000x\230s\230 \373\002\013\210\377<\220q\230\010\240\007\240\337v\250\\\270\021\363!\013\320\377\0131\260\021\260\047\270\021\277\270#\270S\300\001\207A\014\375\210\203 \010\210\005\210Q\330\237\010\031\320\031,\241\000\007\000\013\377\210?\230\047\240\033\250C\377\250\177\270c\300\021\330\0147\025\220Q\354\0016\220\265\000\276A\277\016\210f\220A\220\200\000\010\367\210\n\220\241 \013\2104\210\377z\230\021\230(\240%\240\377s\250$\250l\270*\300\377A\300Q\330\014\022\320\022\356\203 \330\020\021\273!s\210!\277\2109\220C\220s\331@3\332\306\000q\364E\2401\216%G\230\3774\230v\240Q\240k\260\247\027\270\001\025\007\262a\030\341 \004\331\027\240A\233\022#\230l\000!\240\374\252\000\321 \330\r\034\230C\230\377w\240c\250\037\270\003\27071\330\014\r\004G\240\006\003\222@\347\r\"\240\222\000\221 \035\230Q=\200\223@\005\340\004\005\227\204\001\001\002\216\351A~\220S\322At\000\361G&_\240\004\320$8N\002\0106\002\377S\240\001\330\014\020\220\005\377\220Y\230f\240A\320%\1777\260v\270Q\330\020Q\000\377\230g\240Q\360\n\000\r\267\024\220=!\000\020\021\201 \330\266\000\003\023\024\002\007\020\021\355\204\001\010\357\200w\210c\334@\010\017\210;}\230\271`\r\330\014\000\000\001\002\373\017\020\002\007\014\r\340\t\023\377\2201\220H\230F\240$\347\320&:\304@\264@\017\210q\375\330\020\004A\360\006\000\t\020b\r\000\014\251!m\004\257!\020\034T\000\275\020\005\002&\240a\340\255\002Q\254\047\003S\033\200\001\215\206\001\006\216(\022~\355@\004\007\200u\210Cu\000\377\010\022\220,\230d\240&\376\371\205\001\330\010\025\220\\\240\024\337\240Y\250a\250\327@\017\320\355\017\213@\240!\272.\320\007\031\273\230\023\343\000\010\037\230\300\205\002<\375\220""\205`\025\220V\230?\250\377-\260q\320\000,\250A{\330\004\356`\330\004\024\220\226\204\004\367_\230I\221`a\340\010\020\377\220\017\230t\2402\240R\376\343`#\250Q\320.D\300\277A\330\010\021\220\033\262!\031\377\230\036\240\177\260l\300!\377\340\010\026\220g\230Q\230\377a\340\004\026\220n\240D\276\303\207\001\023\220?\240$\214\206\001\340\257\004\n\210!\250\001_\025\001\250{\021\330*\000a\220~\240\334\204\002\0011";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 2582, 3572);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (2669 bytes) */
+static const char cstring[] = "\377 doesn\047t\377 fit int\377o array \377of lengt\377h  which\377 has a \"\377\",\"items{\":\007\000size\003\003_ymbol\022\000[\035\000\307typ\020\003\002\004\t\007re\357cord@\000fie\373ld(\004value\376L\001name\" i\376c\001require\373d $\002 miss\377ing from\377 the sch?ema: \047+\001\026\005\375\047u\001\047,-.. \377: > must\357 mat\271\000?Al\347l s\236\003\342\000 an\337 enum\035\003be\377 uniqueD\177efault \214\002\273 <\001\013for&\013i\375nI\006listEv\307ery]\004o\t\252\001re\357gula=\000xpr\375e\307\000on [A-\277Za-z_]\002\0040\377-9_]*Int\377ernal er\377ror; You\377 should \237raise\265\001\210 u\371e\301\001\204!fasta\377vro gith\377ub repos?itoryR\346\"\271$\341\047\001\n\337 \252&\360!\047: \370!\n\264\"\223 a dic\377t, not U?nknown\362$\252`\277ngerpr\256` \337algor|\000m _Valid\271#s\311`\377clude: [~\326\023[]]]}aI\005\250\313 \202@\226 w\306\000 \276a:\276V\000iases\235Fa\371 \345!\212\003decim<\246 \316 cisi\317 \254\007\266\376\002iv\241!te\244\000,\355 \034\017of\014\006sca\207le #\031\375\001i\005 \013l\316\314@ th\315`\233aqun\270@to \216E._\242\204\003\177_common\016\006\037const\034\006\252G\306E\375/1\004.pyxfi\317xed \345\205\001\202\036ma\333x \206\047of\264Bre\377defined \202\333\205\001d\324$\272\205\003\341$\315\205\001+\n{\275\"\206\206\002:\"{\"\305\206\004{\377}}AVRO_T\377YPESFING\377ERPRINT_\377ALGORITH\177MSFlatD\255`}R\372fJAVA_!\t\357MAPP9\000NO_\377DEFAULTO\177PTIONAL#\000\377ELD_PROP\277ERTIESZ\000M\377ITIVESRA\377BIN_64RE?SERVED\032\016\020\006\3764\007SYMBOL_\277REGEXS\245\207\002P\377arseExce\243pt\251`\016\003\237\007E\352\205\001S\177tringIO\343\204\004\377Type__Py\371x\001\000\323\001_Next\377Ref__ann\357otat\033\000__c\377lass_get\336\220\211\001____\211\206\005_p\272n\001d\016\000unc\025\001m\367ain\003\002odul\3407\002\353\210\001/\001\223B\243ds__\274\301a\023\005testQ\001i\374/\000|\000_forcezk\001_8\002and_\315\211\003\276\337`unts_\235\211\001_\376\304\205\002_ignore\353_d\317\210\003_\315\207\002_in\277jectedf""\006i\377s_coroutj\240`_\312\000t\245\204\013_v\317\206\001\364\351\001\254\211\001_\274\211\004_wri\376\375\000hintadd\346\367\206\006al\253\206\002\273\213\002asy\337ncio.T\006sb\377ooleanby\346\322\000clk\001\216 tra\377cebackco\363mp\343\000\225\205\002copy\236\331\206\004deep\t\003\226\212\002d\377ocdouble\357enco\031\000num\346\304\212\001er\214@\256\211\002exp\340\222 \000\003\366\205\004\264@b\000t_l\177ogical_\232\214\001\240\014\005\266$\255\214\001\244\206\r\234\214\003f\366!d3ir\003\002\234\214\001fi\360\210\006\225\206\002\377floatfof\007ull\346\213\002\005\001\304\214\001\220`\223`\376\326\214\002hhashli\177bhexdig\317@\377idxintio\n\371 n5\000a\315\000\256C\212@\343\214\001\200\234`\227b\214\211\002\n\007\343D\020\003\377\215\001j\277sonkey\177\000d\370\000\001\346\207\004\000\010_orde\303re\031\002\352G\202$\335\204\001lo\037ngmap\365\215\001\371j\206\216\001\273sp\230@new\237\001o\261b\263aG\004\243\204\005os\264`e\375r\335\210\004parent\307_ns\364\204\002\013\007\264\216\001_c\357anon\371\"for\377mpathpop~\262\212\006rabin_\317(\343re\243\217\003\312\214\001\310\214\007rpa\367rti\274\206\001rspl\007its\264\212\002\204\217\003\341\211\004\263\002\226\217\002\035_a\001set\370\204\004\245\220\001/\003\3366\001exts\351\206\002su\261b\361\205\005\273\220\003\301\220\003to\272\206\002i\273ng\253\014top\245\000r\343st\324#\345\220\001\261\214\002uui\361d\302\220\002\306\220\003\232\205\002\200\001\330\004\377\005\330\010\017\210v\220Q\377\220a\330\013\014\330\010\016\377\320\016\"\240!\330\014B\377\300!\3001\360\006\000\005\377\021\220\006\220d\230!\230\373=\250*\000\007\200t\2103\273\210a/\001t\2207\023\0005\377\240\002\240!\2404\240q\367\330\t\nE\001{\230\"\230\377A\230[\250\001\250\021\340^U\000t\2201\2000\004:`\000\373h\2306\002q\330\004\t\210\237\026\210q\220\001\003\003#\000\220\377A\330\004\007\200s\210#\377\210X\220T\230\023\230C\377\230w\240d\250&\260\004\377\260A\260X\270S\300\001\334\242\0015\000\007\200qT\001r\220\277\021\220$\220a\220G\000""\013u\210\\\004z\021\000(\230!\306\006\271\340N\000\t\010q\340\004\034\014%\377\230t\2407\250#\250Q\374S\006=\003&\240\004\240G\250\3737\260H\000\026\220f\230D\377\240\001\240\021\330\010\013\210\376\276\001m\2405\250\004\250L\377\270\003\2701\330\014\023\220\3531\330R\000;\206\000x\230s\354\205 \201\006\027\230\256\000\016\210j\376\004\000\0143\2601\260A\330\375\014\326 &\240a\240q\360\335\010\321 \320\020(D\000A\250\327[\270\001\241\003\023\376\000\010\017\377\320\017 \240\001\320!7\377\260w\270a\340\004\010\210\373\007\210\227!K\320\0375\260\363W\270\237 \351\000\210J\220a\376\263A\t\210\030\220\021\330\004\377\036\230a\230|\2501\250wI\260Q\207\0012\210Y\031\003\377\013\210<\220q\230\010\240\177\007\240v\250\\\270\021\345A\377\013\320\0131\260\021\260\047\317\270\021\270#\316!\371A\014\210\336\365 \010\210\005\210\201 \031\320\357\031,\250A\212!\013\210?\377\230\047\240\033\250C\250\177\377\270c\300\021\330\014\025\220\315Q\272!6\220\244\000\260a\016\210\357f\220A\220o\000\010\210\n\375\220\357 \013\2104\210z\230\377\021\230(\240%\240s\250\377$\250l\270*\300A\300\277Q\330\014\022\320\022\362\000\330\373\020\021\211As\210!\2109\257\220C\220s\313`3\265\000q\366\346e\2401\375\005G\2304\230\377v\240Q\240k\260\027\270i\001\025\007\244\204\001\030\320 \004\027\356AV\233\022#\230l\000!\246@\014\300 w\330\r\034\275bc\250\037\244C\306\r\004G\240\263@\340 \201@\r\"y\240\222\000\221 \035\230Q\200\202@\217\005\340\004\005\211\205\001\001\002\267a~\303\220S\301At\000\277g\227`\320$\3658\370B\0106\002S\240\001\330\377\014\020\220\005\220Y\230f\377\240A\320%7\260v\270\367Q\330\020Q\000\230g\240Q\177\360\n\000\r\024\220=!\000k\020\021\201 \330\000\003\023\024\002\007\373\020\021\337\205\001\010\200w\210c\276\313@\010\017\210}\230\250`\r\263\330\014\000\000\001\002\017\020\002\007\014\367\r\340\t\360`\220H\230F\037\240$\320&:\304@\264\204\004\020\004\377A\360\006\000\t\020\210qc\330\014\251!m\004\257!\020\034T\000\275\020\005\002&\240a\340\255\002Q\254\047\003S\033\200\001\377""\206\001\006\216(\022~\355@\004\007\200u\210Ce\000\377\010\022\220,\230d\240&\376\353\206\001\330\010\025\220\\\240\024\337\240Y\250a\250\327@\017\320\355\017\213@\240!\272.\320\007\031\273\230\023\343\000\010\037\230\216\206\002<\375\220\205`\025\220V\230?\250\377-\260q\320\000,\250A{\330\004\356`\330\004\024\220\226\204\004\367_\230I\221`a\340\010\020\377\220\017\230t\2402\240R\376\343`#\250Q\320.D\300\277A\330\010\021\220\033\262!\031\377\230\036\240\177\260l\300!\377\340\010\026\220g\230Q\230\377a\340\004\026\220n\240D\276\265\210\001\023\220?\240$\373\205\001\340\257\004\n\210!\250\001_\025\001\250{\021\330*\000a\220~\240\334\204\002\0011";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 2669, 3690);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (3572 bytes) */
-static const char bytes[] = " doesn\047t fit into array of length  which has a \"\",\"items\":\",\"size\":\",\"symbols\":[\",\"type\":\",\"type\":\"\",\"type\":\"record\",\"fields\":[\",\"values\":\"name\" is a required field missing from the schema: \047 is missing \047type\047,-.. : > must match ?All symbols in an enum must be uniqueDefault value <Default value for enum must be in symbols listEvery symbol must match the regular expression [A-Za-z_][A-Za-z0-9_]*Internal error; You should raise an issue in the fastavro github repositoryRecord field \047Record field is missing \047name\047: Record field must be a dict, not Unknown schema fingerprint algorithm Valid values include: [[A-Za-z_][A-Za-z0-9_]*[]]]}a schema in union with type: aliases must be a list, not decimal precision must be a positive integer, decimal precision of decimal scale must be a positive integer, not decimal scale must be less than or equal to fastavro._schema_commonfastavro.constfastavro.repositoryfastavro/_schema.pyxfixed size must be a positive integer, not max precision of not redefined named type: schema type: the precision of {\"name\":\"{\"type\":\"{}}AVRO_TYPESFINGERPRINT_ALGORITHMSFlatDictRepositoryJAVA_FINGERPRINT_MAPPINGNO_DEFAULTOPTIONAL_FIELD_PROPERTIESPRIMITIVESRABIN_64RESERVED_FIELD_PROPERTIESRESERVED_PROPERTIESSYMBOL_REGEXSchemaParseExceptionSchemaRepositoryErrorStringIOUnknownType__Pyx_PyDict_NextRef__annotate____class_getitem____fastavro_parsed__func____main____module____name____named_schemas__qualname____test___file_ext_force_get_name_and_record_counts_from_union_ignore_default_error_injected_schemas_is_coroutine_last_schema_common_validate_enum_symbols_write_hintaddalgorithmaliasesarrayasyncio.coroutinesbooleanbytescline_in_tracebackcompileconstcopydecimaldeepcopydefaultdocdoubleencodeenumenumerateerrorexpandexpand_schemaextract_logical_typeextract_record_typefastavro._schemafieldsfile_dirfile_namefingerprintfixedfloatfofullmatchfullnamegetgetvaluehhashlibhexdigestidxintiois_nullable_unionis_single_na""me_unionis_single_record_unionitemsjsonkeyloadload_schemaload_schema_orderedloaded_schemaslogicalTypelongmapnamenamed_schemasnamespacenewnullobjectordered_schemasosouter_schemaparent_nsparse_schemaparsing_canonical_formpathpopprecisionrabin_fingerprintrerecordreporepositoryrpartitionrsplitsscaleschemaschema_nameschema_pathsetdefaultsizesplitsplitextstringsub_schemasymbolsymbolsto_parsing_canonical_formtop_first_ordertypeunionvaluevalueswrite\200\001\330\004\005\330\010\017\210v\220Q\220a\330\013\014\330\010\016\320\016\"\240!\330\014B\300!\3001\360\006\000\005\021\220\006\220d\230!\230=\250\001\330\004\007\200t\2103\210a\330\010\017\210t\2207\230!\2305\240\002\240!\2404\240q\330\t\n\330\010\017\210{\230\"\230A\230[\250\001\250\021\340\010\017\210t\2201\200\001\330\004\007\200t\210:\220Q\220h\230a\330\010\017\210q\330\004\t\210\026\210q\220\001\330\004\t\210\026\210t\2201\220A\330\004\007\200q\340\010\017\210r\220\021\220$\220a\220q\330\004\013\2101\200\001\330\004\007\200z\220\021\220(\230!\330\010\017\210v\220Q\220a\340\004\007\200z\220\021\220(\230!\330\010\017\210q\340\004\013\2101\200\001\330\004\007\200z\220\027\230\001\330\010\016\210j\230\001\330\0143\2601\260A\330\014\016\320\016&\240a\240q\360\010\000\005\021\320\020(\250\004\250A\250[\270\001\340\004\007\200z\220\023\220A\330\010\017\320\017 \240\001\320!7\260w\270a\340\004\010\210\007\210t\2201\220K\320\0375\260W\270A\330\004\013\2101\210J\220a\200\001\330\004\t\210\030\220\021\330\004\036\230a\230|\2501\250I\260Q\330\004\013\2102\210Y\220a\200\001\330\004\013\210;\220a\220x\230s\240!\2401\200\001\330\004\013\210<\220q\230\010\240\007\240v\250\\\270\021\200\001\330\004\013\320\0131\260\021\260\047\270\021\270#\270S\300\001\200\001\330\004\014\210A\330\004\010\210\005\210Q\330\010\031\320\031,\250A\250Q\330\010\013\210?\230\047\240\033\250C\250\177\270c\300\021\330\014\025\220Q\340\004\013\2106\220\023\220A\200\001\330\004\016\210f\220A\220Q\330\004\010\210\n\220!\330\010\013\2104\210z\230\021\230(\240%""\240s\250$\250l\270*\300A\300Q\330\014\022\320\022&\240a\330\020\021\340\004\007\200s\210!\2109\220C\220s\230!\2303\230a\230q\330\010\016\320\016\"\240!\2401\340\004\007\200z\220\023\220G\2304\230v\240Q\240k\260\027\270\001\330\010\016\320\016\"\240!\2401\200\001\330\004\030\230\001\330\004\027\220q\330\004\010\210\005\210Q\330\010\031\320\031,\250A\250Q\330\010\013\210?\230#\230Q\330\014!\240\021\330\014 \240\001\330\r\034\230C\230w\240c\250\037\270\003\2701\330\014 \240\001\330\r\034\230G\2401\330\014 \240\001\360\010\000\r\"\240\021\340\004\013\320\013\035\230Q\200\001\340\004\005\340\004\005\330\004\005\330\004\005\330\004\005\340\004\007\200~\220S\230\001\330\010\030\230\001\340\004\007\200z\220\021\220(\230&\240\004\320$8\270\003\2701\330\010\013\320\013\035\230S\240\001\330\014\020\220\005\220Y\230f\240A\320%7\260v\270Q\330\020\035\230Q\230g\240Q\360\n\000\r\024\220=\240\001\330\020\021\330\020\021\330\020\021\330\020\021\330\023\024\330\020\021\330\020\021\330\020\021\330\020\021\360\006\000\005\010\200w\210c\220\021\330\010\017\210}\230A\330\014\r\330\014\r\330\014\r\330\014\r\330\017\020\330\014\r\330\014\r\330\014\r\330\014\r\340\t\023\2201\220H\230F\240$\320&:\270#\270Q\330\010\017\210q\330\t\023\2201\220H\230A\360\006\000\t\020\210q\330\014\030\230\001\330\020\021\330\020\021\330\020\027\220q\330\020\034\230A\330\020\027\220q\330\020&\240a\340\014\020\220\005\220Q\360\006\000\t\020\210}\230A\330\014\r\330\014\r\330\014\r\330\014\r\330\017\020\330\014\r\330\014\r\330\014\r\330\014\r\200\001\360\006\000\005\006\330\004\005\330\004\005\330\004\005\340\004\022\220!\330\004\007\200u\210C\210q\330\010\022\220,\230d\240&\250\001\250\021\330\010\025\220\\\240\024\240Y\250a\250q\330\010\017\320\017!\240\021\240!\340\004\007\200~\220S\230\001\330\010\030\230\001\340\004\007\320\007\031\230\023\230A\330\010\037\230q\340\004\013\210<\220q\330\010\025\220V\230?\250-\260q\320\000,\250A\330\004\025\220Q\330\004\024\220A\330\004\010\210\005\210_\230I\240Q\240a\340\010""\020\220\017\230t\2402\240R\240s\250#\250Q\320.D\300A\330\010\021\220\033\230A\330\014\031\230\036\240\177\260l\300!\340\010\026\220g\230Q\230a\340\004\026\220n\240D\250\001\330\004\023\220?\240$\240a\240q\340\004\n\210!\330\010\025\220_\240D\250\001\250\021\330\010\026\220a\220~\240Q\340\004\013\2101";
+    #else /* compression: none (3690 bytes) */
+static const char bytes[] = " doesn\047t fit into array of length  which has a \"\",\"items\":\",\"size\":\",\"symbols\":[\",\"type\":\",\"type\":\"\",\"type\":\"record\",\"fields\":[\",\"values\":\"name\" is a required field missing from the schema: \047 is missing \047type\047,-.. : > must match ?All symbols in an enum must be uniqueDefault value <Default value for enum must be in symbols listEvery symbol must match the regular expression [A-Za-z_][A-Za-z0-9_]*Internal error; You should raise an issue in the fastavro github repositoryRecord field \047Record field is missing \047name\047: Record field must be a dict, not Unknown schema fingerprint algorithm Valid values include: [[A-Za-z_][A-Za-z0-9_]*[]]]}a schema in union with type: aliases must be a list, not decimal precision must be a positive integer, decimal precision of decimal scale must be a positive integer, not decimal scale must be less than or equal to fastavro._schema_commonfastavro.constfastavro.repositoryfastavro/_schema.pyxfixed size must be a positive integer, not max precision of not redefined named type: schema type: the precision of {\"name\":\"{\"type\":\"{}}AVRO_TYPESFINGERPRINT_ALGORITHMSFlatDictRepositoryJAVA_FINGERPRINT_MAPPINGNO_DEFAULTOPTIONAL_FIELD_PROPERTIESPRIMITIVESRABIN_64RESERVED_FIELD_PROPERTIESRESERVED_PROPERTIESSYMBOL_REGEXSchemaParseExceptionSchemaRepositoryErrorStringIOUnknownType__Pyx_PyDict_NextRef__annotate____class_getitem____fastavro_parsed__func____main____module____name____named_schemas__qualname____test___file_ext_force_get_name_and_record_counts_from_union_ignore_default_error_injected_schemas_is_coroutine_last_schema_common_validate_enum_symbols_write_hintaddalgorithmaliasesarrayasyncio.coroutinesbooleanbytescline_in_tracebackcompileconstcopydecimaldeepcopydefaultdocdoubleencodeenumenumerateerrorexpandexpand_schemaextract_logical_typeextract_record_typefastavro._schemafieldsfile_dirfile_namefingerprintfixedfloatfofullmatchfullnamegetgetvaluehhashlibhexdigestidxintiois_nullable_unionis_single_na""me_unionis_single_record_unionitemsjsonkeyloadload_schemaload_schema_orderedloaded_schemaslogicalTypelongmapnamenamed_schemasnamespacenewnullobjectordered_schemasosouter_schemaparent_nsparse_schemaparsing_canonical_formpathpopprecisionrabin_fingerprintrerecordreporepositoryrpartitionrsplitsscaleschemaschema_nameschema_pathsetdefaultsizesplitsplitextstringsub_schemasymbolsymbolsto_parsing_canonical_formtop_first_ordertypeunionuuidvaluevalueswrite\200\001\330\004\005\330\010\017\210v\220Q\220a\330\013\014\330\010\016\320\016\"\240!\330\014B\300!\3001\360\006\000\005\021\220\006\220d\230!\230=\250\001\330\004\007\200t\2103\210a\330\010\017\210t\2207\230!\2305\240\002\240!\2404\240q\330\t\n\330\010\017\210{\230\"\230A\230[\250\001\250\021\340\010\017\210t\2201\200\001\330\004\007\200t\210:\220Q\220h\230a\330\010\017\210q\330\004\t\210\026\210q\220\001\330\004\t\210\026\210t\2201\220A\330\004\007\200s\210#\210X\220T\230\023\230C\230w\240d\250&\260\004\260A\260X\270S\300\001\330\010\017\210q\330\004\007\200q\340\010\017\210r\220\021\220$\220a\220q\330\004\013\2101\200\001\330\004\007\200z\220\021\220(\230!\330\010\017\210v\220Q\220a\340\004\007\200z\220\021\220(\230!\330\010\017\210q\340\004\013\2101\200\001\330\004\007\200z\220\021\220(\230%\230t\2407\250#\250Q\330\010\017\210q\330\004\007\200z\220\021\220(\230&\240\004\240G\2507\260!\330\010\026\220f\230D\240\001\240\021\330\010\013\210:\220Q\220m\2405\250\004\250L\270\003\2701\330\014\023\2201\330\004\013\210;\220a\220x\230s\240!\2401\200\001\330\004\007\200z\220\027\230\001\330\010\016\210j\230\001\330\0143\2601\260A\330\014\016\320\016&\240a\240q\360\010\000\005\021\320\020(\250\004\250A\250[\270\001\340\004\007\200z\220\023\220A\330\010\017\320\017 \240\001\320!7\260w\270a\340\004\010\210\007\210t\2201\220K\320\0375\260W\270A\330\004\013\2101\210J\220a\200\001\330\004\t\210\030\220\021\330\004\036\230a\230|\2501\250I\260Q\330\004\013\2102\210Y\220a\200\001\330\004\013\210<\220q\230\010\240\007\240v\250\\\270\021""\200\001\330\004\013\320\0131\260\021\260\047\270\021\270#\270S\300\001\200\001\330\004\014\210A\330\004\010\210\005\210Q\330\010\031\320\031,\250A\250Q\330\010\013\210?\230\047\240\033\250C\250\177\270c\300\021\330\014\025\220Q\340\004\013\2106\220\023\220A\200\001\330\004\016\210f\220A\220Q\330\004\010\210\n\220!\330\010\013\2104\210z\230\021\230(\240%\240s\250$\250l\270*\300A\300Q\330\014\022\320\022&\240a\330\020\021\340\004\007\200s\210!\2109\220C\220s\230!\2303\230a\230q\330\010\016\320\016\"\240!\2401\340\004\007\200z\220\023\220G\2304\230v\240Q\240k\260\027\270\001\330\010\016\320\016\"\240!\2401\200\001\330\004\030\230\001\330\004\027\220q\330\004\010\210\005\210Q\330\010\031\320\031,\250A\250Q\330\010\013\210?\230#\230Q\330\014!\240\021\330\014 \240\001\330\r\034\230C\230w\240c\250\037\270\003\2701\330\014 \240\001\330\r\034\230G\2401\330\014 \240\001\360\010\000\r\"\240\021\340\004\013\320\013\035\230Q\200\001\340\004\005\340\004\005\330\004\005\330\004\005\330\004\005\340\004\007\200~\220S\230\001\330\010\030\230\001\340\004\007\200z\220\021\220(\230&\240\004\320$8\270\003\2701\330\010\013\320\013\035\230S\240\001\330\014\020\220\005\220Y\230f\240A\320%7\260v\270Q\330\020\035\230Q\230g\240Q\360\n\000\r\024\220=\240\001\330\020\021\330\020\021\330\020\021\330\020\021\330\023\024\330\020\021\330\020\021\330\020\021\330\020\021\360\006\000\005\010\200w\210c\220\021\330\010\017\210}\230A\330\014\r\330\014\r\330\014\r\330\014\r\330\017\020\330\014\r\330\014\r\330\014\r\330\014\r\340\t\023\2201\220H\230F\240$\320&:\270#\270Q\330\010\017\210q\330\t\023\2201\220H\230A\360\006\000\t\020\210q\330\014\030\230\001\330\020\021\330\020\021\330\020\027\220q\330\020\034\230A\330\020\027\220q\330\020&\240a\340\014\020\220\005\220Q\360\006\000\t\020\210}\230A\330\014\r\330\014\r\330\014\r\330\014\r\330\017\020\330\014\r\330\014\r\330\014\r\330\014\r\200\001\360\006\000\005\006\330\004\005\330\004\005\330\004\005\340\004\022\220!\330\004\007\200u\210C\210q\330\010\022\220,""\230d\240&\250\001\250\021\330\010\025\220\\\240\024\240Y\250a\250q\330\010\017\320\017!\240\021\240!\340\004\007\200~\220S\230\001\330\010\030\230\001\340\004\007\320\007\031\230\023\230A\330\010\037\230q\340\004\013\210<\220q\330\010\025\220V\230?\250-\260q\320\000,\250A\330\004\025\220Q\330\004\024\220A\330\004\010\210\005\210_\230I\240Q\240a\340\010\020\220\017\230t\2402\240R\240s\250#\250Q\320.D\300A\330\010\021\220\033\230A\330\014\031\230\036\240\177\260l\300!\340\010\026\220g\230Q\230a\340\004\026\220n\240D\250\001\330\004\023\220?\240$\240a\240q\340\004\n\210!\330\010\025\220_\240D\250\001\250\021\330\010\026\220a\220~\240Q\340\004\013\2101";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 188; i++) {
+    for (int i = 0; i < 189; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
       if (likely(string) && i >= 55) PyUnicode_InternInPlace(&string);
@@ -17975,8 +18032,8 @@ static const char bytes[] = " doesn\047t fit into array of length  which has a \
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 188; i < 202; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-188].length;
+    for (int i = 189; i < 203; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-189].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -17986,14 +18043,14 @@ static const char bytes[] = " doesn\047t fit into array of length  which has a \
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 202; i++) {
+    for (Py_ssize_t i = 0; i < 203; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 188;
+      PyObject **table = stringtab + 189;
       for (Py_ssize_t i=0; i<14; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
@@ -18017,8 +18074,8 @@ static const char bytes[] = " doesn\047t fit into array of length  which has a \
   }
   {
     PyObject **numbertab = __pyx_mstate->__pyx_number_tab + 0;
-    int8_t const cint_constants_1[] = {0,-1,1,8};
-    for (int i = 0; i < 4; i++) {
+    int8_t const cint_constants_1[] = {0,-1,1,8,16};
+    for (int i = 0; i < 5; i++) {
       numbertab[i] = PyLong_FromLong(cint_constants_1[i - 0]);
       if (unlikely(!numbertab[i])) __PYX_ERR(0, 1, __pyx_L1_error)
     }
@@ -18026,7 +18083,7 @@ static const char bytes[] = " doesn\047t fit into array of length  which has a \
   #if CYTHON_IMMORTAL_CONSTANTS
   {
     PyObject **table = __pyx_mstate->__pyx_number_tab;
-    for (Py_ssize_t i=0; i<4; ++i) {
+    for (Py_ssize_t i=0; i<5; ++i) {
       #if PY_VERSION_HEX >= 0x030F0000
       PyUnstable_SetImmortal(table[i]);
       #elif CYTHON_COMPILING_IN_CPYTHON_FREETHREADING
@@ -18107,30 +18164,30 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   {
     const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 79};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[5] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_extract_logical_type, __pyx_mstate->__pyx_kp_b_iso88591_t_Qha_q_q_t1A_q_r_aq_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[5])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[5] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_extract_logical_type, __pyx_mstate->__pyx_kp_b_iso88591_t_Qha_q_q_t1A_s_XT_Cwd_AXS_q_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[5])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 90};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 92};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema};
-    __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_fullname, __pyx_mstate->__pyx_kp_b_iso88591_axs_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[6] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_fullname, __pyx_mstate->__pyx_kp_b_iso88591_z_t7_Q_q_z_G7_fD_Qm5_L_1_1_axs, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[6])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 94};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 102};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_parent_ns};
     __pyx_mstate_global->__pyx_codeobj_tab[7] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_schema_name, __pyx_mstate->__pyx_kp_b_iso88591_vQa_B_1_d_t3a_t7_5_4q_A_t1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[7])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 111};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 0, 1, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 119};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema};
     __pyx_mstate_global->__pyx_codeobj_tab[8] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_expand_schema, __pyx_mstate->__pyx_kp_b_iso88591_q_v, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[8])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {2, 0, 4, 9, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 115};
+    const __Pyx_PyCode_New_function_description descr = {2, 0, 4, 9, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 123};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema, __pyx_mstate->__pyx_n_u_named_schemas, __pyx_mstate->__pyx_n_u_expand, __pyx_mstate->__pyx_n_u_write_hint, __pyx_mstate->__pyx_n_u_force, __pyx_mstate->__pyx_n_u_ignore_default_error, __pyx_mstate->__pyx_n_u_key, __pyx_mstate->__pyx_n_u_value, __pyx_mstate->__pyx_n_u_s};
     __pyx_mstate_global->__pyx_codeobj_tab[9] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_parse_schema, __pyx_mstate->__pyx_kp_b_iso88591_S_z_8_1_S_YfA_7vQ_QgQ_wc_A_1HF, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[9])) goto bad;
   }
   {
-    const __Pyx_PyCode_New_function_description descr = {1, 0, 4, 9, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 529};
+    const __Pyx_PyCode_New_function_description descr = {1, 0, 4, 9, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 528};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_schema_path, __pyx_mstate->__pyx_n_u_repo, __pyx_mstate->__pyx_n_u_named_schemas, __pyx_mstate->__pyx_n_u_write_hint, __pyx_mstate->__pyx_n_u_injected_schemas, __pyx_mstate->__pyx_n_u_schema_name, __pyx_mstate->__pyx_n_u_file_dir, __pyx_mstate->__pyx_n_u_file_name, __pyx_mstate->__pyx_n_u_file_ext};
     __pyx_mstate_global->__pyx_codeobj_tab[10] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_fastavro__schema_pyx, __pyx_mstate->__pyx_n_u_load_schema, __pyx_mstate->__pyx_kp_b_iso88591_uCq_d_Yaq_S_A_q_q_V_q, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[10])) goto bad;
   }
@@ -19928,6 +19985,66 @@ static PyObject *__Pyx_PyObject_FastCallMethod(PyObject *name, PyObject *const *
     return result;
 }
 #endif
+
+/* PyLongCompare */
+static CYTHON_INLINE int __Pyx_PyLong_BoolNeObjC(PyObject *op1, PyObject *op2, long intval, long inplace) {
+    CYTHON_MAYBE_UNUSED_VAR(intval);
+    CYTHON_UNUSED_VAR(inplace);
+    if (op1 == op2) {
+        return 0;
+    }
+    #if CYTHON_USE_PYLONG_INTERNALS
+    if (likely(PyLong_CheckExact(op1))) {
+        int unequal;
+        unsigned long uintval;
+        Py_ssize_t size = __Pyx_PyLong_DigitCount(op1);
+        const digit* digits = __Pyx_PyLong_Digits(op1);
+        if (intval == 0) {
+            return (__Pyx_PyLong_IsZero(op1) != 1);
+        } else if (intval < 0) {
+            if (__Pyx_PyLong_IsNonNeg(op1))
+                return 1;
+            intval = -intval;
+        } else {
+            if (__Pyx_PyLong_IsNeg(op1))
+                return 1;
+        }
+        uintval = (unsigned long) intval;
+#if PyLong_SHIFT * 4 < SIZEOF_LONG*8
+        if (uintval >> (PyLong_SHIFT * 4)) {
+            unequal = (size != 5) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
+                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[3] != ((uintval >> (3 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[4] != ((uintval >> (4 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
+        } else
+#endif
+#if PyLong_SHIFT * 3 < SIZEOF_LONG*8
+        if (uintval >> (PyLong_SHIFT * 3)) {
+            unequal = (size != 4) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
+                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[3] != ((uintval >> (3 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
+        } else
+#endif
+#if PyLong_SHIFT * 2 < SIZEOF_LONG*8
+        if (uintval >> (PyLong_SHIFT * 2)) {
+            unequal = (size != 3) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
+                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
+        } else
+#endif
+#if PyLong_SHIFT * 1 < SIZEOF_LONG*8
+        if (uintval >> (PyLong_SHIFT * 1)) {
+            unequal = (size != 2) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
+                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
+        } else
+#endif
+            unequal = (size != 1) || (((unsigned long) digits[0]) != (uintval & (unsigned long) PyLong_MASK));
+        return (unequal != 0);
+    }
+    #endif
+    if (PyFloat_CheckExact(op1)) {
+        const long b = intval;
+        double a = __Pyx_PyFloat_AS_DOUBLE(op1);
+        return ((double)a != (double)b);
+    }
+    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_NE);
+}
 
 /* JoinPyUnicode */
 static PyObject* __Pyx_PyUnicode_Join(PyObject** values, Py_ssize_t value_count, Py_ssize_t result_ulength, int kind) {
@@ -23015,66 +23132,6 @@ static PyObject* __Pyx__PyList_PopIndex(PyObject* L, PyObject* py_ix, Py_ssize_t
     }
 }
 #endif
-
-/* PyLongCompare */
-static CYTHON_INLINE int __Pyx_PyLong_BoolNeObjC(PyObject *op1, PyObject *op2, long intval, long inplace) {
-    CYTHON_MAYBE_UNUSED_VAR(intval);
-    CYTHON_UNUSED_VAR(inplace);
-    if (op1 == op2) {
-        return 0;
-    }
-    #if CYTHON_USE_PYLONG_INTERNALS
-    if (likely(PyLong_CheckExact(op1))) {
-        int unequal;
-        unsigned long uintval;
-        Py_ssize_t size = __Pyx_PyLong_DigitCount(op1);
-        const digit* digits = __Pyx_PyLong_Digits(op1);
-        if (intval == 0) {
-            return (__Pyx_PyLong_IsZero(op1) != 1);
-        } else if (intval < 0) {
-            if (__Pyx_PyLong_IsNonNeg(op1))
-                return 1;
-            intval = -intval;
-        } else {
-            if (__Pyx_PyLong_IsNeg(op1))
-                return 1;
-        }
-        uintval = (unsigned long) intval;
-#if PyLong_SHIFT * 4 < SIZEOF_LONG*8
-        if (uintval >> (PyLong_SHIFT * 4)) {
-            unequal = (size != 5) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
-                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[3] != ((uintval >> (3 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[4] != ((uintval >> (4 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
-        } else
-#endif
-#if PyLong_SHIFT * 3 < SIZEOF_LONG*8
-        if (uintval >> (PyLong_SHIFT * 3)) {
-            unequal = (size != 4) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
-                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[3] != ((uintval >> (3 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
-        } else
-#endif
-#if PyLong_SHIFT * 2 < SIZEOF_LONG*8
-        if (uintval >> (PyLong_SHIFT * 2)) {
-            unequal = (size != 3) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
-                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK)) | (digits[2] != ((uintval >> (2 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
-        } else
-#endif
-#if PyLong_SHIFT * 1 < SIZEOF_LONG*8
-        if (uintval >> (PyLong_SHIFT * 1)) {
-            unequal = (size != 2) || (digits[0] != (uintval & (unsigned long) PyLong_MASK))
-                 | (digits[1] != ((uintval >> (1 * PyLong_SHIFT)) & (unsigned long) PyLong_MASK));
-        } else
-#endif
-            unequal = (size != 1) || (((unsigned long) digits[0]) != (uintval & (unsigned long) PyLong_MASK));
-        return (unequal != 0);
-    }
-    #endif
-    if (PyFloat_CheckExact(op1)) {
-        const long b = intval;
-        double a = __Pyx_PyFloat_AS_DOUBLE(op1);
-        return ((double)a != (double)b);
-    }
-    return __Pyx_PyObject_RichCompareBool(op1, op2, Py_NE);
-}
 
 /* HasAttr (used by ImportImpl) */
 #if __PYX_LIMITED_VERSION_HEX < 0x030d0000

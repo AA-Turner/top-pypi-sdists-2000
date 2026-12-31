@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2023 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2016-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -23,7 +23,7 @@
 import re
 
 from functools import partial
-from typing import TYPE_CHECKING, Callable, Dict, List
+from typing import TYPE_CHECKING, Any, Callable, Dict, List
 from typing import Optional, Set, Tuple, Union, cast
 from unicodedata import east_asian_width
 
@@ -42,6 +42,14 @@ _KeyHandler = Callable[[str, int], Union[bool, Tuple[str, int]]]
 
 
 _DEFAULT_WIDTH = 80
+
+# Number of characters which can be drawn while processing a block of input
+# before the input line is only drawn again when it's needed
+_MAX_INPUT_DRAW = 4096
+
+# Amount of work (in keys processed and characters drawn) which can be done
+# before the remaining input is left for the next pass of the event loop
+_MAX_INPUT_WORK = 16384
 
 _ansi_terminals = ('ansi', 'cygwin', 'linux', 'putty', 'screen', 'teraterm',
                    'cit80', 'vt100', 'vt102', 'vt220', 'vt320', 'xterm',
@@ -82,6 +90,11 @@ class SSHLineEditor:
         self._bell_rung = False
         self._early_wrap: Set[int] = set()
         self._outbuf: List[str] = []
+        self._work = 0
+        self._work_reset_pending = False
+        self._draw_limit: Optional[int] = None
+        self._new_width: Optional[int] = None
+        self._draw_pending = False
         self._keymap: _CharDict = {}
         self._key_state = self._keymap
         self._erased = ''
@@ -166,6 +179,8 @@ class SSHLineEditor:
                           pos: Optional[int] = None) -> Tuple[str, int]:
         """Determine new output column after output occurs"""
 
+        self._work += len(data)
+
         escaped = False
         offset = pos
         last_wrap_pos = pos
@@ -240,6 +255,9 @@ class SSHLineEditor:
         """Update visible input window when not wrapping onto multiple lines"""
 
         line_len = len(self._line)
+        max_left_pos = new_pos
+
+        self._work += line_len
 
         if new_pos < self._left_pos:
             self._left_pos = new_pos
@@ -247,20 +265,17 @@ class SSHLineEditor:
             if new_pos < line_len:
                 new_pos += 1
 
-            pos = self._pos
-            column = self._cursor
-
-            while pos < new_pos:
-                column += self._char_width(pos)
-                pos += 1
+            column = self._start_column + \
+                sum(map(self._char_width, range(self._left_pos, new_pos)))
 
             if column >= self._width:
-                while column >= self._width:
+                while column >= self._width and \
+                        self._left_pos < max_left_pos:
                     column -= self._char_width(self._left_pos)
                     self._left_pos += 1
             else:
                 while self._left_pos > 0:
-                    column += self._char_width(self._left_pos)
+                    column += self._char_width(self._left_pos - 1)
 
                     if column < self._width:
                         self._left_pos -= 1
@@ -330,18 +345,21 @@ class SSHLineEditor:
     def _erase_input(self) -> None:
         """Erase current input line"""
 
-        self._move_cursor(self._start_column)
+        self._move_back(self._start_column)
         self._clear_to_end()
         self._early_wrap.clear()
 
     def _draw_input(self) -> None:
         """Draw current input line"""
 
+        self._draw_pending = False
+
         if self._line and self._echo:
             if self._wrap:
                 self._output(self._line[:self._pos], 0)
                 column = self._cursor
                 self._output(self._line[self._pos:], self._pos)
+                column += self._pos in self._early_wrap
             else:
                 self._update_input_window(self._pos)
                 self._output(self._line[self._left_pos:self._pos])
@@ -351,10 +369,69 @@ class SSHLineEditor:
             self._end_column = self._cursor
             self._move_back(column)
 
+    def _defer_draw(self) -> bool:
+        """Return whether to wait to draw changes to the input line"""
+
+        if self._draw_limit is not None and self._work >= self._draw_limit:
+            self._draw_pending = True
+
+        return self._draw_pending
+
+    def _finish_draw(self) -> None:
+        """Draw any changes to the input line which were deferred"""
+
+        self._draw_limit = None
+
+        if self._draw_pending:
+            self._erase_input()
+            self._draw_input()
+
+    def _check_work(self) -> bool:
+        """Return whether more work can be done on this event loop pass"""
+
+        if not self._work_reset_pending:
+            self._chan.get_loop().call_soon(self._reset_work)
+            self._work_reset_pending = True
+
+        return self._work < _MAX_INPUT_WORK
+
+    def _reset_work(self) -> None:
+        """Allow more work to be done on a new event loop pass"""
+
+        self._work = 0
+        self._work_reset_pending = False
+
+        if self._chan.is_closing():
+            return
+
+        self._finish_draw()
+
+        if self._new_width is not None:
+            width = self._new_width
+            self._new_width = None
+            self.set_width(width)
+
+        self._flush_output()
+
+    def _flush_output(self) -> None:
+        """Send any output which was generated"""
+
+        if self._outbuf:
+            self._chan.write(''.join(self._outbuf))
+            self._outbuf.clear()
+
+    def _resume_input(self, data: str, datatype: DataType) -> None:
+        """Process input left over from a previous event loop pass"""
+
+        # Output from the session may have already used up the limit for
+        # this pass, but some input must be processed to make progress
+        self._work = 0
+        self.process_input(data, datatype)
+
     def _reposition(self, new_pos: int, new_column: int) -> None:
         """Reposition the cursor to selected position in input"""
 
-        if self._echo:
+        if self._echo and not self._defer_draw():
             if self._wrap:
                 self._move_cursor(new_column)
             else:
@@ -365,17 +442,25 @@ class SSHLineEditor:
     def _update_input(self, pos: int, column: int, new_pos: int) -> None:
         """Update selected portion of current input line"""
 
-        if self._echo:
+        if self._echo and not self._defer_draw():
             if self._wrap:
-                if pos in self._early_wrap:
+                if pos == 0:
+                    column = self._start_column
+                elif pos in self._early_wrap:
                     column -= 1
 
                 self._move_cursor(column)
-                prev_wrap = new_pos in self._early_wrap
                 self._output(self._line[pos:new_pos], pos)
                 column = self._cursor
                 self._output(self._line[new_pos:], new_pos)
-                column += (new_pos in self._early_wrap) - prev_wrap
+
+                self._work += len(self._early_wrap)
+
+                line_len = len(self._line)
+                self._early_wrap = {wrap_pos for wrap_pos in self._early_wrap
+                                    if wrap_pos < line_len}
+
+                column += new_pos in self._early_wrap
             else:
                 self._update_input_window(new_pos)
                 self._move_back(self._start_column)
@@ -397,6 +482,7 @@ class SSHLineEditor:
         self._pos = 0
         self._start_column = self._cursor
         self._end_column = self._cursor
+        self._draw_pending = False
 
     def _reset_pending(self) -> None:
         """Reset a pending echoed line if any"""
@@ -428,6 +514,8 @@ class SSHLineEditor:
     def _end_line(self) -> None:
         """End the current input line and send it to the session"""
 
+        self._finish_draw()
+
         line = self._line
 
         need_wrap = (self._echo and not self._wrap and
@@ -450,6 +538,7 @@ class SSHLineEditor:
             self._history = self._history[-self._history_size:]
 
         self._history_index = len(self._history)
+        self._draw_limit = self._work + _MAX_INPUT_DRAW
 
         self._session.data_received(line + '\n', None)
 
@@ -566,7 +655,7 @@ class SSHLineEditor:
     def _move_to_start(self) -> None:
         """Move to start of input line"""
 
-        self._reposition(0, self._start_column)
+        self._reposition(0, self._start_column + (0 in self._early_wrap))
 
     def _move_to_end(self) -> None:
         """Move to end of input line"""
@@ -576,8 +665,9 @@ class SSHLineEditor:
     def _redraw(self) -> None:
         """Redraw input line"""
 
-        self._erase_input()
-        self._draw_input()
+        if not self._defer_draw():
+            self._erase_input()
+            self._draw_input()
 
     def _insert_erased(self) -> None:
         """Insert previously erased input"""
@@ -634,7 +724,7 @@ class SSHLineEditor:
         if self._line and not line_mode:
             data = self._line
             self._erase_input()
-            self._line = ''
+            self._reset_line()
 
             self._session.data_received(data, None)
 
@@ -655,6 +745,12 @@ class SSHLineEditor:
     def set_width(self, width: int) -> None:
         """Set terminal line width"""
 
+        # If the width is changing rapidly, only apply the latest change
+        if not self._check_work():
+            self._new_width = width
+            return
+
+        self._finish_draw()
         self._reset_pending()
 
         self._width = width or _DEFAULT_WIDTH
@@ -672,7 +768,14 @@ class SSHLineEditor:
             data_len = len(data)
             idx = 0
 
-            while idx < data_len:
+            self._draw_limit = self._work + _MAX_INPUT_DRAW
+
+            # Stop when the peer isn't reading the output this generates, but
+            # always process some input so keys like Ctrl-C can get through
+            while idx < data_len and self._line_mode and \
+                    self._check_work() and \
+                    not (idx and self._chan.is_writing_paused()):
+                self._work += 1
                 self._reset_pending()
 
                 ch = data[idx]
@@ -703,12 +806,23 @@ class SSHLineEditor:
                     self._key_state = self._keymap
                     self._ring_bell()
 
+            self._finish_draw()
             self._bell_rung = False
 
-            if self._outbuf:
-                self._chan.write(''.join(self._outbuf))
-                self._outbuf.clear()
-        else:
+            self._flush_output()
+
+            data = data[idx:]
+
+            # Let other tasks run, and wait for the peer to read some of the
+            # output if writing is paused, before processing more input
+            if self._line_mode and \
+                    (data or (data_len and self._chan.is_writing_paused())):
+                self._chan.defer_reading(partial(self._resume_input,
+                                                 data, datatype))
+                return
+
+        # Deliver any input received or left after line mode is disabled
+        if data:
             self._session.data_received(data, datatype)
 
     def process_output(self, data: str) -> None:
@@ -734,7 +848,12 @@ class SSHLineEditor:
 
         self._start_column = self._cursor
         self._end_column = self._cursor
-        self._draw_input()
+
+        # If there's a lot of output, wait to draw the input until after it
+        if self._check_work():
+            self._draw_input()
+        else:
+            self._draw_pending = True
 
         self._chan.write(''.join(self._outbuf))
         self._outbuf.clear()
@@ -763,7 +882,7 @@ class SSHLineEditorChannel:
         self._max_line_length = max_line_length
         self._editor: Optional[SSHLineEditor] = None
 
-    def __getattr__(self, attr: str):
+    def __getattr__(self, attr: str) -> Any:
         """Delegate most channel functions to original channel"""
 
         return getattr(self._orig_chan, attr)
@@ -921,7 +1040,7 @@ class SSHLineEditorSession:
         self._orig_session = orig_session
         self._editor: Optional[SSHLineEditor] = None
 
-    def __getattr__(self, attr: str):
+    def __getattr__(self, attr: str) -> Any:
         """Delegate most channel functions to original session"""
 
         return getattr(self._orig_session, attr)

@@ -24,7 +24,7 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
-#
+
 # Great Resources:
 # - Dev/Legacy API:
 #    https://firebase.google.com/docs/cloud-messaging/http-server-ref
@@ -113,7 +113,7 @@ apprise_url_tests = (
         {
             # Valid topic
             "instance": NotifyFCM,
-            "privacy_url": "fcm://a...y/%23topic",
+            "privacy_url": "fcm://a...y/#topic",
         },
     ),
     (
@@ -147,7 +147,7 @@ apprise_url_tests = (
     (
         "fcm://?apikey=abc123&to=device&image=yes",
         {
-            # Test image boolean
+            # An image= option is ignored
             "instance": NotifyFCM,
         },
     ),
@@ -181,7 +181,7 @@ apprise_url_tests = (
             "&image_url=http://example.com/interesting.jpg&image=no"
         ),
         {
-            # Test image_url but set to no
+            # Test image_url with an ignored image= option
             "instance": NotifyFCM
         },
     ),
@@ -373,6 +373,40 @@ def test_plugin_fcm_legacy_default(mock_post_legacy):
         data["notification"]["notification"]["image"]
         == "https://example.com/interesting.png"
     )
+
+
+@pytest.mark.skipif(
+    "cryptography" not in sys.modules, reason="Requires cryptography"
+)
+@pytest.mark.parametrize(
+    "query, image",
+    (
+        ("", None),
+        ("?image=yes", None),
+        ("?image_url=https://example.com/a.png", "https://example.com/a.png"),
+        (
+            "?image_url=https://example.com/a.png&image=no",
+            "https://example.com/a.png",
+        ),
+    ),
+)
+def test_plugin_fcm_image_url(mock_post_legacy, query, image):
+    """Only a given image_url is sent as the picture, before and after
+    a round trip."""
+
+    obj = Apprise.instantiate(f"fcm://abc123/device/{query}")
+
+    # The rebuilt URL writes no image= option and sends the same picture
+    assert "image=" not in obj.url()
+    again = Apprise.instantiate(obj.url())
+
+    for instance in (obj, again):
+        mock_post_legacy.reset_mock()
+        assert instance.notify(title="title", body="body") is True
+
+        # Only the user's own picture ever reaches the payload
+        data = json.loads(mock_post_legacy.call_args[1]["data"])
+        assert data["notification"]["notification"].get("image") == image
 
 
 @pytest.mark.skipif(
@@ -870,6 +904,53 @@ def test_plugin_fcm_keyfile_parse_keyfile_failures(mock_post: mock.Mock):
 
     # Verify that not a single call to the web escaped the test harness.
     assert mock_post.mock_calls == []
+
+
+@pytest.mark.skipif(
+    "cryptography" not in sys.modules, reason="Requires cryptography"
+)
+@pytest.mark.parametrize(
+    "content",
+    [
+        # Not JSON
+        b"{",
+        # No body
+        None,
+        # Not an object
+        b"[]",
+        # No token
+        b'{"expires_in": 3599}',
+        # Not a usable token
+        b'{"access_token": null}',
+        b'{"access_token": {}}',
+    ],
+)
+def test_plugin_fcm_unusable_token_reply(mock_post, content):
+    """A good HTTP status without a usable token fails cleanly."""
+    mock_post.return_value.content = content
+
+    oauth = GoogleOAuth()
+    assert oauth.load(FCM_KEYFILE) is True
+    assert oauth.access_token is None
+
+
+@pytest.mark.skipif(
+    "cryptography" not in sys.modules, reason="Requires cryptography"
+)
+@pytest.mark.parametrize("expires_in", [None, "soon", 10**30])
+def test_plugin_fcm_unusable_token_expiry(mock_post, expires_in):
+    """An unusable expiry falls back to our own, so the token is kept."""
+    mock_post.return_value.content = json.dumps(
+        {"access_token": "ya29.c.abcd", "expires_in": expires_in}
+    )
+
+    oauth = GoogleOAuth()
+    assert oauth.load(FCM_KEYFILE) is True
+    assert oauth.access_token == "ya29.c.abcd"
+
+    # The token is reused until it expires
+    assert oauth.access_token == "ya29.c.abcd"
+    assert mock_post.call_count == 1
 
 
 @pytest.mark.skipif(

@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2024 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -24,7 +24,7 @@ from typing import Dict, Optional, Tuple, Union, cast
 
 from .asn1 import ASN1DecodeError, BitString, ObjectIdentifier, TaggedDERObject
 from .asn1 import der_encode, der_decode
-from .crypto import CryptoKey, ECDSAPrivateKey, ECDSAPublicKey
+from .crypto import ECDSAPrivateKey, ECDSAPublicKey, ModernCryptoKey
 from .crypto import lookup_ec_curve_by_params
 from .packet import MPInt, String, SSHPacket
 from .public_key import SSHKey, SSHOpenSSHCertificateV01
@@ -58,7 +58,7 @@ class _ECKey(SSHKey):
     pem_name = b'EC'
     pkcs8_oid = ObjectIdentifier('1.2.840.10045.2.1')
 
-    def __init__(self, key: CryptoKey):
+    def __init__(self, key: ModernCryptoKey):
         super().__init__(key)
 
         self.algorithm = b'ecdsa-sha2-' + self._key.curve_id
@@ -257,7 +257,7 @@ class _ECKey(SSHKey):
 
         raise KeyExportError('PKCS#1 is not supported for EC public keys')
 
-    def encode_pkcs8_private(self) -> Tuple[object, object]:
+    def encode_pkcs8_private(self) -> Tuple[object, bytes]:
         """Encode a PKCS#8 format EC private key"""
 
         if not self._key.private_value:
@@ -266,7 +266,7 @@ class _ECKey(SSHKey):
         return self._alg_oid, der_encode((1, self._key.private_value,
                                           self.encode_public_tagged()))
 
-    def encode_pkcs8_public(self) -> Tuple[object, object]:
+    def encode_pkcs8_public(self) -> Tuple[object, bytes]:
         """Encode a PKCS#8 format EC public key"""
 
         return self._alg_oid, self._key.public_value
@@ -331,10 +331,10 @@ for _curve_id, _oid_str in _curves:
     _alg_oid_map[_oid] = _curve_id
 
 
-def register_algorithms() -> None:
-    """Register ECDSA public key and certificate algorithms"""
+def register_algorithms(*curves: bytes) -> None:
+    """Register ECDSA public key and certificate algorithms for some curves"""
 
-    for curve_id, _ in _curves:
+    for curve_id in curves:
         algorithm = b'ecdsa-sha2-' + curve_id
         cert_algorithm = algorithm + b'-cert-v01@openssh.com'
         x509_algorithm = b'x509v3-' + algorithm

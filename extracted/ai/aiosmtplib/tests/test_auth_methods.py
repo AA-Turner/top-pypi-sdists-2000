@@ -24,6 +24,7 @@ from aiosmtplib.response import SMTPResponse
 from aiosmtplib.typing import SMTPStatus
 
 from .auth import DummySMTPAuth
+from .smtpd import reply
 
 
 SUCCESS_RESPONSE = SMTPResponse(SMTPStatus.auth_successful, "OK")
@@ -66,7 +67,7 @@ async def test_login_tries_all_methods(mock_auth: DummySMTPAuth) -> None:
     responses = [
         FAILURE_RESPONSE,  # CRAM-MD5
         FAILURE_RESPONSE,  # PLAIN
-        (SMTPStatus.auth_continue, "VXNlcm5hbWU6"),  # LOGIN continue
+        (SMTPStatus.auth_continue, "UGFzc3dvcmQ6"),  # LOGIN continue
         SUCCESS_RESPONSE,  # LOGIN success
     ]
     mock_auth.responses.extend(responses)
@@ -75,43 +76,19 @@ async def test_login_tries_all_methods(mock_auth: DummySMTPAuth) -> None:
 
 async def test_login_all_methods_fail_raises_error(mock_auth: DummySMTPAuth) -> None:
     responses = [
-        FAILURE_RESPONSE,  # CRAM-MD5
-        FAILURE_RESPONSE,  # PLAIN
+        SMTPResponse(SMTPStatus.auth_failed, "Account locked"),  # CRAM-MD5
+        SMTPResponse(SMTPStatus.unrecognized_parameters, "Syntax"),  # PLAIN
         FAILURE_RESPONSE,  # LOGIN
     ]
     mock_auth.responses.extend(responses)
-    with pytest.raises(SMTPAuthenticationError):
-        await mock_auth.login("username", "bogus")
-
-
-async def test_login_disconnect_after_failure_raises_auth_error(
-    mock_auth: DummySMTPAuth,
-) -> None:
-    """
-    Some servers (Gmail, Mailgun) close the connection right after replying
-    with a 535. The next auth method then fails with SMTPServerDisconnected;
-    login() must surface the already received authentication error instead.
-    """
-    mock_auth.server_auth_methods = ["plain", "login"]
-
-    call_count = 0
-
-    async def execute_command(*args: object, **kwargs: object) -> SMTPResponse:
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            return SMTPResponse(
-                SMTPStatus.auth_failed, "Username and Password not accepted"
-            )
-        raise SMTPServerDisconnected("Unexpected EOF received")
-
-    mock_auth.execute_command = execute_command  # type: ignore[method-assign]
-
     with pytest.raises(SMTPAuthenticationError) as excinfo:
         await mock_auth.login("username", "bogus")
 
-    assert excinfo.value.code == SMTPStatus.auth_failed
-    assert isinstance(excinfo.value.__cause__, SMTPServerDisconnected)
+    assert excinfo.value.args == FAILURE_RESPONSE
+    assert excinfo.value.__notes__ == [
+        "cram-md5 also failed: 535 Account locked",
+        "plain also failed: 501 Syntax",
+    ]
 
 
 @pytest.mark.parametrize("username,password", CREDENTIALS, ids=CREDENTIAL_IDS)
@@ -139,7 +116,7 @@ async def test_auth_plain_error(mock_auth: DummySMTPAuth) -> None:
 async def test_auth_login_success(
     mock_auth: DummySMTPAuth, username: str | bytes, password: str | bytes
 ) -> None:
-    continue_response = (SMTPStatus.auth_continue, "VXNlcm5hbWU6")
+    continue_response = (SMTPStatus.auth_continue, "UGFzc3dvcmQ6")
     mock_auth.responses.extend([continue_response, SUCCESS_RESPONSE])
     await mock_auth.auth_login(username, password)
 
@@ -158,7 +135,7 @@ async def test_auth_login_error(mock_auth: DummySMTPAuth) -> None:
 
 
 async def test_auth_login_continue_error(mock_auth: DummySMTPAuth) -> None:
-    continue_response = (SMTPStatus.auth_continue, "VXNlcm5hbWU6")
+    continue_response = (SMTPStatus.auth_continue, "UGFzc3dvcmQ6")
     mock_auth.responses.extend([continue_response, FAILURE_RESPONSE])
 
     with pytest.raises(SMTPAuthenticationError):
@@ -304,23 +281,6 @@ async def test_auth_xoauth2_challenge_error(mock_auth: DummySMTPAuth) -> None:
     assert mock_auth.received_commands == [b"AUTH XOAUTH2 " + encoded, b""]
 
 
-async def test_maybe_login_with_oauth_token_generator(mock_auth: DummySMTPAuth) -> None:
-    """Test that _maybe_login_on_connect uses oauth_token_generator when provided."""
-    mock_auth.server_auth_methods = ["xoauth2", "plain", "login"]
-    mock_auth._login_username = "user@example.com"
-
-    async def get_token() -> str:
-        return "test_oauth_token"
-
-    mock_auth._oauth_token_generator = get_token
-    mock_auth.responses.append(SUCCESS_RESPONSE)
-
-    await mock_auth._maybe_login_on_connect()
-
-    encoded = auth_xoauth2_encode("user@example.com", "test_oauth_token")
-    assert mock_auth.received_commands == [b"AUTH XOAUTH2 " + encoded]
-
-
 async def test_auth_crammd5_passes_timeout(mock_auth: DummySMTPAuth) -> None:
     """
     Test that auth_crammd5 passes timeout to the verification command.
@@ -338,3 +298,221 @@ async def test_auth_crammd5_passes_timeout(mock_auth: DummySMTPAuth) -> None:
     assert len(mock_auth.received_kwargs) == 2
     assert mock_auth.received_kwargs[0].get("timeout") == 5.0
     assert mock_auth.received_kwargs[1].get("timeout") == 5.0
+
+
+USERNAME_PROMPT = SMTPResponse(SMTPStatus.auth_continue, "VXNlcm5hbWU6")
+PASSWORD_PROMPT = SMTPResponse(SMTPStatus.auth_continue, "UGFzc3dvcmQ6")
+EMPTY_CHALLENGE = SMTPResponse(SMTPStatus.auth_continue, "")
+CANCEL_RESPONSE = SMTPResponse(SMTPStatus.unrecognized_parameters, "Cancelled")
+
+
+async def test_auth_login_username_prompt(mock_auth: DummySMTPAuth) -> None:
+    """Some servers ignore the username sent with the AUTH command."""
+    mock_auth.responses.extend([USERNAME_PROMPT, PASSWORD_PROMPT, SUCCESS_RESPONSE])
+    await mock_auth.auth_login("username", "password")
+
+    encoded_username, encoded_password = auth_login_encode("username", "password")
+    assert mock_auth.received_commands == [
+        b"AUTH LOGIN " + encoded_username,
+        encoded_username,
+        encoded_password,
+    ]
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    (
+        USERNAME_PROMPT,
+        SMTPResponse(SMTPStatus.auth_continue, "VXNlcjo="),  # "User:"
+        EMPTY_CHALLENGE,
+    ),
+    ids=("username", "user", "empty"),
+)
+async def test_auth_login_empty_username_omits_initial_response(
+    mock_auth: DummySMTPAuth, prompt: SMTPResponse
+) -> None:
+    mock_auth.responses.extend([prompt, PASSWORD_PROMPT, SUCCESS_RESPONSE])
+    await mock_auth.auth_login("", "password")
+
+    _, encoded_password = auth_login_encode("", "password")
+    assert mock_auth.received_commands == [
+        b"AUTH LOGIN",
+        b"",
+        encoded_password,
+    ]
+
+
+async def test_auth_login_username_prompt_error(mock_auth: DummySMTPAuth) -> None:
+    mock_auth.responses.extend([USERNAME_PROMPT, FAILURE_RESPONSE])
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await mock_auth.auth_login("username", "bogus")
+
+    assert excinfo.value.code == SMTPStatus.auth_failed
+
+
+@pytest.mark.parametrize("prompt", ("", "not base64!!"), ids=("empty", "invalid"))
+async def test_auth_login_unrecognized_prompt(
+    mock_auth: DummySMTPAuth, prompt: str
+) -> None:
+    mock_auth.responses.extend([(SMTPStatus.auth_continue, prompt), SUCCESS_RESPONSE])
+    await mock_auth.auth_login("username", "password")
+
+    _, encoded_password = auth_login_encode("username", "password")
+    assert mock_auth.received_commands[1:] == [encoded_password]
+
+
+async def test_auth_plain_initial_response_ignored(mock_auth: DummySMTPAuth) -> None:
+    mock_auth.responses.extend([EMPTY_CHALLENGE, SUCCESS_RESPONSE])
+    await mock_auth.auth_plain("username", "password")
+
+    encoded = auth_plain_encode("username", "password")
+    assert mock_auth.received_commands == [b"AUTH PLAIN " + encoded, encoded]
+
+
+@pytest.mark.parametrize("method", ("crammd5", "plain", "login", "xoauth2"))
+async def test_auth_cancelled_on_unexpected_challenge(
+    mock_auth: DummySMTPAuth, method: str
+) -> None:
+    """
+    If the server is still waiting for a response, the exchange must be cancelled,
+    or the next command would be read as one.
+    """
+    mock_auth.responses.extend([EMPTY_CHALLENGE, EMPTY_CHALLENGE, CANCEL_RESPONSE])
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await getattr(mock_auth, f"auth_{method}")("username", "password")
+
+    assert excinfo.value.code == SMTPStatus.auth_continue
+    assert mock_auth.received_commands[-1] == b"*"
+    assert not mock_auth.responses
+
+
+async def test_login_already_authenticated(mock_auth: DummySMTPAuth) -> None:
+    mock_auth.responses.append(
+        (SMTPStatus.bad_command_sequence, "Already authenticated")
+    )
+    response = await mock_auth.login("username", "password")
+
+    assert response.code == SMTPStatus.bad_command_sequence
+    assert len(mock_auth.received_commands) == 1
+
+
+async def test_login_falls_back_without_md5(
+    mock_auth: DummySMTPAuth, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def hmac_new(*args: Any, **kwargs: Any) -> None:
+        raise ValueError("unsupported hash type md5")
+
+    monkeypatch.setattr("aiosmtplib.auth.hmac.new", hmac_new)
+    mock_auth.responses.extend([EMPTY_CHALLENGE, CANCEL_RESPONSE, SUCCESS_RESPONSE])
+    await mock_auth.login("username", "password")
+
+    encoded = auth_plain_encode("username", "password")
+    assert mock_auth.received_commands == [
+        b"AUTH CRAM-MD5",
+        b"*",
+        b"AUTH PLAIN " + encoded,
+    ]
+
+
+async def test_login_bad_sequence_after_failure_raises(
+    mock_auth: DummySMTPAuth,
+) -> None:
+    """After a failed attempt, a 503 can't mean that we're already authenticated."""
+    mock_auth.server_auth_methods = ["plain", "login"]
+    mock_auth.responses.extend(
+        [FAILURE_RESPONSE, (SMTPStatus.bad_command_sequence, "Too many attempts")]
+    )
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await mock_auth.login("username", "bogus")
+
+    assert excinfo.value.code == SMTPStatus.bad_command_sequence
+    assert excinfo.value.__notes__ == ["plain also failed: 535 Nope"]
+
+
+@pytest.mark.parametrize("method", ("crammd5", "plain", "login", "xoauth2"))
+async def test_auth_method_with_server(
+    smtp_client: SMTP, auth_username: str, auth_password: str, method: str
+) -> None:
+    await smtp_client.connect(start_tls=True)
+    await smtp_client.ehlo()
+
+    auth_method = getattr(smtp_client, f"auth_{method}")
+    response = await auth_method(auth_username, auth_password)
+
+    assert response.code == SMTPStatus.auth_successful
+    await smtp_client.quit()
+
+
+@pytest.mark.parametrize("method", ("crammd5", "plain", "login", "xoauth2"))
+async def test_auth_method_failure_with_server(
+    smtp_client: SMTP, auth_username: str, method: str
+) -> None:
+    await smtp_client.connect(start_tls=True)
+    await smtp_client.ehlo()
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await getattr(smtp_client, f"auth_{method}")(auth_username, "bogus")
+
+    assert excinfo.value.code == SMTPStatus.auth_failed
+
+    # The exchange is finished, so the next command gets its own response
+    response = await smtp_client.noop()
+    assert response.code == SMTPStatus.completed
+    await smtp_client.quit()
+
+
+async def test_login_tries_all_methods_with_server(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    auth_username: str,
+) -> None:
+    await smtp_client.connect(start_tls=True)
+
+    with pytest.raises(SMTPAuthenticationError):
+        await smtp_client.login(auth_username, "bogus")
+
+    methods = [args[0][0] for command, args in received_commands if command == "AUTH"]
+    assert methods == ["CRAM-MD5", "PLAIN", "LOGIN"]
+    await smtp_client.quit()
+
+
+@pytest.mark.smtpd_mocks(
+    smtp_AUTH=reply("535 Username and Password not accepted", then="close")
+)
+async def test_login_disconnect_after_failure_raises_auth_error(
+    smtp_client: SMTP,
+) -> None:
+    """
+    Some servers (Gmail, Mailgun) close the connection right after replying
+    with a 535. The next auth method then fails with SMTPServerDisconnected;
+    login() must surface the already received authentication error instead.
+    """
+    await smtp_client.connect(start_tls=True)
+
+    with pytest.raises(SMTPAuthenticationError) as excinfo:
+        await smtp_client.login("username", "bogus")
+
+    assert excinfo.value.code == SMTPStatus.auth_failed
+    assert isinstance(excinfo.value.__cause__, SMTPServerDisconnected)
+    assert not smtp_client.is_connected
+
+
+async def test_connect_with_oauth_token_generator(
+    smtp_client: SMTP,
+    received_commands: list[tuple[str, tuple[Any, ...]]],
+    auth_username: str,
+    auth_password: str,
+) -> None:
+    async def get_token() -> str:
+        return auth_password
+
+    await smtp_client.connect(
+        start_tls=True, username=auth_username, oauth_token_generator=get_token
+    )
+
+    encoded = auth_xoauth2_encode(auth_username, auth_password).decode("ascii")
+    assert ("AUTH", (["XOAUTH2", encoded],)) in received_commands
+    await smtp_client.quit()

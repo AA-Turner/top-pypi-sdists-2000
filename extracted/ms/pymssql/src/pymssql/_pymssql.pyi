@@ -78,6 +78,9 @@ class output:
         to 6 digits then. For ``money`` pass ``Decimal('0.0000')`` to avoid that; the
         procedure gets 0 instead of NULL. For ``float`` use ``output(float)``.
 
+        A :class:`str` result is cut to 4000 characters and a :class:`bytes` result to
+        8000 bytes, unless *value* is longer than that.
+
     Example:
         >>> cursor.callproc('CountPersons', ('John', pymssql.output(int)))
         ('John', 4)
@@ -274,13 +277,14 @@ class Connection(Generic[_Row]):
         Use :class:`datetime.date` only for ``DATE``. Use naive datetimes for
         ``DATETIME`` (1/300-second precision), ``DATETIME2`` and ``SMALLDATETIME``
         (whole minutes only). ``DATETIMEOFFSET`` requires an aware datetime.
-        ``DATETIME2`` and ``DATETIMEOFFSET`` preserve microseconds up to the
-        column's scale. Format dates as strings yourself for character columns.
+        Use naive :class:`datetime.time` only for ``TIME``. ``DATETIME2``,
+        ``DATETIMEOFFSET`` and ``TIME`` preserve microseconds up to the column's
+        scale. Format dates and times as strings yourself for character columns.
 
         A pymssql extension to the DB-API 2.0.
 
         Warning:
-            Dates and datetimes in sequences are checked before copying.
+            Dates, datetimes and times in sequences are checked before copying.
             Iterators are checked as rows are sent. With autocommit enabled,
             an error can leave earlier batches committed. The exception
             does not report how many rows were inserted. Check the target table
@@ -305,7 +309,7 @@ class Connection(Generic[_Row]):
 
         Raises:
             InterfaceError: The connection is closed.
-            TypeError: A date or datetime does not match its destination type.
+            TypeError: A date, datetime or time does not match its destination type.
             ValueError: A temporal value is out of range or not a whole minute
                 for ``SMALLDATETIME``, or a row has more values than *column_ids*.
             ProgrammingError: The columns of the table cannot be determined.
@@ -482,6 +486,7 @@ class Cursor(Generic[_Row]):
                 it is ``None`` in :attr:`proc_params`, which has the other values,
                 and :attr:`returnvalue` is set.
             DatabaseError: The server reported an error.
+            ValueError: SQL Server does not support the UTC offset of a datetime.
         """
         ...
 
@@ -693,6 +698,7 @@ def connect(
     arraysize: int = ...,
     packet_size: int | None = ...,
     server_side_params: bool = ...,
+    convert_charset: bool = ...,
 ) -> Connection[TupleRow]:
     r"""Open a connection to the database.
 
@@ -774,8 +780,9 @@ def connect(
             instead of milliseconds, as ``DATETIME`` accepts. See
             :class:`_mssql.datetime2`.
             ``DATETIME`` and ``SMALLDATETIME`` do not accept microseconds:
-            ``execute()`` then fails for every datetime sent to these types, and
-            ``callproc()`` for those that are not whole milliseconds.
+            ``execute()`` then fails for every datetime sent to these types.
+            ``callproc()`` always sends the microseconds and does not have this
+            problem from TDS 7.3 on.
         packet_size (int): The network packet size to ask the server for, from
             4096 to 32767 bytes. The server may use a smaller one, e.g. about 16 KB
             on an encrypted connection. SQL Server limits a query to 65,535 packets,
@@ -792,6 +799,16 @@ def connect(
             later. Some queries behave differently with it; see the
             :doc:`examples </pymssql_examples>`. It can be changed later with
             :attr:`Connection.server_side_params`.
+        convert_charset (bool): Whether FreeTDS converts text from the character set
+            that the server reports. Set it to ``False`` if a Sybase server reports
+            another character set than the one the stored text is in, e.g. ``iso_1``
+            for KOI8-R text. The server is then not asked for its character set, and
+            text is sent and read in *charset*. Give the one of the stored text: with
+            the default, ``UTF-8``, reading other text can raise
+            ``UnicodeDecodeError``. Characters that *charset* does not have are lost
+            or raise an error. Leave it ``True`` (the default) for SQL Server:
+            without it ``bulk_copy()`` stores text in ``char``, ``varchar`` and
+            ``text`` columns in *charset*, even if their collation uses another one.
 
     Returns:
         Connection: The new connection.
@@ -841,6 +858,9 @@ def connect(
 
     .. versionadded:: 2.5.1
         The *server_side_params* parameter.
+
+    .. versionadded:: 2.6.1
+        The *convert_charset* parameter.
     """
     ...
 
@@ -866,6 +886,7 @@ def connect(
     arraysize: int = ...,
     packet_size: int | None = ...,
     server_side_params: bool = ...,
+    convert_charset: bool = ...,
 ) -> Connection[DictRow]: ...
 @overload
 def connect(
@@ -890,6 +911,7 @@ def connect(
     arraysize: int = ...,
     packet_size: int | None = ...,
     server_side_params: bool = ...,
+    convert_charset: bool = ...,
 ) -> Connection[DictRow]: ...
 
 def get_max_connections() -> int:

@@ -1,3 +1,4 @@
+import os
 import time
 
 import pytest
@@ -8,7 +9,7 @@ from huggingface_hub.hf_file_system import HfFileSystem
 
 from .test_hf_file_system import _HfFileSystemBaseROTests, _HfFileSystemBaseRWTests, _HfFileSystemBucketChecks
 from .testing_constants import ENDPOINT_STAGING, TOKEN
-from .testing_utils import repo_name
+from .testing_utils import create_xet_v2_repo, repo_name
 
 
 pytestmark = pytest.mark.xet
@@ -56,6 +57,13 @@ class TestHfFileSystemBucketRO(_HfFileSystemBucketChecks, _HfFileSystemBaseROTes
         assert self.hffs.glob(f"{colliding_path}/*") == []
         with pytest.raises(FileNotFoundError):
             self.hffs.ls(colliding_path)
+
+    def test_info_under_file_raises_file_not_found(self):
+        child_of_file = f"{self.text_file}/child.txt"
+
+        assert not self.hffs.exists(child_of_file)
+        with pytest.raises(FileNotFoundError):
+            self.hffs.info(child_of_file)
 
     def test_list_empty_bucket(self):
         bucket_id = self.api.create_bucket(repo_name()).bucket_id
@@ -151,11 +159,16 @@ class TestHfFileSystemBucketRW(_HfFileSystemBucketChecks, _HfFileSystemBaseRWTes
         finally:
             self.api.delete_repo(repo_id, repo_type="model")
 
-    def test_copy_bucket_to_repo_is_not_supported(self):
-        repo_id = self.api.create_repo(repo_name(), repo_type="model").repo_id
+    def test_copy_bucket_to_repo(self):
+        repo_id = create_xet_v2_repo(self.api)
         try:
-            with pytest.raises(NotImplementedError, match="buckets to repositories"):
-                self.hffs.cp_file(self.text_file, f"models/{repo_id}/data/text_data_copy.txt")
+            large = os.urandom(200_000)
+            self.api.batch_bucket_files(self.bucket_id, add=[(large, "data/large.bin")])
+
+            self.hffs.copy(self.hf_path + "/data", f"models/{repo_id}/data", recursive=True)
+
+            assert self.hffs.cat(f"models/{repo_id}/data/text_data.txt") == b"dummy text data"
+            assert self.hffs.cat(f"models/{repo_id}/data/large.bin") == large
         finally:
             self.api.delete_repo(repo_id, repo_type="model")
 

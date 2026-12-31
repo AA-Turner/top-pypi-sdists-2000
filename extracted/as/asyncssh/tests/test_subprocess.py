@@ -1,4 +1,4 @@
-# Copyright (c) 2019 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2019-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -21,6 +21,7 @@
 """Unit tests for AsyncSSH subprocess API"""
 
 from signal import SIGINT
+from typing import Any, Dict, List
 
 import asyncssh
 
@@ -33,7 +34,7 @@ class _SubprocessProtocol(asyncssh.SSHSubprocessProtocol):
     def __init__(self):
         self._chan = None
 
-        self.recv_buf = {1: [], 2: []}
+        self.recv_buf: Dict[int, List[Any]] = {1: [], 2: []}
         self.exc = {1: None, 2: None}
 
     def pipe_connection_lost(self, fd, exc):
@@ -102,7 +103,7 @@ class _TestSubprocess(ServerTestCase):
                                                        encoding=encoding,
                                                        *kwargs)
 
-        data = str(id(self))
+        data: Any = str(id(self))
 
         if encoding is None:
             data = data.encode('ascii')
@@ -119,7 +120,7 @@ class _TestSubprocess(ServerTestCase):
 
         await transport.wait_closed()
 
-        sep = '' if encoding else b''
+        sep: Any = '' if encoding else b''
 
         for buf in protocol.recv_buf.values():
             self.assertEqual(sep.join([data]), sep.join(buf))

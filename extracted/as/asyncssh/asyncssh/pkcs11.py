@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2023 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2020-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -29,6 +29,8 @@ try:
     import pkcs11
     from pkcs11 import Attribute, KeyType, Mechanism, ObjectClass
     from pkcs11 import PrivateKey, PublicKey, Token
+    from pkcs11.exceptions import AttributeSensitive, AttributeTypeInvalid
+    from pkcs11.exceptions import PinIncorrect
     from pkcs11.types import SignMixin
     from pkcs11.util.rsa import encode_rsa_public_key
     from pkcs11.util.ec import encode_ec_public_key
@@ -36,20 +38,47 @@ try:
 except (ImportError, ModuleNotFoundError): # pragma: no cover
     pkcs11_available = False
 
+from .asn1 import BitString, ObjectIdentifier, der_encode
 from .misc import BytesOrStr
 from .packet import MPInt, String
-from .public_key import SSHCertificate, SSHKey, SSHKeyPair
+from .public_key import KeyImportError, SSHCertificate, SSHKey, SSHKeyPair
 from .public_key import import_certificate_chain, import_public_key
 
 
-_AttrDict = Dict['Attribute', Union[bool, bytes, str, 'ObjectClass']]
+_AttrDict = Dict['Attribute', Union[bool, bytes, str,
+                                    'KeyType', 'ObjectClass']]
 _TokenID = Tuple[str, bytes]
 _SessionMap = Dict[_TokenID, 'SSHPKCS11Session']
 
 
+# Edwards curves can be identified by either a curve name or an OID
+_ed_curves = {b'\x13\x0cedwards25519': ('1.3.101.112', 32),
+              b'\x06\x03\x2b\x65\x70': ('1.3.101.112', 32),
+              b'\x13\x0aedwards448':   ('1.3.101.113', 57),
+              b'\x06\x03\x2b\x65\x71': ('1.3.101.113', 57)}
+
+
 if pkcs11_available:
-    encoders = {KeyType.RSA: encode_rsa_public_key,
-                KeyType.EC:  encode_ec_public_key}
+    def _encode_ed_public_key(key: PublicKey) -> bytes:
+        """Encode an EdDSA public key in PKCS#8 DER format"""
+
+        try:
+            oid, size = _ed_curves[key[Attribute.EC_PARAMS]]
+        except KeyError:
+            raise KeyImportError('Unknown EdDSA curve') from None
+
+        # Tokens can return either a raw key or a DER-encoded octet string
+        point = key[Attribute.EC_POINT]
+
+        if len(point) == size + 2 and point.startswith(bytes((0x04, size))):
+            point = point[2:]
+
+        return der_encode(((ObjectIdentifier(oid),), BitString(point)))
+
+
+    encoders = {KeyType.RSA:        encode_rsa_public_key,
+                KeyType.EC:         encode_ec_public_key,
+                KeyType.EC_EDWARDS: _encode_ed_public_key}
 
     mechanisms = {b'ssh-rsa':                Mechanism.SHA1_RSA_PKCS,
                   b'rsa-sha2-256':           Mechanism.SHA256_RSA_PKCS,
@@ -62,7 +91,12 @@ if pkcs11_available:
                   b'rsa2048-sha256':         Mechanism.SHA256_RSA_PKCS,
                   b'ecdsa-sha2-nistp256':    Mechanism.ECDSA_SHA256,
                   b'ecdsa-sha2-nistp384':    Mechanism.ECDSA_SHA384,
-                  b'ecdsa-sha2-nistp521':    Mechanism.ECDSA_SHA512}
+                  b'ecdsa-sha2-nistp521':    Mechanism.ECDSA_SHA512,
+                  b'ssh-ed25519':            Mechanism.EDDSA,
+                  b'ssh-ed448':              Mechanism.EDDSA}
+
+    # PKCS#11 requires parameters for Ed448: no pre-hashing or context
+    mechanism_params = {b'ssh-ed448': (False, None)}
 
 
     class SSHPKCS11KeyPair(SSHKeyPair):
@@ -79,6 +113,12 @@ if pkcs11_available:
 
             self._session = session
             self._privkey = privkey
+
+            try:
+                self._always_auth = \
+                    bool(privkey[Attribute.ALWAYS_AUTHENTICATE])
+            except (AttributeSensitive, AttributeTypeInvalid):
+                self._always_auth = False
 
             session.add_ref()
 
@@ -103,7 +143,21 @@ if pkcs11_available:
                 sig_algorithm = sig_algorithm[7:]
 
             privkey = cast(SignMixin, self._privkey)
-            sig = privkey.sign(data, mechanism=mechanisms[sig_algorithm])
+            kwargs: Dict[str, object] = {}
+
+            # Some keys need the PIN to be provided for every signature
+            if self._always_auth and self._session.pin is not None:
+                kwargs['pin'] = self._session.pin
+
+            try:
+                sig = privkey.sign(data, mechanism=mechanisms[sig_algorithm],
+                                   mechanism_param=
+                                       mechanism_params.get(sig_algorithm),
+                                   **kwargs)
+            except PinIncorrect:
+                # Avoid locking the token if the PIN has been changed
+                self._session.pin = None
+                raise
 
             if self._privkey.key_type == KeyType.EC:
                 length = len(sig) // 2
@@ -125,6 +179,9 @@ if pkcs11_available:
             self._token_id = token_id
             self._session = token.open(user_pin=pin)
             self._refcount = 0
+
+            # Keep the PIN the token accepted, for keys which always need it
+            self.pin = pin
 
         def __enter__(self) -> 'SSHPKCS11Session':
             """Allow SSHPKCS11Session to be used as a context manager"""
@@ -177,6 +234,41 @@ if pkcs11_available:
                     self._session.close()
                     del self._sessions[self._token_id]
 
+        def _get_public_key(self, privkey: PrivateKey) -> Optional[SSHKey]:
+            """Return the public key for a private key on this token"""
+
+            encoder = encoders.get(privkey.key_type)
+
+            if not encoder:
+                return None
+
+            try:
+                return import_public_key(encoder(cast(PublicKey, privkey)))
+            except KeyImportError:
+                return None
+            except (AttributeSensitive, AttributeTypeInvalid):
+                # Not all tokens provide the public key in the private key
+                # object, so look for a public key object with the same ID
+                key_id = privkey.id
+
+                if not key_id:
+                    return None
+
+                key_attrs: _AttrDict = {Attribute.CLASS: ObjectClass.PUBLIC_KEY,
+                                        Attribute.KEY_TYPE: privkey.key_type,
+                                        Attribute.ID: key_id}
+
+                pubkeys = list(self._session.get_objects(key_attrs))
+
+                if len(pubkeys) != 1:
+                    return None
+
+                try:
+                    return import_public_key(
+                        encoder(cast(PublicKey, pubkeys[0])))
+                except KeyImportError:
+                    return None
+
         def get_keys(self, load_certs: bool, key_label: Optional[str],
                      key_id: Optional[BytesOrStr]) -> \
                 Sequence[SSHPKCS11KeyPair]:
@@ -192,7 +284,7 @@ if pkcs11_available:
                 key_attrs[Attribute.LABEL] = key_label
 
             if key_id is not None:
-                key_attrs[Attribute.OBJECT_ID] = key_id
+                key_attrs[Attribute.ID] = key_id
 
             cert_attrs: _AttrDict = {Attribute.CLASS: ObjectClass.CERTIFICATE}
 
@@ -208,14 +300,12 @@ if pkcs11_available:
 
             keys = []
 
-            for key in self._session.get_objects(key_attrs):
+            # Get the full list first, as only one search can be active
+            for key in list(self._session.get_objects(key_attrs)):
                 privkey = cast(PrivateKey, key)
-                encoder = encoders.get(privkey.key_type)
+                pubkey = self._get_public_key(privkey)
 
-                if encoder:
-                    pubkey_data = encoder(cast(PublicKey, privkey))
-                    pubkey = import_public_key(pubkey_data)
-
+                if pubkey:
                     cert = certdict.get(pubkey.public_data)
 
                     if cert:
@@ -240,6 +330,14 @@ if pkcs11_available:
            certificates from attached PKCS#11 security tokens. The PKCS#11
            provider must be specified, along with a user PIN if the
            tokens are set to require one.
+
+           RSA, ECDSA (NIST P-256, P-384, and P-521), Ed25519, and Ed448
+           keys are supported, when the token and provider support them.
+           Using Ed448 keys and keys which need the PIN to be provided for
+           every signature, such as those in the digital signature slot of
+           a YubiKey, requires a version of python-pkcs11 newer than 0.7.0.
+           When a PIN is specified, it is kept in memory for as long as
+           keys from the token are in use.
 
            By default, this function loads both private key handles
            and the X.509 certificates associated with them, allowing for

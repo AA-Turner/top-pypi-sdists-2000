@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import math
-import platform
 import re
 import struct
 import sys
 from binascii import unhexlify
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from email.message import Message
 from fractions import Fraction
@@ -47,7 +46,7 @@ from cbor2 import (
     undefined,
 )
 
-if sys.hexversion < 51314855:
+if sys.version_info < (3, 15):
     from cbor2 import frozendict
 
 DECODER_MAX_DEPTH = signature(loads).parameters["max_depth"].default
@@ -208,6 +207,11 @@ class TestAllowDuplicateKeys:
         # duplicate key and must be rejected rather than kept as two distinct entries
         with pytest.raises(CBORDecodeError, match="Duplicate map key"):
             loads(unhexlify("a20501e502"), allow_duplicate_keys=False, immutable=immutable)
+
+    def test_container_key_not_in_error(self) -> None:
+        # {(1,): 1, (1,): 2}
+        with pytest.raises(CBORDecodeError, match="Duplicate map key: value of type tuple"):
+            loads(unhexlify("a2810101810102"), allow_duplicate_keys=False)
 
 
 class TestStrictHashableTypes:
@@ -809,12 +813,12 @@ def test_date_epoch_out_of_range() -> None:
     [
         pytest.param(
             "c074323031332d30332d32315432303a30343a30305a",
-            datetime(2013, 3, 21, 20, 4, 0, tzinfo=timezone.utc),
+            datetime(2013, 3, 21, 20, 4, 0, tzinfo=UTC),
             id="datetime/utc",
         ),
         pytest.param(
             "c0781b323031332d30332d32315432303a30343a30302e3338303834315a",
-            datetime(2013, 3, 21, 20, 4, 0, 380841, tzinfo=timezone.utc),
+            datetime(2013, 3, 21, 20, 4, 0, 380841, tzinfo=UTC),
             id="datetime+micro/utc",
         ),
         pytest.param(
@@ -824,7 +828,7 @@ def test_date_epoch_out_of_range() -> None:
         ),
         pytest.param(
             "c11a514b67b0",
-            datetime(2013, 3, 21, 20, 4, 0, tzinfo=timezone.utc),
+            datetime(2013, 3, 21, 20, 4, 0, tzinfo=UTC),
             id="timestamp/utc",
         ),
         pytest.param(
@@ -844,31 +848,31 @@ def test_datetime(payload: str, expected: datetime) -> None:
     [
         (
             b"\xc0\x78\x162018-08-02T07:00:59.1Z",
-            datetime(2018, 8, 2, 7, 0, 59, 100000, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 100000, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x172018-08-02T07:00:59.01Z",
-            datetime(2018, 8, 2, 7, 0, 59, 10000, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 10000, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x182018-08-02T07:00:59.001Z",
-            datetime(2018, 8, 2, 7, 0, 59, 1000, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 1000, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x192018-08-02T07:00:59.0001Z",
-            datetime(2018, 8, 2, 7, 0, 59, 100, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 100, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x1a2018-08-02T07:00:59.00001Z",
-            datetime(2018, 8, 2, 7, 0, 59, 10, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 10, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x1b2018-08-02T07:00:59.000001Z",
-            datetime(2018, 8, 2, 7, 0, 59, 1, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 1, tzinfo=UTC),
         ),
         (
             b"\xc0\x78\x1c2018-08-02T07:00:59.0000001Z",
-            datetime(2018, 8, 2, 7, 0, 59, 0, tzinfo=timezone.utc),
+            datetime(2018, 8, 2, 7, 0, 59, 0, tzinfo=UTC),
         ),
     ],
 )
@@ -878,18 +882,9 @@ def test_datetime_secfrac(payload: bytes, expected: datetime) -> None:
 
 def test_datetime_secfrac_overflow() -> None:
     decoded = loads(b"\xc0\x78\x2c2018-08-02T07:00:59.100500999999999999+00:00")
-    assert decoded == datetime(2018, 8, 2, 7, 0, 59, 100500, tzinfo=timezone.utc)
+    assert decoded == datetime(2018, 8, 2, 7, 0, 59, 100500, tzinfo=UTC)
     decoded = loads(b"\xc0\x78\x2c2018-08-02T07:00:59.999999999999999999+00:00")
-    assert decoded == datetime(2018, 8, 2, 7, 0, 59, 999999, tzinfo=timezone.utc)
-
-
-def test_datetime_secfrac_non_ascii_digits() -> None:
-    # Only ASCII digits make up the fractional seconds; a multi-byte character that
-    # char::is_numeric() accepts used to put the microsecond truncation on a byte index inside
-    # that character on Python 3.10
-    with pytest.raises(CBORDecodeError):
-        # Fractional seconds part contains Roman numerals
-        loads(b"\xc0\x78\x1c2020-01-01T00:00:00.1\xe2\x85\xa8\xe2\x85\xa8Z")
+    assert decoded == datetime(2018, 8, 2, 7, 0, 59, 999999, tzinfo=UTC)
 
 
 def test_datetime_invalid_string() -> None:
@@ -932,17 +927,15 @@ def test_datetime_date_out_of_range() -> None:
     with pytest.raises(CBORDecodeError) as excinfo:
         loads(unhexlify("a6c11b00002401001b000000000000ff00"))
 
-    if platform.system() == "Windows":
-        cause_exc_class: type[Exception] | tuple[type[Exception], ...] = OSError
-    elif sys.platform == "emscripten":
-        # Pyodide 314 raises ValueError, while Pyodide 315 raises OSError
-        cause_exc_class = (ValueError, OSError)
-    elif sys.maxsize == 2147483647:
-        cause_exc_class = OverflowError
-    else:
-        cause_exc_class = ValueError
+    # The exception raised by datetime.fromtimestamp() for an out-of-range
+    # timestamp depends on the platform (OSError on Windows, OverflowError
+    # with a 32-bit time_t, ValueError otherwise). Just call
+    # datetime.fromtimestamp() to reproduce the exception flavor of the current
+    # platform.
+    with pytest.raises(Exception) as expected:
+        datetime.fromtimestamp(0x2401001B0000, UTC)
 
-    assert isinstance(excinfo.value.__cause__, cause_exc_class)
+    assert type(excinfo.value.__cause__) is expected.type
 
 
 def test_datetime_timezone() -> None:
@@ -999,6 +992,21 @@ def test_decimal_precision() -> None:
 def test_bigfloat() -> None:
     decoded = loads(unhexlify("c5822003"))
     assert decoded == Decimal("1.5")
+
+
+@pytest.mark.parametrize(
+    "prefix, suffix, typename",
+    [
+        pytest.param("c48200c2", "", "decimal fraction", id="fraction_mantissa"),
+        pytest.param("c58200c2", "", "bigfloat", id="bigfloat_mantissa"),
+        pytest.param("c582c3", "01", "bigfloat", id="bigfloat_exponent"),
+    ],
+)
+def test_decimal_integer_too_long(prefix: str, suffix: str, typename: str) -> None:
+    # A 2000-byte integer has more digits than Python's integer string conversion limit
+    payload = unhexlify(f"{prefix}5907d0{'ff' * 2000}{suffix}")
+    with pytest.raises(CBORDecodeError, match=f"error decoding {typename}"):
+        loads(payload)
 
 
 @pytest.mark.parametrize(
@@ -1093,6 +1101,21 @@ def test_rational_zero_denominator() -> None:
     assert isinstance(exc.value.__cause__, ZeroDivisionError)
 
 
+@pytest.mark.parametrize(
+    "payload, field",
+    [
+        pytest.param("d81e82f502", "numerator", id="numerator_bool"),
+        pytest.param("d81e8201f5", "denominator", id="denominator_bool"),
+    ],
+)
+def test_rational_payload_non_integer(payload: str, field: str) -> None:
+    with pytest.raises(
+        CBORDecodeError,
+        match=f"error decoding rational: {field} must be an integer, not <class ",
+    ):
+        loads(unhexlify(payload))
+
+
 def test_regex() -> None:
     decoded = loads(unhexlify("d8236d68656c6c6f2028776f726c6429"))
     expr = re.compile("hello (world)")
@@ -1138,9 +1161,13 @@ def test_uuid_invalid_length() -> None:
     assert isinstance(exc.value.__cause__, ValueError)
 
 
-def test_uuid_invalid_type() -> None:
+@pytest.mark.parametrize(
+    "payload",
+    [pytest.param("d82501", id="integer"), pytest.param("d82590" + "01" * 16, id="array")],
+)
+def test_uuid_invalid_type(payload: str) -> None:
     with pytest.raises(CBORDecodeError, match="error decoding UUID") as exc:
-        loads(unhexlify("d82501"))
+        loads(unhexlify(payload))
 
     assert isinstance(exc.value.__cause__, TypeError)
 
@@ -1256,6 +1283,16 @@ class TestDeprecatedIPNetwork:
                 r"invalid mask length for IP network: b'\\x01\\x02'",
                 id="mask",
             ),
+            pytest.param(
+                "d90105a144c0a800648101",
+                "invalid mask length for IP network: value of type tuple",
+                id="mask_container",
+            ),
+            pytest.param(
+                "d90105a1810101",
+                "invalid address for IP network: value of type tuple",
+                id="address_container",
+            ),
         ],
     )
     def test_invalid(self, payload: str, pattern: str) -> None:
@@ -1322,6 +1359,22 @@ class TestSharedReference:
         decoded = loads(payload, tag_hook=tag_hook, immutable=immutable)
         assert decoded[0] == [6000, "Hello"]
         assert decoded[1] is decoded[0]
+
+    def test_value_sharing_attribute(self) -> None:
+        assert CBORDecoder(BytesIO()).value_sharing
+        assert not CBORDecoder(BytesIO(), value_sharing=False).value_sharing
+
+    def test_value_sharing_disabled(self) -> None:
+        # [shareable([]), sharedref(0)]
+        with pytest.raises(
+            CBORDecodeError,
+            match="encountered a shared reference but value sharing has been disabled",
+        ):
+            loads(unhexlify("82d81c80d81d00"), value_sharing=False)
+
+    def test_value_sharing_disabled_unreferenced(self) -> None:
+        # shareable([shareable([])])
+        assert loads(unhexlify("d81c81d81c80"), value_sharing=False) == [[]]
 
 
 class TestStringReference:

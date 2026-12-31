@@ -21,8 +21,7 @@
 """SSH Diffie-Hellman, ECDH, and Edwards DH key exchange handlers"""
 
 from hashlib import sha1, sha224, sha256, sha384, sha512
-from typing import TYPE_CHECKING, Callable, Mapping, Optional
-from typing import Protocol, Type, cast
+from typing import TYPE_CHECKING, Mapping, Optional, Protocol, Type, cast
 
 from .constants import DEFAULT_LANG
 from .crypto import Curve25519DH, Curve448DH, DH, ECDH, PQClass, MLKEM, SNTRUP
@@ -32,7 +31,8 @@ from .gss import GSSError
 from .kex import Kex, register_kex_alg, register_gss_kex_alg
 from .misc import HashType, KeyExchangeFailed, ProtocolError
 from .misc import get_symbol_names, run_in_executor
-from .packet import Boolean, MPInt, String, UInt32, SSHPacket
+from .packet import Boolean, MPInt, String, UInt32
+from .packet import PacketHandler, SSHPacket
 from .public_key import SigningKey, VerifyingKey
 
 
@@ -299,7 +299,7 @@ class _KexDH(_KexDHBase):
 
         self._init_group(g, p)
 
-    _packet_handlers: Mapping[int, Callable]= {
+    _packet_handlers: Mapping[int, PacketHandler] = {
         MSG_KEXDH_INIT:     _KexDHBase._process_init,
         MSG_KEXDH_REPLY:    _KexDHBase._process_reply
     }
@@ -407,7 +407,7 @@ class _KexDHGex(_KexDHBase):
         if self._conn.is_client():
             self._send_request()
 
-    _packet_handlers: Mapping[int, Callable] = {
+    _packet_handlers: Mapping[int, PacketHandler] = {
         MSG_KEX_DH_GEX_REQUEST_OLD: _process_request,
         MSG_KEX_DH_GEX_GROUP:       _process_group,
         MSG_KEX_DH_GEX_INIT:        _KexDHBase._process_init,
@@ -478,7 +478,7 @@ class _KexECDH(_KexDHBase):
         if self._conn.is_client():
             self._send_init()
 
-    _packet_handlers: Mapping[int, Callable] = {
+    _packet_handlers: Mapping[int, PacketHandler] = {
         MSG_KEX_ECDH_INIT:  _KexDHBase._process_init,
         MSG_KEX_ECDH_REPLY: _KexDHBase._process_reply
     }
@@ -781,6 +781,16 @@ _dh_groups = (
 )
 
 
+def _register_ecdh_algorithms(curve_id: bytes, hash_name: bytes,
+                              hash_alg: HashType) -> None:
+    """Register ECDH key exchange algorithms for a NIST or SEC curve"""
+
+    register_kex_alg(b'ecdh-sha2-' + curve_id, _KexECDH, hash_alg,
+                     (ECDH, curve_id), True)
+    register_gss_kex_alg(b'gss-' + curve_id + b'-' + hash_name,
+                         _KexGSSECDH, hash_alg, (ECDH, curve_id), True)
+
+
 def register_algorithms() -> None:
     """Register Diffie-Hellman and hybrid key exchange algorithms"""
 
@@ -802,6 +812,16 @@ def register_algorithms() -> None:
                              _KexHybridECDH, sha512,
                              (SNTRUP, b'sntrup761', Curve25519DH), True)
 
+    if curve448_available: # pragma: no branch
+        register_kex_alg(b'curve448-sha512', _KexECDH, sha512,
+                         (Curve448DH,), True)
+        register_gss_kex_alg(b'gss-curve448-sha512', _KexGSSECDH, sha512,
+                             (Curve448DH,), True)
+
+    _register_ecdh_algorithms(b'nistp384', b'sha384', sha384)
+    _register_ecdh_algorithms(b'nistp521', b'sha512', sha512)
+
+    if curve25519_available: # pragma: no branch
         register_kex_alg(b'curve25519-sha256', _KexECDH, sha256,
                          (Curve25519DH,), True)
         register_kex_alg(b'curve25519-sha256@libssh.org', _KexECDH, sha256,
@@ -809,21 +829,8 @@ def register_algorithms() -> None:
         register_gss_kex_alg(b'gss-curve25519-sha256', _KexGSSECDH, sha256,
                              (Curve25519DH,), True)
 
-    if curve448_available: # pragma: no branch
-        register_kex_alg(b'curve448-sha512', _KexECDH, sha512,
-                         (Curve448DH,), True)
-        register_gss_kex_alg(b'gss-curve448-sha512', _KexGSSECDH, sha512,
-                             (Curve448DH,), True)
-
-    for curve_id, hash_name, hash_alg, default in (
-            (b'nistp521',     b'sha512', sha512, True),
-            (b'nistp384',     b'sha384', sha384, True),
-            (b'nistp256',     b'sha256', sha256, True),
-            (b'1.3.132.0.10', b'sha256', sha256, True)):
-        register_kex_alg(b'ecdh-sha2-' + curve_id, _KexECDH, hash_alg,
-                         (ECDH, curve_id), default)
-        register_gss_kex_alg(b'gss-' + curve_id + b'-' + hash_name,
-                             _KexGSSECDH, hash_alg, (ECDH, curve_id), default)
+    _register_ecdh_algorithms(b'nistp256', b'sha256', sha256)
+    _register_ecdh_algorithms(b'1.3.132.0.10', b'sha256', sha256)
 
     for hash_name, hash_alg, default in (
             (b'sha256',         sha256, True),

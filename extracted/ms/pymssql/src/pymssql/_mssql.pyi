@@ -258,8 +258,9 @@ class MSSQLConnection:
             instead of milliseconds, as ``DATETIME`` accepts. See
             :class:`datetime2`.
             ``DATETIME`` and ``SMALLDATETIME`` do not accept microseconds:
-            ``execute()`` then fails for every datetime sent to these types, and
-            ``callproc()`` for those that are not whole milliseconds.
+            ``execute()`` then fails for every datetime sent to these types.
+            ``callproc()`` always sends the microseconds and does not have this
+            problem from TDS 7.3 on.
         conn_properties (str | Iterable[str]): SQL queries to send to the server
             after the connection is established. An iterable is joined with
             spaces. When ``None``, the default is:
@@ -287,6 +288,16 @@ class MSSQLConnection:
             server never reads them as SQL. When ``False`` (the default), pymssql
             quotes the values and puts them into the SQL text. It needs TDS 7.2 or
             later. See :attr:`MSSQLConnection.server_side_params`.
+        convert_charset (bool): Whether FreeTDS converts text from the character set
+            that the server reports. Set it to ``False`` if a Sybase server reports
+            another character set than the one the stored text is in, e.g. ``iso_1``
+            for KOI8-R text. The server is then not asked for its character set, and
+            text is sent and read in *charset*. Give the one of the stored text: with
+            the default, ``UTF-8``, reading other text can raise
+            ``UnicodeDecodeError``. Characters that *charset* does not have are lost
+            or raise an error. Leave it ``True`` (the default) for SQL Server:
+            without it ``bulk_copy()`` stores text in ``char``, ``varchar`` and
+            ``text`` columns in *charset*, even if their collation uses another one.
 
     Raises:
         ValueError: *encryption* is not one of the supported values.
@@ -328,6 +339,9 @@ class MSSQLConnection:
 
     .. versionadded:: 2.5.1
         The *server_side_params* parameter.
+
+    .. versionadded:: 2.6.1
+        The *convert_charset* parameter.
     """
 
     debug_queries: bool
@@ -335,8 +349,9 @@ class MSSQLConnection:
     def charset(self) -> str | None:
         """str: The character set name used to exchange data with FreeTDS, or ``None``.
 
-        This is the one passed to the constructor, or ``UTF-8`` if FreeTDS is able
-        to convert data to the encoding of the columns.
+        This is ``UTF-8``, or the one passed to the constructor if *convert_charset*
+        is false or FreeTDS is not able to convert data to the encoding of the
+        columns.
         """
         ...
 
@@ -481,6 +496,7 @@ class MSSQLConnection:
         conn_properties: str | list[str] | None = None,
         packet_size: int | None = None,
         server_side_params: bool = False,
+        convert_charset: bool = True,
     ) -> None: ...
     def __dealloc__(self) -> None: ...
     def __enter__(self) -> MSSQLConnection:
@@ -867,7 +883,10 @@ class MSSQLStoredProcedure:
                 ``SQLMONEY4``, ``SQLMONEYN``, ``SQLNUMERIC``, ``SQLREAL``,
                 ``SQLTEXT``, ``SQLVARBINARY``, ``SQLVARCHAR``, ``SQLUUID``,
                 ``SQLDATE``, ``SQLTIME``, ``SQLDATETIME2`` or
-                ``SQLDATETIMEOFFSET``. Input values too long for the type are sent
+                ``SQLDATETIMEOFFSET``. From TDS 7.3 on, a :class:`datetime.datetime`
+                is sent as DATETIME2, or as DATETIMEOFFSET if it has a time zone,
+                whichever of the date and time types is given; older versions send
+                it as text. Input values too long for the type are sent
                 as NTEXT, TEXT or IMAGE, which SQL Server converts to the type of
                 the parameter, except ``sql_variant``.
             param_name (str): The name of the parameter, in ``"@name"`` form.
@@ -885,12 +904,16 @@ class MSSQLStoredProcedure:
                 text, which is exact for ``decimal`` parameters of the procedure.
             null (bool): Send NULL as the value of this parameter.
             max_length (int): The maximum length of the data returned in this
-                parameter by the stored procedure.
+                parameter by the stored procedure; longer data is cut. The default is
+                4000 characters or 8000 bytes, but 255 bytes for ``SQLBINARY``, which is
+                padded to it. It is raised to the length of *value*. If *value* is longer
+                than 4000 characters or 8000 bytes, results of any length are returned.
 
         Raises:
             MSSQLDriverException: A named parameter follows a positional one, or
                 the value cannot be converted or is out of range for *dbtype*.
             TypeError: The value has the wrong Python type for *dbtype*.
+            ValueError: SQL Server does not support the UTC offset of a datetime.
             MSSQLDatabaseException: DB-Library rejected the parameter.
         """
         ...
@@ -992,6 +1015,7 @@ def connect(
     conn_properties: str | list[str] | None = None,
     packet_size: int | None = None,
     server_side_params: bool = False,
+    convert_charset: bool = True,
 ) -> MSSQLConnection:
     """Create a :class:`MSSQLConnection`; accepts its arguments.
 

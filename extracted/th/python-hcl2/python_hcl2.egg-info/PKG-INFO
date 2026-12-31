@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: python-hcl2
-Version: 8.3.0
+Version: 8.4.0
 Summary: A parser for HCL2
 Author-email: Amplify Education <github@amplify.com>
 License: MIT
@@ -22,7 +22,6 @@ Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 License-File: LICENSE
 Requires-Dist: lark~=1.1
-Requires-Dist: regex>=2024.4.16
 Dynamic: license-file
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/2e2015f9297346cbaa788c46ab957827)](https://app.codacy.com/gh/amplify-education/python-hcl2/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
@@ -67,6 +66,24 @@ To install the CLI tools (`hcl2tojson`, `jsontohcl2`, `hq`) globally without aff
 pipx install python-hcl2
 ```
 
+### Versioning
+
+python-hcl2 follows [Semantic Versioning](https://semver.org/), applied as follows:
+
+- **Major** releases mark a significant change in the library's capabilities or in how it
+  represents HCL, and come with upgrade notes such as the
+  [v8 migration guide](docs/06_migrating_to_v8.md).
+- **Minor** releases add features and options. They may also correct output that was wrong
+  (even when that changes the default output), adjust advanced or internal APIs, drop Python
+  versions past their end of life, or restrict behaviour for security. Changelog entries mark
+  anything that breaks existing code as **Breaking**.
+- **Patch** releases fix bugs without changing documented behaviour.
+
+Any other intentional change to the default output is introduced behind an opt-in option first;
+its default changes only in the next major release. A range such as `python-hcl2~=8.4` therefore
+receives every fix; read the `Changed` and `Security` sections of the [changelog](CHANGELOG.md)
+when upgrading.
+
 ### Usage
 
 **HCL2 to Python dict:**
@@ -91,12 +108,21 @@ with open("output.tf", "w") as f:
 
 **Building HCL from scratch:**
 
+`Builder` uses the same representation as `hcl2.loads`. Keep the HCL double quotes
+in string literals and use `${...}` for an expression. This example assumes
+`data.aws_ami.ubuntu` is defined elsewhere.
+
 ```python
 import hcl2
 
 doc = hcl2.Builder()
-res = doc.block("resource", labels=["aws_instance", "web"], ami="abc-123", instance_type="t2.micro")
-res.block("tags", Name="HelloWorld")
+doc.block(
+    "resource",
+    labels=['"aws_instance"', '"web"'],
+    ami="${data.aws_ami.ubuntu.id}",
+    instance_type='"t2.micro"',
+    tags={"Name": '"HelloWorld"'},
+)
 
 hcl_string = hcl2.dumps(doc.build())
 ```

@@ -1998,6 +1998,45 @@ def test_plugin_discord_botname_round_trip():
         assert obj.url_identifier == obj2.url_identifier
 
 
+def test_plugin_discord_emojis_round_trip():
+    """NotifyDiscord() emojis= survives a URL round trip."""
+
+    webhook_id = "A" * 24
+    webhook_token = "B" * 64
+
+    for value, expected in (("no", False), ("yes", True)):
+        obj = Apprise.instantiate(
+            f"discord://{webhook_id}/{webhook_token}/?emojis={value}"
+        )
+        assert isinstance(obj, NotifyDiscord)
+        assert obj.interpret_emojis is expected
+
+        # Our generated URL keeps the emojis= setting
+        obj2 = Apprise.instantiate(obj.url())
+        assert isinstance(obj2, NotifyDiscord)
+        assert obj2.interpret_emojis is expected
+
+    # Left unset, nothing is added to the URL
+    obj = Apprise.instantiate(f"discord://{webhook_id}/{webhook_token}/")
+    assert obj.interpret_emojis is None
+    assert "emojis=" not in obj.url()
+
+    # With emojis on by default, only emojis=no needs writing back
+    asset = AppriseAsset(interpret_emojis=True)
+    obj = Apprise.instantiate(
+        f"discord://{webhook_id}/{webhook_token}/?emojis=yes", asset=asset
+    )
+    assert obj.interpret_emojis is True
+    assert "emojis=" not in obj.url()
+
+    obj = Apprise.instantiate(
+        f"discord://{webhook_id}/{webhook_token}/?emojis=no", asset=asset
+    )
+    assert obj.interpret_emojis is False
+    obj2 = Apprise.instantiate(obj.url(), asset=asset)
+    assert obj2.interpret_emojis is False
+
+
 @mock.patch("requests.post")
 def test_plugin_discord_markdown_content(mock_post):
     """Markdown input uses embeds only when markdown was requested."""
@@ -2463,3 +2502,25 @@ def test_plugin_discord_429_rate_limit(mock_post):
         retry_wait = mock_throttle.call_args_list[1].kwargs["wait"]
         assert retry_wait == pytest.approx(13.0, abs=0.5)
         assert mock_warn.call_args[0][1] == pytest.approx(retry_wait, abs=0.1)
+
+
+@pytest.mark.parametrize("overflow", ["split", "truncate"])
+def test_plugin_discord_title_and_code_limit(mocker, overflow):
+    """A title and a long code block stay within Discord's limit."""
+    response = mock.Mock()
+    response.content = b""
+    response.status_code = requests.codes.ok
+    response.headers = {}
+    mock_post = mocker.patch("requests.post", return_value=response)
+
+    aobj = Apprise()
+    aobj.add(f"discord://{'1' * 18}/{'t' * 64}/?overflow={overflow}")
+    assert aobj.notify(
+        title="T" * 100,
+        body="```\n" + "a_b.c*d " * 900 + "\n```",
+        body_format=NotifyFormat.MARKDOWN,
+    )
+
+    assert mock_post.call_count >= 1
+    for call in mock_post.call_args_list:
+        assert len(loads(call.kwargs["data"])["content"]) <= 2000

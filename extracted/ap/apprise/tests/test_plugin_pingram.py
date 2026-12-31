@@ -797,6 +797,20 @@ def test_plugin_pingram_targets(mock_post):
     )
     assert mock_post.call_count == 2
 
+    # The leading + is kept for every number, not only the first
+    expected = [{"number": "+15551234567"}, {"number": "+15551234568"}]
+    assert [
+        loads(call[1]["data"])["to"] for call in mock_post.call_args_list
+    ] == expected
+    assert Apprise.instantiate(obj.url()).targets == expected
+
+    # A number without a leading + is still sent as it was entered
+    obj = Apprise.instantiate(f"pingram://{apikey}/+15551234567/15551234568")
+    assert obj.targets == [
+        {"number": "+15551234567"},
+        {"number": "15551234568"},
+    ]
+
     mock_post.reset_mock()
 
     # Region support carries over to the Pingram endpoints too
@@ -826,6 +840,67 @@ def test_plugin_pingram_targets(mock_post):
     )
     payload = loads(mock_post.call_args_list[0][1]["data"])
     assert payload["to"] == {"id": "myid", "number": "+15551234567"}
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        # An id given after the second number
+        (
+            "+15551234567/+15551234568/@user2",
+            [
+                {"number": "+15551234567"},
+                {"number": "+15551234568", "id": "user2"},
+            ],
+        ),
+        # A number given after the second email
+        (
+            "a@example.com/b@example.com/+15551234568",
+            [
+                {"email": "a@example.com"},
+                {"email": "b@example.com", "number": "+15551234568"},
+            ],
+        ),
+        # Ids given ahead of their number and email
+        (
+            "@user1/+15551234567/@user2/b@example.com",
+            [
+                {"id": "user1", "number": "+15551234567"},
+                {"id": "user2", "email": "b@example.com"},
+            ],
+        ),
+    ],
+)
+def test_plugin_pingram_target_pairing(path, expected):
+    """NotifyPingram() url() keeps each recipient's details together."""
+    obj = Apprise.instantiate(f"pingram://pingram_sk_abc123/{path}")
+    assert obj.targets == expected
+
+    # Loading the generated URL gives the very same recipients
+    assert Apprise.instantiate(obj.url()).targets == expected
+
+
+@mock.patch("requests.post")
+def test_plugin_pingram_invalid_targets_kept(mock_post):
+    """NotifyPingram() url() keeps the targets that were refused."""
+    apikey = "pingram_sk_abc123"
+
+    # Refused targets are written back after the valid ones
+    obj = Apprise.instantiate(f"pingram://{apikey}/+123/+15551234567/!!")
+    assert obj.targets == [{"number": "+15551234567"}]
+    assert "/+15551234567/+123/!!/?" in obj.url()
+
+    # They are refused again when the URL is loaded
+    obj2 = Apprise.instantiate(obj.url())
+    assert obj2.targets == obj.targets
+    assert obj2.url() == obj.url()
+
+    # With nobody left to notify, the send fails without a request
+    obj = Apprise.instantiate(f"pingram://{apikey}/+123")
+    assert obj.targets == []
+    assert "/+123/?" in obj.url()
+    assert obj.notify(body="body") is False
+    assert mock_post.call_count == 0
 
 
 def test_plugin_pingram_edge_cases():
@@ -864,3 +939,155 @@ def test_plugin_pingram_mode_case():
     obj2 = Apprise.instantiate(obj.url())
     assert isinstance(obj2, NotifyPingram)
     assert obj2.mode == "message"
+
+
+@pytest.mark.parametrize(
+    ("url", "host", "kind", "options"),
+    [
+        (
+            "pingram://pingram_sk_demo/user@example.org",
+            "api.pingram.io",
+            "apprise",
+            {},
+        ),
+        (
+            "pingram://alerts@pingram_sk_demo/user@example.org"
+            "?mode=message&channels=email&region=ca"
+            "&from=Sender<sender@example.org>&cc=copy@example.org"
+            "&bcc=hidden@example.org&reply=help@example.org",
+            "api.ca.pingram.io",
+            "alerts",
+            {
+                "fromAddress": "sender@example.org",
+                "fromName": "Sender",
+                "ccAddresses": ["copy@example.org"],
+                "bccAddresses": ["hidden@example.org"],
+                "replyToAddresses": ["help@example.org"],
+            },
+        ),
+    ],
+)
+@mock.patch("requests.post")
+def test_pingram_direct_email(mock_post, url, host, kind, options):
+    """Direct email uses the regional email endpoint and a flat body."""
+    mock_post.return_value = mock.Mock(
+        status_code=200, content=PINGRAM_GOOD_RESPONSE
+    )
+    obj = Apprise.instantiate(url)
+    assert obj.notify(title="Status", body="Ready")
+    mock_post.assert_called_once()
+    assert mock_post.call_args.args[0] == f"https://{host}/email"
+    assert loads(mock_post.call_args.kwargs["data"]) == {
+        "type": kind,
+        "to": "user@example.org",
+        "subject": "Status",
+        "html": "Ready",
+        **options,
+    }
+
+
+@mock.patch("requests.post")
+def test_pingram_email_copies_per_recipient(mock_post):
+    """Do not carry a previous recipient's CC into its own delivery."""
+    mock_post.return_value = mock.Mock(
+        status_code=202, content=PINGRAM_GOOD_RESPONSE
+    )
+    obj = Apprise.instantiate(
+        "pingram://pingram_sk_demo/a@example.org/b@example.org?cc=b@example.org"
+    )
+    assert obj.notify(title="Status", body="Ready")
+    assert mock_post.call_count == 2
+    first, second = [
+        loads(call.kwargs["data"]) for call in mock_post.call_args_list
+    ]
+    assert first["to"] == "a@example.org"
+    assert first["ccAddresses"] == ["b@example.org"]
+    assert second["to"] == "b@example.org"
+    assert "ccAddresses" not in second
+
+
+@pytest.mark.parametrize("target", ("@user1", "+15551234567", "a@b.ca"))
+@mock.patch("requests.post")
+def test_pingram_bcc_is_never_in_cc(mock_post, target):
+    """A blind copy stays hidden for every type of recipient."""
+    mock_post.return_value = mock.Mock(
+        status_code=200, content=PINGRAM_GOOD_RESPONSE
+    )
+    obj = Apprise.instantiate(
+        f"pingram://pingram_sk_demo/{target}?channels=email,inapp"
+        "&cc=copy@c.ca,both@c.ca&bcc=both@c.ca"
+    )
+    assert obj.notify(title="Status", body="Ready")
+    mock_post.assert_called_once()
+
+    payload = loads(mock_post.call_args.kwargs["data"])
+    assert payload["options"]["email"]["ccAddresses"] == ["copy@c.ca"]
+    assert payload["options"]["email"]["bccAddresses"] == ["both@c.ca"]
+
+
+@mock.patch("requests.post")
+def test_pingram_mixed_channels_keep_send(mock_post):
+    """A second channel must not be discarded by the email shortcut."""
+    mock_post.return_value = mock.Mock(
+        status_code=200, content=PINGRAM_GOOD_RESPONSE
+    )
+    obj = Apprise.instantiate(
+        "pingram://pingram_sk_demo/user@example.org?channels=email,inapp"
+    )
+    assert obj.notify(title="Status", body="Ready")
+    mock_post.assert_called_once()
+    assert mock_post.call_args.args[0] == "https://api.pingram.io/send"
+    payload = loads(mock_post.call_args.kwargs["data"])
+    assert payload["to"] == {"email": "user@example.org"}
+    assert "email" in payload and "inapp" in payload
+
+
+@mock.patch("requests.post")
+def test_pingram_reply_to(mock_post):
+    """The reply address is sent when it is the only email option."""
+    mock_post.return_value = mock.Mock(
+        status_code=200, content=PINGRAM_GOOD_RESPONSE
+    )
+
+    # A direct email carries it at the top level
+    obj = Apprise.instantiate(
+        "pingram://pingram_sk_demo/user@example.org?reply=help@example.org"
+    )
+    assert obj.notify(title="Status", body="Ready")
+    payload = loads(mock_post.call_args.kwargs["data"])
+    assert payload["replyToAddresses"] == ["help@example.org"]
+
+    # A recipient id uses /send, which keeps it in the email options
+    obj = Apprise.instantiate(
+        "pingram://pingram_sk_demo/@joe/user@example.org"
+        "?reply=help@example.org"
+    )
+    assert obj.notify(title="Status", body="Ready")
+    assert mock_post.call_args.args[0] == "https://api.pingram.io/send"
+    payload = loads(mock_post.call_args.kwargs["data"])
+    assert payload["to"] == {"id": "joe", "email": "user@example.org"}
+    assert payload["options"] == {
+        "email": {"replyToAddresses": ["help@example.org"]}
+    }
+
+
+@mock.patch("requests.post")
+def test_pingram_error_in_ok_response(mock_post):
+    """An error inside a 200 response is a failed delivery."""
+    obj = Apprise.instantiate("pingram://pingram_sk_demo/user@example.org")
+
+    # Pingram answered the request but did not send the email
+    mock_post.return_value = mock.Mock(
+        status_code=200,
+        content=dumps(
+            {
+                "trackingId": "abc123",
+                "error": {"code": "NO_ADDRESS", "message": "Refused"},
+            }
+        ),
+    )
+    assert not obj.notify(title="Status", body="Ready")
+
+    # A response that is not a dictionary has no error to report
+    mock_post.return_value = mock.Mock(status_code=200, content="[]")
+    assert obj.notify(title="Status", body="Ready")

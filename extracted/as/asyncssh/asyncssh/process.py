@@ -23,6 +23,7 @@
 import asyncio
 from asyncio.subprocess import DEVNULL, PIPE, STDOUT
 import codecs
+from collections import deque
 import inspect
 import io
 import os
@@ -42,8 +43,9 @@ from .constants import DEFAULT_LANG, EXTENDED_DATA_STDERR
 
 from .logging import SSHLogger
 
-from .misc import BytesOrStr, Error, MaybeAwait, TermModes, TermSize
-from .misc import ProtocolError, Record, open_file, set_terminal_size
+from .misc import BytesOrStr, ConnectionLost, Error, MaybeAwait
+from .misc import ProtocolError, Record, TermModes, TermSize
+from .misc import open_file, set_terminal_size
 from .misc import BreakReceived, SignalReceived, TerminalSizeChanged
 
 from .session import DataType
@@ -232,6 +234,7 @@ class _FileReader(_UnicodeReader[AnyStr]):
     def close(self) -> None:
         """Stop forwarding data from the file"""
 
+        self._paused = True
         self._file.close()
 
 
@@ -289,6 +292,7 @@ class _AsyncFileReader(_UnicodeReader[AnyStr]):
     def close(self) -> None:
         """Stop forwarding data from the file"""
 
+        self._paused = True
         self._conn.create_task(self._file.close())
 
 
@@ -557,7 +561,8 @@ class _PipeWriter(_UnicodeWriter[AnyStr], asyncio.BaseProtocol):
             if self._tty:
                 set_terminal_size(self._tty, *exc.term_size)
 
-            self._send_signal(signal.SIGWINCH)
+            self._send_signal(
+                signal.SIGWINCH) # type: ignore[attr-defined]
 
     def write_eof(self) -> None:
         """Write EOF to the pipe"""
@@ -678,7 +683,13 @@ class _StreamReader(_UnicodeReader[AnyStr]):
         self.feed()
 
     def close(self) -> None:
-        """Ignore close -- the caller must clean up the associated transport"""
+        """Stop forwarding data from the stream
+
+           The caller must clean up the associated transport.
+
+        """
+
+        self._paused = True
 
 
 class _StreamWriter(_QueuedWriter[AnyStr]):
@@ -862,16 +873,18 @@ class SSHCompletedProcess(Record):
     stderr: Optional[BytesOrStr]
 
 
-class SSHProcess(SSHStreamSession, Generic[AnyStr]):
+class SSHProcess(SSHStreamSession[AnyStr]):
     """SSH process handler"""
 
-    def __init__(self, *args) -> None:
+    def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
         self._cleanup_tasks: List[Awaitable[None]] = []
 
         self._readers: Dict[Optional[int], _ReaderProtocol] = {}
         self._send_eof: Dict[Optional[int], bool] = {}
+        self._send_eof_pending = False
+        self._redirects_pending = 0
 
         self._writers: Dict[Optional[int], _WriterProtocol[AnyStr]] = {}
         self._recv_eof: Dict[Optional[int], bool] = {}
@@ -976,8 +989,7 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
         if source == PIPE:
             reader: Optional[_ReaderProtocol] = None
         elif source == DEVNULL:
-            assert self._chan is not None
-            self._chan.write_eof()
+            self._send_eof_pending = True
             reader = None
         elif isinstance(source, SSHReader):
             reader_stream, reader_datatype = source.get_redirect_info()
@@ -1027,6 +1039,8 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
             reader.feed()
         elif isinstance(reader, _ProcessReader):
             reader_process.feed_recv_buf(reader_datatype, writer)
+
+        self._maybe_send_eof()
 
     async def _create_writer(self, target: ProcessTarget, bufsize: int,
                              send_eof: bool, recv_eof: bool,
@@ -1129,6 +1143,7 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
 
         self._readers = {}
         self._writers = {}
+        self._send_eof = {}
 
     def data_received(self, data: AnyStr, datatype: DataType) -> None:
         """Handle incoming data from the SSH channel"""
@@ -1138,7 +1153,7 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
         if writer:
             writer.write(data)
         else:
-            super().data_received(data, datatype)
+            super().data_received(data, datatype) # type: ignore[arg-type]
 
     def eof_received(self) -> bool:
         """Handle an incoming end of file from the SSH channel"""
@@ -1169,36 +1184,59 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
         """Feed data to the channel"""
 
         assert self._chan is not None
-        self._chan.write(data, datatype)
+
+        try:
+            self._chan.write(data, datatype)
+        except BrokenPipeError as exc:
+            self.logger.info('Error forwarding redirected data: %s', exc)
+            self._close_reader(datatype)
 
     def feed_eof(self, datatype: DataType) -> None:
         """Feed EOF to the channel"""
 
-        if self._send_eof[datatype]:
-            assert self._chan is not None
-            self._chan.write_eof()
+        if self._send_eof.get(datatype):
+            self._send_eof_pending = True
 
-        self._readers[datatype].close()
-        self.clear_reader(datatype)
+        self._close_reader(datatype)
 
     def feed_close(self, datatype: DataType) -> None:
         """Feed pipe close to the channel"""
 
-        if datatype in self._readers:
-            self.feed_eof(datatype)
+        self.feed_eof(datatype)
+
+    def _close_reader(self, datatype: DataType) -> None:
+        """Close a reader forwarding data to the channel, if still open"""
+
+        reader = self._readers.get(datatype)
+
+        if reader:
+            reader.close()
+            self.clear_reader(datatype)
+
+    def _maybe_send_eof(self) -> None:
+        """Send a pending EOF once all redirected data has been sent"""
+
+        if self._send_eof_pending and not self._readers and \
+                not self._redirects_pending:
+            self._send_eof_pending = False
+
+            assert self._chan is not None
+            self._chan.write_eof()
 
     def feed_recv_buf(self, datatype: DataType,
                       writer: _WriterProtocol[AnyStr]) -> None:
         """Feed current receive buffer to a newly set writer"""
 
-        for buf in self._recv_buf[datatype]:
+        recv_buf = self._recv_buf[datatype]
+
+        while recv_buf:
+            buf = recv_buf.popleft()
+
             if isinstance(buf, Exception):
                 writer.write_exception(buf)
             else:
                 writer.write(buf)
                 self._recv_buf_len -= len(buf)
-
-        self._recv_buf[datatype].clear()
 
         if self._eof_received:
             writer.write_eof()
@@ -1241,6 +1279,7 @@ class SSHProcess(SSHStreamSession, Generic[AnyStr]):
         del self._readers[datatype]
         del self._send_eof[datatype]
         self._unblock_drain(datatype)
+        self._maybe_send_eof()
 
     def set_writer(self, writer: Optional[_WriterProtocol[AnyStr]],
                    recv_eof: bool, datatype: DataType) -> None:
@@ -1306,10 +1345,10 @@ class SSHClientProcess(SSHProcess[AnyStr], SSHClientStreamSession[AnyStr]):
 
         recv_buf = self._recv_buf[datatype]
 
+        self._recv_buf[datatype] = deque()
+
         if recv_buf and isinstance(recv_buf[-1], Exception):
-            recv_buf, self._recv_buf[datatype] = recv_buf[:-1], recv_buf[-1:]
-        else:
-            self._recv_buf[datatype] = []
+            self._recv_buf[datatype].append(recv_buf.pop())
 
         buf = cast(AnyStr, '' if self._encoding else b'')
         return buf.join(cast(Iterable[AnyStr], recv_buf))
@@ -1610,7 +1649,9 @@ class SSHClientProcess(SSHProcess[AnyStr], SSHClientStreamSession[AnyStr]):
 
            If the check argument is set to `True`, a non-zero exit
            status from the process will trigger the :exc:`ProcessError`
-           exception to be raised.
+           exception to be raised. If the SSH connection closes before
+           an exit status is received, the error which closed it will
+           be raised, or :exc:`ConnectionLost` if there wasn't one.
 
            If a timeout is specified and it expires before the process
            exits, the :exc:`TimeoutError` exception will be raised. By
@@ -1618,6 +1659,7 @@ class SSHClientProcess(SSHProcess[AnyStr], SSHClientStreamSession[AnyStr]):
 
            :param check:
                Whether or not to raise an error on non-zero exit status
+               or if the connection closes before the process exits
            :param timeout:
                Amount of time in seconds to wait for process to exit, or
                `None` to wait indefinitely
@@ -1628,6 +1670,10 @@ class SSHClientProcess(SSHProcess[AnyStr], SSHClientStreamSession[AnyStr]):
 
            :raises: | :exc:`ProcessError` if check is set to `True`
                       and the process returns a non-zero exit status
+                    | :exc:`ConnectionLost` if check is set to `True`
+                      and the connection is lost before the process exits
+                    | :exc:`OSError` if check is set to `True` and a
+                      network error occurs before the process exits
                     | :exc:`TimeoutError` if the timeout expires
                       before the process exits
 
@@ -1643,6 +1689,10 @@ class SSHClientProcess(SSHProcess[AnyStr], SSHClientStreamSession[AnyStr]):
                                self.exit_status, self.exit_signal,
                                self.returncode, stdout_data,
                                stderr_data) from None
+
+        if check and self.exit_status is None and \
+                self._chan.is_connection_closed():
+            raise self._exception or ConnectionLost('SSH connection closed')
 
         if check and self.exit_status:
             raise ProcessError(self.env, self.command, self.subsystem,
@@ -1807,7 +1857,8 @@ class SSHServerProcess(SSHProcess[AnyStr], SSHServerStreamSession[AnyStr]):
            :param send_eof:
                Whether or not to send EOF to the channel when EOF is
                received from stdout or stderr, defaulting to `True`. If
-               set to `False`, the channel will remain open after EOF is
+               both are redirected, EOF is sent after both have ended.
+               If set to `False`, the channel will remain open after EOF is
                received on stdout or stderr, and multiple sources can be
                redirected to the channel.
            :param recv_eof:
@@ -1825,12 +1876,19 @@ class SSHServerProcess(SSHProcess[AnyStr], SSHServerStreamSession[AnyStr]):
         if stdin:
             await self._create_writer(stdin, bufsize, send_eof, recv_eof)
 
-        if stdout:
-            await self._create_reader(stdout, bufsize, send_eof, recv_eof)
+        # Don't send EOF on stdout before stderr has been redirected
+        self._redirects_pending += 1
 
-        if stderr:
-            await self._create_reader(stderr, bufsize, send_eof, recv_eof,
-                                      EXTENDED_DATA_STDERR)
+        try:
+            if stdout:
+                await self._create_reader(stdout, bufsize, send_eof, recv_eof)
+
+            if stderr:
+                await self._create_reader(stderr, bufsize, send_eof, recv_eof,
+                                          EXTENDED_DATA_STDERR)
+        finally:
+            self._redirects_pending -= 1
+            self._maybe_send_eof()
 
     async def redirect_stdin(self, target: ProcessTarget,
                              bufsize: int = io.DEFAULT_BUFFER_SIZE,

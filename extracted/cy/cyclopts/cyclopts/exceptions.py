@@ -12,7 +12,7 @@ from cyclopts.annotations import get_hint_name
 from cyclopts.command_spec import CommandSpec
 from cyclopts.group import Group
 from cyclopts.token import Token
-from cyclopts.utils import is_option_like, json_decode_error_verbosifier, slice_to_str
+from cyclopts.utils import is_option_like, json_decode_error_verbosifier, value_to_str
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -226,21 +226,23 @@ class ValidationError(CycloptsError):
     value: Any = cyclopts.utils.UNSET
     """Converted value that failed validation."""
 
+    token: Token | None = None
+    """First input token of the value that failed validation. Defaults to the first token of ``argument``."""
+
     def _segments(self) -> "Iterator[tuple[str, str] | Text]":
         body: list[tuple[str, str]] = []
 
         if self.argument:
             value = self.argument.value if self.value is cyclopts.utils.UNSET else self.value
             try:
-                token = self.argument.tokens[0]
+                token = self.token or self.argument.tokens[0]
             except IndexError:
                 pass
             else:
                 provided_by = "" if not token.source or token.source == "cli" else f" provided by {token.source}"
                 name = token.keyword if token.keyword else self.argument.name.lstrip("-").upper()
-                value_str = slice_to_str(value) if isinstance(value, slice) else f"{value}"
                 body.append(('Invalid value "', ""))
-                body.append((value_str, STYLE_OFFENDING_VALUE))
+                body.append((value_to_str(value, self.argument.parameter.name_transform), STYLE_OFFENDING_VALUE))
                 body.append(('" for ', ""))
                 body.append((name, STYLE_NAME))
                 if provided_by:
@@ -255,8 +257,11 @@ class ValidationError(CycloptsError):
             body.append(('Invalid values for command "', ""))
             body.append((self.command_chain[-1], STYLE_NAME))
             body.append(('".', ""))
-        else:
-            raise NotImplementedError
+        elif self.value is not cyclopts.utils.UNSET:
+            # Raised by a direct ``cyclopts.convert`` call; there is no argument to name.
+            body.append(('Invalid value "', ""))
+            body.append((value_to_str(self.value, cyclopts.utils.default_name_transform), STYLE_OFFENDING_VALUE))
+            body.append(('".', ""))
 
         preamble = list(super()._segments())
         yield from preamble

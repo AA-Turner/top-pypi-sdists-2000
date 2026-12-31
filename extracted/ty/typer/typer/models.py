@@ -297,9 +297,15 @@ class ParameterInfo:
         hidden: bool = False,
         # Choice
         case_sensitive: bool = True,
+        # Length and pattern
+        min_length: int | None = None,
+        max_length: int | None = None,
+        pattern: str | None = None,
         # Numbers
         min: int | float | None = None,
         max: int | float | None = None,
+        gt: int | float | None = None,
+        lt: int | float | None = None,
         clamp: bool = False,
         # DateTime
         formats: list[str] | None = None,
@@ -341,9 +347,15 @@ class ParameterInfo:
         self.hidden = hidden
         # Choice
         self.case_sensitive = case_sensitive
+        # Length and pattern
+        self.min_length = min_length
+        self.max_length = max_length
+        self.pattern = pattern
         # Numbers
         self.min = min
         self.max = max
+        self.gt = gt
+        self.lt = lt
         self.clamp = clamp
         # DateTime
         self.formats = formats
@@ -364,6 +376,15 @@ class ParameterInfo:
         self.path_type = path_type
         # Rich settings
         self.rich_help_panel = rich_help_panel
+
+    @property
+    def has_number_range(self) -> bool:
+        return (
+            self.min is not None
+            or self.max is not None
+            or self.gt is not None
+            or self.lt is not None
+        )
 
 
 class OptionInfo(ParameterInfo):
@@ -406,9 +427,15 @@ class OptionInfo(ParameterInfo):
         show_envvar: bool = True,
         # Choice
         case_sensitive: bool = True,
+        # Length and pattern
+        min_length: int | None = None,
+        max_length: int | None = None,
+        pattern: str | None = None,
         # Numbers
         min: int | float | None = None,
         max: int | float | None = None,
+        gt: int | float | None = None,
+        lt: int | float | None = None,
         clamp: bool = False,
         # DateTime
         formats: list[str] | None = None,
@@ -451,9 +478,15 @@ class OptionInfo(ParameterInfo):
             hidden=hidden,
             # Choice
             case_sensitive=case_sensitive,
+            # Length and pattern
+            min_length=min_length,
+            max_length=max_length,
+            pattern=pattern,
             # Numbers
             min=min,
             max=max,
+            gt=gt,
+            lt=lt,
             clamp=clamp,
             # DateTime
             formats=formats,
@@ -523,9 +556,15 @@ class ArgumentInfo(ParameterInfo):
         hidden: bool = False,
         # Choice
         case_sensitive: bool = True,
+        # Length and pattern
+        min_length: int | None = None,
+        max_length: int | None = None,
+        pattern: str | None = None,
         # Numbers
         min: int | float | None = None,
         max: int | float | None = None,
+        gt: int | float | None = None,
+        lt: int | float | None = None,
         clamp: bool = False,
         # DateTime
         formats: list[str] | None = None,
@@ -568,9 +607,15 @@ class ArgumentInfo(ParameterInfo):
             hidden=hidden,
             # Choice
             case_sensitive=case_sensitive,
+            # Length and pattern
+            min_length=min_length,
+            max_length=max_length,
+            pattern=pattern,
             # Numbers
             min=min,
             max=max,
+            gt=gt,
+            lt=lt,
             clamp=clamp,
             # DateTime
             formats=formats,

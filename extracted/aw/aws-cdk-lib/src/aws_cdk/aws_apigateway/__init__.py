@@ -153,8 +153,8 @@ class RootStack(Stack):
 
 class PetsStack(NestedStack):
 
-    def __init__(self, scope, *, restApiId, rootResourceId, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-        super().__init__(scope, "integ-restapi-import-PetsStack", restApiId=restApiId, rootResourceId=rootResourceId, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+    def __init__(self, scope, *, rest_api_id, root_resource_id, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+        super().__init__(scope, "integ-restapi-import-PetsStack", rest_api_id=rest_api_id, root_resource_id=root_resource_id, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
 
         api = RestApi.from_rest_api_attributes(self, "RestApi",
             rest_api_id=rest_api_id,
@@ -177,8 +177,8 @@ class PetsStack(NestedStack):
 
 class BooksStack(NestedStack):
 
-    def __init__(self, scope, *, restApiId, rootResourceId, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-        super().__init__(scope, "integ-restapi-import-BooksStack", restApiId=restApiId, rootResourceId=rootResourceId, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+    def __init__(self, scope, *, rest_api_id, root_resource_id, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+        super().__init__(scope, "integ-restapi-import-BooksStack", rest_api_id=rest_api_id, root_resource_id=root_resource_id, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
 
         api = RestApi.from_rest_api_attributes(self, "RestApi",
             rest_api_id=rest_api_id,
@@ -200,8 +200,8 @@ class BooksStack(NestedStack):
         self.methods.push(method)
 
 class DeployStack(NestedStack):
-    def __init__(self, scope, *, restApiId, methods=None, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-        super().__init__(scope, "integ-restapi-import-DeployStack", restApiId=restApiId, methods=methods, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+    def __init__(self, scope, *, rest_api_id, methods=None, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+        super().__init__(scope, "integ-restapi-import-DeployStack", rest_api_id=rest_api_id, methods=methods, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
 
         deployment = Deployment(self, "Deployment",
             api=RestApi.from_rest_api_id(self, "RestApi", rest_api_id)
@@ -25830,8 +25830,8 @@ class RestApiAttributes:
             
             class PetsStack(NestedStack):
             
-                def __init__(self, scope, *, restApiId, rootResourceId, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-                    super().__init__(scope, "integ-restapi-import-PetsStack", restApiId=restApiId, rootResourceId=rootResourceId, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+                def __init__(self, scope, *, rest_api_id, root_resource_id, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+                    super().__init__(scope, "integ-restapi-import-PetsStack", rest_api_id=rest_api_id, root_resource_id=root_resource_id, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
             
                     api = RestApi.from_rest_api_attributes(self, "RestApi",
                         rest_api_id=rest_api_id,
@@ -25854,8 +25854,8 @@ class RestApiAttributes:
             
             class BooksStack(NestedStack):
             
-                def __init__(self, scope, *, restApiId, rootResourceId, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-                    super().__init__(scope, "integ-restapi-import-BooksStack", restApiId=restApiId, rootResourceId=rootResourceId, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+                def __init__(self, scope, *, rest_api_id, root_resource_id, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+                    super().__init__(scope, "integ-restapi-import-BooksStack", rest_api_id=rest_api_id, root_resource_id=root_resource_id, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
             
                     api = RestApi.from_rest_api_attributes(self, "RestApi",
                         rest_api_id=rest_api_id,
@@ -25877,8 +25877,8 @@ class RestApiAttributes:
                     self.methods.push(method)
             
             class DeployStack(NestedStack):
-                def __init__(self, scope, *, restApiId, methods=None, parameters=None, timeout=None, notificationArns=None, removalPolicy=None, description=None, suppressTemplateIndentation=None):
-                    super().__init__(scope, "integ-restapi-import-DeployStack", restApiId=restApiId, methods=methods, parameters=parameters, timeout=timeout, notificationArns=notificationArns, removalPolicy=removalPolicy, description=description, suppressTemplateIndentation=suppressTemplateIndentation)
+                def __init__(self, scope, *, rest_api_id, methods=None, parameters=None, timeout=None, notification_arns=None, removal_policy=None, description=None, suppress_template_indentation=None):
+                    super().__init__(scope, "integ-restapi-import-DeployStack", rest_api_id=rest_api_id, methods=methods, parameters=parameters, timeout=timeout, notification_arns=notification_arns, removal_policy=removal_policy, description=description, suppress_template_indentation=suppress_template_indentation)
             
                     deployment = Deployment(self, "Deployment",
                         api=RestApi.from_rest_api_id(self, "RestApi", rest_api_id)

@@ -13,11 +13,9 @@ flexibility in terms of the level of detail with which file size is scrutinised.
 import logging
 import os
 import re
-from collections import defaultdict
-from collections.abc import Generator, Iterable
-from dataclasses import dataclass
+from collections.abc import Generator
 from io import BytesIO
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 from . import generic, misc
 from .crypt import (
@@ -33,14 +31,24 @@ from .decode_limits import DecodeContext, DecodeLimits, DecodePurpose
 from .metadata.info import view_from_info_dict
 from .metadata.model import DocumentMetadata
 from .misc import PdfReadError, PdfStrictReadError
+from .parser_settings import (
+    DEFAULT_PARSER_SETTINGS,
+    STRICT_PARSER_SETTINGS,
+    ParserSettings,
+)
 from .rw_common import PdfHandler
+from .usages import UsageMap
 from .xref import (
     ObjStreamRef,
     TrailerDictionary,
     XRefBuilder,
     XRefCache,
+    parse_object_stream_header,
     read_object_header,
 )
+
+if TYPE_CHECKING:
+    from ..sign.diff_analysis.update_coverage import CoveredUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +135,10 @@ def process_data_at_eof(stream) -> int:
         # 'startxref' may be on the same line as the location
         if not line.startswith(b"startxref"):
             raise PdfReadError("startxref not found")
-        startxref = int(line[9:].strip())
+        try:
+            startxref = int(line[9:].strip())
+        except ValueError:
+            raise PdfReadError("startxref not found")
         logger.warning("startxref on same line as offset")
     else:
         line = read_next_end_line(stream)
@@ -213,6 +224,9 @@ class PdfFileReader(PdfHandler):
         self._header_version = None
         self._input_version = None
         self._historical_resolver_cache: dict[int, HistoricalResolver] = {}
+        # Updates that are known not to contain any data that isn't accounted
+        # for. Managed by the difference analysis.
+        self._update_coverage_cache: dict[int, CoveredUpdate] = {}
         self.stream = stream
         # first, read the header & PDF version number
         # (version number can be overridden in the document catalog later)
@@ -275,6 +289,12 @@ class PdfFileReader(PdfHandler):
         self._input_version = input_version
         return input_version
 
+    @property
+    def _parser_settings(self) -> ParserSettings:
+        return (
+            STRICT_PARSER_SETTINGS if self.strict else DEFAULT_PARSER_SETTINGS
+        )
+
     def _get_object_from_stream(self, idnum, stmnum, idx):
         # indirect reference to object in object stream
         # read the entire object stream into memory
@@ -291,13 +311,12 @@ class PdfFileReader(PdfHandler):
                 return generic.NullObject()
         stream_data = BytesIO(stream.read_data(DecodePurpose.OBJECT_STREAM))
         first_object = stream['/First']
+        header = parse_object_stream_header(
+            stream_data, stream['/N'], self._parser_settings
+        )
         for i in range(stream['/N']):
             try:
-                misc.read_non_whitespace(stream_data, seek_back=True)
-                objnum = generic.NumberObject.read_from_stream(stream_data)
-                misc.read_non_whitespace(stream_data, seek_back=True)
-                offset = generic.NumberObject.read_from_stream(stream_data)
-                misc.read_non_whitespace(stream_data, seek_back=True)
+                objnum, offset = next(header)
             except ValueError:
                 if self.strict:
                     raise PdfStrictReadError(
@@ -504,33 +523,12 @@ class PdfFileReader(PdfHandler):
                 ref.idnum, marker.obj_stream_id, marker.ix_in_stream
             )
         else:
-            obj_start = marker
-            # standard indirect object
-            self.stream.seek(obj_start)
-            idnum, generation = read_object_header(
-                self.stream, strict=self.strict
-            )
-            if idnum != ref.idnum or generation != ref.generation:
-                raise PdfReadError(
-                    f"Expected object ID ({ref.idnum} {ref.generation}) "
-                    f"does not match actual ({idnum} {generation})."
-                )
-            retval = generic.read_object(
-                self.stream,
-                generic.Reference(idnum, generation, self),
+            retval = self._read_object_at(
+                marker,
+                generic.Reference(ref.idnum, ref.generation, self),
+                self._parser_settings,
                 as_metadata_stream=as_metadata_stream,
             )
-            generic.read_non_whitespace(self.stream, seek_back=True)
-            obj_data_end = self.stream.tell() - 1
-            endobj = self.stream.read(6)
-            if endobj != b'endobj':
-                if self.strict:  # pragma: nocover
-                    raise PdfStrictReadError(
-                        f'Expected endobj marker at position {obj_data_end} '
-                        f'but found {endobj!r}'
-                    )
-            else:
-                generic.read_non_whitespace(self.stream, seek_back=True)
 
         # override encryption is used for the /Encrypt dictionary
         # and objects inside object streams should also remain unencrypted
@@ -545,6 +543,46 @@ class PdfFileReader(PdfHandler):
             # a proxy object
             retval = generic.proxy_encrypted_obj(retval, sh)
         return retval
+
+    def _read_object_at(
+        self,
+        location: int,
+        ref: generic.Reference,
+        settings: ParserSettings,
+        as_metadata_stream: bool = False,
+    ) -> generic.PdfObject:
+        """
+        Internal method to read an object at a given position in the file,
+        without decrypting it. This leaves the stream right after the object.
+
+        The length of a stream object is looked up in the PDF handler that
+        ``ref`` is associated with.
+        """
+        stream = self.stream
+        stream.seek(location)
+        idnum, generation = read_object_header(
+            stream, strict=self.strict, settings=settings
+        )
+        if idnum != ref.idnum or generation != ref.generation:
+            raise PdfReadError(
+                f"Expected object ID ({ref.idnum} {ref.generation}) "
+                f"does not match actual ({idnum} {generation})."
+            )
+        obj = generic.read_object(
+            stream,
+            ref,
+            as_metadata_stream=as_metadata_stream,
+            settings=settings,
+        )
+        misc.read_non_whitespace(stream, seek_back=True, settings=settings)
+        obj_data_end = stream.tell()
+        endobj = stream.read(6)
+        if endobj != b'endobj' and settings.exact_extents:
+            raise PdfStrictReadError(
+                f'Expected endobj marker at position {obj_data_end} '
+                f'but found {endobj!r}'
+            )
+        return obj
 
     def cache_get_indirect_object(self, generation, idnum):
         out = self.resolved_objects.get((generation, idnum))
@@ -851,12 +889,6 @@ class RawPdfPath:
         return f"PathInRevision('{self!s}')"
 
 
-@dataclass(frozen=True)
-class _TreeIndex:
-    page_tree_nodes: dict[generic.Reference, misc.ConsList]
-    struct_tree_nodes: frozenset[generic.Reference]
-
-
 class HistoricalResolver(PdfHandler):
     """
     :class:`~.rw_common.PdfHandler` implementation that provides a view
@@ -919,17 +951,8 @@ class HistoricalResolver(PdfHandler):
             }
         )
         self._trailer.container_ref = trailer_ref
-        self._indirect_object_access_cache: (
-            dict[generic.Reference, set[RawPdfPath]] | None
-        ) = None
-        self._tree_index: _TreeIndex | None = None
-        # References whose usages are known to be complete in the cache above.
-        # A full mapping (no targets) makes the cache complete for everything.
-        self._usage_paths_complete = False
-        self._usage_paths_computed: set[generic.Reference] = set()
-        self._ref_parents: (
-            dict[generic.Reference, set[generic.Reference]] | None
-        ) = None
+        self._usage_map: UsageMap | None = None
+        self._undefined_refs: set[generic.Reference] | None = None
 
     def _rebind_trailer_value(self, obj, trailer_ref):
         # Trailer entries come straight from the reader, so indirect references
@@ -959,6 +982,15 @@ class HistoricalResolver(PdfHandler):
     def get_object(
         self, ref: generic.Reference, as_metadata_stream: bool = False
     ):
+        obj = self._get_object_lazy(ref, as_metadata_stream)
+        if isinstance(obj, generic.DecryptedObjectProxy):
+            return obj.decrypted
+        return obj
+
+    def _get_object_lazy(
+        self, ref: generic.Reference, as_metadata_stream: bool = False
+    ):
+        # like get_object(), but without decrypting the result
         cache = self.cache
         try:
             obj = cache[ref]
@@ -992,8 +1024,6 @@ class HistoricalResolver(PdfHandler):
             # to this one, so that indirect references will resolve within
             # this historical revision
             cache[ref] = obj = self._subsume_object(obj)
-        if isinstance(obj, generic.DecryptedObjectProxy):
-            return obj.decrypted
         return obj
 
     def _subsume_object(self, obj):
@@ -1151,283 +1181,50 @@ class HistoricalResolver(PdfHandler):
             for v in obj:
                 self._collect_indirect_references(v, seen, since_revision)
 
-    def _get_usages_of_ref(self, ref: generic.Reference) -> set[RawPdfPath]:
-        if not self._usage_paths_complete and (
-            ref not in self._usage_paths_computed
-        ):
-            self._load_reverse_xref_cache(targets=(ref,))
-        cache = self._indirect_object_access_cache or {}
-        try:
-            return cache[ref]
-        except KeyError:
-            return set()
+    def _get_undefined_refs(self) -> set[generic.Reference]:
+        """
+        Find the references that occur in objects reachable from the trailer
+        without being defined in this revision.
 
-    @staticmethod
-    def _collect_page_tree_refs(pages_obj, path):
-        for ix, kid in enumerate(pages_obj['/Kids']):
-            kid_path = path.cons('/Kids').cons(ix)
-            # should always be true, but hey
-            if isinstance(kid, generic.IndirectObject):
-                yield kid.reference, kid_path
-            kid = kid.get_object()
-            if kid.get('/Type', None) == '/Pages':
-                yield from HistoricalResolver._collect_page_tree_refs(
-                    kid, kid_path
-                )
+        Unlike :attr:`usage_map`, this doesn't skip any ``/Parent`` entries,
+        since viewers follow those as well to look up inherited values.
+        """
+        if self._undefined_refs is not None:
+            return self._undefined_refs
 
-    @staticmethod
-    def _collect_struct_tree_refs(struct_elem):
-        try:
-            children = struct_elem['/K']
-        except KeyError:
-            return
-
-        # if there's only one child, /K need not be an array
-        if not isinstance(children, generic.ArrayObject):
-            children = (children,)
-
-        for child in children:
-            child_ref = None
-            if isinstance(child, generic.IndirectObject):
-                child_ref = child.reference
-                child = child.get_object()
-
-            # The /K entry can also refer to content items.
-            # We don't care about those.
-            if not isinstance(child, generic.DictionaryObject):
-                continue
-            try:
-                if child['/Type'] != '/StructElem':
-                    continue
-            except KeyError:
-                # If the child doesn't have a /Type entry, /StructElem
-                # is the default (says so in the spec)
-                pass
-
-            if child_ref is not None:
-                yield child_ref
-
-            yield from HistoricalResolver._collect_struct_tree_refs(child)
-
-    def _load_tree_index(self) -> _TreeIndex:
-        # Depends only on the revision, so it is shared by all mapping passes.
-        if self._tree_index is not None:
-            return self._tree_index
-        pages_ref = self.root.raw_get('/Pages')
-        pages_path = misc.ConsList.sing('/Root').cons('/Pages')
-        page_tree_nodes = {}
-        if isinstance(pages_ref, generic.IndirectObject):
-            page_tree_nodes[pages_ref.reference] = pages_path
-        for ref, path in self._collect_page_tree_refs(
-            pages_ref.get_object(), pages_path
-        ):
-            if ref in page_tree_nodes:
-                raise misc.PdfReadError(
-                    "Circular reference in page tree in mapping stage"
-                )
-            page_tree_nodes[ref] = path
-        struct_tree_nodes = set()
-        try:
-            struct_tree_root_ref = self.root.raw_get('/StructTreeRoot')
-            struct_tree_root = struct_tree_root_ref.get_object()
-            for ref in self._collect_struct_tree_refs(struct_tree_root):
-                if ref in struct_tree_nodes:
-                    raise misc.PdfReadError(
-                        "Circular reference in structure tree in mapping stage"
-                    )
-                struct_tree_nodes.add(ref)
-        except KeyError:
-            pass
-        self._tree_index = tree_index = _TreeIndex(
-            page_tree_nodes=page_tree_nodes,
-            struct_tree_nodes=frozenset(struct_tree_nodes),
-        )
-        return tree_index
-
-    def _load_ref_parents(
-        self,
-    ) -> dict[generic.Reference, set[generic.Reference]]:
-        # Reverse reference graph of the objects reachable from the trailer,
-        # following the same edges as _compute_paths_to_refs below (in
-        # particular, /Parent is never followed).
-        if self._ref_parents is not None:
-            return self._ref_parents
-
-        def _children(obj, out):
-            if isinstance(obj, generic.IndirectObject):
-                out.append(obj.reference)
-            elif isinstance(obj, generic.DictionaryObject):
-                for k, v in obj.items():
-                    if k != '/Parent':
-                        _children(v, out)
-            elif isinstance(obj, generic.ArrayObject):
-                for v in obj:
-                    _children(v, out)
-
-        parents: dict[generic.Reference, set[generic.Reference]] = defaultdict(
-            set
-        )
-        to_visit: list[generic.Reference] = []
-        _children(self.trailer_view, to_visit)
+        xrefs = self.reader.xrefs
+        undefined: set[generic.Reference] = set()
         visited: set[generic.Reference] = set()
+        to_visit: list[generic.PdfObject] = [self.trailer_view]
         while to_visit:
-            ref = to_visit.pop()
-            if ref in visited:
-                continue
-            visited.add(ref)
-            children: list[generic.Reference] = []
-            _children(self(ref), children)
-            for child in children:
-                parents[child].add(ref)
-                if child not in visited:
-                    to_visit.append(child)
-        self._ref_parents = parents
-        return parents
-
-    def _ancestors_of(
-        self, refs: Iterable[generic.Reference]
-    ) -> set[generic.Reference]:
-        parents = self._load_ref_parents()
-        result = set(refs)
-        queue = list(result)
-        while queue:
-            for parent in parents.get(queue.pop(), ()):
-                if parent not in result:
-                    result.add(parent)
-                    queue.append(parent)
-        return result
-
-    def _load_reverse_xref_cache(
-        self, targets: Iterable[generic.Reference] | None = None
-    ):
-        """
-        Record the paths through which indirect objects can be reached from
-        the trailer.
-
-        Without ``targets``, every object is mapped. With ``targets``, only
-        objects from which some target can be reached are entered. Every path
-        to an object passes only through objects that lead to it, so the
-        paths recorded for the targets (and for every other object entered)
-        are exactly those of a full mapping. Shared resources that do not
-        lead to a target, which can be reached through a number of paths
-        that grows polynomially with the number of pages, are skipped.
-        """
-        if self._usage_paths_complete:
-            return
-        relevant: set[generic.Reference] | None
-        if targets is None:
-            relevant = None
-        else:
-            pending = set(targets) - self._usage_paths_computed
-            if not pending:
-                return
-            relevant = self._ancestors_of(pending)
-
-        collected = defaultdict(set)
-
-        # internally, _compute_paths_to_refs works with singly linked lists
-        # to avoid having to create & destroy lots of list objects
-        # We flatten everything when we're done
-        def _compute_paths_to_refs(
-            obj,
-            cur_path: misc.ConsList[str | int],
-            seen_in_path: misc.ConsList[generic.Reference],
-            *,
-            page_tree_objs,
-            is_struct_tree,
-            struct_tree_objs,
-        ):
-            # optimisation: page tree gets special treatment
-            # to prevent unnecessary paths from being generated when the
-            # tree is entered from the outside (e.g. by following /P on a form
-            # field/widget annotation)
-            # The structure tree is similarly special-cased.
-
-            # Can we deal with this more systematically? The problem is that
-            # there's no a priori way to state which path from an object
-            # to the trailer is the "canonical" one. For page objects
-            #  things are a bit more clear-cut, so we deal with those
-            # separately.
+            obj = to_visit.pop()
+            # in encrypted files, containers may hold wrapped objects, but
+            # there's no need to decrypt anything to find references
+            if isinstance(obj, generic.DecryptedObjectProxy):
+                obj = obj.raw_object
 
             if isinstance(obj, generic.IndirectObject):
-                obj_ref = obj.reference
-                if relevant is not None and obj_ref not in relevant:
-                    # no target can be reached from here
-                    return
-                if obj_ref in seen_in_path:
-                    return
-                collected[obj_ref].add(cur_path)
-                seen_in_path = seen_in_path.cons(obj_ref)
-                obj = self(obj_ref)
-                # Only enter a page tree node via its canonical path through
-                # the tree. Following any other reference into it (e.g. link
-                # destinations pointing to other pages, or a /Kids array that
-                # is not part of the page tree) blows up the number of paths
-                # combinatorially in documents with many cross-page links.
-                # Checking the path structurally is not enough, since
-                # anything can contain a /Kids entry.
-                canonical_path = page_tree_objs.get(obj_ref, cur_path)
-                if cur_path != canonical_path:
-                    return
-                if not is_struct_tree and obj_ref in struct_tree_objs:
-                    return
-            if isinstance(obj, generic.DictionaryObject):
-                for k, v in obj.items():
-                    # another hack to eliminate some spurious extra paths
-                    # that don't convey any useful information
-                    if k == '/Parent' or (is_struct_tree and k == '/P'):
-                        continue
-
-                    _compute_paths_to_refs(
-                        v,
-                        cur_path.cons(k),
-                        seen_in_path,
-                        page_tree_objs=page_tree_objs,
-                        # for the struct tree: we definitely want to
-                        # consider the /ParentTree as an "external" feature
-                        # here, since it contains lots of references to
-                        # structure elements that only exist for indexing
-                        # purposes so they don't add any extra information
-                        # (in the sense that recursing into them accomplishes
-                        # nothing)
-                        is_struct_tree=is_struct_tree
-                        or (
-                            cur_path.head == '/StructTreeRoot'
-                            and k == '/K'
-                            and cur_path.tail == misc.ConsList.sing('/Root')
-                        ),
-                        struct_tree_objs=struct_tree_objs,
-                    )
+                ref = obj.reference
+                # don't dereference undefined objects, that's an error in
+                # strict mode
+                if xrefs.get_historical_ref(ref, self.revision) is None:
+                    undefined.add(ref)
+                elif ref not in visited:
+                    visited.add(ref)
+                    to_visit.append(self._get_object_lazy(ref))
+            elif isinstance(obj, generic.DictionaryObject):
+                to_visit.extend(obj.values())
             elif isinstance(obj, generic.ArrayObject):
-                for ix, v in enumerate(obj):
-                    _compute_paths_to_refs(
-                        v,
-                        cur_path.cons(ix),
-                        seen_in_path,
-                        page_tree_objs=page_tree_objs,
-                        is_struct_tree=is_struct_tree,
-                        struct_tree_objs=struct_tree_objs,
-                    )
+                to_visit.extend(obj)
+        self._undefined_refs = undefined
+        return undefined
 
-        tree_index = self._load_tree_index()
-        _compute_paths_to_refs(
-            self.trailer_view,
-            misc.ConsList.empty(),
-            misc.ConsList.empty(),
-            page_tree_objs=tree_index.page_tree_nodes,
-            is_struct_tree=False,
-            struct_tree_objs=tree_index.struct_tree_nodes,
-        )
-
-        usages = {
-            ref: {RawPdfPath(*reversed(list(p))) for p in paths}
-            for ref, paths in collected.items()
-        }
-        if relevant is None:
-            self._indirect_object_access_cache = usages
-            self._usage_paths_complete = True
-        else:
-            if self._indirect_object_access_cache is None:
-                self._indirect_object_access_cache = {}
-            self._indirect_object_access_cache.update(usages)
-            self._usage_paths_computed |= relevant
+    @property
+    def usage_map(self) -> UsageMap:
+        """
+        Internal API: overview of the places where the objects in this revision
+        are used. Computed on first access.
+        """
+        if self._usage_map is None:
+            self._usage_map = UsageMap(self)
+        return self._usage_map

@@ -10,7 +10,7 @@ The Dragon De Monsyne <dragondm@integral.org>
 Author: Cole Maclean <hi@colemaclean.dev>
 """
 
-from .api import send
+from .api import send, send_sync
 from .errors import (
     SMTPAuthenticationError,
     SMTPConnectError,
@@ -33,12 +33,13 @@ from .smtp import SMTP
 from .typing import SMTPStatus, SMTPTokenGenerator
 
 __title__ = "aiosmtplib"
-__version__ = "5.1.5"
+__version__ = "6.0.0"
 __author__ = "Cole Maclean"
 __license__ = "MIT"
 __copyright__ = "Copyright 2022 Cole Maclean"
 __all__ = (
     "send",
+    "send_sync",
     "SMTP",
     "SMTPResponse",
     "SMTPStatus",

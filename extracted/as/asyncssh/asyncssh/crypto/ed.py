@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2023 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2019-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -20,14 +20,14 @@
 
 """A shim around PyCA for Edwards-curve keys and key exchange"""
 
-from typing import Dict, Optional, Union, cast
+from typing import Dict, Optional, Type, Union, cast
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.backends.openssl import backend
 from cryptography.hazmat.primitives.asymmetric import ed25519, ed448
 from cryptography.hazmat.primitives.asymmetric import x25519, x448
 
-from .misc import CryptoKey, PyCAKey
+from .misc import ModernCryptoKey, PyCAKey
 
 
 _EdPrivateKey = Union[ed25519.Ed25519PrivateKey, ed448.Ed448PrivateKey]
@@ -40,7 +40,7 @@ curve25519_available = backend.x25519_supported()
 curve448_available = backend.x448_supported()
 
 
-class _EdDSAKey(CryptoKey):
+class _EdDSAKey(ModernCryptoKey):
     """Base class for shim around PyCA for EdDSA keys"""
 
     def __init__(self, pyca_key: PyCAKey, pub: bytes,
@@ -66,7 +66,7 @@ class _EdDSAKey(CryptoKey):
 class EdDSAPrivateKey(_EdDSAKey):
     """A shim around PyCA for EdDSA private keys"""
 
-    _priv_classes: Dict[bytes, object] = {}
+    _priv_classes: Dict[bytes, Type[_EdPrivateKey]] = {}
 
     if ed25519_available: # pragma: no branch
         _priv_classes[b'ed25519'] = ed25519.Ed25519PrivateKey
@@ -78,7 +78,7 @@ class EdDSAPrivateKey(_EdDSAKey):
     def construct(cls, curve_id: bytes, priv: bytes) -> 'EdDSAPrivateKey':
         """Construct an EdDSA private key"""
 
-        priv_cls = cast('_EdPrivateKey', cls._priv_classes[curve_id])
+        priv_cls = cls._priv_classes[curve_id]
         priv_key = priv_cls.from_private_bytes(priv)
         pub_key = priv_key.public_key()
         pub = pub_key.public_bytes_raw()
@@ -89,7 +89,7 @@ class EdDSAPrivateKey(_EdDSAKey):
     def generate(cls, curve_id: bytes) -> 'EdDSAPrivateKey':
         """Generate a new EdDSA private key"""
 
-        priv_cls = cast('_EdPrivateKey', cls._priv_classes[curve_id])
+        priv_cls = cls._priv_classes[curve_id]
         priv_key = priv_cls.generate()
         priv = priv_key.private_bytes_raw()
 
@@ -98,7 +98,8 @@ class EdDSAPrivateKey(_EdDSAKey):
 
         return cls(priv_key, pub, priv)
 
-    def sign(self, data: bytes, hash_name: str = '') -> bytes:
+    def sign(self, data: bytes, hash_name: str = '',
+             context: bytes = b'') -> bytes:
         """Sign a block of data"""
 
         priv_key = cast('_EdPrivateKey', self.pyca_key)
@@ -108,7 +109,7 @@ class EdDSAPrivateKey(_EdDSAKey):
 class EdDSAPublicKey(_EdDSAKey):
     """A shim around PyCA for EdDSA public keys"""
 
-    _pub_classes: Dict[bytes, object] = {
+    _pub_classes: Dict[bytes, Type[_EdPublicKey]] = {
         b'ed25519': ed25519.Ed25519PublicKey,
         b'ed448': ed448.Ed448PublicKey
     }
@@ -117,12 +118,13 @@ class EdDSAPublicKey(_EdDSAKey):
     def construct(cls, curve_id: bytes, pub: bytes) -> 'EdDSAPublicKey':
         """Construct an EdDSA public key"""
 
-        pub_cls = cast('_EdPublicKey', cls._pub_classes[curve_id])
+        pub_cls = cls._pub_classes[curve_id]
         pub_key = pub_cls.from_public_bytes(pub)
 
         return cls(pub_key, pub)
 
-    def verify(self, data: bytes, sig: bytes, hash_name: str = '') -> bool:
+    def verify(self, data: bytes, sig: bytes, hash_name: str = '',
+               context: bytes = b'') -> bool:
         """Verify the signature on a block of data"""
 
         try:

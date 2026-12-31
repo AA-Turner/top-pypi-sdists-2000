@@ -67,7 +67,13 @@ _pq_alg_sizes: Mapping[bytes, Tuple[int, int, int, int]] = {
     b'sntrup761': (1158, 1763, 1039, 32)
 }
 
-_pyca_pq_alg_classes: Mapping[bytes, Tuple[Type, Type]] = {
+_PyCAPrivateClass = Union[Type[mlkem.MLKEM768PrivateKey],
+                          Type[mlkem.MLKEM1024PrivateKey]]
+_PyCAPublicClass = Union[Type[mlkem.MLKEM768PublicKey],
+                         Type[mlkem.MLKEM1024PublicKey]]
+
+_pyca_pq_alg_classes: Mapping[bytes, Tuple[_PyCAPrivateClass,
+                                           _PyCAPublicClass]] = {
     b'mlkem768': (mlkem.MLKEM768PrivateKey, mlkem.MLKEM768PublicKey),
     b'mlkem1024': (mlkem.MLKEM1024PrivateKey, mlkem.MLKEM1024PublicKey)
 }
@@ -99,7 +105,7 @@ class _PyCAKEM(_KEM):
 
         try:
             self._priv_cls, self._pub_cls = _pyca_pq_alg_classes[alg_name]
-        except KeyError: # pragma: no cover
+        except KeyError:
             raise ValueError('Unknown PQ algorithm ' +
                              alg_name.decode()) from None
 
@@ -131,7 +137,7 @@ class _OQSKEM(_KEM):
 
         try:
             oqs_name = _oqs_pq_alg_names[alg_name]
-        except KeyError: # pragma: no cover
+        except KeyError:
             raise ValueError('Unknown PQ algorithm ' +
                              alg_name.decode()) from None
 

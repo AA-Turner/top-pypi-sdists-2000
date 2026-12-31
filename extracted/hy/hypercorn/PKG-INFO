@@ -1,6 +1,6 @@
 Metadata-Version: 2.1
 Name: Hypercorn
-Version: 0.19.1
+Version: 0.19.2
 Summary: A ASGI Server based on Hyper libraries and inspired by Gunicorn
 Author-Email: pgjones <philip.graham.jones@googlemail.com>
 License: MIT

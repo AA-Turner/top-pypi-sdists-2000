@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 # pylint: disable=too-many-return-statements
@@ -22,6 +22,7 @@ from fractions import Fraction
 from functools import wraps
 from io import BytesIO, StringIO
 from math import isinf, isnan
+from numbers import Real
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -345,6 +346,14 @@ def _get_formula_result_type(value):
 
         return "str", value
 
+    # Map NAN/INF results to the equivalent Excel errors.
+    if isinstance(value, Real):
+        if isnan(value):
+            return "e", "#NUM!"
+
+        if isinf(value):
+            return "e", "#DIV/0!"
+
     return None, value
 
 
@@ -652,7 +661,7 @@ class Worksheet(xmlwriter.XMLwriter):
         self.table = defaultdict(dict)
         self.merge = []
         self.merged_cells = {}
-        self.table_cells = {}
+        self.table_ranges = []
         self.pivot_cells = {}
         self.row_spans = {}
 
@@ -996,10 +1005,8 @@ class Worksheet(xmlwriter.XMLwriter):
                 if number == -math.inf:
                     return self._write_formula(row, col, "-1/0", cell_format, "#DIV/0!")
             else:
-                raise TypeError(
-                    "NAN/INF not supported in write_number() "
-                    "without 'nan_inf_to_errors' Workbook() option"
-                )
+                error = "#NUM!" if isnan(number) else "#DIV/0!"
+                return self._write_error(row, col, error, cell_format)
 
         if number.__class__ is Fraction:
             number = float(number)
@@ -1423,6 +1430,56 @@ class Worksheet(xmlwriter.XMLwriter):
 
         return 0
 
+    @convert_cell_args
+    def write_error(
+        self, row: int, col: int, error: str, cell_format: Optional[Format] = None
+    ) -> Literal[0, -1]:
+        """
+        Write an Excel error value, such as #N/A, to a worksheet cell.
+
+        Args:
+            row:         The cell row (zero indexed).
+            col:         The cell column (zero indexed).
+            error:       An Excel error string such as "#N/A" or "#DIV/0!".
+            cell_format: An optional cell Format object.
+
+        Returns:
+            0:  Success.
+            -1: Row or column is out of worksheet bounds.
+
+        Raises:
+            ValueError: If the error isn't a valid Excel error value.
+
+        """
+        if error not in FORMULA_ERROR_CODES:
+            raise ValueError(
+                f"Unknown Excel error value '{error}'. It must be one of: "
+                f"{', '.join(FORMULA_ERROR_CODES)}."
+            )
+
+        return self._write_error(row, col, error, cell_format)
+
+    # Undecorated version of write_error().
+    def _write_error(
+        self,
+        row: int,
+        col: int,
+        error: str,
+        cell_format: Optional[Format] = None,
+    ) -> Literal[0, -1]:
+        # Check that row and col are valid and store max and min values.
+        if self._check_dimensions(row, col):
+            return -1
+
+        # Write previous row if in in-line string constant_memory mode.
+        if self.constant_memory and row > self.previous_row:
+            self._write_single_row(row)
+
+        # Store the cell data in the worksheet data table.
+        self.table[row][col] = CellErrorTuple(error, cell_format, None)
+
+        return 0
+
     # Write a hyperlink. This is comprised of two elements: the displayed
     # string and the non-displayed link. The displayed string is the same as
     # the link unless an alternative string is specified. The display string
@@ -1808,11 +1865,20 @@ class Worksheet(xmlwriter.XMLwriter):
             if cell_format is None:
                 cell_format = self.default_url_format
 
+            # Store the image link as a cell link but with the "display"
+            # attribute of an object link.
+            url = image.url._to_cell_link()
+            url._is_object_link = True
+
             self.ignore_write_string = True
-            self.write_url(row, col, image.url, cell_format)
+            self.write_url(row, col, url, cell_format)
             self.ignore_write_string = False
 
         image_index = self.embedded_images.get_image_index(image)
+
+        # Write previous row if in in-line string constant_memory mode.
+        if self.constant_memory and row > self.previous_row:
+            self._write_single_row(row)
 
         # Store the cell error and image index in the worksheet data table.
         self.table[row][col] = CellErrorTuple("#VALUE!", cell_format, image_index)
@@ -2366,6 +2432,10 @@ class Worksheet(xmlwriter.XMLwriter):
                         else:
                             length = 36
 
+                elif cell_type == "Error" and cell.value is None:
+                    # Handle error values, but not embedded images.
+                    length = xl_pixel_width(cell.error)
+
                 # If the cell is in an autofilter header we add an
                 # additional 16 pixels for the dropdown arrow.
                 if self.filter_cells.get((row_num, col_num)) and length > 0:
@@ -2588,8 +2658,8 @@ class Worksheet(xmlwriter.XMLwriter):
                         f"range '{previous_range}'."
                     )
 
-                if self.table_cells.get((row, col)):
-                    previous_range = self.table_cells.get((row, col))
+                previous_range = self._table_range_at(row, col)
+                if previous_range:
                     raise OverlappingRange(
                         f"Merge range '{cell_range}' overlaps previous table "
                         f"range '{previous_range}'."
@@ -2964,14 +3034,11 @@ class Worksheet(xmlwriter.XMLwriter):
             options["error_type"] = error_types[options["error_type"]]
 
         # Convert date/times value if required.
-        if (
-            options["validate"] in ("date", "time")
-            and options["value"]
-            and _supported_datetime(options["value"])
-        ):
-            date_time = self._convert_date_time(options["value"])
-            # Format date number to the same precision as Excel.
-            options["value"] = f"{date_time:.16g}"
+        if options["validate"] in ("date", "time"):
+            if options["value"] and _supported_datetime(options["value"]):
+                date_time = self._convert_date_time(options["value"])
+                # Format date number to the same precision as Excel.
+                options["value"] = f"{date_time:.16g}"
 
             if options["maximum"] and _supported_datetime(options["maximum"]):
                 date_time = self._convert_date_time(options["maximum"])
@@ -3621,28 +3688,30 @@ class Worksheet(xmlwriter.XMLwriter):
         # are done before any cells are written or stored so that a rejected
         # table doesn't change the worksheet.
         cell_range = xl_range(first_row, first_col, last_row, last_col)
-        for row in range(first_row, last_row + 1):
-            for col in range(first_col, last_col + 1):
-                if self.table_cells.get((row, col)):
-                    previous_range = self.table_cells.get((row, col))
-                    raise OverlappingRange(
-                        f"Table range '{cell_range}' overlaps previous "
-                        f"table range '{previous_range}'."
-                    )
+        previous_range = self._table_overlap(first_row, first_col, last_row, last_col)
+        if previous_range:
+            raise OverlappingRange(
+                f"Table range '{cell_range}' overlaps previous "
+                f"table range '{previous_range}'."
+            )
 
-                if self.merged_cells.get((row, col)):
-                    previous_range = self.merged_cells.get((row, col))
-                    raise OverlappingRange(
-                        f"Table range '{cell_range}' overlaps previous "
-                        f"merge range '{previous_range}'."
-                    )
+        # Only check the cells individually if there are merged or pivot cells.
+        if self.merged_cells or self.pivot_cells:
+            for row in range(first_row, last_row + 1):
+                for col in range(first_col, last_col + 1):
+                    if self.merged_cells.get((row, col)):
+                        previous_range = self.merged_cells.get((row, col))
+                        raise OverlappingRange(
+                            f"Table range '{cell_range}' overlaps previous "
+                            f"merge range '{previous_range}'."
+                        )
 
-                if self.pivot_cells.get((row, col)):
-                    previous_cell = self.pivot_cells.get((row, col))
-                    raise OverlappingRange(
-                        f"Table range '{cell_range}' overlaps pivot table at "
-                        f"'{previous_cell}'."
-                    )
+                    if self.pivot_cells.get((row, col)):
+                        previous_cell = self.pivot_cells.get((row, col))
+                        raise OverlappingRange(
+                            f"Table range '{cell_range}' overlaps pivot table at "
+                            f"'{previous_cell}'."
+                        )
 
         # Valid input parameters.
         valid_parameter = {
@@ -3932,10 +4001,8 @@ class Worksheet(xmlwriter.XMLwriter):
         # Store the table data.
         self.tables.append(table)
 
-        # Store the table cells for overlap testing.
-        for row in range(first_row, last_row + 1):
-            for col in range(first_col, last_col + 1):
-                self.table_cells[(row, col)] = cell_range
+        # Store the table range for overlap testing.
+        self.table_ranges.append((first_row, first_col, last_row, last_col, cell_range))
 
         # Store the filter cell positions for use in the autofit calculation.
         if options["autofilter"]:
@@ -3991,8 +4058,8 @@ class Worksheet(xmlwriter.XMLwriter):
         sheet_name, first_row, first_col, last_row, last_col = pivot_table.source
 
         for pivot_row in range(row, body_row + 1):
-            if self.table_cells.get((pivot_row, col)):
-                previous_range = self.table_cells.get((pivot_row, col))
+            previous_range = self._table_range_at(pivot_row, col)
+            if previous_range:
                 raise PivotTableError(
                     f"Pivot table at '{pivot_cell}' overlaps table range "
                     f"'{previous_range}'."
@@ -5348,6 +5415,32 @@ class Worksheet(xmlwriter.XMLwriter):
         # Close the file.
         self._xml_close()
 
+    def _table_overlap(self, first_row, first_col, last_row, last_col):
+        # Get the previous table range that overlaps a range. If it overlaps
+        # more than one table then return the table with the first overlapping
+        # cell, in row then column order.
+        overlaps = [
+            (max(row_min, first_row), max(col_min, first_col), cell_range)
+            for row_min, col_min, row_max, col_max, cell_range in self.table_ranges
+            if row_min <= last_row
+            and first_row <= row_max
+            and col_min <= last_col
+            and first_col <= col_max
+        ]
+
+        if overlaps:
+            return min(overlaps)[2]
+
+        return None
+
+    def _table_range_at(self, row, col):
+        # Get the previous table range, if any, that contains a cell.
+        for row_min, col_min, row_max, col_max, cell_range in self.table_ranges:
+            if row_min <= row <= row_max and col_min <= col <= col_max:
+                return cell_range
+
+        return None
+
     def _check_dimensions(
         self, row: int, col: int, ignore_row=False, ignore_col=False
     ) -> int:
@@ -5575,7 +5668,7 @@ class Worksheet(xmlwriter.XMLwriter):
             )
 
         # Special handling for Blanks/NonBlanks.
-        if re.match("blanks|nonblanks", token.lower()):
+        if token.lower() in ("blanks", "nonblanks"):
             # Only allow Equals or NotEqual in this context.
             if operator not in (2, 5):
                 warn(
@@ -5693,14 +5786,14 @@ class Worksheet(xmlwriter.XMLwriter):
             drawing_object._description = image.description
 
         if image._url:
-            url = image._url
+            url = image._url._to_object_link()
             target = url._target()
             target_mode = url._target_mode()
 
-            if not self.drawing_rels.get(url._link):
+            if not self.drawing_rels.get(target):
                 self.drawing_links.append(["/hyperlink", target, target_mode])
 
-            url._rel_index = self._get_drawing_rel_index(url._link)
+            url._rel_index = self._get_drawing_rel_index(target)
             drawing_object._url = url
 
         if not self.drawing_rels.get(image._digest):
@@ -5772,13 +5865,14 @@ class Worksheet(xmlwriter.XMLwriter):
 
         url = Url.from_options(options)
         if url:
+            url = url._to_object_link()
             target = url._target()
             target_mode = url._target_mode()
 
-            if not self.drawing_rels.get(url._link):
+            if not self.drawing_rels.get(target):
                 self.drawing_links.append(["/hyperlink", target, target_mode])
 
-            url._rel_index = self._get_drawing_rel_index(url._link)
+            url._rel_index = self._get_drawing_rel_index(target)
             drawing_object._url = url
 
         drawing._add_drawing_object(drawing_object)
@@ -6382,6 +6476,10 @@ class Worksheet(xmlwriter.XMLwriter):
 
                         data.append(string)
 
+                    elif cell_type == "RichString":
+                        # Return the unformatted string.
+                        data.append(cell.raw_string)
+
                     elif cell_type in ("Formula", "ArrayFormula"):
                         # Return the formula value.
                         value = cell.value
@@ -6391,8 +6489,12 @@ class Worksheet(xmlwriter.XMLwriter):
 
                         data.append(value)
 
-                    elif cell_type == "Blank":
-                        # Return a empty cell.
+                    elif cell_type == "Error":
+                        # Return the error value.
+                        data.append(cell.error)
+
+                    else:
+                        # Return a empty cell for blanks and other types.
                         data.append("")
                 else:
                     # Store None if column doesn't exist.
@@ -7039,11 +7141,9 @@ class Worksheet(xmlwriter.XMLwriter):
         self._calculate_spans()
 
         for row_num in range(self.dim_rowmin, self.dim_rowmax + 1):
-            if (
-                row_num in self.row_info
-                or row_num in self.comments
-                or self.table[row_num]
-            ):
+            row = self.table.get(row_num)
+
+            if row_num in self.row_info or row_num in self.comments or row:
                 # Only process rows with formatting, cell data and/or comments.
 
                 span_index = int(row_num / 16)
@@ -7053,17 +7153,15 @@ class Worksheet(xmlwriter.XMLwriter):
                 else:
                     span = None
 
-                if self.table[row_num]:
+                if row:
                     # Write the cells if the row contains data.
                     if row_num not in self.row_info:
                         self._write_row(row_num, span)
                     else:
                         self._write_row(row_num, span, self.row_info[row_num])
 
-                    for col_num in range(self.dim_colmin, self.dim_colmax + 1):
-                        if col_num in self.table[row_num]:
-                            col_ref = self.table[row_num][col_num]
-                            self._write_cell(row_num, col_num, col_ref)
+                    for col_num, col_ref in sorted(row.items()):
+                        self._write_cell(row_num, col_num, col_ref)
 
                     self._xml_end_tag("row")
 
@@ -7104,10 +7202,8 @@ class Worksheet(xmlwriter.XMLwriter):
                 else:
                     self._write_row(row_num, span, self.row_info[row_num])
 
-                for col_num in range(self.dim_colmin, self.dim_colmax + 1):
-                    if col_num in self.table[row_num]:
-                        col_ref = self.table[row_num][col_num]
-                        self._write_cell(row_num, col_num, col_ref)
+                for col_num, col_ref in sorted(self.table[row_num].items()):
+                    self._write_cell(row_num, col_num, col_ref)
 
                 self._xml_end_tag("row")
             else:
@@ -7127,27 +7223,17 @@ class Worksheet(xmlwriter.XMLwriter):
         span_max = None
 
         for row_num in range(self.dim_rowmin, self.dim_rowmax + 1):
-            if row_num in self.table:
-                # Calculate spans for cell data.
-                for col_num in range(self.dim_colmin, self.dim_colmax + 1):
-                    if col_num in self.table[row_num]:
-                        if span_min is None:
-                            span_min = col_num
-                            span_max = col_num
-                        else:
-                            span_min = min(span_min, col_num)
-                            span_max = max(span_max, col_num)
-
-            if row_num in self.comments:
-                # Calculate spans for comments.
-                for col_num in range(self.dim_colmin, self.dim_colmax + 1):
-                    if row_num in self.comments and col_num in self.comments[row_num]:
-                        if span_min is None:
-                            span_min = col_num
-                            span_max = col_num
-                        else:
-                            span_min = min(span_min, col_num)
-                            span_max = max(span_max, col_num)
+            # Calculate spans for cell data and comments.
+            for cells in (self.table.get(row_num), self.comments.get(row_num)):
+                if cells:
+                    row_min = min(cells)
+                    row_max = max(cells)
+                    if span_min is None:
+                        span_min = row_min
+                        span_max = row_max
+                    else:
+                        span_min = min(span_min, row_min)
+                        span_max = max(span_max, row_max)
 
             if ((row_num + 1) % 16 == 0) or row_num == self.dim_rowmax:
                 span_index = int(row_num / 16)
@@ -7291,6 +7377,10 @@ class Worksheet(xmlwriter.XMLwriter):
             if result_type:
                 attributes.append(("t", result_type))
 
+            # Escape any control characters in string results.
+            if result_type == "str":
+                value = self._escape_control_characters(value)
+
             self._xml_formula_element(cell.formula, value, attributes)
 
         elif type_cell_name == "ArrayFormula":
@@ -7323,9 +7413,10 @@ class Worksheet(xmlwriter.XMLwriter):
             self._xml_end_tag("c")
 
         elif type_cell_name == "Error":
-            # Write a boolean cell.
+            # Write an error cell. Embedded images also have a "vm" index.
             attributes.append(("t", "e"))
-            attributes.append(("vm", cell.value))
+            if cell.value is not None:
+                attributes.append(("vm", cell.value))
             self._xml_start_tag("c", attributes)
             self._write_cell_value(cell.error)
             self._xml_end_tag("c")
@@ -7548,7 +7639,13 @@ class Worksheet(xmlwriter.XMLwriter):
             attributes.append(("location", url._anchor))
 
         if url._is_object_link:
-            attributes.append(("display", url._text))
+            # Excel displays the link, without a "file:///" prefix, and the
+            # anchor, if any.
+            display = url._link.replace("file:///", "", 1)
+            if url._anchor:
+                display = f"{display} - {url._anchor}"
+
+            attributes.append(("display", display))
 
         if url._tip:
             attributes.append(("tooltip", url._tip))

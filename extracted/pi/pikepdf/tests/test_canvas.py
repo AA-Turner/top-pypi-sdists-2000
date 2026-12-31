@@ -183,6 +183,70 @@ class TestSimpleFont:
         assert font.encode('\u03a0\u03a3\u03c6\u03d5') == b'PSfj'
         assert font.encode('\u220f\u2211') == b'\xd5\xe5'
 
+    def test_encode_diffmap_skips_reassigned_base_code(self, caplog):
+        # Code 128 is the Euro sign in WinAnsiEncoding, but the Differences
+        # array gives it to eacute, so the font has no code for the Euro sign.
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding,
+                Differences=[128, Name.eacute],
+            )
+        )
+        assert font.encode('\u00e9') == b'\x80'
+        assert font.encode('10 \u20ac') == b'10 '
+        assert 'No mapping' in caplog.text
+
+    def test_encode_diffmap_skips_reassigned_ascii_code(self):
+        # Without a BaseEncoding, ASCII falls back to its own code, unless the
+        # Differences array gives that code to another glyph.
+        font = _bare_font(Encoding=pikepdf.Dictionary(Differences=[65, Name.B]))
+        assert font.encode('AB') == b'A'
+
+    @pytest.mark.parametrize('base', [None, Name.WinAnsiEncoding])
+    def test_encode_diffmap_keeps_codes_with_unrecognized_names(self, base):
+        # Font subsetters use names such as /g65 that do not say which character
+        # the glyph shows. It is most likely the one the code usually stands for.
+        encoding = pikepdf.Dictionary(
+            Differences=[65, Name('/g65'), Name('/uni0042'), Name.C]
+        )
+        if base is not None:
+            encoding.BaseEncoding = base
+        assert _bare_font(Encoding=encoding).encode('ABC') == b'ABC'
+
+    @pytest.mark.parametrize(
+        'char, code, name',
+        [
+            ('\u00a0', 160, Name.space),
+            ('\u00ad', 173, Name.hyphen),
+            ('\u00b5', 181, Name.mu),
+            ("'", 39, Name.quoteright),
+            ('`', 96, Name.quoteleft),
+            ('-', 45, Name.minus),
+        ],
+    )
+    def test_encode_diffmap_keeps_codes_of_lookalikes(self, char, code, name):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding, Differences=[code, name]
+            )
+        )
+        assert font.encode(char) == bytes([code])
+
+    def test_encode_diffmap_skips_notdef(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding, Differences=[65, Name('/.notdef')]
+            )
+        )
+        assert font.encode('AB') == b'B'
+
+    def test_encode_diffmap_last_name_for_a_code_wins(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(Differences=[65, Name.C, 65, Name.B])
+        )
+        assert font.encode('B') == b'A'
+        assert font.encode('C') == b'C'
+
 
 class TestFontMetricsConversionMode:
     """Font metrics are numbers to compute with, in either conversion mode."""
@@ -251,6 +315,30 @@ class TestCharWidthOutsideWidthsRange:
         del font.data.FontDescriptor.MissingWidth
         assert font.unscaled_char_width(64) == 0
         assert font.unscaled_char_width('A') == 600
+
+    def test_unmappable_char_width_is_zero(self):
+        font = SimpleFont(
+            pikepdf.Dictionary(
+                Type=Name.Font,
+                Subtype=Name.Type1,
+                BaseFont=Name.Test,
+                Encoding=pikepdf.Dictionary(
+                    Type=Name.Encoding,
+                    Differences=[65, Name.A],
+                ),
+                FirstChar=65,
+                LastChar=65,
+                Widths=[600],
+                FontDescriptor=pikepdf.Dictionary(MissingWidth=250),
+            )
+        )
+        # encode() warns about and skips the unmappable character, so it
+        # contributes no width, matching text_width().
+        assert font.unscaled_char_width('A') == 600
+        assert font.unscaled_char_width('é') == 0
+        assert font.unscaled_char_width('') == 0
+        assert font.unscaled_char_width(b'') == 0
+        assert font.text_width('é', 12) == 0
 
 
 class TestTextWidthSpacing:
@@ -560,6 +648,23 @@ class TestCanvas:
             # str -> UTF-16 big endian bytes -> hex encoded str -> hex bytes
             hex_bytes = msg.encode('utf-16be').hex().encode('ascii')
             assert hex_bytes in pdf.pages[0].Contents.read_bytes()
+
+    @pytest.mark.parametrize('previews', [1, 2])
+    def test_preview_preserves_drawing_state(self, previews):
+        def draw_canvas(preview_count):
+            canvas = Canvas(page_size=(100, 100))
+            canvas.do.cm(Matrix().translated(20, 0))
+            canvas.do.fill_color(Color(1, 0, 0, 1)).rect(0, 0, 5, 5, fill=True)
+            for _ in range(preview_count):
+                with canvas.to_pdf() as snapshot:
+                    snapshot.check_pdf_syntax()
+            canvas.do.rect(10, 10, 5, 5, fill=True)
+            with canvas.to_pdf() as final:
+                return final.pages[0].Contents.read_bytes()
+
+        # Taking intermediate snapshots must not insert graphics-state
+        # resets, which would lose the current transform and fill color.
+        assert draw_canvas(previews) == draw_canvas(0)
 
     def test_stack_abuse(self, caplog):
         canvas = Canvas(page_size=(100, 100))

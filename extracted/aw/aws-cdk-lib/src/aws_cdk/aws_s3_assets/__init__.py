@@ -132,7 +132,7 @@ import aws_cdk as cdk
 
 @jsii.implements(cdk.ILocalBundling)
 class MyBundle:
-    def try_bundle(self, output_dir, *, image, entrypoint=None, command=None, volumes=None, volumesFrom=None, environment=None, workingDirectory=None, user=None, local=None, outputType=None, securityOpt=None, network=None, bundlingFileAccess=None, platform=None):
+    def try_bundle(self, output_dir, *, image, entrypoint=None, command=None, volumes=None, volumes_from=None, environment=None, working_directory=None, user=None, local=None, output_type=None, security_opt=None, network=None, bundling_file_access=None, platform=None):
         can_run_locally = True # replace with actual logic
         if can_run_locally:
             # perform local bundling here

@@ -1,4 +1,4 @@
-# Copyright (c) 2013-2025 by Ron Frederick <ronf@timeheart.net> and others.
+# Copyright (c) 2013-2026 by Ron Frederick <ronf@timeheart.net> and others.
 #
 # This program and the accompanying materials are made available under
 # the terms of the Eclipse Public License v2.0 which accompanies this
@@ -159,7 +159,7 @@ class SSHClient:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def validate_host_ca_key(self, host: str, addr: str,
                              port: int, key: SSHKey) -> bool:
@@ -202,7 +202,7 @@ class SSHClient:
 
         """
 
-        return False # pragma: no cover
+        return False
 
     def auth_banner_received(self, msg: str, lang: str) -> None:
         """An incoming authentication banner was received
@@ -269,7 +269,7 @@ class SSHClient:
 
         """
 
-        return None # pragma: no cover
+        return None
 
     def password_auth_requested(self) -> MaybeAwait[Optional[str]]:
         """Password authentication has been requested
@@ -296,7 +296,7 @@ class SSHClient:
 
         """
 
-        return None # pragma: no cover
+        return None
 
     def password_change_requested(self, prompt: str, lang: str) -> \
             MaybeAwait[PasswordChangeResponse]:
@@ -327,7 +327,7 @@ class SSHClient:
 
         """
 
-        return NotImplemented # pragma: no cover
+        return NotImplemented
 
     def password_changed(self) -> None:
         """The requested password change was successful
@@ -377,7 +377,7 @@ class SSHClient:
 
         """
 
-        return NotImplemented # pragma: no cover
+        return NotImplemented
 
     def kbdint_challenge_received(self, name: str, instructions: str,
                                   lang: str, prompts: KbdIntPrompts) -> \
@@ -423,4 +423,4 @@ class SSHClient:
 
         """
 
-        return None # pragma: no cover
+        return None

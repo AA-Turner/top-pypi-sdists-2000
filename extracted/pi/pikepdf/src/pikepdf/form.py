@@ -154,14 +154,8 @@ class Form:
             elif name in self._cache:
                 continue
             elif field.is_radio_button:
-                # QPDF does something here which is perhaps not entirely correct by the
-                # spec, and which causes issues. By the spec, a radio button group is a
-                # single field with multiple widget annotations in the Kids array. (See
-                # 12.7.5.2.4 of the 2.0 spec) However, QPDF here treats is as a group
-                # containing separate terminal fields for each button, each inheriting
-                # the same name. Fortunately, the implementation of
-                # `get_fields_with_qualified_name` seems to be correct, so we'll fall
-                # back to using that.
+                # qpdf lists each widget separately. Look up the group by name
+                # to return it once (ISO 32000-2, 12.7.5.2.4).
                 fields = self._acroform.get_fields_with_qualified_name(name)
                 if len(fields) > 1:
                     wrapped = MultipleFieldProxy([self._wrap(f, name) for f in fields])
@@ -169,8 +163,14 @@ class Form:
                     seen.add(name)
                     yield name, wrapped
                 else:
+                    if fields:
+                        field = fields[0]
+                    elif Name.T not in field.obj and field.parent.is_radio_button:
+                        # A copied widget can still point to its group even
+                        # when the group is missing from /AcroForm/Fields.
+                        field = field.parent
                     seen.add(name)
-                    yield name, self._wrap(fields[0], name)
+                    yield name, self._wrap(field, name)
             else:
                 seen.add(name)
                 yield name, self._wrap(field, name)
@@ -1144,6 +1144,26 @@ def _text_stream_builder(da: bytes) -> Generator[ContentStreamBuilder]:
     content_builder.end_marked_content()
 
 
+def _encode_for_display(font: SimpleFont, text: str) -> bytes:
+    """Encode text for the font, with '?' for characters it cannot encode.
+
+    QPDF does the same when it generates the appearance of a single-line field.
+    """
+
+    def encode_char(char: str) -> bytes:
+        try:
+            # Empty if /Differences has no code for the character
+            return font.encode(char)
+        except NotImplementedError:
+            # If the font uses an unsupported encoding, we will assume it is at least
+            # an ASCII-compatible encoding and go for it.
+            return char.encode('ascii', errors='replace')
+        except UnicodeEncodeError:
+            return b''
+
+    return b''.join(encode_char(char) or encode_char('?') for char in text)
+
+
 def _layout_multiline_text(
     content: ContentStreamBuilder, text: str, da_info: _DaInfo, bbox: Rectangle
 ) -> None:
@@ -1173,12 +1193,7 @@ def _layout_multiline_text(
     # Fallback to font size if line spacing not provided
     content.set_text_leading(da_info.line_spacing or font_size)
     width = bbox.width
-    try:
-        encoded_text = font.encode(text)
-    except NotImplementedError:
-        # If the font uses an unsupported encoding, we will assume it is at least an
-        # ASCII-compatible encoding and go for it.
-        encoded_text = text.encode('ascii', errors='replace')
+    encoded_text = _encode_for_display(font, text)
     for lineno, line in enumerate(encoded_text.splitlines()):
         if lineno != 0:
             # Manual newlines
@@ -1240,12 +1255,7 @@ def _layout_combed_text(
     parts: list[bytes | int | float | Decimal] = []
     last_width: Decimal = Decimal(0)
     for char in text:
-        try:
-            encoded_char = font.encode(char)
-        except NotImplementedError:
-            # If the font uses an unsupported encoding, we will assume it is at least an
-            # ASCII-compatible encoding and go for it.
-            encoded_char = char.encode('ascii', errors='replace')
+        encoded_char = _encode_for_display(font, char)
         space_needed = (font.unscaled_char_width(encoded_char) - comb_size_gs) / 2
         parts.append(last_width + space_needed)
         parts.append(encoded_char)
@@ -1259,8 +1269,8 @@ def _create_form_xobject(
     """Convert a content stream into a Form XObject."""
     return pdf.make_stream(
         content.build(),
-        Type='XObject',
-        Subtype='Form',
+        Type=Name.XObject,
+        Subtype=Name.Form,
         FormType=1,
         BBox=bbox,
         Resources=resources,

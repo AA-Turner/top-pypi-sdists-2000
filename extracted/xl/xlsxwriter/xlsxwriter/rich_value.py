@@ -4,11 +4,10 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# Copyright (c) 2013-2026, John McNamara, jmcnamara@cpan.org
+# Copyright (c) 2013-2027, John McNamara, jmcnamara@cpan.org
 #
 
 from xlsxwriter import xmlwriter
-from xlsxwriter.image import Image
 
 
 class RichValue(xmlwriter.XMLwriter):
@@ -69,26 +68,35 @@ class RichValue(xmlwriter.XMLwriter):
 
         self._xml_start_tag("rvData", attributes)
 
-        for index, image in enumerate(self.embedded_images):
+        # Images with and without alt text use different structures, in the
+        # order they are first used. See RichValueStructure.
+        first_has_alt_text = bool(
+            self.embedded_images and self.embedded_images[0].description
+        )
+
+        for value in self.embedded_images:
+            has_alt_text = bool(value.description)
+            structure = int(has_alt_text != first_has_alt_text)
+
             # Write the rv element.
-            self._write_rv(index, image)
+            self._write_rv(value, structure)
 
-    def _write_rv(self, index, image: Image) -> None:
+    def _write_rv(self, value, structure) -> None:
         # Write the <rv> element.
-        attributes = [("s", 0)]
-        value = 5
+        attributes = [("s", structure)]
+        calc_origin = 5
 
-        if image.decorative:
-            value = 6
+        if value.decorative:
+            calc_origin = 6
 
         self._xml_start_tag("rv", attributes)
 
         # Write the v elements.
-        self._write_v(index)
-        self._write_v(value)
+        self._write_v(value.image_index)
+        self._write_v(calc_origin)
 
-        if image.description:
-            self._write_v(image.description)
+        if value.description:
+            self._write_v(value.description)
 
         self._xml_end_tag("rv")
 
