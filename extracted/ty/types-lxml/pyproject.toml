@@ -1,0 +1,840 @@
+[build-system]
+requires = [
+    "pdm-backend ~= 2.4",
+]
+build-backend = "pdm.backend"
+
+[project]
+name = "types-lxml"
+dynamic = []
+description = "Complete lxml external type annotation"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = [
+    "LICENSE",
+]
+dependencies = [
+    "typing_extensions ~= 4.15",
+    "cssselect ~= 1.2",
+    "beautifulsoup4 ~= 4.13",
+    "types-html5lib ~= 1.1.11.20250809",
+]
+keywords = [
+    "lxml",
+    "typing",
+    "stubs",
+    "annotation",
+]
+authors = [
+    { name = "Abel Cheung", email = "abelcheung@gmail.com" },
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Stubs Only",
+    "Operating System :: OS Independent",
+]
+version = "2026.2.16"
+
+[project.urls]
+homepage = "https://github.com/abelcheung/types-lxml"
+
+[project.optional-dependencies]
+mypy = [
+    "mypy >= 1.18.1",
+]
+dev = [
+    "tox ~= 4.24",
+    "html5lib == 1.1",
+    "pook >= 2.0",
+    "urllib3 >= 2.0",
+    "pytest >= 7.0, < 9",
+    "pytest-revealtype-injector >= 0.9.0",
+    "lxml >= 5.0",
+    "rnc2rng",
+    "hypothesis >= 6.127.7",
+    "tzdata",
+    "mypy >= 1.18.1",
+    "pyright >= 1.1.406",
+    "basedpyright >= 1.31.6; platform_machine != \"i686\"",
+    "ty >= 0.0.7",
+    "pyrefly >= 0.46.3",
+    "pre-commit",
+]
+
+[dependency-groups]
+basic = [
+    "types-html5lib == 1.1.11.20251117",
+    "typing_extensions == 4.15.0",
+    "cssselect == 1.3.0; python_version <  '3.10'",
+    "cssselect == 1.4.0; python_version >= '3.10'",
+    "beautifulsoup4 == 4.14.3",
+]
+mypy = [
+    "mypy == 1.19.1",
+]
+pyright = [
+    "pyright == 1.1.408",
+]
+basedpyright = [
+    "basedpyright == 1.38.0; platform_machine != 'i686'",
+]
+ty = [
+    "ty == 0.0.16",
+]
+pyrefly = [
+    "pyrefly == 0.52.0",
+]
+stub-test = [
+    "pytest >= 7.0, < 9",
+    "pytest-mypy-plugins == 3.2.0",
+    { include-group = "mypy" },
+]
+rt-test = [
+    "html5lib == 1.1",
+    "pook == 2.1.4",
+    "urllib3 == 2.6.3",
+    "hypothesis == 6.151.6",
+    "tzdata",
+    "pytest >= 7.0, < 9",
+    "pytest-revealtype-injector == 0.9.0",
+    "rnc2rng == 2.7.0",
+    { include-group = "mypy" },
+    { include-group = "pyright" },
+    { include-group = "basedpyright" },
+    { include-group = "ty" },
+    { include-group = "pyrefly" },
+]
+mypy-stubtest = [
+    { include-group = "basic" },
+    { include-group = "mypy" },
+    "html5lib == 1.1",
+]
+lxml50 = [
+    "lxml == 5.0.2",
+]
+lxml51 = [
+    "lxml == 5.1.1",
+]
+lxml52 = [
+    "lxml == 5.2.2",
+]
+lxml53 = [
+    "lxml == 5.3.2",
+]
+lxml54 = [
+    "lxml == 5.4.0",
+]
+lxml60 = [
+    "lxml == 6.0.2",
+]
+
+[tool.pdm.version]
+source = "scm"
+
+[tool.pdm.build]
+includes = [
+    "src",
+]
+package-dir = "src"
+excludes = [
+    "**/__pycache__",
+    "**/.*",
+    "**/*.bak",
+    "**/*.patch",
+    "/*.py",
+]
+
+[tool.setuptools_scm]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+reportPrivateUsage = false
+reportDeprecated = false
+enableTypeIgnoreComments = false
+
+[[tool.pyright.executionEnvironments]]
+root = "src"
+pythonVersion = "3.9"
+
+[[tool.pyright.executionEnvironments]]
+root = "tests/runtime"
+pythonVersion = "3.10"
+extraPaths = [
+    "src",
+]
+
+[tool.mypy]
+mypy_path = "$MYPY_CONFIG_FILE_DIR/src"
+python_version = "3.9"
+packages = "lxml-stubs"
+strict = true
+show_error_context = true
+pretty = true
+warn_unused_ignores = true
+show_traceback = true
+plugins = [
+    "mypy.plugins.proper_plugin",
+]
+
+[tool.ty.environment]
+python-version = "3.9"
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false
+
+[[tool.ty.overrides]]
+include = [
+    "*",
+]
+
+[tool.ty.overrides.rules]
+unused-ignore-comment = "ignore"
+
+[[tool.ty.overrides]]
+include = [
+    "src/lxml-stubs/etree/__init__.pyi",
+    "src/lxml-stubs/html/clean.pyi",
+]
+
+[tool.ty.overrides.rules]
+deprecated = "ignore"
+
+[tool.pyrefly]
+project-includes = [
+    "src",
+]
+search-path = [
+    "tests/runtime",
+]
+python-version = "3.9"
+enabled-ignores = [
+    "pyrefly",
+]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.format]
+preview = true
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "I",
+]
+ignore = [
+    "E501",
+]
+task-tags = [
+    "BUG",
+    "DEBUG",
+    "FIX",
+    "FIXME",
+    "HACK",
+    "IDEA",
+    "NOTE",
+    "OPTIMIZE",
+    "REVIEW",
+    "TODO",
+    "UGLY",
+    "XXX",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/runtime/**.py" = [
+    "E202",
+    "E203",
+    "E271",
+]
+
+[tool.ruff.lint.isort]
+extra-standard-library = [
+    "typing_extensions",
+    "_typeshed",
+]
+combine-as-imports = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = [
+    "--tb=short",
+    "--import-mode=importlib",
+]
+markers = [
+    "slow: marks tests as slow",
+]
+filterwarnings = [
+    "ignore:Truth-testing of elements was .+:FutureWarning",
+    "ignore:The behavior of this method will change .+:FutureWarning",
+    "ignore:NotImplemented should not be used in a boolean context:DeprecationWarning",
+    "ignore:The 'strip_cdata' option of HTMLParser.+:DeprecationWarning",
+]
+
+[[tool.tox.env_list]]
+replace = "ref"
+of = [
+    "tool",
+    "tox",
+    "labels",
+    "typecheck",
+]
+extend = true
+
+[[tool.tox.env_list]]
+replace = "ref"
+of = [
+    "tool",
+    "tox",
+    "labels",
+    "mypystubtest",
+]
+extend = true
+
+[[tool.tox.env_list]]
+replace = "ref"
+of = [
+    "tool",
+    "tox",
+    "labels",
+    "static",
+]
+extend = true
+
+[[tool.tox.env_list]]
+replace = "ref"
+of = [
+    "tool",
+    "tox",
+    "labels",
+    "runtime",
+]
+extend = true
+
+[tool.tox.labels]
+typecheck = [
+    "basedpyright",
+    "pyright",
+    "mypy",
+    "pyrefly",
+]
+static = [
+    "py39-stub",
+    "py310-stub",
+    "py311-stub",
+    "py312-stub",
+    "py313-stub",
+    "py314-stub",
+]
+runtime = [
+    "py310-rt-lxml50",
+    "py310-rt-lxml51",
+    "py310-rt-lxml52",
+    "py310-rt-lxml53",
+    "py310-rt-lxml54",
+    "py310-rt-lxml60",
+    "py311-rt-lxml50",
+    "py311-rt-lxml51",
+    "py311-rt-lxml52",
+    "py311-rt-lxml53",
+    "py311-rt-lxml54",
+    "py311-rt-lxml60",
+    "py312-rt-lxml50",
+    "py312-rt-lxml51",
+    "py312-rt-lxml52",
+    "py312-rt-lxml53",
+    "py312-rt-lxml54",
+    "py312-rt-lxml60",
+    "py313-rt-lxml53",
+    "py313-rt-lxml54",
+    "py313-rt-lxml60",
+    "py314-rt-lxml60",
+    "pypy311-rt-lxml60",
+]
+mypystubtest = [
+    "py312-myst-lxml50",
+    "py312-myst-lxml51",
+    "py312-myst-lxml52",
+    "py312-myst-lxml53",
+    "py312-myst-lxml54",
+    "py312-myst-lxml60",
+]
+
+[tool.tox.gh-actions]
+python = "    3.9: py39\n    3.10: py310\n    3.11: py311\n    3.12: py312\n    3.13: py313\n    3.14: py314\n    pypy-3.11: pypy311\n    "
+
+[tool.tox.env_run_base.set_env]
+PYTHONUTF8 = "1"
+
+[tool.tox.env.mypy]
+description = "Use mypy to check annotation files for error"
+package = "skip"
+dependency_groups = [
+    "basic",
+    "mypy",
+]
+commands = [
+    [
+        "mypy",
+        { replace = "posargs", extend = true },
+        "src",
+    ],
+]
+
+[tool.tox.env.pyright]
+description = "Use pyright to check annotation files for error"
+package = "skip"
+dependency_groups = [
+    "basic",
+    "mypy",
+    "pyright",
+]
+commands = [
+    [
+        "pyright",
+        { replace = "posargs", extend = true },
+        "src",
+    ],
+]
+
+[tool.tox.env.basedpyright]
+description = "Use basedpyright to check annotation files for error"
+package = "skip"
+dependency_groups = [
+    "basic",
+    "mypy",
+    "basedpyright",
+]
+commands = [
+    [
+        "basedpyright",
+        { replace = "posargs", extend = true },
+        "src",
+    ],
+]
+
+[tool.tox.env.ty]
+description = "Use ty to check annotation files for error"
+package = "skip"
+dependency_groups = [
+    "basic",
+    "mypy",
+    "ty",
+]
+commands = [
+    [
+        "ty",
+        "check",
+        { replace = "posargs", extend = true },
+        "src",
+    ],
+]
+
+[tool.tox.env.pyrefly]
+description = "Use pyrefly to check annotation files for error"
+package = "skip"
+dependency_groups = [
+    "basic",
+    "mypy",
+    "pyrefly",
+]
+commands = [
+    [
+        "pyrefly",
+        "check",
+        { replace = "posargs", extend = true },
+        "src",
+    ],
+]
+
+[tool.tox.env.py39-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py310-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py311-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py312-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py313-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py314-stub]
+base = [
+    "_env_stub",
+]
+
+[tool.tox.env.py310-rt-lxml50]
+base = [
+    "_env_rt",
+    "_env_lxml50",
+]
+
+[tool.tox.env.py310-rt-lxml51]
+base = [
+    "_env_rt",
+    "_env_lxml51",
+]
+
+[tool.tox.env.py310-rt-lxml52]
+base = [
+    "_env_rt",
+    "_env_lxml52",
+]
+
+[tool.tox.env.py310-rt-lxml53]
+base = [
+    "_env_rt",
+    "_env_lxml53",
+]
+
+[tool.tox.env.py310-rt-lxml54]
+base = [
+    "_env_rt",
+    "_env_lxml54",
+]
+
+[tool.tox.env.py310-rt-lxml60]
+base = [
+    "_env_rt",
+    "_env_lxml60",
+]
+
+[tool.tox.env.py311-rt-lxml50]
+base = [
+    "_env_rt",
+    "_env_lxml50",
+]
+
+[tool.tox.env.py311-rt-lxml51]
+base = [
+    "_env_rt",
+    "_env_lxml51",
+]
+
+[tool.tox.env.py311-rt-lxml52]
+base = [
+    "_env_rt",
+    "_env_lxml52",
+]
+
+[tool.tox.env.py311-rt-lxml53]
+base = [
+    "_env_rt",
+    "_env_lxml53",
+]
+
+[tool.tox.env.py311-rt-lxml54]
+base = [
+    "_env_rt",
+    "_env_lxml54",
+]
+
+[tool.tox.env.py311-rt-lxml60]
+base = [
+    "_env_rt",
+    "_env_lxml60",
+]
+
+[tool.tox.env.py312-rt-lxml50]
+base = [
+    "_env_rt",
+    "_env_lxml50",
+]
+
+[tool.tox.env.py312-rt-lxml51]
+base = [
+    "_env_rt",
+    "_env_lxml51",
+]
+
+[tool.tox.env.py312-rt-lxml52]
+base = [
+    "_env_rt",
+    "_env_lxml52",
+]
+
+[tool.tox.env.py312-rt-lxml53]
+base = [
+    "_env_rt",
+    "_env_lxml53",
+]
+
+[tool.tox.env.py312-rt-lxml54]
+base = [
+    "_env_rt",
+    "_env_lxml54",
+]
+
+[tool.tox.env.py312-rt-lxml60]
+base = [
+    "_env_rt",
+    "_env_lxml60",
+]
+
+[tool.tox.env.py313-rt-lxml53]
+base = [
+    "_env_rt",
+    "_env_lxml53",
+]
+
+[tool.tox.env.py313-rt-lxml54]
+base = [
+    "_env_rt",
+    "_env_lxml54",
+]
+
+[tool.tox.env.py313-rt-lxml60]
+base = [
+    "_env_rt",
+    "_env_lxml60",
+]
+
+[tool.tox.env.py314-rt-lxml60]
+base = [
+    "_env_rt",
+    "_env_lxml60",
+]
+
+[tool.tox.env.pypy311-rt-lxml60]
+base = [
+    "_env_rt_pypy",
+    "_env_lxml60",
+]
+
+[tool.tox.env.py312-myst-lxml50]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml50",
+]
+
+[tool.tox.env.py312-myst-lxml51]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml51",
+]
+
+[tool.tox.env.py312-myst-lxml52]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml52",
+]
+
+[tool.tox.env.py312-myst-lxml53]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml53",
+]
+
+[tool.tox.env.py312-myst-lxml54]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml54",
+]
+
+[tool.tox.env.py312-myst-lxml60]
+base = [
+    "_env_myst",
+]
+dependency_groups = [
+    "mypy-stubtest",
+    "lxml60",
+]
+
+[tool.tox.env.build-normal]
+pass_env = [
+    "PDM_BUILD_SCM_VERSION",
+]
+deps = [
+    "build",
+]
+package = "skip"
+commands = [
+    [
+        "python",
+        "-m",
+        "build",
+        { replace = "posargs", extend = true },
+    ],
+]
+
+[tool.tox.env.build-alt]
+base = [
+    "env.build-normal",
+]
+allowlist_externals = [
+    "git",
+]
+commands_pre = [
+    [
+        "git",
+        "apply",
+        "multi-subclass.patch",
+    ],
+]
+commands_post = [
+    [
+        "git",
+        "apply",
+        "--reverse",
+        "multi-subclass.patch",
+    ],
+]
+
+[tool.tox._env_stub]
+pass_env = [
+    "CI",
+    "TF_BUILD",
+]
+package = "wheel"
+wheel_build_env = "{package_env}"
+dependency_groups = [
+    "basic",
+    "stub-test",
+]
+commands = [
+    [
+        "pytest",
+        "--mypy-ini-file=tests/static/mypy-pytest.ini",
+        { replace = "posargs", default = [
+    "tests/static",
+], extend = true },
+    ],
+]
+
+[tool.tox._env_rt]
+pass_env = [
+    "CI",
+    "TF_BUILD",
+]
+package = "wheel"
+wheel_build_env = "{package_env}"
+commands = [
+    [
+        "pytest",
+        "--revealtype-disable-adapter=ty",
+        "--revealtype-pyrefly-config=tests/runtime/pyrefly.toml",
+        "--revealtype-mypy-config=tests/runtime/mypy.ini",
+        { replace = "posargs", default = [
+    "tests/runtime",
+], extend = true },
+    ],
+]
+
+[tool.tox._env_rt_pypy]
+pass_env = [
+    "CI",
+    "TF_BUILD",
+]
+package = "wheel"
+wheel_build_env = "{package_env}"
+commands = [
+    [
+        "pytest",
+        "--revealtype-disable-adapter=ty",
+        "--revealtype-disable-adapter=mypy",
+        "--revealtype-pyrefly-config=tests/runtime/pyrefly.toml",
+        { replace = "posargs", default = [
+    "tests/runtime",
+], extend = true },
+    ],
+]
+
+[tool.tox._env_myst]
+pass_env = [
+    "CI",
+    "TF_BUILD",
+]
+package = "wheel"
+wheel_build_env = "{package_env}"
+commands = [
+    [
+        "python",
+        "-m",
+        "mypy.stubtest",
+        "lxml",
+        "--ignore-unused-allowlist",
+        "--allowlist",
+        "tests/runtime/allowlist.txt",
+    ],
+]
+
+[tool.tox._env_lxml50]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml50",
+]
+
+[tool.tox._env_lxml51]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml51",
+]
+
+[tool.tox._env_lxml52]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml52",
+]
+
+[tool.tox._env_lxml53]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml53",
+]
+
+[tool.tox._env_lxml54]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml54",
+]
+
+[tool.tox._env_lxml60]
+dependency_groups = [
+    "basic",
+    "rt-test",
+    "lxml60",
+]

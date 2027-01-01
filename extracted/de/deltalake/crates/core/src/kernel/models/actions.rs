@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use delta_kernel::schema::{DataType, StructField};
 use delta_kernel::table_features::TableFeature;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::TableProperty;
 use crate::kernel::{DeltaResult, error::Error};
@@ -60,6 +60,12 @@ pub trait MetadataExt {
 
     /// Return a copy of the metadata with the given configuration key removed.
     fn remove_config_key(self, key: &str) -> DeltaResult<Metadata>;
+
+    /// Replace the `format.options` map on this metadata.
+    fn with_format_options(
+        self,
+        options: impl IntoIterator<Item = (impl ToString, impl ToString)>,
+    ) -> DeltaResult<Metadata>;
 }
 
 impl MetadataExt for Metadata {
@@ -68,7 +74,7 @@ impl MetadataExt for Metadata {
             "id": table_id,
             "name": self.name(),
             "description": self.description(),
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(&self.parse_schema().unwrap())?,
             "partitionColumns": self.partition_columns(),
             "configuration": self.configuration(),
@@ -82,7 +88,7 @@ impl MetadataExt for Metadata {
             "id": self.id(),
             "name": name,
             "description": self.description(),
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(&self.parse_schema().unwrap())?,
             "partitionColumns": self.partition_columns(),
             "configuration": self.configuration(),
@@ -96,7 +102,7 @@ impl MetadataExt for Metadata {
             "id": self.id(),
             "name": self.name(),
             "description": description,
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(&self.parse_schema().unwrap())?,
             "partitionColumns": self.partition_columns(),
             "configuration": self.configuration(),
@@ -110,7 +116,7 @@ impl MetadataExt for Metadata {
             "id": self.id(),
             "name": self.name(),
             "description": self.description(),
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(schema)?,
             "partitionColumns": self.partition_columns(),
             "configuration": self.configuration(),
@@ -126,7 +132,7 @@ impl MetadataExt for Metadata {
             "id": self.id(),
             "name": self.name(),
             "description": self.description(),
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(&self.parse_schema().unwrap())?,
             "partitionColumns": self.partition_columns(),
             "configuration": config,
@@ -142,10 +148,37 @@ impl MetadataExt for Metadata {
             "id": self.id(),
             "name": self.name(),
             "description": self.description(),
-            "format": { "provider": "parquet", "options": {} },
+            "format": { "provider": "parquet", "options": self.format_options() },
             "schemaString": serde_json::to_string(&self.parse_schema().unwrap())?,
             "partitionColumns": self.partition_columns(),
             "configuration": config,
+            "createdTime": self.created_time(),
+        });
+        Ok(serde_json::from_value(value)?)
+    }
+
+    fn with_format_options(
+        self,
+        options: impl IntoIterator<Item = (impl ToString, impl ToString)>,
+    ) -> DeltaResult<Metadata> {
+        let value = serde_json::json!({
+            "id": self.id(),
+            "name": self.name(),
+            "description": self.description(),
+            "format": {
+                "provider": "parquet",
+                "options": options
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect::<HashMap<String, String>>(),
+            },
+            "schemaString": serde_json::to_string(
+                &self
+                    .parse_schema()
+                    .map_err(|e| Error::Generic(e.to_string()))?,
+            )?,
+            "partitionColumns": self.partition_columns(),
+            "configuration": self.configuration(),
             "createdTime": self.created_time(),
         });
         Ok(serde_json::from_value(value)?)
@@ -181,6 +214,12 @@ pub fn contains_timestamp_nanos<'a>(mut fields: impl Iterator<Item = &'a StructF
         matches_datatype(f.data_type(), &DataType::TIMESTAMP_NANOS)
             || matches_datatype(f.data_type(), &DataType::TIMESTAMP_NANOS_NTZ)
     })
+}
+
+#[cfg(feature = "float16-in-dev")]
+/// Checks if table contains `float16` in any field including nested fields.
+pub fn contains_float16<'a>(mut fields: impl Iterator<Item = &'a StructField>) -> bool {
+    fields.any(|f| matches_datatype(f.data_type(), &DataType::FLOAT16))
 }
 
 /// checks if table contains variant in any field including nested fields.
@@ -511,6 +550,16 @@ impl ProtocolInner {
             // nanoseconds-without-timezones primitive type too.
             self = self.enable_timestamp_nanos().enable_timestamp_ntz()
         }
+        #[cfg(feature = "float16-in-dev")]
+        if contains_float16(schema.fields()) {
+            if !crate::kernel::transaction::is_float16_enabled() {
+                return Err(Error::Generic(
+                    "Unsupported table feature 'float16-dev': experimental float16 support is disabled"
+                        .to_string(),
+                ));
+            }
+            self = self.enable_float16();
+        }
         if contains_variant {
             self = self.enable_variant_type()
         }
@@ -719,6 +768,14 @@ impl ProtocolInner {
         self
     }
 
+    #[cfg(feature = "float16-in-dev")]
+    /// Enable `float16-dev` in the protocol
+    fn enable_float16(mut self) -> Self {
+        self = self.append_reader_features([TableFeature::Float16Dev]);
+        self = self.append_writer_features([TableFeature::Float16Dev]);
+        self
+    }
+
     /// Enable variantType in the protocol
     fn enable_variant_type(mut self) -> Self {
         self = self.append_reader_features([TableFeature::VariantType]);
@@ -762,6 +819,10 @@ pub enum TableFeatures {
     #[serde(rename = "timestampNanos")]
     /// Timestamps that are nanosecond resolution
     TimestampNanos,
+    #[cfg(feature = "float16-in-dev")]
+    #[serde(rename = "float16-dev")]
+    /// Experimental `float16` primitive data type
+    Float16Dev,
     /// version 2 of checkpointing
     V2Checkpoint,
     /// Append Only Tables
@@ -802,6 +863,8 @@ impl FromStr for TableFeatures {
             "timestampNtz" => Ok(TableFeatures::TimestampWithoutTimezone),
             #[cfg(feature = "nanosecond-timestamps")]
             "timestampNanos" => Ok(TableFeatures::TimestampNanos),
+            #[cfg(feature = "float16-in-dev")]
+            "float16-dev" => Ok(TableFeatures::Float16Dev),
             "v2Checkpoint" => Ok(TableFeatures::V2Checkpoint),
             "appendOnly" => Ok(TableFeatures::AppendOnly),
             "invariants" => Ok(TableFeatures::Invariants),
@@ -829,6 +892,8 @@ impl AsRef<str> for TableFeatures {
             TableFeatures::TimestampWithoutTimezone => "timestampNtz",
             #[cfg(feature = "nanosecond-timestamps")]
             TableFeatures::TimestampNanos => "timestampNanos",
+            #[cfg(feature = "float16-in-dev")]
+            TableFeatures::Float16Dev => "float16-dev",
             TableFeatures::V2Checkpoint => "v2Checkpoint",
             TableFeatures::AppendOnly => "appendOnly",
             TableFeatures::Invariants => "invariants",
@@ -897,6 +962,8 @@ impl TableFeatures {
             // Optional ReaderWriter features
             #[cfg(feature = "nanosecond-timestamps")]
             TableFeature::TimestampNanos => (Some(feature.clone()), Some(feature)),
+            #[cfg(feature = "float16-in-dev")]
+            TableFeature::Float16Dev => (Some(feature.clone()), Some(feature)),
 
             // Unknown features
             TableFeature::Unknown(_) => (None, None),
@@ -1206,8 +1273,12 @@ pub struct CommitInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_version: Option<Version>,
 
-    /// The isolation level of the commit
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The isolation level of the commit; `None` if absent or not a level this crate models
+    #[serde(
+        default,
+        deserialize_with = "deserialize_isolation_level",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub isolation_level: Option<IsolationLevel>,
 
     /// TODO
@@ -1229,6 +1300,16 @@ pub struct CommitInfo {
     /// User defined metadata
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_metadata: Option<String>,
+}
+
+/// `commitInfo` may hold any valid JSON (PROTOCOL.md), and other engines write isolation levels
+/// this crate does not model, so an unrecognized value reads as `None` rather than an error.
+fn deserialize_isolation_level<'de, D>(deserializer: D) -> Result<Option<IsolationLevel>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| IsolationLevel::deserialize(value).ok()))
 }
 
 /// The domain metadata action contains a configuration (string) for a named metadata domain
@@ -1461,6 +1542,90 @@ mod tests {
                 "{dtype:?}"
             );
         }
+    }
+
+    #[cfg(feature = "float16-in-dev")]
+    #[test]
+    fn test_contains_float16() {
+        use delta_kernel::schema::{ArrayType, MapType};
+
+        let fields = [StructField::nullable("x", DataType::FLOAT16)];
+        assert!(contains_float16(fields.iter()));
+        let fields = [StructField::nullable(
+            "xs",
+            ArrayType::new(DataType::FLOAT16, true),
+        )];
+        assert!(contains_float16(fields.iter()));
+        let fields = [StructField::nullable(
+            "m",
+            MapType::new(DataType::STRING, DataType::FLOAT16, true),
+        )];
+        assert!(contains_float16(fields.iter()));
+        let fields = [StructField::nullable(
+            "s",
+            StructType::try_new([StructField::nullable("inner", DataType::FLOAT16)]).unwrap(),
+        )];
+        assert!(contains_float16(fields.iter()));
+
+        let fields = [
+            StructField::nullable("a", DataType::FLOAT),
+            StructField::nullable("b", ArrayType::new(DataType::DOUBLE, true)),
+        ];
+        assert!(!contains_float16(fields.iter()));
+    }
+
+    #[cfg(feature = "float16-in-dev")]
+    #[test]
+    fn test_float16_table_feature_name() {
+        let feature = TableFeatures::from_str("float16-dev").unwrap();
+        assert_eq!(feature, TableFeatures::Float16Dev);
+        assert_eq!(feature.as_ref(), "float16-dev");
+        assert_eq!(
+            feature.to_reader_writer_features(),
+            (
+                Some(TableFeature::Float16Dev),
+                Some(TableFeature::Float16Dev)
+            )
+        );
+    }
+
+    #[cfg(feature = "float16-in-dev")]
+    #[serial_test::serial(float16_flag)]
+    #[test]
+    fn test_apply_column_metadata_float16_runtime_toggle() {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                crate::kernel::transaction::set_float16_enabled(true);
+            }
+        }
+        let _guard = ResetGuard;
+
+        let schema = StructType::try_new([StructField::nullable("x", DataType::FLOAT16)]).unwrap();
+
+        crate::kernel::transaction::set_float16_enabled(false);
+        let err = ProtocolInner::default()
+            .apply_column_metadata_to_protocol(&schema)
+            .unwrap_err();
+        assert!(err.to_string().contains("float16-dev"), "{err}");
+
+        crate::kernel::transaction::set_float16_enabled(true);
+        let protocol = ProtocolInner::default()
+            .apply_column_metadata_to_protocol(&schema)
+            .unwrap()
+            .as_kernel();
+        assert!(
+            protocol
+                .reader_features()
+                .unwrap_or_default()
+                .contains(&TableFeature::Float16Dev)
+        );
+        assert!(
+            protocol
+                .writer_features()
+                .unwrap_or_default()
+                .contains(&TableFeature::Float16Dev)
+        );
     }
 
     #[test]
@@ -1907,5 +2072,33 @@ mod tests {
             result.writer_features.unwrap(),
             HashSet::from([TableFeature::TimestampWithoutTimezone])
         );
+    }
+
+    #[test]
+    fn test_action_commit_info_unknown_isolation_level_is_none() {
+        let action: crate::kernel::Action = serde_json::from_str(
+            r#"{"commitInfo":{"operation":"WRITE","isolationLevel":"ReadCommitted","isBlindAppend":true}}"#,
+        )
+        .unwrap();
+        let crate::kernel::Action::CommitInfo(info) = action else {
+            panic!("expected a commitInfo action");
+        };
+        assert_eq!(info.isolation_level, None);
+        assert!(!info.info.contains_key("isolationLevel"));
+        assert_eq!(info.operation.as_deref(), Some("WRITE"));
+        assert_eq!(info.is_blind_append, Some(true));
+    }
+
+    #[test]
+    fn test_commit_info_known_isolation_levels() {
+        for (name, expected) in [
+            ("Serializable", IsolationLevel::Serializable),
+            ("WriteSerializable", IsolationLevel::WriteSerializable),
+            ("SnapshotIsolation", IsolationLevel::SnapshotIsolation),
+        ] {
+            let info: CommitInfo =
+                serde_json::from_value(serde_json::json!({ "isolationLevel": name })).unwrap();
+            assert_eq!(info.isolation_level, Some(expected));
+        }
     }
 }

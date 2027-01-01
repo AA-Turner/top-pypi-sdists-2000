@@ -6,6 +6,7 @@ mod merge;
 mod query;
 mod reader;
 mod schema;
+mod session;
 mod tracing_otlp;
 mod utils;
 mod writer;
@@ -36,14 +37,14 @@ use deltalake::arrow::array::{
     ArrayRef, BooleanBuilder, LargeStringBuilder, ListBuilder, RecordBatchIterator,
 };
 use deltalake::datafile::properties::{DEFAULT_PARQUET_PROPERTIES, OPTIMIZE_PARQUET_PROPERTIES};
-use deltalake::delta_datafusion::create_session_state_with_spill_config;
+use deltalake::delta_datafusion::expr::fmt_expr_to_sql;
 use deltalake::delta_datafusion::expr::parse_sql_predicate_to_kernel;
 use deltalake::errors::DeltaTableError;
 use deltalake::kernel::scalars::ScalarExt;
 use deltalake::kernel::transaction::{CommitBuilder, CommitProperties, TableReference};
 use deltalake::kernel::{
     Action, Add, EagerSnapshot, IsolationLevel, LogicalFileView, MetadataExt as _, Remove,
-    Transaction, Version,
+    Snapshot, Transaction, Version,
 };
 use deltalake::logstore::LogStoreRef;
 use deltalake::logstore::{IORuntime, ObjectStoreRef};
@@ -64,6 +65,7 @@ use deltalake::protocol::{DeltaOperation, SaveMode};
 use deltalake::table::config::TablePropertiesExt as _;
 use deltalake::table::state::DeltaTableState;
 use deltalake::{DeltaResult, DeltaTable, DeltaTableBuilder, init_client_version};
+use deltalake_kernel_executor::expressions::to_datafusion_predicate_expr;
 use futures::TryStreamExt;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::pybacked::PyBackedStr;
@@ -93,6 +95,7 @@ use crate::merge::PyMergeBuilder;
 use crate::query::PyQueryBuilder;
 use crate::reader::convert_stream_to_reader;
 use crate::schema::{Field, schema_to_pyobject};
+use crate::session::PySessionConfig;
 use crate::utils::rt;
 use crate::writer::to_lazy_table;
 
@@ -144,35 +147,28 @@ struct RawDeltaTable {
 
 type CommitInfo = deltalake::kernel::models::CommitInfo;
 
-/// Iterator over a table's commit infos, newest first, yielded as JSON strings.
+/// Iterator over a table's commit infos, newest first, yielded as `(version, JSON or None)`.
 ///
 /// A background task owns a clone of the table and pushes commit infos through a
 /// bounded channel, so commit files are only read as Python consumes the iterator.
 #[pyclass(module = "deltalake._internal", name = "CommitInfoIterator", frozen)]
 struct CommitInfoIterator {
-    latest_version: Version,
     state: Mutex<CommitInfoIteratorState>,
 }
 
 struct CommitInfoIteratorState {
-    first: Option<CommitInfo>,
-    rx: Option<tokio::sync::mpsc::Receiver<DeltaResult<CommitInfo>>>,
+    first: Option<(Version, Option<CommitInfo>)>,
+    rx: Option<tokio::sync::mpsc::Receiver<DeltaResult<(Version, Option<CommitInfo>)>>>,
 }
 
 #[pymethods]
 impl CommitInfoIterator {
-    /// Version of the newest commit yielded by this iterator.
-    #[getter]
-    fn latest_version(&self) -> Version {
-        self.latest_version
-    }
-
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<Option<String>> {
-        let commit = py.detach(|| -> PyResult<Option<CommitInfo>> {
+    fn __next__(&self, py: Python<'_>) -> PyResult<Option<(Version, Option<String>)>> {
+        let commit = py.detach(|| -> PyResult<Option<(Version, Option<CommitInfo>)>> {
             let mut state = self.state.lock().map_err(to_rt_err)?;
             if let Some(commit) = state.first.take() {
                 return Ok(Some(commit));
@@ -193,7 +189,12 @@ impl CommitInfoIterator {
             }
         })?;
         commit
-            .map(|commit| serde_json::to_string(&commit).map_err(to_rt_err))
+            .map(|(version, commit)| {
+                commit
+                    .map(|commit| serde_json::to_string(&commit).map_err(to_rt_err))
+                    .transpose()
+                    .map(|commit| (version, commit))
+            })
             .transpose()
     }
 }
@@ -206,11 +207,12 @@ struct RawDeltaTableMetaData {
     partition_columns: Vec<String>,
     created_time: Option<i64>,
     configuration: HashMap<String, String>,
+    format_options: HashMap<String, String>,
 }
 
 type StringVec = Vec<String>;
 
-const REQUIRED_DATAFUSION_PY_MAJOR: u32 = 55;
+const REQUIRED_DATAFUSION_PY_MAJOR: u32 = 56;
 static FALLBACK_TASK_CTX_PROVIDER: OnceLock<Arc<SessionContext>> = OnceLock::new();
 const MAX_OPTIMIZE_TARGET_SIZE: u64 = i64::MAX as u64;
 
@@ -354,9 +356,9 @@ impl RawDeltaTable {
         self.with_table(|t| Ok(t.log_store().object_store().clone()))
     }
 
-    fn cloned_state(&self) -> PyResult<EagerSnapshot> {
+    fn cloned_state(&self) -> PyResult<Arc<Snapshot>> {
         self.with_table(|t| {
-            t.snapshot()
+            t.state()
                 .map(|snapshot| snapshot.snapshot())
                 .cloned()
                 .map_err(PythonError::from)
@@ -391,7 +393,23 @@ impl RawDeltaTable {
     }
 
     fn snapshot_schema(&self) -> PyResult<delta_kernel::schema::SchemaRef> {
-        self.with_table(|t| Ok(t.snapshot().map_err(PythonError::from)?.schema().clone()))
+        self.with_table(|t| Ok(t.state().map_err(PythonError::from)?.schema().clone()))
+    }
+
+    /// Clone the table handle, so that a read of the log does not hold the table lock.
+    ///
+    /// A thread that waits for the lock can hold the GIL, so a slow read under the lock
+    /// would stall every other Python thread.
+    fn cloned_table(&self) -> PyResult<deltalake::DeltaTable> {
+        self.with_table(|t| Ok(t.clone()))
+    }
+
+    /// The active files of the loaded table version, read from the log into memory.
+    fn eager_state(&self) -> PyResult<EagerSnapshot> {
+        let table = self.cloned_table()?;
+        rt().block_on(table.eager_snapshot())
+            .map_err(PythonError::from)
+            .map_err(PyErr::from)
     }
 
     /// Clone both the table handle and its snapshot state under a single lock acquisition.
@@ -402,11 +420,11 @@ impl RawDeltaTable {
     /// The full `DeltaTable` clone is needed so the caller can call
     /// `update_datafusion_session` (which registers object stores) outside the Mutex guard —
     /// holding the Mutex across async work would risk deadlocks.
-    fn cloned_table_and_state(&self) -> PyResult<(deltalake::DeltaTable, EagerSnapshot)> {
+    fn cloned_table_and_state(&self) -> PyResult<(deltalake::DeltaTable, Arc<Snapshot>)> {
         match self._table.lock() {
             Ok(table) => {
                 let state = table
-                    .snapshot()
+                    .state()
                     .map(|snapshot| snapshot.snapshot())
                     .cloned()
                     .map_err(PythonError::from)
@@ -513,10 +531,7 @@ impl RawDeltaTable {
 
     pub fn metadata(&self) -> PyResult<RawDeltaTableMetaData> {
         let metadata = self.with_table(|t| {
-            let snapshot = t
-                .snapshot()
-                .map_err(PythonError::from)
-                .map_err(PyErr::from)?;
+            let snapshot = t.state().map_err(PythonError::from).map_err(PyErr::from)?;
             Ok(snapshot.metadata().clone())
         })?;
         Ok(RawDeltaTableMetaData {
@@ -526,15 +541,13 @@ impl RawDeltaTable {
             partition_columns: metadata.partition_columns().to_vec(),
             created_time: metadata.created_time(),
             configuration: metadata.configuration().clone(),
+            format_options: metadata.format_options().clone(),
         })
     }
 
     pub fn protocol_versions(&self) -> PyResult<(i32, i32, Option<StringVec>, Option<StringVec>)> {
         let table_protocol = self.with_table(|t| {
-            let snapshot = t
-                .snapshot()
-                .map_err(PythonError::from)
-                .map_err(PyErr::from)?;
+            let snapshot = t.state().map_err(PythonError::from).map_err(PyErr::from)?;
             Ok(snapshot.protocol().clone())
         })?;
         Ok((
@@ -601,7 +614,7 @@ impl RawDeltaTable {
     fn get_num_index_cols(&self) -> PyResult<i32> {
         self.with_table(|t| {
             let n_cols = t
-                .snapshot()
+                .state()
                 .map_err(PythonError::from)?
                 .config()
                 .num_indexed_cols();
@@ -614,7 +627,7 @@ impl RawDeltaTable {
 
     fn get_stats_columns(&self) -> PyResult<Option<Vec<String>>> {
         self.with_table(|t| {
-            Ok(t.snapshot()
+            Ok(t.state()
                 .map_err(PythonError::from)?
                 .config()
                 .data_skipping_stats_columns
@@ -651,27 +664,24 @@ impl RawDeltaTable {
         file_pruning_predicate: Option<PyFilePruningPredicate>,
     ) -> PyResult<Vec<String>> {
         let filter = self.resolve_files_predicate(file_pruning_predicate)?;
+        // The files are read from the log, so release the GIL and the table lock while reading.
         py.detach(|| {
+            let table = self.cloned_table()?;
             if let Some(filter) = filter {
-                self.with_table(|t| {
-                    rt().block_on(async {
-                        t.get_active_add_actions_by_predicate(Some(filter.clone()))
-                            .map_ok(|view| view.object_store_path().to_string())
-                            .try_collect()
-                            .await
-                            .map_err(PythonError::from)
-                            .map_err(PyErr::from)
-                    })
+                rt().block_on(async {
+                    table
+                        .get_active_add_actions_by_predicate(Some(filter))
+                        .map_ok(|view| view.object_store_path().to_string())
+                        .try_collect()
+                        .await
+                        .map_err(PythonError::from)
+                        .map_err(PyErr::from)
                 })
             } else {
-                match self._table.lock() {
-                    Ok(table) => Ok(table
-                        .get_file_uris()
-                        .map_err(PythonError::from)?
-                        .map(|f| f.to_string())
-                        .collect()),
-                    Err(e) => Err(PyRuntimeError::new_err(e.to_string())),
-                }
+                Ok(rt()
+                    .block_on(table.get_file_uris())
+                    .map_err(PythonError::from)?
+                    .collect())
             }
         })
     }
@@ -679,41 +689,40 @@ impl RawDeltaTable {
     #[pyo3(signature = (file_pruning_predicate=None))]
     pub fn file_uris(
         &self,
+        py: Python,
         file_pruning_predicate: Option<PyFilePruningPredicate>,
     ) -> PyResult<Vec<String>> {
         let filter = self.resolve_files_predicate(file_pruning_predicate)?;
-        if let Some(filter) = filter {
-            self.with_table(|t| {
+        // The files are read from the log, so release the GIL and the table lock while reading.
+        py.detach(|| {
+            let table = self.cloned_table()?;
+            if let Some(filter) = filter {
                 rt().block_on(async {
-                    let paths: Vec<_> = t
-                        .get_active_add_actions_by_predicate(Some(filter.clone()))
+                    let paths: Vec<_> = table
+                        .get_active_add_actions_by_predicate(Some(filter))
                         .map_ok(|view| view.object_store_path())
                         .try_collect()
                         .await
                         .map_err(PythonError::from)?;
                     Ok(paths
                         .iter()
-                        .map(|path| t.log_store().to_uri(path))
+                        .map(|path| table.log_store().to_uri(path))
                         .collect())
                 })
-            })
-        } else {
-            self.with_table(|t| {
-                Ok(t.get_file_uris()
+            } else {
+                Ok(rt()
+                    .block_on(table.get_file_uris())
                     .map_err(PythonError::from)
                     .map_err(PyErr::from)?
                     .collect::<Vec<String>>())
-            })
-        }
+            }
+        })
     }
 
     #[getter]
     pub fn schema<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let schema = self.with_table(|t| {
-            let snapshot = t
-                .snapshot()
-                .map_err(PythonError::from)
-                .map_err(PyErr::from)?;
+            let snapshot = t.state().map_err(PythonError::from).map_err(PyErr::from)?;
             Ok(snapshot.schema().clone())
         })?;
         schema_to_pyobject(schema, py)
@@ -783,6 +792,7 @@ impl RawDeltaTable {
         safe_cast = false,
         commit_properties = None,
         post_commithook_properties=None,
+        session_config=None,
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn update(
@@ -794,10 +804,19 @@ impl RawDeltaTable {
         safe_cast: bool,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<String> {
         let (table, metrics) = py.detach(|| {
             let table = self._table.lock().map_err(to_rt_err)?.clone();
             let mut cmd = table.update().with_safe_cast(safe_cast);
+
+            if let Some(session_config) = &session_config {
+                cmd = cmd.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
+            }
 
             if let Some(writer_props) = writer_properties {
                 cmd = cmd.with_writer_properties(
@@ -834,12 +853,12 @@ impl RawDeltaTable {
         partition_filters = None,
         target_size = None,
         max_concurrent_tasks = None,
-        max_spill_size = None,
-        max_temp_directory_size = None,
+        session_config = None,
         min_commit_interval = None,
         writer_properties=None,
         commit_properties=None,
-        post_commithook_properties=None
+        post_commithook_properties=None,
+        max_deleted_rows_ratio=None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn compact_optimize(
@@ -848,12 +867,12 @@ impl RawDeltaTable {
         partition_filters: Option<PyFilterConjunction>,
         target_size: Option<u64>,
         max_concurrent_tasks: Option<usize>,
-        max_spill_size: Option<usize>,
-        max_temp_directory_size: Option<u64>,
+        session_config: Option<PySessionConfig>,
         min_commit_interval: Option<u64>,
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        max_deleted_rows_ratio: Option<f64>,
     ) -> PyResult<String> {
         let (table, metrics) = py.detach(|| {
             let table = self._table.lock().map_err(to_rt_err)?.clone();
@@ -866,10 +885,12 @@ impl RawDeltaTable {
                             .unwrap_or(1)
                     }));
 
-            if max_spill_size.is_some() || max_temp_directory_size.is_some() {
-                let session =
-                    create_session_state_with_spill_config(max_spill_size, max_temp_directory_size);
-                cmd = cmd.with_session_state(Arc::new(session));
+            if let Some(session_config) = &session_config {
+                cmd = cmd.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
             }
 
             if let Some(target_size) = target_size {
@@ -878,6 +899,9 @@ impl RawDeltaTable {
             }
             if let Some(commit_interval) = min_commit_interval {
                 cmd = cmd.with_min_commit_interval(time::Duration::from_secs(commit_interval));
+            }
+            if let Some(ratio) = max_deleted_rows_ratio {
+                cmd = cmd.with_max_deleted_rows_ratio(ratio);
             }
 
             if let Some(writer_props) = writer_properties {
@@ -912,12 +936,12 @@ impl RawDeltaTable {
         partition_filters = None,
         target_size = None,
         max_concurrent_tasks = None,
-        max_spill_size = None,
-        max_temp_directory_size = None,
+        session_config = None,
         min_commit_interval = None,
         writer_properties=None,
         commit_properties=None,
         post_commithook_properties=None,
+        max_input_bytes_per_bin=None,
     ))]
     pub fn z_order_optimize(
         &self,
@@ -926,12 +950,12 @@ impl RawDeltaTable {
         partition_filters: Option<PyFilterConjunction>,
         target_size: Option<u64>,
         max_concurrent_tasks: Option<usize>,
-        max_spill_size: Option<usize>,
-        max_temp_directory_size: Option<u64>,
+        session_config: Option<PySessionConfig>,
         min_commit_interval: Option<u64>,
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        max_input_bytes_per_bin: Option<i64>,
     ) -> PyResult<String> {
         let (table, metrics) = py.detach(|| {
             let table = self._table.lock().map_err(to_rt_err)?.clone();
@@ -945,10 +969,22 @@ impl RawDeltaTable {
                 }))
                 .with_type(OptimizeType::ZOrder(z_order_columns));
 
-            if max_spill_size.is_some() || max_temp_directory_size.is_some() {
-                let session =
-                    create_session_state_with_spill_config(max_spill_size, max_temp_directory_size);
-                cmd = cmd.with_session_state(Arc::new(session));
+            if let Some(limit) = max_input_bytes_per_bin {
+                let limit = u64::try_from(limit)
+                    .ok()
+                    .and_then(NonZeroU64::new)
+                    .ok_or_else(|| {
+                        PyValueError::new_err("max_input_bytes_per_bin must be greater than 0")
+                    })?;
+                cmd = cmd.with_z_order_max_input_bytes_per_bin(limit);
+            }
+
+            if let Some(session_config) = &session_config {
+                cmd = cmd.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
             }
 
             if let Some(target_size) = target_size {
@@ -1050,17 +1086,26 @@ impl RawDeltaTable {
         Ok(())
     }
 
-    #[pyo3(signature = (constraints, commit_properties=None, post_commithook_properties=None))]
+    #[pyo3(signature = (constraints, commit_properties=None, post_commithook_properties=None, session_config=None))]
     pub fn add_constraints(
         &self,
         py: Python,
         constraints: HashMap<String, String>,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<()> {
         let table = py.detach(|| {
             let table = self._table.lock().map_err(to_rt_err)?.clone();
             let mut cmd = table.add_constraint();
+
+            if let Some(session_config) = &session_config {
+                cmd = cmd.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
+            }
 
             cmd = cmd.with_constraints(constraints);
 
@@ -1134,6 +1179,36 @@ impl RawDeltaTable {
         Ok(())
     }
 
+    #[pyo3(signature = (column_names, raise_if_not_exists, commit_properties=None, post_commithook_properties=None))]
+    pub fn drop_columns(
+        &self,
+        py: Python,
+        column_names: Vec<String>,
+        raise_if_not_exists: bool,
+        commit_properties: Option<PyCommitProperties>,
+        post_commithook_properties: Option<PyPostCommitHookProperties>,
+    ) -> PyResult<()> {
+        let table = py.detach(|| {
+            let table = self._table.lock().map_err(to_rt_err)?.clone();
+            let mut cmd = table
+                .drop_columns()
+                .with_columns(column_names)
+                .with_raise_if_not_exists(raise_if_not_exists);
+
+            if let Some(commit_properties) =
+                maybe_create_commit_properties(commit_properties, post_commithook_properties)
+            {
+                cmd = cmd.with_commit_properties(commit_properties);
+            }
+
+            rt().block_on(cmd.into_future())
+                .map_err(PythonError::from)
+                .map_err(PyErr::from)
+        })?;
+        self.set_state(table.state)?;
+        Ok(())
+    }
+
     #[pyo3()]
     pub fn generate(&self, py: Python) -> PyResult<()> {
         py.detach(|| {
@@ -1152,6 +1227,7 @@ impl RawDeltaTable {
         columns = None,
         predicate = None,
         allow_out_of_range = false,
+        session_config = None,
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn load_cdf(
@@ -1164,9 +1240,15 @@ impl RawDeltaTable {
         columns: Option<Vec<String>>,
         predicate: Option<String>,
         allow_out_of_range: bool,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<Arro3RecordBatchReader> {
         py.detach(|| {
-            let ctx = SessionContext::new();
+            let ctx = match &session_config {
+                Some(session_config) => session_config
+                    .datafusion_context()
+                    .map_err(PythonError::from)?,
+                None => SessionContext::new(),
+            };
             let table = self._table.lock().map_err(to_rt_err)?.clone();
             let mut cmd = table.scan_cdf();
 
@@ -1221,12 +1303,13 @@ impl RawDeltaTable {
         })
     }
 
-    #[pyo3(signature = (columns=None, predicate=None))]
+    #[pyo3(signature = (columns=None, predicate=None, session_config=None))]
     pub fn scan(
         &self,
         py: Python,
         columns: Option<Vec<String>>,
         predicate: Option<String>,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<Arro3RecordBatchReader> {
         let snapshot = self.cloned_state()?;
         let log_store = self.log_store()?;
@@ -1234,7 +1317,12 @@ impl RawDeltaTable {
         py.detach(|| {
             // Same session setup as PyQueryBuilder::register: a Delta-tuned context
             // with the table's object store registered so non-local storage works.
-            let ctx = DeltaSessionContext::new().into_inner();
+            let ctx = match &session_config {
+                Some(session_config) => {
+                    session_config.delta_context().map_err(PythonError::from)?
+                }
+                None => DeltaSessionContext::new().into_inner(),
+            };
             ctx.register_object_store(log_store.root_url(), log_store.root_object_store());
 
             let config = DeltaScanConfig::new().with_wrap_partition_values(false);
@@ -1303,8 +1391,7 @@ impl RawDeltaTable {
         merge_schema = false,
         safe_cast = false,
         streamed_exec = false,
-        max_spill_size = None,
-        max_temp_directory_size = None,
+        session_config = None,
         writer_properties = None,
         post_commithook_properties = None,
         commit_properties = None,
@@ -1320,8 +1407,7 @@ impl RawDeltaTable {
         merge_schema: bool,
         safe_cast: bool,
         streamed_exec: bool,
-        max_spill_size: Option<usize>,
-        max_temp_directory_size: Option<u64>,
+        session_config: Option<PySessionConfig>,
         writer_properties: Option<PyWriterProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
         commit_properties: Option<PyCommitProperties>,
@@ -1338,8 +1424,7 @@ impl RawDeltaTable {
                 merge_schema,
                 safe_cast,
                 streamed_exec,
-                max_spill_size,
-                max_temp_directory_size,
+                session_config,
                 writer_properties,
                 post_commithook_properties,
                 commit_properties,
@@ -1421,25 +1506,18 @@ impl RawDeltaTable {
     /// Run the History command on the Delta Table: Returns provenance information,
     /// including the operation, user, and so on, for each write to a table.
     ///
-    /// Returns a lazy [CommitInfoIterator] whose `latest_version` is the version of
-    /// the most recent commit it yields, captured under the same lock as the table
-    /// snapshot so concurrent writes cannot shift the version numbering on the Python
-    /// side. See https://github.com/delta-io/delta-rs/issues/4488.
+    /// Returns a lazy [CommitInfoIterator] yielding `(version, commit info JSON or None)`
+    /// pairs, where the version comes from the commit file name. The table clone is taken
+    /// under the same lock as the snapshot, and the listing is bounded at the
+    /// snapshot's version, so concurrent writes cannot change the result.
+    /// See https://github.com/delta-io/delta-rs/issues/4488.
     #[pyo3(signature = (limit=None))]
     pub fn history(&self, py: Python<'_>, limit: Option<usize>) -> PyResult<CommitInfoIterator> {
-        let (table, latest_version) = {
-            let table = self._table.lock().map_err(to_rt_err)?;
-            let version = table.version().ok_or_else(|| {
-                PyRuntimeError::new_err(
-                    "table snapshot is not loaded; cannot determine history version",
-                )
-            })?;
-            (table.clone(), version)
-        };
+        let table = self._table.lock().map_err(to_rt_err)?.clone();
 
         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
         rt().spawn(async move {
-            let mut commits = table.history(limit);
+            let mut commits = table.history_with_versions(limit);
             while let Some(commit) = commits.try_next().await.transpose() {
                 let failed = commit.is_err();
                 if tx.send(commit).await.is_err() || failed {
@@ -1448,15 +1526,13 @@ impl RawDeltaTable {
             }
         });
 
-        // The log listing includes commits newer than the snapshot, so it must finish
-        // before returning; otherwise a later write would shift the version numbering.
+        // Wait for the log listing, so commits written after this call are not picked up.
         let (first, rx) = match py.detach(|| rt().block_on(rx.recv())) {
             Some(Ok(commit)) => (Some(commit), Some(rx)),
             Some(Err(err)) => return Err(PythonError::from(err).into()),
             None => (None, None),
         };
         Ok(CommitInfoIterator {
-            latest_version,
             state: Mutex::new(CommitInfoIteratorState { first, rx }),
         })
     }
@@ -1521,7 +1597,8 @@ impl RawDeltaTable {
             )))?;
         };
 
-        self.cloned_state()?
+        // The files are read from the log, so release the GIL while reading.
+        py.detach(|| self.eager_state())?
             .log_data()
             .iter()
             .filter_map(|f| {
@@ -1546,17 +1623,11 @@ impl RawDeltaTable {
         py: Python<'py>,
     ) -> PyResult<Bound<'py, PyFrozenSet>> {
         let schema = self.with_table(|t| {
-            let snapshot = t
-                .snapshot()
-                .map_err(PythonError::from)
-                .map_err(PyErr::from)?;
+            let snapshot = t.state().map_err(PythonError::from).map_err(PyErr::from)?;
             Ok(snapshot.schema().clone())
         })?;
         let metadata = self.with_table(|t| {
-            let snapshot = t
-                .snapshot()
-                .map_err(PythonError::from)
-                .map_err(PyErr::from)?;
+            let snapshot = t.state().map_err(PythonError::from).map_err(PyErr::from)?;
             Ok(snapshot.metadata().clone())
         })?;
         let column_names: HashSet<&str> =
@@ -1606,10 +1677,13 @@ impl RawDeltaTable {
             })
             .collect();
 
-        let state = self.cloned_state()?;
-        let log_store = self.log_store()?;
-        let adds: Vec<_> = rt()
-            .block_on(async { state.file_views(&log_store, filter).try_collect().await })
+        let (table, state) = self.cloned_table_and_state()?;
+        let log_store = table.log_store();
+        // The files are read from the log, so release the GIL while reading.
+        let adds: Vec<LogicalFileView> = py
+            .detach(|| {
+                rt().block_on(async { state.file_views(&log_store, filter).try_collect().await })
+            })
             .map_err(PythonError::from)?;
         let active_partitions: HashSet<Vec<(&str, Option<String>)>> = adds
             .iter()
@@ -1665,7 +1739,7 @@ impl RawDeltaTable {
             let mode = mode.parse().map_err(PythonError::from)?;
 
             let existing_schema = self.with_table(|t| {
-                let snapshot = t.snapshot().map_err(PythonError::from)?;
+                let snapshot = t.state().map_err(PythonError::from)?;
                 Ok(snapshot.schema().clone())
             })?;
 
@@ -1696,7 +1770,7 @@ impl RawDeltaTable {
                 ));
             }
 
-            match mode {
+            let predicate = match mode {
                 SaveMode::Overwrite => {
                     let partitions_filters = partitions_filters.unwrap_or_default();
                     let converted_filters = convert_partition_filters(&partitions_filters)
@@ -1704,16 +1778,17 @@ impl RawDeltaTable {
 
                     let state = self.cloned_state()?;
                     let log_store = self.log_store()?;
-                    let filter = if converted_filters.is_empty() {
-                        None
+                    let (filter, predicate) = if converted_filters.is_empty() {
+                        (None, None)
                     } else {
-                        Some(Arc::new(
-                            conjunction_to_kernel_predicate(
-                                &converted_filters,
-                                state.schema().as_ref(),
-                            )
-                            .map_err(PythonError::from)?,
-                        ) as PredicateRef)
+                        let table_schema = state.schema();
+                        let filter =
+                            conjunction_to_kernel_predicate(&converted_filters, &table_schema)
+                                .map_err(PythonError::from)?;
+                        let predicate =
+                            conjunction_to_sql_predicate(&converted_filters, &table_schema)
+                                .map_err(PythonError::from)?;
+                        (Some(Arc::new(filter) as PredicateRef), Some(predicate))
                     };
                     let add_actions: Vec<_> = rt()
                         .block_on(async {
@@ -1730,30 +1805,32 @@ impl RawDeltaTable {
                     if &schema != existing_schema.as_ref() {
                         let mut metadata = self.with_table(|t| {
                             let snapshot = t
-                                .snapshot()
+                                .state()
                                 .map_err(PythonError::from)
                                 .map_err(PyErr::from)?;
                             Ok(snapshot.metadata().clone())
                         })?;
                         metadata = metadata
-                            .with_schema(&schema)
+                            .with_schema(Arc::new(schema.clone()))
                             .map_err(DeltaTableError::from)
                             .map_err(PythonError::from)?;
                         commit_actions.push(Action::Metadata(metadata));
                     }
+                    predicate
                 }
                 _ => {
                     // This should be unreachable from Python
                     if &schema != existing_schema.as_ref() {
                         DeltaProtocolError::new_err("Cannot change schema except in overwrite.");
                     }
+                    None
                 }
-            }
+            };
 
             let operation = DeltaOperation::Write {
                 mode,
                 partition_by: Some(partition_by),
-                predicate: None,
+                predicate,
             };
 
             let properties =
@@ -1813,68 +1890,51 @@ impl RawDeltaTable {
     }
 
     pub fn cleanup_metadata(&self, py: Python) -> PyResult<()> {
-        let (_result, new_state) = py.detach(|| {
+        py.detach(|| {
             #[allow(clippy::await_holding_lock)]
             rt().block_on(async {
                 match self._table.lock() {
-                    Ok(table) => {
-                        let result = cleanup_metadata(&table)
-                            .await
-                            .map_err(PythonError::from)
-                            .map_err(PyErr::from)?;
-
-                        let new_state = if result > 0 {
-                            Some(
-                                DeltaTableState::try_new(&table.log_store(), table.version())
-                                    .await
-                                    .map_err(PythonError::from)?,
-                            )
-                        } else {
-                            None
-                        };
-
-                        Ok((result, new_state))
-                    }
+                    Ok(mut table) => cleanup_metadata(&mut table)
+                        .await
+                        .map_err(PythonError::from)
+                        .map_err(PyErr::from),
                     Err(e) => Err(PyRuntimeError::new_err(e.to_string())),
                 }
             })
         })?;
 
-        if new_state.is_some() {
-            self.set_state(new_state)?;
-        }
-
         Ok(())
     }
-    pub fn get_add_actions(&self, flatten: bool) -> PyResult<Arro3Table> {
-        let table: PyTable = self.with_table(|t| -> PyResult<PyTable> {
-            let state = t.snapshot().map_err(PythonError::from)?;
-            let mut batches = state
-                .add_actions_batches(flatten)
-                .map_err(PythonError::from)?;
+    pub fn get_add_actions(&self, py: Python, flatten: bool) -> PyResult<Arro3Table> {
+        // The files are read from the log, so release the GIL while reading.
+        let state = py.detach(|| self.eager_state())?;
+        let mut batches = state
+            .add_actions_batches(flatten)
+            .map_err(PythonError::from)?;
 
-            // Preserve schema on empty tables by materializing a single empty batch.
-            if batches.is_empty() {
-                batches.push(
-                    state
-                        .add_actions_table(flatten)
-                        .map_err(PythonError::from)?,
-                );
-            }
+        // Preserve schema on empty tables by materializing a single empty batch.
+        if batches.is_empty() {
+            batches.push(
+                state
+                    .add_actions_table(flatten)
+                    .map_err(PythonError::from)?,
+            );
+        }
 
-            let schema = batches[0].schema_ref().clone();
-            PyTable::try_new(batches, schema)
-        })?;
+        let schema = batches[0].schema_ref().clone();
+        let table = PyTable::try_new(batches, schema)?;
         Ok(table.into())
     }
 
-    pub fn get_add_file_sizes(&self) -> PyResult<HashMap<String, i64>> {
-        self.with_table(|t| {
-            let log_store = t.log_store();
+    pub fn get_add_file_sizes(&self, py: Python) -> PyResult<HashMap<String, i64>> {
+        let (table, state) = self.cloned_table_and_state()?;
+        let log_store = table.log_store();
+        // The files are read from the log, so release the GIL while reading. The table lock
+        // is already released.
+        py.detach(|| {
             let sizes: HashMap<String, i64> = rt()
                 .block_on(async {
-                    t.snapshot()?
-                        .snapshot()
+                    state
                         .file_views(&log_store, None)
                         .map_ok(|f| (f.path().to_string(), f.size()))
                         .try_collect()
@@ -1887,7 +1947,7 @@ impl RawDeltaTable {
 
     /// Run the delete command on the delta table: delete records following a predicate and return the delete metrics.
     #[pyo3(signature = (
-        predicate = None, writer_properties=None, commit_properties=None, post_commithook_properties=None
+        predicate = None, writer_properties=None, commit_properties=None, post_commithook_properties=None, session_config=None
     ))]
     pub fn delete(
         &self,
@@ -1896,10 +1956,18 @@ impl RawDeltaTable {
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<String> {
         let (table, metrics) = py.detach(|| {
             let table = self._table.lock().map_err(to_rt_err)?.clone();
             let mut cmd = table.delete();
+            if let Some(session_config) = &session_config {
+                cmd = cmd.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
+            }
             if let Some(predicate) = predicate {
                 cmd = cmd.with_predicate(predicate);
             }
@@ -2060,7 +2128,7 @@ impl RawDeltaTable {
             // NOTE: this will simplify once we have moved logstore onto state.
             let log_store = self.log_store()?;
             let snapshot =
-                self.with_table(|t| Ok(t.snapshot().map_err(PythonError::from)?.clone()))?;
+                self.with_table(|t| Ok(t.state().map_err(PythonError::from)?.clone()))?;
             rt().block_on(snapshot.transaction_version(log_store.as_ref(), app_id))
                 .map_err(PythonError::from)
                 .map_err(PyErr::from)
@@ -2114,9 +2182,11 @@ impl RawDeltaTable {
         name=None,
         description=None,
         configuration=None,
+        format_options=None,
         writer_properties=None,
         commit_properties=None,
-        post_commithook_properties=None
+        post_commithook_properties=None,
+        session_config=None
     ))]
     fn write(
         &self,
@@ -2131,9 +2201,11 @@ impl RawDeltaTable {
         name: Option<String>,
         description: Option<String>,
         configuration: Option<HashMap<String, Option<String>>>,
+        format_options: Option<HashMap<String, String>>,
         writer_properties: Option<PyWriterProperties>,
         commit_properties: Option<PyCommitProperties>,
         post_commithook_properties: Option<PyPostCommitHookProperties>,
+        session_config: Option<PySessionConfig>,
     ) -> PyResult<()> {
         let table = py.detach(|| {
             let save_mode = mode.parse().map_err(PythonError::from)?;
@@ -2158,6 +2230,14 @@ impl RawDeltaTable {
                 .map_err(PythonError::from)?;
 
             builder = builder.with_input_plan(plan);
+
+            if let Some(session_config) = &session_config {
+                builder = builder.with_session_state(
+                    session_config
+                        .delta_session_state()
+                        .map_err(PythonError::from)?,
+                );
+            }
 
             if let Some(schema_mode) = schema_mode {
                 builder = builder.with_schema_mode(schema_mode.parse().map_err(PythonError::from)?);
@@ -2194,6 +2274,10 @@ impl RawDeltaTable {
 
             if let Some(config) = configuration {
                 builder = builder.with_configuration(config);
+            };
+
+            if let Some(format_options) = format_options {
+                builder = builder.with_format_options(format_options);
             };
 
             if let Some(commit_properties) =
@@ -2243,11 +2327,7 @@ Install datafusion=={required}.* (matching major) to use DataFusion SessionConte
         let object_store = log_store.root_object_store();
 
         let config = DeltaScanConfig::new().with_wrap_partition_values(false);
-        let snapshot = table
-            .snapshot()
-            .map_err(PythonError::from)?
-            .snapshot()
-            .clone();
+        let snapshot = table.state().map_err(PythonError::from)?.snapshot().clone();
         let scan = DeltaScanNext::new(snapshot, config).map_err(PythonError::from)?;
         let tokio_scan = Arc::new(
             TokioDeltaScan::new(scan, handle.clone())
@@ -2290,6 +2370,7 @@ fn set_writer_properties(
     let data_page_row_count_limit = writer_properties.data_page_row_count_limit;
     let write_batch_size = writer_properties.write_batch_size;
     let max_row_group_size = writer_properties.max_row_group_size;
+    let max_row_group_bytes = writer_properties.max_row_group_bytes;
     let writer_version = writer_properties.writer_version;
     let compression = writer_properties.compression;
     let statistics_truncate_length = writer_properties.statistics_truncate_length;
@@ -2310,6 +2391,9 @@ fn set_writer_properties(
     }
     if let Some(row_group_size) = max_row_group_size {
         properties = properties.set_max_row_group_row_count(Some(row_group_size));
+    }
+    if let Some(row_group_bytes) = max_row_group_bytes {
+        properties = properties.set_max_row_group_bytes(Some(row_group_bytes));
     }
     if let Some(truncate_length) = statistics_truncate_length {
         properties = properties.set_statistics_truncate_length(Some(truncate_length));
@@ -2441,6 +2525,16 @@ fn convert_partition_filters(
         .collect()
 }
 
+/// Render a conjunction (AND) of filter literals as a SQL predicate, the dialect
+/// operation predicates such as `replaceWhere` are recorded and conflict-checked in.
+fn conjunction_to_sql_predicate(
+    literals: &[FilterLiteral<'_>],
+    table_schema: &delta_kernel::schema::StructType,
+) -> DeltaResult<String> {
+    let predicate = conjunction_to_kernel_predicate(literals, table_schema)?;
+    fmt_expr_to_sql(&to_datafusion_predicate_expr(&predicate, table_schema)?)
+}
+
 fn maybe_create_commit_properties(
     maybe_commit_properties: Option<PyCommitProperties>,
     post_commithook_properties: Option<PyPostCommitHookProperties>,
@@ -2485,6 +2579,8 @@ fn scalar_to_py<'py>(value: &Scalar, py_date: &Bound<'py, PyAny>) -> PyResult<Bo
         Short(val) => val.into_py_any(py)?,
         Integer(val) => val.into_py_any(py)?,
         Long(val) => val.into_py_any(py)?,
+        #[cfg(feature = "float16-in-dev")]
+        Float16(val) => val.to_f64().into_py_any(py)?,
         Float(val) => val.into_py_any(py)?,
         Double(val) => val.into_py_any(py)?,
         Timestamp(_) => {
@@ -2514,7 +2610,7 @@ fn scalar_to_py<'py>(value: &Scalar, py_date: &Bound<'py, PyAny>) -> PyResult<Bo
         Decimal(_) => value.serialize().into_py_any(py)?,
         Struct(data) => {
             let py_struct = PyDict::new(py);
-            for (field, value) in data.fields().iter().zip(data.values().iter()) {
+            for (field, value) in data.fields().zip(data.values().iter()) {
                 py_struct.set_item(field.name(), scalar_to_py(value, py_date)?)?;
             }
             py_struct.into_py_any(py)?
@@ -2575,7 +2671,6 @@ fn filestats_to_expression_next<'py>(
     if let Some(partitions_values) = file_info.partition_values() {
         for (column, value) in partitions_values
             .fields()
-            .iter()
             .zip(partitions_values.values().iter())
         {
             let column = column.name().to_string();
@@ -2598,7 +2693,7 @@ fn filestats_to_expression_next<'py>(
 
     // NOTE: null_counts should always return a struct scalar.
     if let Some(Scalar::Struct(data)) = file_info.null_counts() {
-        for (field, value) in data.fields().iter().zip(data.values().iter()) {
+        for (field, value) in data.fields().zip(data.values().iter()) {
             let is_opaque_container_field = schema
                 .field_with_name(field.name())
                 .map(|field| is_opaque_container_arrow_type(field.data_type()))
@@ -2620,11 +2715,13 @@ fn filestats_to_expression_next<'py>(
 
     // NOTE: min_values should always return a struct scalar.
     if let Some(Scalar::Struct(data)) = file_info.min_values() {
-        for (field, value) in data.fields().iter().zip(data.values().iter()) {
+        for (field, value) in data.fields().zip(data.values().iter()) {
             if stats_columns.contains(field.name()) {
                 match value {
                     // TODO: Handle nested field statistics.
                     Scalar::Struct(_) => {}
+                    // No statistic for this column in this file, so no bound.
+                    Scalar::Null(_) => {}
                     _ => {
                         let maybe_minimum =
                             cast_to_type(field.name(), &scalar_to_py(value, &py_date)?, schema);
@@ -2649,11 +2746,13 @@ fn filestats_to_expression_next<'py>(
 
     // NOTE: max_values should always return a struct scalar.
     if let Some(Scalar::Struct(data)) = file_info.max_values() {
-        for (field, value) in data.fields().iter().zip(data.values().iter()) {
+        for (field, value) in data.fields().zip(data.values().iter()) {
             if stats_columns.contains(field.name()) {
                 match value {
                     // TODO: Handle nested field statistics.
                     Scalar::Struct(_) => {}
+                    // No statistic for this column in this file, so no bound.
+                    Scalar::Null(_) => {}
                     _ => {
                         let maybe_maximum =
                             cast_to_type(field.name(), &scalar_to_py(value, &py_date)?, schema);
@@ -2773,6 +2872,7 @@ pub struct PyWriterProperties {
     data_page_row_count_limit: Option<usize>,
     write_batch_size: Option<usize>,
     max_row_group_size: Option<usize>,
+    max_row_group_bytes: Option<usize>,
     writer_version: Option<String>,
     statistics_truncate_length: Option<usize>,
     compression: Option<String>,
@@ -3047,10 +3147,12 @@ impl<'a, 'py> FromPyObject<'a, 'py> for PyCommitProperties {
     name=None,
     description=None,
     configuration=None,
+    format_options=None,
     storage_options=None,
     writer_properties=None,
     commit_properties=None,
     post_commithook_properties=None,
+    session_config=None,
 ))]
 fn write_to_deltalake(
     py: Python,
@@ -3065,10 +3167,12 @@ fn write_to_deltalake(
     name: Option<String>,
     description: Option<String>,
     configuration: Option<HashMap<String, Option<String>>>,
+    format_options: Option<HashMap<String, String>>,
     storage_options: Option<HashMap<String, String>>,
     writer_properties: Option<PyWriterProperties>,
     commit_properties: Option<PyCommitProperties>,
     post_commithook_properties: Option<PyPostCommitHookProperties>,
+    session_config: Option<PySessionConfig>,
 ) -> PyResult<()> {
     let raw_table: DeltaResult<RawDeltaTable> = py.detach(|| {
         let options = storage_options.clone().unwrap_or_default();
@@ -3100,9 +3204,11 @@ fn write_to_deltalake(
         name,
         description,
         configuration,
+        format_options,
         writer_properties,
         commit_properties,
         post_commithook_properties,
+        session_config,
     )
 }
 
@@ -3120,6 +3226,7 @@ fn write_to_deltalake(
     storage_options=None,
     commit_properties=None,
     post_commithook_properties=None,
+    format_options=None,
 ))]
 fn create_deltalake(
     py: Python,
@@ -3134,6 +3241,7 @@ fn create_deltalake(
     storage_options: Option<HashMap<String, String>>,
     commit_properties: Option<PyCommitProperties>,
     post_commithook_properties: Option<PyPostCommitHookProperties>,
+    format_options: Option<HashMap<String, String>>,
 ) -> PyResult<()> {
     let schema = schema.as_ref().inner_type.clone();
     py.detach(|| {
@@ -3164,6 +3272,10 @@ fn create_deltalake(
 
         if let Some(config) = configuration {
             builder = builder.with_configuration(config);
+        };
+
+        if let Some(format_options) = format_options {
+            builder = builder.with_format_options(format_options);
         };
 
         if let Some(commit_properties) =
@@ -3332,6 +3444,13 @@ fn _set_cast_nanos_timestamps_to_micros(cast: bool) {
     deltalake::schema::cast::set_cast_nanos_timestamps_to_micros(cast);
 }
 
+/// Enable or disable experimental float16 support at runtime.
+#[cfg(feature = "float16-in-dev")]
+#[pyfunction]
+fn _set_float16_enabled(enabled: bool) {
+    deltalake::kernel::transaction::set_float16_enabled(enabled);
+}
+
 #[pymodule(gil_used = true)]
 // module name need to match project name
 fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -3399,12 +3518,98 @@ fn _internal(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )?)?;
     }
 
+    m.add("_FLOAT16_IN_DEV", cfg!(feature = "float16-in-dev"))?;
+    #[cfg(feature = "float16-in-dev")]
+    {
+        // Default is disabled at runtime until `enable_float16()` is called,
+        // since float16 support is experimental.
+        _set_float16_enabled(false);
+        m.add_function(pyo3::wrap_pyfunction!(_set_float16_enabled, m)?)?;
+    }
+
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_conjunction_to_sql_predicate() {
+        use delta_kernel::engine::arrow_conversion::TryIntoArrow as _;
+        use delta_kernel::schema::{DataType, PrimitiveType, StructType};
+        use deltalake::datafusion::common::ToDFSchema as _;
+        use deltalake::datafusion::prelude::SessionContext;
+        use deltalake::delta_datafusion::expr::parse_predicate_expression;
+        use deltalake::partitions::FilterOp;
+
+        let schema = StructType::try_new(vec![
+            StructField::new("Region", DataType::Primitive(PrimitiveType::String), true),
+            StructField::new("year", DataType::Primitive(PrimitiveType::Integer), true),
+            StructField::new("day", DataType::Primitive(PrimitiveType::Date), true),
+        ])
+        .unwrap();
+        let arrow_schema: arrow_schema::Schema = (&schema).try_into_arrow().unwrap();
+        let df_schema = arrow_schema.to_dfschema().unwrap();
+        let session = SessionContext::new();
+        let in_years = ("year", FilterOp::In, FilterValue::Set(vec!["2020", "2021"]));
+        let cases = [
+            (
+                vec![("Region", FilterOp::Eq, FilterValue::Scalar("it's"))],
+                "\"Region\" = 'it''s'",
+            ),
+            (
+                vec![("Region", FilterOp::Eq, FilterValue::Scalar(""))],
+                "\"Region\" IS NULL",
+            ),
+            (
+                vec![("Region", FilterOp::Ne, FilterValue::Scalar(""))],
+                "NOT \"Region\" IS NULL",
+            ),
+            (
+                vec![("year", FilterOp::Ne, FilterValue::Scalar("2021"))],
+                "NOT year = 2021",
+            ),
+            (
+                vec![("year", FilterOp::Lt, FilterValue::Scalar("2021"))],
+                "year < 2021",
+            ),
+            (
+                vec![("year", FilterOp::Le, FilterValue::Scalar("2021"))],
+                "NOT year > 2021",
+            ),
+            (
+                vec![("year", FilterOp::Gt, FilterValue::Scalar("2021"))],
+                "year > 2021",
+            ),
+            (
+                vec![("year", FilterOp::Ge, FilterValue::Scalar("2021"))],
+                "NOT year < 2021",
+            ),
+            (vec![in_years.clone()], "year = 2020 OR year = 2021"),
+            (
+                vec![(
+                    "year",
+                    FilterOp::NotIn,
+                    FilterValue::Set(vec!["2020", "2021"]),
+                )],
+                "NOT year = 2020 AND NOT year = 2021",
+            ),
+            (
+                vec![("day", FilterOp::Eq, FilterValue::Scalar("2021-02-03"))],
+                "day = '2021-02-03'::date",
+            ),
+            (
+                vec![in_years, ("Region", FilterOp::Eq, FilterValue::Scalar("a"))],
+                "(year = 2020 OR year = 2021) AND \"Region\" = 'a'",
+            ),
+        ];
+        for (literals, expected) in cases {
+            let sql = conjunction_to_sql_predicate(&literals, &schema).unwrap();
+            assert_eq!(sql, expected);
+            parse_predicate_expression(&df_schema, &sql, &session.state()).unwrap();
+        }
+    }
 
     #[test]
     fn test_build_deletion_vector_batches_chunks_rows() {

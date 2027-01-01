@@ -26,7 +26,7 @@ from .warns import pdt20DeprecationWarning
 
 __author__ = "Mike Taylor"
 __email__ = "bear@bear.im"
-__version__ = "2.8"
+__version__ = "2.8.1"
 __url__ = "https://github.com/bear/parsedatetime"
 __download_url__ = "https://pypi.python.org/pypi/parsedatetime"
 __description__ = "Parse human-readable date/time text."
@@ -354,8 +354,8 @@ class Calendar:
 
     Parsing time grows quadratically with input length, so to bound the cost
     of untrusted input L{parse()} / L{parseDT()} reject text longer than
-    C{max_parse_length} characters and L{nlp()} rejects text longer than
-    C{max_nlp_length} characters, raising C{ValueError}. Both are plain class
+    C{max_parse_length} characters and L{nlp()} / L{evalRanges()} reject text
+    longer than C{max_nlp_length} characters, raising C{ValueError}. Both are plain class
     attributes: set them on the class or on an instance to raise or lower the
     limits, or to C{None} to disable the check.
     """
@@ -363,11 +363,12 @@ class Calendar:
     max_parse_length = 1000
     max_nlp_length = 5000
 
-    def _check_length(self, text, limit, name):
+    def _check_length(self, text, limit, name, limitName=None):
         if limit is not None and len(text) > limit:
             raise ValueError(
                 "%s input is %d characters, exceeding the limit of %d; "
-                "see Calendar.max_%s_length" % (name, len(text), limit, name)
+                "see Calendar.max_%s_length"
+                % (name, len(text), limit, limitName or name)
             )
 
     def __init__(self, constants=None, version=VERSION_CONTEXT_STYLE):
@@ -737,6 +738,7 @@ class Calendar:
         @rtype:  tuple
         @return: tuple of: start datetime, end datetime and the invalid flag
         """
+        self._check_length(datetimeString, self.max_nlp_length, "evalRanges", "nlp")
         rangeFlag = retFlag = 0
         startStr = endStr = ""
         dateWritten = False
@@ -1991,7 +1993,9 @@ class Calendar:
         parseStr = None
         chunk1 = chunk2 = ""
 
-        m = self.ptc.CRE_DATE3.search(s)
+        # CRE_DATE3 only matches around a month name, so skip it (and its
+        # slow whitespace handling) when there is none
+        m = self.ptc.CRE_DATE3.search(s) if self.ptc.CRE_MONTHNAME.search(s) else None
         # NO LONGER NEEDED, THE REGEXP HANDLED MTHNAME NOW
         # for match in self.ptc.CRE_DATE3.finditer(s):
         # to prevent "HH:MM(:SS) time strings" expressions from
@@ -2748,6 +2752,7 @@ class Calendar:
         inputString = re.sub(r'(\s|^)(\'|")(\w)', r"\1 \3", inputString)
 
         startpos = 0  # the start position in the inputString during the loop
+        hasMonth = True  # false once no month name is left in the text
 
         # list of lists in format:
         # [startpos, endpos, matchedstring, flags, type]
@@ -2815,7 +2820,10 @@ class Calendar:
                             leftmost_match[0] = leftmost_match[0] - 1
                             leftmost_match[2] = "-" + leftmost_match[2]
 
-            m = self.ptc.CRE_DATE3.search(inputString[startpos:])
+            # CRE_DATE3 only matches around a month name: once the rest of the
+            # text has none, it cannot match again
+            hasMonth = hasMonth and self.ptc.CRE_MONTHNAME.search(inputString, startpos)
+            m = self.ptc.CRE_DATE3.search(inputString[startpos:]) if hasMonth else None
             # NO LONGER NEEDED, THE REGEXP HANDLED MTHNAME NOW
             # for match in self.ptc.CRE_DATE3.finditer(inputString[startpos:]):
             # to prevent "HH:MM(:SS) time strings" expressions from
@@ -3266,6 +3274,15 @@ class Constants:
             ]  # flatten
             units.sort(key=len, reverse=True)  # longest first
             self.locale.re_values["units"] = re_join(units)
+            # "{units}|{qunits}" repeated, as in "1h30m", matches the same text
+            # in several ways when the two lists share a word, such as "m", and
+            # a failed match tries them all: time doubled with every quantity.
+            # Each word is listed once.
+            qunits = [
+                w for w in self.locale.re_values.get("qunits", "").split("|") if w
+            ]
+            all_units = sorted(dict.fromkeys(units + qunits), key=len, reverse=True)
+            self.locale.re_values["all_units"] = re_join(all_units)
             self.locale.re_values["modifiers"] = re_join(self.locale.Modifiers)
             self.locale.re_values["sources"] = re_join(self.locale.re_sources)
 
@@ -3336,9 +3353,18 @@ class Constants:
         self.locale.re_values.setdefault("dayofmonth", "of")
         self.locale.re_values.setdefault("yearprefix", "")
 
+        # the month name CRE_DATE3 needs, used to skip it when there is none
+        self.RE_MONTHNAME = r"(?:{months}|{shortmonths})\b".format(
+            **self.locale.re_values
+        )
+
+        # The (?<!\s) in front of each \s+ below lets a match start only at the first
+        # space of a run of whitespace. Starting in the middle of the run can only
+        # match what the first space already covers, and trying every space made
+        # a long run of spaces take time that grows with the square of its length.
         self.RE_DATE3 = r"""(?P<date>
                                 (?:
-                                    (?:^|\s+|(?<=[(\[])|\b(?:{days}|{shortdays}),\s*)
+                                    (?:^|(?<!\s)\s+|(?<=[(\[])|\b(?:{days}|{shortdays}),\s*)
                                     (?P<day>
                                         [1-9]|[012]\d|3[01]
                                         |(?:{ordinals})(?=\s+of\s+(?:{months}|{shortmonths})\b)
@@ -3353,7 +3379,7 @@ class Constants:
                                     # The first hyphen must follow a digit and be followed by a month name, a
                                     # hyphen and a year, so "dec 25-jan 5" and "3-may be late" are unchanged;
                                     # the second must follow a letter.
-                                    (?:^|\s+|(?<=[(\[])|(?(day)(?<=\d)-(?=(?:{months}|{shortmonths})
+                                    (?:^|(?<!\s)\s+|(?<=[(\[])|(?(day)(?<=\d)-(?=(?:{months}|{shortmonths})
                                             -\d\d(?:\d\d|)\b(?!\s*{notdatesep}(?:{timecomponents})))|$-^))
                                     (?P<mthname>
                                         {months}|{shortmonths}
@@ -3362,7 +3388,7 @@ class Constants:
                                     (?:\s+the(?=\s+(?:[1-9]|[12]\d|3[01])(?:{daysuffix})\b
                                                 (?!\s+(?:{units})\b)))?
                                     |
-                                    (?:,?\s+{yearprefix}|(?(day)(?<=[^\W\d])-|$-^))
+                                    (?:,?(?<!\s)\s+{yearprefix}|(?(day)(?<=[^\W\d])-|$-^))
                                     (?P<year>\d\d(?:\d\d|))\b
                                     (?!\s*{notdatesep}(?:{timecomponents}))
                                 ){{1,3}}
@@ -3401,7 +3427,7 @@ class Constants:
         self.RE_UNITS_ONLY = r"""\b({units})\b""".format(**self.locale.re_values)
 
         # A quantity may be followed by the next one without a space, as in "1h30m"
-        qty_end = r"""(?:\b|(?=(?:\d+(?:{decimal_mark}\d+|)(?:{units}|{qunits}))+\b))"""
+        qty_end = r"""(?:\b|(?=(?:\d+(?:{decimal_mark}\d+|)(?:{all_units}))+\b))"""
 
         # ".5 hours" has no word boundary in front of it
         qty_start = r"""(?:\b|(?<!\w)(?={decimal_mark}\d))"""
@@ -3452,7 +3478,7 @@ class Constants:
         ).format(**self.locale.re_values)
 
         self.RE_QTY_JOINED = (
-            r"""\b(?:\d+(?:{decimal_mark}\d+|)(?:{units}|{qunits}))+\b""".format(
+            r"""\b(?:\d+(?:{decimal_mark}\d+|)(?:{all_units}))+\b""".format(
                 **self.locale.re_values
             )
         )
@@ -3673,6 +3699,7 @@ class Constants:
             "CRE_DATE": self.RE_DATE,
             "CRE_DATE2": self.RE_DATE2,
             "CRE_DATE3": self.RE_DATE3,
+            "CRE_MONTHNAME": self.RE_MONTHNAME,
             "CRE_DAYOFMONTH": self.RE_DAYOFMONTH,
             "CRE_DATE4": self.RE_DATE4,
             "CRE_MONTH": self.RE_MONTH,

@@ -1,29 +1,47 @@
 # SPDX-License-Identifier: MIT
 
-import inspect
-import platform
 import sys
 import threading
 
 from collections.abc import Mapping, Sequence  # noqa: F401
-from typing import _GenericAlias
+from typing import Callable, _GenericAlias
 
 
-PYPY = platform.python_implementation() == "PyPy"
-PY_3_10_PLUS = sys.version_info[:2] >= (3, 10)
+PYPY = sys.implementation.name == "pypy"
 PY_3_11_PLUS = sys.version_info[:2] >= (3, 11)
 PY_3_12_PLUS = sys.version_info[:2] >= (3, 12)
 PY_3_13_PLUS = sys.version_info[:2] >= (3, 13)
 PY_3_14_PLUS = sys.version_info[:2] >= (3, 14)
 
 
-if PY_3_14_PLUS:
-    import annotationlib
+if sys.version_info < (3, 15):
 
+    class sentinel:
+        """
+        Minimal backport of Python 3.15's sentinel for module-level constants.
+        """
+
+        def __init__(self, name: str, /) -> None:
+            self.__name__ = name
+            self.__module__ = sys._getframe(1).f_globals["__name__"]
+
+        def __repr__(self) -> str:
+            return self.__name__
+
+        def __reduce__(self) -> str:
+            return self.__name__
+
+else:
+    from builtins import sentinel  # noqa: F401
+
+
+if PY_3_14_PLUS:
     # We request forward-ref annotations to not break in the presence of
     # forward references.
 
     def _get_annotations(cls):
+        import annotationlib
+
         return annotationlib.get_annotations(
             cls, format=annotationlib.Format.FORWARDREF
         )
@@ -34,18 +52,20 @@ else:
         """
         Get annotations for *cls*.
         """
-        return cls.__dict__.get("__annotations__", {})
+        return cls.__dict__.get("__annotations__", {})  # noqa: RUF063
 
 
 class _AnnotationExtractor:
     """
     Extract type annotations from a callable, returning None whenever there
-    is none.
+    are none.
     """
 
     __slots__ = ["sig"]
 
     def __init__(self, callable):
+        import inspect
+
         try:
             self.sig = inspect.signature(callable)
         except (ValueError, TypeError):  # inspect failed
@@ -55,6 +75,8 @@ class _AnnotationExtractor:
         """
         Return the type annotation of the first argument if it's not empty.
         """
+        import inspect
+
         if not self.sig:
             return None
 
@@ -68,6 +90,8 @@ class _AnnotationExtractor:
         """
         Return the return type if it's not empty.
         """
+        import inspect
+
         if (
             self.sig
             and self.sig.return_annotation is not inspect.Signature.empty
@@ -97,3 +121,28 @@ def get_generic_base(cl):
     if cl.__class__ is _GenericAlias:
         return cl.__origin__
     return None
+
+
+_IS_GENERATOR_RESULTS = {}
+
+
+def _lazy_is_generator(f: Callable) -> Callable[[], bool]:
+    """
+    Return a caching closure over callable f that returns whether f is a
+    generator function.
+
+    Not thread-safe but doesn't matter.
+    """
+
+    def is_gen() -> bool:
+        import inspect
+
+        try:
+            if f not in _IS_GENERATOR_RESULTS:
+                _IS_GENERATOR_RESULTS[f] = inspect.isgeneratorfunction(f)
+        except TypeError:  # f is not hashable
+            return inspect.isgeneratorfunction(f)
+
+        return _IS_GENERATOR_RESULTS[f]
+
+    return is_gen

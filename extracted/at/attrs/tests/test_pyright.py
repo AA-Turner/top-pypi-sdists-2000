@@ -34,8 +34,8 @@ def parse_pyright_output(test_file: Path) -> set[tuple[str, str]]:
 
 def test_pyright_baseline():
     """
-    The typing.dataclass_transform decorator allows pyright to determine
-    attrs decorated class types.
+    The typing.dataclass_transform decorator allows Pyright to determine
+    attrs-decorated class types.
     """
 
     test_file = Path(__file__).parent / "dataclass_transform_example.py"
@@ -49,14 +49,22 @@ def test_pyright_baseline():
         ),
         (
             "information",
-            'Type of "DefineConverter.__init__" is '
-            '"(self: DefineConverter, with_converter: str | Buffer | '
-            'SupportsInt | SupportsIndex) -> None"',
+            'Type of "WithKeywordOnly.__init__" is "(self: WithKeywordOnly, x: int = 0, *, y: str) -> None"',
+        ),
+        (
+            "information",
+            (
+                'Type of "DefineConverter.__init__" is '
+                '"(self: DefineConverter, with_converter: str | Buffer | '
+                'SupportsInt | SupportsIndex) -> None"'
+            ),
         ),
         (
             "error",
-            'Cannot assign to attribute "a" for class '
-            '"Frozen"\n\xa0\xa0Attribute "a" is read-only',
+            (
+                'Cannot assign to attribute "a" for class '
+                '"Frozen"\n\xa0\xa0Attribute "a" is read-only'
+            ),
         ),
         (
             "information",
@@ -64,8 +72,10 @@ def test_pyright_baseline():
         ),
         (
             "error",
-            'Cannot assign to attribute "a" for class '
-            '"FrozenDefine"\n\xa0\xa0Attribute "a" is read-only',
+            (
+                'Cannot assign to attribute "a" for class '
+                '"FrozenDefine"\n\xa0\xa0Attribute "a" is read-only'
+            ),
         ),
         (
             "information",

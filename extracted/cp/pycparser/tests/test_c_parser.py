@@ -154,6 +154,20 @@ class TestCParser_fundamentals(TestCParser_base):
         self.assert_coord(tree.ext[1], 2, 5)
         self.assertEqual(self.parse(" \t\f\v").ext, [])
 
+    def test_crlf_line_endings(self):
+        tree = self.parse(
+            'int a;\r\n#line 7 "included.h"\r\n#pragma once\r\nint b;\r\n  int c;\r\n',
+            filename="main.c",
+        )
+        a, pragma, b, c = tree.ext
+        self.assertEqual([a.name, b.name, c.name], ["a", "b", "c"])
+        self.assertIsInstance(pragma, Pragma)
+        self.assertEqual(pragma.string, "once")
+        self.assert_coord(a, 1, 5, "main.c")
+        self.assert_coord(pragma, 7, 9, "included.h")
+        self.assert_coord(b, 8, 5, "included.h")
+        self.assert_coord(c, 9, 7, "included.h")
+
     def test_empty_toplevel_decl(self):
         code = "int foo;;"
         t = self.parse(code)
@@ -173,6 +187,11 @@ class TestCParser_fundamentals(TestCParser_base):
             expand_decl(t.ext[0]),
             ["Decl", "foo", ["TypeDecl", ["IdentifierType", ["int"]]]],
         )
+
+    def test_line_directive_filename_escaped_quote(self):
+        filename = r"ends-in-quote\""
+        ast = self.parse(f'#line 7 "{filename}"\nint value;')
+        self.assert_coord(ast.ext[0], 7, 5, filename)
 
     def test_line_directive_update_in_errors(self):
         s1 = """
@@ -2979,6 +2998,24 @@ class TestCParser_fundamentals(TestCParser_base):
             self.get_decl_init(d63), ["Constant", "unsigned long long int", "1LLU"]
         )
 
+    def test_multicharacter_constants(self):
+        d1 = "int i = 'ab';"
+        self.assertEqual(self.get_decl_init(d1), ["Constant", "int", "'ab'"])
+
+        # The characters of a multicharacter constant are not an integer
+        # suffix, even when they look like one.
+        d2 = "int i = 'll';"
+        self.assertEqual(self.get_decl_init(d2), ["Constant", "int", "'ll'"])
+
+        d3 = "int i = 'ul';"
+        self.assertEqual(self.get_decl_init(d3), ["Constant", "int", "'ul'"])
+
+        d4 = "int i = 'uu';"
+        self.assertEqual(self.get_decl_init(d4), ["Constant", "int", "'uu'"])
+
+        d5 = "int i = 'wb';"
+        self.assertEqual(self.get_decl_init(d5), ["Constant", "int", "'wb'"])
+
     def test_decl_named_inits(self):
         d1 = "int a = {.k = 16};"
         self.assertEqual(
@@ -3414,6 +3451,31 @@ class TestCParser_fundamentals(TestCParser_base):
         """)
         self.assertIsInstance(ps2.ext[0].body.block_items[1].type.dim, Assignment)
         self.assertIsInstance(ps2.ext[0].body.block_items[2].type.dim, ID)
+
+    def test_vla_dim_starting_with_star(self):
+        ps = self.parse(r"""
+            void f(int *p, int a[const *p], int b[const *]);
+            void g(int *p) {
+                int x[*p];
+                int y[*p * 2];
+                int n = sizeof(int[*p]);
+            }
+        """)
+        params = ps.ext[0].type.args.params
+        self.assertEqual(params[1].type.dim_quals, ["const"])
+        self.assertIsInstance(params[1].type.dim, UnaryOp)
+        self.assertEqual(params[1].type.dim.op, "*")
+        self.assertEqual(params[2].type.dim_quals, ["const"])
+        self.assertIsInstance(params[2].type.dim, ID)
+        self.assertEqual(params[2].type.dim.name, "*")
+
+        items = ps.ext[1].body.block_items
+        self.assertIsInstance(items[0].type.dim, UnaryOp)
+        self.assertEqual(items[0].type.dim.op, "*")
+        self.assertIsInstance(items[1].type.dim, BinaryOp)
+        self.assertEqual(items[1].type.dim.op, "*")
+        self.assertIsInstance(items[1].type.dim.left, UnaryOp)
+        self.assertIsInstance(items[2].init.expr.type.dim, UnaryOp)
 
     def test_pragma(self):
         s1 = r"""
@@ -6459,6 +6521,115 @@ class TestCParser_typenames(TestCParser_base):
             ],
         )
 
+    def test_typedef_name_as_parenthesized_parameter_name(self):
+        # The typedef-name rule above only applies when the name directly
+        # follows '('. After a '*' a type name can't appear, so TT is the
+        # parameter's name.
+        s1 = r"""
+        typedef char TT;
+        int foo(void (*TT)(void));
+        int bar(int (* const TT[2]));
+        TT x;
+        """
+        s1_ast = self.parse(s1)
+        self.assertEqual(
+            expand_decl(s1_ast.ext[1].type.args.params[0]),
+            [
+                "Decl",
+                "TT",
+                [
+                    "PtrDecl",
+                    [
+                        "FuncDecl",
+                        [["Typename", ["TypeDecl", ["IdentifierType", ["void"]]]]],
+                        ["TypeDecl", ["IdentifierType", ["void"]]],
+                    ],
+                ],
+            ],
+        )
+        self.assertEqual(
+            expand_decl(s1_ast.ext[2].type.args.params[0]),
+            [
+                "Decl",
+                "TT",
+                [
+                    "ArrayDecl",
+                    "2",
+                    [],
+                    ["PtrDecl", ["const"], ["TypeDecl", ["IdentifierType", ["int"]]]],
+                ],
+            ],
+        )
+        self.assertEqual(
+            expand_decl(s1_ast.ext[3]),
+            ["Decl", "x", ["TypeDecl", ["IdentifierType", ["TT"]]]],
+        )
+
+        # In a definition the parameter hides the typedef in the body.
+        s2 = r"""
+        typedef char TT;
+        void foo(void (*TT)(void)) {
+          TT();
+        }
+        """
+        s2_ast = self.parse(s2)
+        self.assertIsInstance(s2_ast.ext[1].body.block_items[0], FuncCall)
+
+    def test_typedef_shadowed_in_later_initializer(self):
+        ast = self.parse(
+            """
+            typedef char T;
+            void f(void) {
+                int x, T, u = (T) + 1;
+            }
+            """
+        )
+        # T is already a variable here, so (T) + 1 is addition, not a cast.
+        self.assertEqual(
+            expand_init(ast.ext[1].body.block_items[2].init),
+            ["BinaryOp", ["ID", "T"], "+", ["Constant", "int", "1"]],
+        )
+
+    def test_typedef_shadowed_in_own_initializer(self):
+        ast = self.parse(
+            """
+            typedef char T;
+            void f(void) {
+                T T = sizeof(T);
+            }
+            """
+        )
+        # The new variable is in scope before its initializer is parsed.
+        self.assertEqual(
+            expand_init(ast.ext[1].body.block_items[0].init),
+            ["UnaryOp", "sizeof", ["ID", "T"]],
+        )
+
+    def test_typedef_shadowed_after_complete_array_declarator(self):
+        ast = self.parse(
+            """
+            typedef char T;
+            void f(void) {
+                int T[sizeof(T)], u = sizeof(T);
+            }
+            """
+        )
+        array, variable = ast.ext[1].body.block_items
+        # The outer typedef is still visible within the array declarator.
+        self.assertEqual(
+            expand_init(array.type.dim),
+            [
+                "UnaryOp",
+                "sizeof",
+                ["Typename", ["TypeDecl", ["IdentifierType", ["T"]]]],
+            ],
+        )
+        # The completed declarator hides it before the following initializer.
+        self.assertEqual(
+            expand_init(variable.init),
+            ["UnaryOp", "sizeof", ["ID", "T"]],
+        )
+
     def test_innerscope_reuse_typedef_name(self):
         # identifiers can be reused in inner scopes; the original should be
         # restored at the end of the block
@@ -6596,11 +6767,43 @@ class TestCParser_typenames(TestCParser_base):
             ["Decl", "uu", ["TypeDecl", ["IdentifierType", ["int"]]]],
         )
 
-        # Don't test this until we have support for it
-        # self.assertEqual(expand_init(items[0].init),
-        #     ['UnaryOp', 'sizeof', ['Typename', ['TypeDecl', ['IdentifierType', ['TT']]]]])
-        # self.assertEqual(expand_init(items[2].init),
-        #     ['UnaryOp', 'sizeof', ['ID', 'TT']])
+        self.assertEqual(
+            expand_init(items[0].init),
+            [
+                "UnaryOp",
+                "sizeof",
+                ["Typename", ["TypeDecl", ["IdentifierType", ["TT"]]]],
+            ],
+        )
+        self.assertEqual(
+            expand_init(items[2].init), ["UnaryOp", "sizeof", ["ID", "TT"]]
+        )
+
+        # a name declared earlier in a declaration is in scope for the rest
+        s9 = r"""
+            typedef char TT;
+            void foo(void) {
+                int x, TT, uu = TT * 2;
+            }
+            typedef int T, f(T x);
+            """
+        s9_ast = self.parse(s9)
+        self.assertEqual(
+            expand_init(s9_ast.ext[1].body.block_items[2].init),
+            ["BinaryOp", ["ID", "TT"], "*", ["Constant", "int", "2"]],
+        )
+        self.assertEqual(
+            expand_decl(s9_ast.ext[3]),
+            [
+                "Typedef",
+                "f",
+                [
+                    "FuncDecl",
+                    [["Decl", "x", ["TypeDecl", ["IdentifierType", ["T"]]]]],
+                    ["TypeDecl", ["IdentifierType", ["int"]]],
+                ],
+            ],
+        )
 
     def test_parameter_reuse_typedef_name(self):
         # Parameter names shadow typedef names inside the body; the outer
@@ -6675,6 +6878,117 @@ class TestCParser_typenames(TestCParser_base):
             """
         self.assertIsInstance(self.parse(s1), FileAST)
 
+    def test_enumerator_reuse_typedef_name(self):
+        tree = self.parse("""
+            typedef char T, U;
+            void f(void) {
+                { enum { T = sizeof(T), U = T + 1 }; int value = U; }
+                T *outside;
+            }
+        """)
+        block, outside = tree.ext[-1].body.block_items
+        t, u = block.block_items[0].type.values.enumerators
+        self.assertIsInstance(t.value.expr, Typename)
+        self.assertEqual(t.value.expr.type.type.names, ["T"])
+        self.assertIsInstance(u.value.left, ID)
+        self.assertEqual(u.value.left.name, "T")
+        self.assertEqual(block.block_items[1].init.name, "U")
+        self.assertEqual(outside.type.type.type.names, ["T"])
+
+    def test_enumerator_reuse_typedef_name_without_initializer(self):
+        tree = self.parse(
+            "typedef int T, U; void f(void) { enum { T, U }; int value = U; }"
+        )
+        enum, value = tree.ext[-1].body.block_items
+        self.assertEqual([e.name for e in enum.type.values.enumerators], ["T", "U"])
+        self.assertEqual(value.init.name, "U")
+
+    def test_enumerator_conflicts_with_same_scope_typedef(self):
+        for source in (
+            "typedef int T; enum { T = 1 };",
+            "void f(void) { typedef int T; enum { T }; }",
+        ):
+            with (
+                self.subTest(source=source),
+                self.assertRaisesRegex(ParseError, "previously declared as typedef"),
+            ):
+                self.parse(source)
+
+    def test_enumerator_shadowing_in_control_condition(self):
+        tree = self.parse("""
+            typedef char T;
+            void f(void) {
+                if (sizeof(enum { T = sizeof(T) })) { int value = T; }
+                T *outside;
+            }
+        """)
+        branch, outside = tree.ext[1].body.block_items
+        enum = branch.cond.expr.type.type
+        self.assertIsInstance(enum.values.enumerators[0].value.expr, Typename)
+        self.assertEqual(branch.iftrue.block_items[0].init.name, "T")
+        self.assertEqual(outside.type.type.type.names, ["T"])
+
+    def test_compound_literal_enumerator_binding(self):
+        # Parsing the type twice would let the enumerator from the first pass
+        # hide the typedef inside its own initializer on the second pass.
+        for dialect, storage in (("legacy", ""), ("c23", "static ")):
+            parser = c_parser.CParser(dialect=dialect)
+            for prefix in ("", "sizeof "):
+                for array in (False, True):
+                    typ = storage + "enum { T = sizeof(T) }" + ("[]" if array else "")
+                    expression = f"{prefix}({typ}){{0}}" + ("[0]" if array else "")
+                    with self.subTest(dialect=dialect, expression=expression):
+                        tree = parser.parse(
+                            f"typedef char T; void f(void) {{ {expression}; }}"
+                        )
+                        node = tree.ext[1].body.block_items[0]
+                        if prefix:
+                            self.assertIsInstance(node, UnaryOp)
+                            self.assertEqual(node.op, "sizeof")
+                            node = node.expr
+                        if array:
+                            self.assertIsInstance(node, ArrayRef)
+                            node = node.name
+                        self.assertIsInstance(node, CompoundLiteral)
+                        self.assertEqual(node.storage, storage.split())
+                        decl = node.type.type.type if array else node.type.type
+                        enumerator = decl.type.values.enumerators[0]
+                        self.assertIsInstance(enumerator.value.expr, Typename)
+                        self.assertEqual(enumerator.value.expr.type.type.names, ["T"])
+
+    def test_label_reuse_typedef_name(self):
+        tree = self.parse("""
+            typedef int T, U;
+            void f(void) {
+                goto T;
+                T: U: ;
+                T x;
+                U y;
+            }
+        """)
+        jump, label, x, y = tree.ext[-1].body.block_items
+        self.assertEqual(jump.name, "T")
+        self.assertIsInstance(label, Label)
+        self.assertEqual(label.name, "T")
+        self.assertIsInstance(label.stmt, Label)
+        self.assertEqual(label.stmt.name, "U")
+        self.assertEqual(x.type.type.names, ["T"])
+        self.assertEqual(y.type.type.names, ["U"])
+
+    def test_typedef_labels_in_control_statements(self):
+        for statement in (
+            "if (x) T: x++; else x--;",
+            "while (x) T: break;",
+            "switch (x) { case 1: T:; }",
+        ):
+            with self.subTest(statement=statement):
+                tree = self.parse(
+                    f"typedef int T; void f(int x) {{ {statement} T value; }}"
+                )
+                self.assertEqual(
+                    tree.ext[1].body.block_items[-1].type.type.names, ["T"]
+                )
+
     def test_for_loop_reuse_typedef_name(self):
         # Looking for an else peeks at TT while the loop's TT is still visible.
         s = """
@@ -6690,6 +7004,71 @@ class TestCParser_typenames(TestCParser_base):
             expand_decl(items[-1]),
             ["Decl", "x", ["PtrDecl", ["TypeDecl", ["IdentifierType", ["TT"]]]]],
         )
+
+    def test_control_statement_header_scope(self):
+        # Enum definitions in a condition or for clause belong to the control
+        # statement, so the later typedef may reuse the enumerator's name.
+        for statement in (
+            "if (sizeof(enum { T=1 })) {}",
+            "switch (sizeof(enum { T=1 })) { default: break; }",
+            "while (sizeof(enum { T=1 })) { break; }",
+            "do {} while (sizeof(enum { T=1 }) == 0);",
+            "for ((void)sizeof(enum { T=1 }); 0;) {}",
+            "for (; sizeof(enum { T=1 });) { break; }",
+            "for (; 0; (void)sizeof(enum { T=1 })) {}",
+            "for (int T=0; T<1; T++) {}",
+        ):
+            with self.subTest(statement=statement):
+                tree = self.parse(
+                    f"void f(void) {{ {statement} typedef int T; T value; }}"
+                )
+                self.assertEqual(
+                    tree.ext[0].body.block_items[-1].type.type.names, ["T"]
+                )
+
+    def test_control_statement_body_scope(self):
+        for statement in (
+            "if (1) (void)sizeof(enum { T=1 });",
+            "if (1) ; else (void)sizeof(enum { T=1 });",
+            "switch (1) default: (void)sizeof(enum { T=1 });",
+            "while (0) (void)sizeof(enum { T=1 });",
+            "do (void)sizeof(enum { T=1 }); while (0);",
+            "for (;0;) (void)sizeof(enum { T=1 });",
+            "if (1) label: (void)sizeof(enum { T=1 });",
+            "if (1) if (sizeof(enum { T=1 })) ;",
+            "if (1) { enum { T=1 }; }",
+            "if (1)\n#pragma audit\n(void)sizeof(enum { T=1 });",
+            'if (1) _Pragma("audit") (void)sizeof(enum { T=1 });',
+        ):
+            with self.subTest(statement=statement):
+                tree = self.parse(
+                    f"void f(void) {{ {statement} typedef int T; T value; }}"
+                )
+                self.assertEqual(
+                    tree.ext[0].body.block_items[-1].type.type.names, ["T"]
+                )
+
+    def test_attributed_control_statement_scope(self):
+        tree = c_parser.CParser(dialect="c23").parse("""
+            void f(void) {
+                [[vendor::a]] if (sizeof(enum { T=1 }))
+                    [[vendor::b]] (void)sizeof(enum { U=1 });
+                typedef int T, U;
+                T t;
+                U u;
+            }
+        """)
+        t, u = tree.ext[0].body.block_items[-2:]
+        self.assertEqual(t.type.type.names, ["T"])
+        self.assertEqual(u.type.type.names, ["U"])
+
+    def test_label_does_not_introduce_scope(self):
+        # An ordinary label does not supply the implicit scope that a control
+        # statement's body does. These names still conflict in one scope.
+        with self.assertRaisesRegex(ParseError, "previously declared as non-typedef"):
+            self.parse(
+                "void f(void) { label: (void)sizeof(enum { T=1 }); typedef int T; }"
+            )
 
     def test_buffered_identifiers_across_statement_expression_scope(self):
         # Scanning the parenthesized declarator reads through the inner block

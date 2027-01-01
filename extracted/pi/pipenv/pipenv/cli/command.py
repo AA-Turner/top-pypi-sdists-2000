@@ -12,7 +12,7 @@ from pipenv.cli.options import (
     build_parser,
     build_state,
 )
-from pipenv.exceptions import RequirementsIndexError
+from pipenv.exceptions import RequirementsConflictError, RequirementsIndexError
 from pipenv.patched.pip._vendor.rich.markup import escape as rich_escape
 from pipenv.patched.pip._vendor.rich.text import Text
 from pipenv.utils import console, err
@@ -103,6 +103,9 @@ def cmd_install(args, state):
         dev=state.installstate.dev,
         index=state.index,
         requirementstxt=state.installstate.requirementstxt,
+        groups=state.installstate.groups,
+        optionals=state.installstate.optionals,
+        extras=state.installstate.extras,
         # execution_options
         extra_pip_args=state.installstate.extra_pip_args,
         config_settings=state.installstate.config_settings,
@@ -111,7 +114,24 @@ def cmd_install(args, state):
     do_install(state.project, ctx)
 
 
+def cmd_migrate(args, state):
+    from pipenv.exceptions import PipenvUsageError
+    from pipenv.routines.migrate import migrate
+    from pipenv.utils.pylock import PylockError
+
+    try:
+        migrate(state.project, dry_run=args.dry_run, keep_legacy=args.keep_legacy)
+    except (OSError, ValueError, PylockError, PipenvUsageError) as exc:
+        err.print(f"Migration failed: {exc}", markup=False)
+        sys.exit(1)
+
+
 def cmd_init(args, state):
+    if getattr(args, "package", False):
+        from pipenv.routines.init import do_package_init
+
+        sys.exit(do_package_init(args, state))
+
     from pipenv.routines.context import RoutineContext
     from pipenv.routines.init import do_project_init
 
@@ -121,6 +141,30 @@ def cmd_init(args, state):
         clear=state.clear,
     )
     do_project_init(state.project, ctx, yes=args.yes, install=args.install)
+
+
+def cmd_new(args, state):
+    try:
+        from pipenv.routines.new import do_new
+    except ImportError:
+        err.print(
+            "pipenv new is not available in this installation yet.",
+            markup=False,
+        )
+        sys.exit(1)
+    sys.exit(do_new(args, state))
+
+
+def cmd_version(args, state):
+    try:
+        from pipenv.routines.version import do_version
+    except ImportError:
+        err.print(
+            "pipenv version is not available in this installation yet.",
+            markup=False,
+        )
+        sys.exit(1)
+    sys.exit(do_version(args, state))
 
 
 def cmd_remove(args, state):
@@ -188,6 +232,9 @@ def cmd_upgrade(args, state):
             lock_only=state.installstate.lock_only,
             extra_pip_args=state.installstate.extra_pip_args,
             resolver=state.resolver,
+            groups=state.installstate.groups,
+            optionals=state.installstate.optionals,
+            extras=state.installstate.extras,
         )
 
 
@@ -214,11 +261,15 @@ def cmd_uninstall(args, state):
         lock=False,
         skip_lock=state.installstate.skip_lock,
         # package_selection
+        dev=state.installstate.dev,
         packages=state.installstate.packages,
         editable_packages=state.installstate.editables,
         categories=state.installstate.categories,
         all_dev=args.all_dev,
         all=args.all,
+        groups=state.installstate.groups,
+        optionals=state.installstate.optionals,
+        extras=state.installstate.extras,
         # execution_options
         resolver=state.resolver,
     )
@@ -412,6 +463,11 @@ def cmd_update(args, state):
         state.installstate.categories = state.project.pipfile.get_package_categories()
     else:
         apply_default_categories(args, state)
+        # Keep any configured default categories when adding extras.
+        # With a named --dev update, putting [packages] first would add new
+        # packages there instead of in [dev-packages].
+        if not state.installstate.packages and not state.installstate.editables:
+            apply_extra_categories(args, state)
 
     # ``--outdated`` and ``--dry-run`` collapse downstream into a single
     # boolean (``outdated || bool(dry_run)``). ``RoutineContext`` does
@@ -438,6 +494,9 @@ def cmd_update(args, state):
         categories=state.installstate.categories,
         dev=state.installstate.dev,
         index=state.index,
+        groups=state.installstate.groups,
+        optionals=state.installstate.optionals,
+        extras=state.installstate.extras,
         # execution_options
         extra_pip_args=state.installstate.extra_pip_args,
         bare=args.bare,
@@ -499,8 +558,8 @@ def cmd_sync(args, state):
     if state.installstate.all_categories:
         state.installstate.categories = state.project.pipfile.get_package_categories()
     else:
-        apply_extra_categories(args, state)
         apply_default_categories(args, state)
+        apply_extra_categories(args, state)
 
     ctx = RoutineContext.from_cli(
         # target_env
@@ -514,6 +573,7 @@ def cmd_sync(args, state):
         # package_selection
         categories=state.installstate.categories,
         dev=state.installstate.dev,
+        extras=state.installstate.extras,
         # execution_options
         extra_pip_args=state.installstate.extra_pip_args,
         bare=args.bare,
@@ -587,6 +647,8 @@ def cmd_attest(args, state):
     do_attest(
         args.paths,
         publisher=args.publisher,
+        lockfile=args.lockfile,
+        project=state.project,
         require_attestation=args.require_attestation,
         json_output=args.json_output,
         repository=args.repository,
@@ -683,28 +745,54 @@ def cmd_verify(args, state):
 
 def cmd_requirements(args, state):
     from pipenv.routines.requirements import generate_requirements
+    from pipenv.utils.pylock import PylockFormatError, PylockVersionError
 
     no_lock = args.no_lock
     from_pipfile = args.from_pipfile
     if no_lock:
         from_pipfile = True
 
-    generate_requirements(
-        project=state.project,
-        dev=args.dev,
-        dev_only=args.dev_only,
-        include_hashes=args.hash,
-        include_markers=not args.exclude_markers,
-        categories=args.categories,
-        from_pipfile=from_pipfile,
-        no_lock=no_lock,
-        include_index=not args.exclude_index,
-        pypi_mirror=state.pypi_mirror,
-    )
+    try:
+        generate_requirements(
+            project=state.project,
+            dev=args.dev,
+            dev_only=args.dev_only,
+            include_hashes=args.hash,
+            include_markers=not args.exclude_markers,
+            categories=args.categories,
+            from_pipfile=from_pipfile,
+            no_lock=no_lock,
+            include_index=not args.exclude_index,
+            pypi_mirror=state.pypi_mirror,
+        )
+    except (PylockFormatError, PylockVersionError) as exc:
+        err.print(
+            f"Error loading pylock.toml: {exc}",
+            style="bold red",
+            markup=False,
+            emoji=False,
+            soft_wrap=True,
+        )
+        sys.exit(1)
+
+
+def _pylock_resolution_hint(project):
+    from pipenv.routines.manifest_routing import is_pyproject_backed
+
+    if is_pyproject_backed(project):
+        return "Run 'pipenv lock' to resolve dependencies from pyproject.toml."
+    convert = "To convert an existing Pipfile.lock, use 'pipenv pylock --generate'."
+    if project.pipfile.exists:
+        return "'pipenv lock' reads dependencies from Pipfile. " + convert
+    return convert
 
 
 def cmd_pylock(args, state):
-    from pipenv.utils.pylock import PylockFile, PylockFormatError, PylockVersionError
+    from pipenv.utils.pylock import (
+        PylockFile,
+        PylockFormatError,
+        PylockVersionError,
+    )
 
     project = state.project
     groups = [g.strip() for g in args.dev_groups.split(",") if g.strip()]
@@ -715,12 +803,26 @@ def cmd_pylock(args, state):
             sys.exit(1)
         try:
             output_path = args.output or project.lockfile.pylock_output_path
+            raw_extras = project.pipfile.get_optional_dependency_names()
+            declared_extras = (
+                list(raw_extras) if isinstance(raw_extras, (list, tuple, set)) else []
+            )
+            lockfile_data = extras_data = resolver_files = None
+            if declared_extras:
+                lockfile_data = project.lockfile.load(expand_env_vars=False, repair=False)
+                extras_data, resolver_files = project.lockfile.extras_for_export(
+                    lockfile_data, declared_extras
+                )
             pylock_file = PylockFile.from_lockfile(
                 lockfile_path=project.lockfile.location,
                 pylock_path=output_path,
                 dev_groups=groups,
+                lockfile_data=lockfile_data,
+                resolver_files=resolver_files,
+                extras_data=extras_data,
                 record_attestation_identities=project.settings.record_attestation_identities,
             )
+            project.lockfile.apply_pyproject_pylock_metadata(pylock_file)
             pylock_file.write()
             console.print(
                 f"Generated pylock.toml at {output_path}",
@@ -765,8 +867,7 @@ def cmd_pylock(args, state):
             )
             console.print(
                 "This skeleton has no resolved versions or hashes and cannot be "
-                "installed. Bare 'pipenv lock' reads dependencies from Pipfile. "
-                "To convert an existing Pipfile.lock, use 'pipenv pylock --generate'.",
+                "installed. " + _pylock_resolution_hint(project),
                 style="yellow",
             )
         except Exception as e:
@@ -877,12 +978,12 @@ def cmd_pylock(args, state):
                 )
         else:
             console.print("[dim]No pylock.toml found.[/dim]")
-            console.print(
-                "Use [bold]pipenv pylock --generate[/bold] to create one from Pipfile.lock"
-            )
-            console.print(
-                "Use [bold]pipenv pylock --from-pyproject[/bold] to create from pyproject.toml"
-            )
+            console.print(_pylock_resolution_hint(project))
+            if (Path(project.pipfile.project_directory) / "pyproject.toml").is_file():
+                console.print(
+                    "Use [bold]pipenv pylock --from-pyproject --output preview.toml"
+                    "[/bold] for an unresolved preview."
+                )
 
 
 def cmd_build(args, state):
@@ -907,6 +1008,9 @@ def cmd_publish(args, state):
 
 _DISPATCH = {
     "init": cmd_init,
+    "new": cmd_new,
+    "version": cmd_version,
+    "migrate": cmd_migrate,
     "install": cmd_install,
     "remove": cmd_remove,
     "upgrade": cmd_upgrade,
@@ -1001,9 +1105,14 @@ def cli():
     # parent Pipfile can change cwd, and a project .env can redirect an upload.
     state = None
     if args.command not in {"build", "publish"}:
+        verbosity_flag = args.verbose or args.quiet
         apply_env_vars(args)
         state = build_state(args)
+        verbosity = state.project.s.PIPENV_VERBOSITY
         load_dot_env(state.project, quiet=state.quiet)
+        if verbosity_flag:
+            # Loading .env rebuilds the settings from the environment only.
+            state.project.s.PIPENV_VERBOSITY = verbosity
 
     if "PIPENV_COLORBLIND" in os.environ:
         err.print(
@@ -1126,7 +1235,7 @@ def cli():
     else:
         try:
             handler(args, state)
-        except RequirementsIndexError as exc:
+        except (RequirementsConflictError, RequirementsIndexError) as exc:
             exc.show()
             sys.exit(exc.exit_code)
     return 0

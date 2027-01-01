@@ -95,7 +95,7 @@ use self::conflict_checker::{TransactionInfo, WinningCommitSummary};
 use crate::errors::DeltaTableError;
 use crate::kernel::{
     Action, Add, CommitInfo, EagerSnapshot, IsolationLevel, Metadata, Protocol, ProtocolExt,
-    Transaction, Version,
+    Snapshot, Transaction, Version,
 };
 use crate::logstore::ObjectStoreRef;
 use crate::logstore::with_operation;
@@ -110,6 +110,8 @@ use crate::{DeltaResult, crate_version};
 
 pub use self::conflict_checker::CommitConflictError;
 pub use self::protocol::INSTANCE as PROTOCOL;
+#[cfg(feature = "float16-in-dev")]
+pub use self::protocol::{is_float16_enabled, set_float16_enabled};
 
 #[cfg(test)]
 pub(crate) mod application;
@@ -263,8 +265,44 @@ pub trait TableReference: Send + Sync {
     /// Get the table metadata of the snapshot
     fn metadata(&self) -> &Metadata;
 
-    /// Try to cast this table reference to a `EagerSnapshot`
-    fn eager_snapshot(&self) -> &EagerSnapshot;
+    /// The snapshot of the table version that the commit is based on
+    fn snapshot(&self) -> &Snapshot;
+}
+
+impl TableReference for Snapshot {
+    fn protocol(&self) -> &Protocol {
+        Snapshot::protocol(self)
+    }
+
+    fn metadata(&self) -> &Metadata {
+        Snapshot::metadata(self)
+    }
+
+    fn config(&self) -> &TableProperties {
+        self.table_properties()
+    }
+
+    fn snapshot(&self) -> &Snapshot {
+        self
+    }
+}
+
+impl<T: TableReference + ?Sized> TableReference for Arc<T> {
+    fn protocol(&self) -> &Protocol {
+        self.as_ref().protocol()
+    }
+
+    fn metadata(&self) -> &Metadata {
+        self.as_ref().metadata()
+    }
+
+    fn config(&self) -> &TableProperties {
+        self.as_ref().config()
+    }
+
+    fn snapshot(&self) -> &Snapshot {
+        self.as_ref().snapshot()
+    }
 }
 
 impl TableReference for EagerSnapshot {
@@ -280,8 +318,8 @@ impl TableReference for EagerSnapshot {
         self.table_properties()
     }
 
-    fn eager_snapshot(&self) -> &EagerSnapshot {
-        self
+    fn snapshot(&self) -> &Snapshot {
+        EagerSnapshot::snapshot(self)
     }
 }
 
@@ -298,7 +336,7 @@ impl TableReference for DeltaTableState {
         self.snapshot.metadata()
     }
 
-    fn eager_snapshot(&self) -> &EagerSnapshot {
+    fn snapshot(&self) -> &Snapshot {
         &self.snapshot
     }
 }
@@ -643,6 +681,8 @@ impl CommitProperties {
     }
 
     /// Specify if it should clean up the logs when the logRetentionDuration interval is met
+    ///
+    /// If `None`, the config setting is used and the cleanup only runs when a checkpoint is due.
     pub fn with_cleanup_expired_logs(mut self, cleanup_expired_logs: Option<bool>) -> Self {
         self.cleanup_expired_logs = cleanup_expired_logs;
         self
@@ -845,7 +885,7 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
         let this = self;
 
         Box::pin(async move {
-            let commit_or_bytes = this.commit_or_bytes;
+            let mut commit_or_bytes = this.commit_or_bytes;
             let committer = this.committer;
             let log_store = this.log_store;
             let mut data = this.data;
@@ -861,11 +901,23 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                 let mut attempt_number: usize = 1;
 
                 // Handle the case where table doesn't exist yet (initial table creation)
-                let read_snapshot: EagerSnapshot = if let Some(table_data) = this.table_data {
-                    table_data.eager_snapshot().clone()
+                let read_snapshot: Arc<Snapshot> = if let Some(table_data) = this.table_data {
+                    Arc::new(table_data.snapshot().clone())
                 } else {
                     debug!("committing initial table version 0");
-                    match committer.commit(0, commit_or_bytes.clone()).await {
+                    let mut response = committer.commit(0, commit_or_bytes.clone()).await;
+                    // A conditional put may have succeeded before its response was lost.
+                    // Check for our own commit before handling a competing creator.
+                    if matches!(
+                        response,
+                        Ok(CommitResponse::Conflict { .. })
+                            | Err(TransactionError::VersionAlreadyExists(_))
+                    ) && let CommitOrBytes::LogBytes(bytes) = &commit_or_bytes
+                        && log_store.read_commit_entry(0).await?.as_ref() == Some(bytes)
+                    {
+                        response = Ok(CommitResponse::Committed);
+                    }
+                    match response {
                         Ok(CommitResponse::Committed) => {
                             return Ok(PostCommit {
                                 version: 0,
@@ -884,7 +936,9 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                             debug!("version 0 already exists, loading table state for retry");
                             attempt_number = 2;
                             let latest_version: Version = log_store.get_latest_version(0).await?;
-                            EagerSnapshot::try_new(log_store.as_ref(), Some(latest_version)).await?
+                            Arc::new(
+                                Snapshot::try_new(log_store.as_ref(), Some(latest_version)).await?,
+                            )
                         }
                         Err(e) => return Err(e.into()),
                     }
@@ -903,6 +957,10 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
 
                 async {
                     let total_retries = max_retries + 1;
+                    // The version and bytes of the last attempt that was reported as a conflict.
+                    // A put can land even though its response is lost, so that version may hold
+                    // our own commit.
+                    let mut unconfirmed_attempt: Option<(Version, Bytes)> = None;
                     while attempt_number <= total_retries {
                         Span::current().record("attempt", attempt_number);
                         let latest_version = log_store
@@ -931,23 +989,55 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                             );
                             let mut steps = latest_version - read_snapshot.version();
                             let mut conflicts_checked = 0;
+                            // Active adds replayed for this attempt, shared by all winning commits.
+                            let mut replayed_adds = None;
 
                             // Need to check for conflicts with each version between the read_snapshot and
                             // the latest!
                             while steps != 0 {
                                 conflicts_checked += 1;
+                                let winning_version = (latest_version - steps) + 1;
                                 let summary = WinningCommitSummary::try_new(
                                     log_store.as_ref(),
                                     latest_version - steps,
-                                    (latest_version - steps) + 1,
+                                    winning_version,
                                 )
                                 .await?;
-                                let conflict_read_set = read_snapshot
-                                    .snapshot()
-                                    .conflict_read_set(log_store.as_ref())
-                                    .await?;
+                                if unconfirmed_attempt
+                                    == Some((winning_version, summary.bytes.clone()))
+                                {
+                                    warn!(
+                                        version = winning_version,
+                                        "version holds our own commit, treating it as committed"
+                                    );
+                                    return Ok(committed(
+                                        winning_version,
+                                        data,
+                                        post_commit,
+                                        log_store,
+                                        read_snapshot,
+                                        attempt_number - 1,
+                                    ));
+                                }
+                                let active_files = if ConflictChecker::needs_active_files(
+                                    &summary,
+                                    data.operation.read_whole_table(),
+                                    read_files.is_some(),
+                                ) {
+                                    Some(
+                                        read_snapshot
+                                            .conflict_read_set(
+                                                log_store.as_ref(),
+                                                &mut replayed_adds,
+                                            )
+                                            .await?,
+                                    )
+                                } else {
+                                    None
+                                };
                                 let transaction_info = TransactionInfo::try_new(
-                                    conflict_read_set,
+                                    &read_snapshot,
+                                    active_files,
                                     data.operation.read_predicate(),
                                     &data.actions,
                                     data.operation.read_whole_table(),
@@ -978,8 +1068,8 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                                 "all conflicts resolved, updating snapshot"
                             );
                             // Update snapshot to latest version after successful conflict check
-                            read_snapshot
-                                .update(&log_store, Some(latest_version))
+                            read_snapshot = read_snapshot
+                                .update_from_log_store(log_store.as_ref(), Some(latest_version))
                                 .await?;
                         }
                         let version: Version = latest_version + 1;
@@ -990,48 +1080,38 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                         let current_retries = (attempt_number - 1) as u64;
 
                         let prev_ict = read_snapshot
-                            .snapshot()
                             .in_commit_timestamp(log_store.as_ref())
                             .await?;
                         let changed = data.update_commit_info(current_retries, prev_ict);
 
-                        let payload = match &commit_or_bytes {
-                            CommitOrBytes::LogBytes(_) => {
-                                CommitOrBytes::LogBytes(data.get_bytes()?)
-                            }
-                            CommitOrBytes::TmpCommit(path) => {
-                                if changed {
+                        if changed {
+                            match &mut commit_or_bytes {
+                                CommitOrBytes::LogBytes(bytes) => *bytes = data.get_bytes()?,
+                                CommitOrBytes::TmpCommit(path) => {
                                     log_store
                                         .object_store()
                                         .put(path, data.get_bytes()?.into())
                                         .await?;
                                 }
-                                commit_or_bytes.clone()
                             }
+                        }
+                        let payload = commit_or_bytes.clone();
+
+                        let sent_bytes = match &payload {
+                            CommitOrBytes::LogBytes(bytes) => Some(bytes.clone()),
+                            CommitOrBytes::TmpCommit(_) => None,
                         };
 
                         match committer.commit(version, payload).await {
                             Ok(CommitResponse::Committed) => {
-                                info!(
-                                    version = version,
-                                    num_retries = attempt_number - 1,
-                                    "transaction committed successfully"
-                                );
-                                return Ok(PostCommit {
+                                return Ok(committed(
                                     version,
                                     data,
-                                    create_checkpoint: post_commit
-                                        .map(|v| v.create_checkpoint)
-                                        .unwrap_or_default(),
-                                    cleanup_expired_logs: post_commit
-                                        .map(|v| v.cleanup_expired_logs)
-                                        .unwrap_or_default(),
+                                    post_commit,
                                     log_store,
-                                    table_data: Some(Box::new(read_snapshot)),
-                                    metrics: CommitMetrics {
-                                        num_retries: (attempt_number - 1) as u64,
-                                    },
-                                });
+                                    read_snapshot,
+                                    attempt_number,
+                                ));
                             }
                             Ok(CommitResponse::Conflict { .. })
                             | Err(TransactionError::VersionAlreadyExists(_)) => {
@@ -1040,6 +1120,7 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                                     attempt = attempt_number,
                                     "version already exists, will retry"
                                 );
+                                unconfirmed_attempt = sent_bytes.map(|bytes| (version, bytes));
                                 // If the version already exists, loop through again and re-check
                                 // conflicts
                                 attempt_number += 1;
@@ -1053,6 +1134,24 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
                                 return Err(err.into());
                             }
                         }
+                    }
+
+                    // Out of attempts. The last one may still have landed with its response lost.
+                    if let Some((version, bytes)) = unconfirmed_attempt
+                        && log_store.read_commit_entry(version).await? == Some(bytes)
+                    {
+                        warn!(
+                            version = version,
+                            "version holds our own commit, treating it as committed"
+                        );
+                        return Ok(committed(
+                            version,
+                            data,
+                            post_commit,
+                            log_store,
+                            read_snapshot,
+                            attempt_number - 1,
+                        ));
                     }
 
                     error!(
@@ -1081,6 +1180,35 @@ impl<'a> IntoFuture for PreparedCommit<'a> {
     }
 }
 
+/// Builds the result of a transaction that committed `version` on attempt `attempt_number`.
+fn committed(
+    version: Version,
+    data: CommitData,
+    post_commit: Option<PostCommitHookProperties>,
+    log_store: LogStoreRef,
+    read_snapshot: Arc<Snapshot>,
+    attempt_number: usize,
+) -> PostCommit {
+    info!(
+        version = version,
+        num_retries = attempt_number - 1,
+        "transaction committed successfully"
+    );
+    PostCommit {
+        version,
+        data,
+        create_checkpoint: post_commit.map(|v| v.create_checkpoint).unwrap_or_default(),
+        cleanup_expired_logs: post_commit
+            .map(|v| v.cleanup_expired_logs)
+            .unwrap_or_default(),
+        log_store,
+        table_data: Some(read_snapshot),
+        metrics: CommitMetrics {
+            num_retries: (attempt_number - 1) as u64,
+        },
+    }
+}
+
 /// Represents items for the post commit hook
 pub struct PostCommit {
     /// The winning version number of the commit
@@ -1090,7 +1218,7 @@ pub struct PostCommit {
     create_checkpoint: bool,
     cleanup_expired_logs: Option<bool>,
     log_store: LogStoreRef,
-    table_data: Option<Box<dyn TableReference>>,
+    table_data: Option<Arc<Snapshot>>,
     metrics: CommitMetrics,
 }
 
@@ -1098,10 +1226,10 @@ impl PostCommit {
     /// Runs the post commit activities
     async fn run_post_commit_hook(&self) -> DeltaResult<(DeltaTableState, PostCommitMetrics)> {
         if let Some(table) = &self.table_data {
-            let mut snapshot = table.eager_snapshot().clone();
+            let mut snapshot = table.clone();
             if self.version != snapshot.version() {
-                snapshot
-                    .update(&self.log_store, Some(self.version))
+                snapshot = snapshot
+                    .update_from_log_store(self.log_store.as_ref(), Some(self.version))
                     .await
                     .map_err(|e| {
                         if !self.log_store.is_catalog_managed() {
@@ -1116,13 +1244,16 @@ impl PostCommit {
             }
 
             let mut state = DeltaTableState { snapshot };
+            let checkpoint_due =
+                (self.version + 1).is_multiple_of(state.config().checkpoint_interval().get());
 
             let cleanup_logs = if self.log_store.is_catalog_managed() {
                 false
             } else if let Some(cleanup_logs) = self.cleanup_expired_logs {
                 cleanup_logs
             } else {
-                state.table_config().enable_expired_log_cleanup()
+                // The cleanup lists the whole log, which is too slow to do after every commit.
+                checkpoint_due && state.table_config().enable_expired_log_cleanup()
             };
 
             let mut new_checkpoint_created = false;
@@ -1131,8 +1262,7 @@ impl PostCommit {
             // Catalog-managed tables always publish so the catalog's unbackfilled count stays low.
             if self.create_checkpoint || cleanup_logs || self.log_store.is_catalog_managed() {
                 let version = self.version;
-                let create_checkpoint = self.create_checkpoint;
-                let checkpoint_interval = state.config().checkpoint_interval().get();
+                let create_checkpoint = self.create_checkpoint && checkpoint_due;
                 let cutoff_timestamp = Utc::now().timestamp_millis()
                     - state.table_config().log_retention_duration().as_millis() as i64;
 
@@ -1141,11 +1271,8 @@ impl PostCommit {
                 // isolated write set that is published on success and discarded on error.
                 let maintenance = with_operation(&self.log_store, |log_store| async move {
                     log_store.publish_logs(version).await?;
-                    let mut checkpoint_created = false;
                     if create_checkpoint {
-                        checkpoint_created =
-                            maybe_create_checkpoint(checkpoint_interval, version, &log_store)
-                                .await?;
+                        create_checkpoint_for(version, log_store.as_ref()).await?;
                     }
                     let mut files_cleaned_up: u64 = 0;
                     if cleanup_logs {
@@ -1153,20 +1280,22 @@ impl PostCommit {
                             cleanup_expired_logs_for(version, log_store.as_ref(), cutoff_timestamp)
                                 .await? as u64;
                     }
-                    Ok((checkpoint_created, files_cleaned_up))
+                    Ok(files_cleaned_up)
                 })
                 .await;
-                let (checkpoint_created, files_cleaned_up) = match maintenance {
-                    Ok(result) => result,
-                    Err(e) if self.log_store.is_catalog_managed() => {
-                        warn!(error = %e, "post-commit maintenance failed");
-                        (false, 0)
-                    }
-                    Err(e) => return Err(e),
-                };
 
-                new_checkpoint_created = checkpoint_created;
-                num_log_files_cleaned_up = files_cleaned_up;
+                match maintenance {
+                    Ok(files_cleaned_up) => {
+                        new_checkpoint_created = create_checkpoint;
+                        num_log_files_cleaned_up = files_cleaned_up;
+                    }
+                    Err(err) => {
+                        warn!(
+                            error = %err,
+                            "post-commit checkpoint or log cleanup failed; the commit itself is durable, continuing"
+                        );
+                    }
+                }
                 if num_log_files_cleaned_up > 0 {
                     state = DeltaTableState::try_new(&self.log_store, Some(self.version)).await?;
                 }
@@ -1189,20 +1318,6 @@ impl PostCommit {
                 },
             ))
         }
-    }
-}
-
-/// Create a checkpoint for `version` when the table's checkpoint interval says so.
-async fn maybe_create_checkpoint(
-    checkpoint_interval: u64,
-    version: Version,
-    log_store: &LogStoreRef,
-) -> DeltaResult<bool> {
-    if (version + 1).is_multiple_of(checkpoint_interval) {
-        create_checkpoint_for(version, log_store.as_ref()).await?;
-        Ok(true)
-    } else {
-        Ok(false)
     }
 }
 
@@ -1268,6 +1383,11 @@ mod tests {
     use crate::kernel::IsolationLevel;
     use crate::logstore::{LogStore, StorageConfig, default_logstore::DefaultLogStore};
     use crate::protocol::SaveMode;
+    use crate::table::config::TableProperty;
+    #[cfg(feature = "datafusion")]
+    use crate::test_utils::lost_response_store::LostResponseStore;
+    #[cfg(feature = "datafusion")]
+    use crate::writer::test_utils::get_record_batch;
     use object_store::{PutPayload, memory::InMemory};
     use serde_json::json;
     use url::Url;
@@ -1585,6 +1705,103 @@ mod tests {
         assert!(!info.info.contains_key("isBlindAppend"));
     }
 
+    #[cfg(feature = "datafusion")]
+    #[tokio::test]
+    async fn concurrent_create_recognizes_its_own_lost_commit_response() {
+        let store = Arc::new(LostResponseStore::default());
+        let url = Url::parse("memory:///lost_create").unwrap();
+        let table = crate::DeltaTableBuilder::from_url(url.clone())
+            .unwrap()
+            .with_storage_backend(store.clone(), url)
+            .build()
+            .unwrap();
+        store
+            .lose_next_create
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+
+        let table = table
+            .write(vec![get_record_batch(None, false)])
+            .await
+            .unwrap();
+        assert_eq!(
+            store.lost_responses(),
+            vec![Path::from(
+                "lost_create/_delta_log/00000000000000000000.json"
+            )]
+        );
+        assert_eq!(table.version(), Some(0));
+        assert!(
+            table
+                .log_store()
+                .read_commit_entry(1)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    /// Creates a table on a store that loses the response of the next commit put.
+    #[cfg(feature = "datafusion")]
+    async fn table_losing_next_commit_response() -> crate::DeltaTable {
+        let store = Arc::new(LostResponseStore::default());
+        let url = Url::parse("memory:///lost_response").unwrap();
+        let table = crate::DeltaTableBuilder::from_url(url.clone())
+            .unwrap()
+            .with_storage_backend(store.clone(), url)
+            .build()
+            .unwrap()
+            .write(vec![get_record_batch(None, false)])
+            .await
+            .unwrap();
+        store
+            .lose_next_create
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        table
+    }
+
+    /// Checks that the commit after the table creation is in the log once.
+    #[cfg(feature = "datafusion")]
+    async fn assert_committed_once(table: &crate::DeltaTable) {
+        assert_eq!(table.version(), Some(1));
+        let next_commit = table.log_store().read_commit_entry(2).await.unwrap();
+        assert!(next_commit.is_none());
+    }
+
+    #[cfg(feature = "datafusion")]
+    #[tokio::test]
+    async fn append_with_lost_commit_response_commits_once() {
+        let table = table_losing_next_commit_response()
+            .await
+            .write(vec![get_record_batch(None, false)])
+            .await
+            .unwrap();
+        assert_committed_once(&table).await;
+    }
+
+    #[cfg(feature = "datafusion")]
+    #[tokio::test]
+    async fn delete_with_lost_commit_response_succeeds() {
+        let (table, _metrics) = table_losing_next_commit_response()
+            .await
+            .delete()
+            .with_predicate("id = 'A'")
+            .await
+            .unwrap();
+        assert_committed_once(&table).await;
+    }
+
+    #[cfg(feature = "datafusion")]
+    #[tokio::test]
+    async fn lost_commit_response_on_last_attempt_succeeds() {
+        let table = table_losing_next_commit_response()
+            .await
+            .write(vec![get_record_batch(None, false)])
+            .with_commit_properties(CommitProperties::default().with_max_retries(0))
+            .await
+            .unwrap();
+        assert_committed_once(&table).await;
+    }
+
     #[test]
     fn test_txn_id_generated_and_stable() {
         let data = CommitData::new(
@@ -1699,7 +1916,7 @@ mod tests {
         let (table, _) = crate::test_utils::catalog_managed::open(dir.path(), false).await;
 
         CommitBuilder::default()
-            .build(Some(table.snapshot().unwrap()), table.log_store(), append())
+            .build(Some(table.state().unwrap()), table.log_store(), append())
             .await
             .unwrap();
 
@@ -1726,7 +1943,7 @@ mod tests {
 
         let finalized =
             CommitBuilder::from(CommitProperties::default().with_create_checkpoint(true))
-                .build(Some(table.snapshot().unwrap()), store, append())
+                .build(Some(table.state().unwrap()), store, append())
                 .await
                 .expect("a failed publish/checkpoint must not fail a ratified commit");
         assert_eq!(finalized.version(), 3);
@@ -1745,7 +1962,7 @@ mod tests {
         store.fail_catalog_tail.store(true, Ordering::SeqCst);
 
         let err = CommitBuilder::default()
-            .build(Some(table.snapshot().unwrap()), store, append())
+            .build(Some(table.state().unwrap()), store, append())
             .await
             .expect_err("stale state must not be returned as a finalized commit");
         let msg = err.to_string();
@@ -1755,6 +1972,46 @@ mod tests {
             std::fs::read_to_string(dir.path().join("_delta_log/00000000000000000003.json"))
                 .unwrap();
         assert!(committed.contains("txnId"), "{committed}");
+    }
+
+    #[rstest::rstest]
+    #[case::when_checkpoint_is_due(None, [0, 0, 1])]
+    #[case::after_every_commit_on_request(Some(true), [0, 1, 0])]
+    #[tokio::test]
+    async fn test_post_commit_cleans_up_expired_logs(
+        #[case] cleanup_expired_logs: Option<bool>,
+        #[case] expected: [u64; 3],
+    ) -> DeltaResult<()> {
+        let table = crate::DeltaTable::new_in_memory()
+            .create()
+            .with_columns(crate::test_utils::TestSchemas::simple().fields().cloned())
+            .with_configuration_property(TableProperty::CheckpointInterval, Some("4"))
+            .with_configuration_property(
+                TableProperty::LogRetentionDuration,
+                Some("interval 0 minutes"),
+            )
+            .await?;
+        let log_store = table.log_store();
+        let mut state = table.state()?.clone();
+
+        let mut cleaned_up = Vec::new();
+        for version in 1..=3 {
+            let properties = CommitProperties::default()
+                .with_create_checkpoint(false)
+                .with_cleanup_expired_logs(cleanup_expired_logs);
+            let commit = CommitBuilder::from(properties)
+                .build(Some(&state), log_store.clone(), append())
+                .await?;
+            cleaned_up.push(commit.metrics.num_log_files_cleaned_up);
+            state = commit.snapshot();
+            if version == 1 {
+                // From now on, the commit of version 0 can be deleted.
+                create_checkpoint_for(version, log_store.as_ref()).await?;
+            }
+        }
+
+        assert_eq!(cleaned_up, expected);
+        Ok(())
     }
 
     #[test]

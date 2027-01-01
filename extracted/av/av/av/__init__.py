@@ -1,41 +1,35 @@
 # The compiled modules of this package are linked into one binary, av._bundle,
 # rather than one shared library each. This finder hands them out under their
 # own names, so it has to be installed before any of them is imported.
-import importlib.abc as _abc
 import importlib.machinery as _machinery
 import sys as _sys
-from collections.abc import Sequence as _Sequence
-from types import ModuleType as _ModuleType
 
 from av import _bundle
 
+TYPE_CHECKING = False
 
-class _BundleFinder(_abc.MetaPathFinder, _abc.Loader):
-    _names = frozenset(_bundle.names())
+if not TYPE_CHECKING:
 
-    def find_spec(
-        self,
-        fullname: str,
-        path: _Sequence[str] | None = None,
-        target: _ModuleType | None = None,
-    ) -> _machinery.ModuleSpec | None:
-        if fullname not in self._names:
-            return None
-        spec = _machinery.ModuleSpec(fullname, self, origin=_bundle.__file__)
-        spec.has_location = True
-        return spec
+    class _BundleFinder:
+        _names = frozenset(_bundle.names())
 
-    def create_module(self, spec: _machinery.ModuleSpec) -> _ModuleType:
-        return _bundle.create(spec)
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname not in self._names:
+                return None
+            spec = _machinery.ModuleSpec(fullname, self, origin=_bundle.__file__)
+            spec.has_location = True
+            return spec
 
-    def exec_module(self, module: _ModuleType) -> None:
-        _bundle.exec(module)
+        def create_module(self, spec):
+            return _bundle.create(spec)
 
+        def exec_module(self, module):
+            _bundle.exec(module)
 
-_sys.meta_path.insert(0, _BundleFinder())
+    _sys.meta_path.insert(0, _BundleFinder())
 
-# MUST import the core before anything else in order to initialize the underlying
-# library that is being wrapped.
+# Import the core first: it registers libavdevice's formats, which av.format
+# lists once at import to build formats_available.
 from av._core import time_base, library_versions, ffmpeg_version_info
 
 # Capture logging (by importing it).
@@ -94,17 +88,3 @@ __all__ = (
     "VideoFrame",
     "VideoStream",
 )
-
-
-def get_include() -> str:
-    """
-    Returns the path to the `include` folder to be used when building extensions to av.
-    """
-    import os
-
-    # Installed package
-    include_path = os.path.join(os.path.dirname(__file__), "include")
-    if os.path.exists(include_path):
-        return include_path
-    # Running from source directory
-    return os.path.join(os.path.dirname(__file__), os.pardir, "include")

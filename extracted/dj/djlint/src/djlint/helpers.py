@@ -13,8 +13,11 @@ from typing import TYPE_CHECKING, final
 import regex as re
 
 from djlint.const import (
+    KEPT_CDATA,
+    KEPT_TRANS,
     QUOTED_ATTRIBUTE_VALUE,
     TAG_ATTRIBUTES,
+    TAG_START,
     TEMPLATE_COMMENT,
     TEMPLATE_EXPRESSION,
     TEMPLATE_EXPRESSION_REST,
@@ -60,6 +63,24 @@ YAML_FRONT_MATTER: Final = r"""
     # so a block tag in it means "---" is a yaml document separator instead
     \A---(?:(?!\{%)[\s\S])*?^---[^\S\n]*$
 """
+
+
+# whitespace written between a delimiter and the tag name, which every
+# template language allows and the shared patterns spell as a space
+_LEADING_SPACE_PATTERN: Final = compile_pattern(r"^(\{[{%#][-+~]?)\s+")
+
+
+def canonical_template_tag(tag: str) -> str:
+    """The tag with the whitespace after its opening delimiter as a space.
+
+    The shared indent patterns write that space literally, while every
+    template language takes any whitespace there, so a tag broken over
+    lines, or written with a tab, is read as the usual one is.
+    """
+    match = _LEADING_SPACE_PATTERN.match(tag)
+    if match is None or tag[match.end(1) : match.end()] == " ":
+        return tag
+    return f"{tag[: match.end(1)]} {tag[match.end() :]}"
 
 
 def split_option_list(value: str | None) -> list[str]:
@@ -272,6 +293,14 @@ def inside_template_block(config: Config, html: str, match: SpanMatch) -> bool:
     )
 
 
+def inside_verbatim_trans_block(config: Config, html: str, match: SpanMatch) -> bool:
+    """Whether a match is in the text of a trans block that is left as written."""
+    return _inside_non_overlapping_span(
+        _inside_template_block(html, template_blocks=config.ignored_trans_blocks_pattern),
+        *match.span(),
+    )
+
+
 def mask_template_tags(config: Config, html: str) -> tuple[str, list[tuple[str, str]]]:
     """Hide template tags from formatters that parse JS or CSS."""
     if "{%" not in html and "{{" not in html and "{#" not in html:
@@ -300,6 +329,9 @@ def mask_template_tags(config: Config, html: str) -> tuple[str, list[tuple[str, 
     template_tags = (
         rf"\{{{{3}}[^{{}}]*+\}}{{3}}|(?:{config.template_tags})|\{{\#(?:(?!\#\}}).)*\#\}}"
     )
+    # So is a trans block whose text has to stay.
+    if f"end{KEPT_TRANS}" in html or "endblocktrans" in html:
+        template_tags = f"{config.ignored_trans_blocks_pattern.pattern}|{template_tags}"
 
     return (compile_pattern(template_tags, RE_FLAGS_ISX).sub(replace, html), replacements)
 
@@ -320,6 +352,10 @@ _UNFORMATTED_BLOCK_PATTERN: Final = compile_pattern(
         | {{-?\s*/\*\s*djlint\:off\s*\*/\s*-?}}.*?(?:{{-?\s*/\*\s*djlint\:on\s*\*/\s*-?}}|\Z)
     """,
     RE_FLAGS_IMSX,
+)
+# A line with nothing before the comment that ends a djlint:off block.
+_DJLINT_ON_LINE_PATTERN: Final = compile_pattern(
+    r"[ \t]*(?:<!--|\{\#|\{%\s*comment\s*%\}|\{\{!--|\{\{-?\s*/\*)\s*djlint\:on\b"
 )
 _OPENING_HTML_TAG_PATTERN: Final = compile_pattern(r"</?\w")
 _RULE_SEPARATOR_PATTERN: Final = compile_pattern(r"\s|,")
@@ -362,7 +398,7 @@ def _restore_unformatted_block(html: str, marker: str, replacement: str) -> str:
         indent = match.group(1)
         lines = replacement.split("\n")
         lines[0] = indent + lines[0].lstrip()
-        if "djlint:on" in lines[-1]:
+        if _DJLINT_ON_LINE_PATTERN.match(lines[-1]):
             lines[-1] = indent + lines[-1].lstrip()
         return "\n".join(lines)
 
@@ -504,6 +540,34 @@ _RAW_TEXT_ELEMENT_OR_COMMENT_PATTERN: Final = compile_pattern(
     RE_FLAGS_ISX,
 )
 
+# The same with template comments too, for a caller that blanks the comments. It
+# blanks the other opening tags as well, since one can have a comment in it, as
+# in `<div {# no <script> here #}>`. Each comment gives up at the next opener
+# of its kind, which keeps a run of unclosed ones linear. A quote opens a value
+# only after a "=": from a stray one, as in `<a class="b"">`, the tag would run
+# on to a ">" in a string of a later script. So would a tag begun in a string of
+# a template tag, as in `{% trans '<a href="' %}`, so a template tag is stepped
+# over, but for one with a raw text element in it, which is still looked for.
+_RAW_TEXT_ELEMENT_OR_ANY_COMMENT_PATTERN: Final = compile_pattern(
+    rf"""
+      (?P<comment>
+          <!--.*?-->
+        | (?<!\{{)\{{\#(?:(?!\#\}}|\{{\#).)*+\#\}}
+        | \{{%[-+]?\s*+comment\b(?:(?!%\}}|\{{%).)*+%\}}
+          (?:(?!\{{%[-+]?\s*+(?:end)?comment\b).)*+
+          \{{%[-+]?\s*+endcomment\b(?:(?!%\}}|\{{%).)*+%\}}
+        | {TEMPLATE_COMMENT}
+      )
+    | {_RAW_TEXT_ELEMENT}
+    | \{{(?:\{{(?:(?!<(?:script|style|textarea)\b|\}}\}}|\{{\{{).)*+\}}
+        |%(?:(?!<(?:script|style|textarea)\b|%\}}|\{{%).)*+%)\}}(*SKIP)(*FAIL)
+    | <[a-z][-.:\w]*+
+      (?:=\s*+(?:{QUOTED_ATTRIBUTE_VALUE})|{TEMPLATE_TAG_WHOLE}
+        |\{{(?:(?!{TAG_START})[^}}])*+\}}|[^<>{{}}=]++|(?!{TAG_START})[<=])*+>
+    """,
+    RE_FLAGS_ISX,
+)
+
 
 _NON_NEWLINE_PATTERN: Final = compile_pattern(r"[^\n]")
 
@@ -591,12 +655,17 @@ def mask_raw_text_bodies(html: str, *, comments: bool = False) -> str:
     `{% %}` pair is javascript rather than a template tag. Each body is
     blanked to the same length, keeping offsets and line numbers, so
     positions still index the html that was passed in. `comments` blanks
-    the comments as well.
+    the comments as well, those of the template language included, and the
+    opening tags of the other elements.
     """
     disarmed, renamed = _disarm_unclosed_raw_text(html, closed_by_gt=False)
-    pattern = (
-        _RAW_TEXT_ELEMENT_OR_COMMENT_PATTERN if "<!--" in disarmed else _RAW_TEXT_ELEMENT_PATTERN
-    )
+    # Without such an element, there is none for a comment to hide.
+    if comments and _RAW_TEXT_TAG_PATTERN.search(disarmed):
+        pattern = _RAW_TEXT_ELEMENT_OR_ANY_COMMENT_PATTERN
+    elif "<!--" in disarmed:
+        pattern = _RAW_TEXT_ELEMENT_OR_COMMENT_PATTERN
+    else:
+        pattern = _RAW_TEXT_ELEMENT_PATTERN
     masked = pattern.sub(partial(_blank_raw_text, comments=comments), disarmed)
     if not renamed:
         return masked
@@ -605,6 +674,87 @@ def mask_raw_text_bodies(html: str, *, comments: bool = False) -> str:
     for position in renamed:
         characters[position] = html[position]
     return "".join(characters)
+
+
+# A CDATA section, and what can hold text that only looks like one. One that
+# nothing closes is read to the end, so a run of them is read once.
+_CDATA_PATTERN: Final = compile_pattern(
+    rf"""
+      <!\[(?-i:CDATA)\[(?P<cdata>.*?)(?:\]\]>|(?P<unclosed>\Z))
+    | {_UNFORMATTED_BLOCK_PATTERN.pattern}
+    | <!--.*?-->
+    | <\?.*?(?:\?>|\Z)
+    | <%(?!\w).*?(?:%>|\Z)
+    | \{{%[-+]?\s*+comment\b.*?(?:\{{%[-+]?\s*+endcomment\b|\Z)
+    | {TEMPLATE_TAG_WHOLE}
+    | <(?P<name>pre|script|style|textarea)(?![-.:\w]){TAG_ATTRIBUTES}>
+      .*?</(?P=name)>
+    | <[a-z][-.:\w]*+{TAG_ATTRIBUTES}>
+    """,
+    RE_FLAGS_ISX,
+)
+_KEPT_CDATA_PATTERN: Final = compile_pattern(rf"<!\[CDATA\[\K{KEPT_CDATA}+")
+# The template tags in one. What is in a comment or a raw block is no tag, and one
+# that nothing closes ends at the next opener of its kind.
+_CDATA_TAG_PATTERN: Final = compile_pattern(
+    r"\{%[-+~]?\s*+(?P<raw>comment|raw|verbatim)\b(?:(?!\{%[-+~]?\s*+(?:end)?(?P=raw)\b).)*+"
+    rf"\{{%[-+~]?\s*+end(?P=raw)\b(?:(?!%\}}).)*+%\}}|{TEMPLATE_TAG_WHOLE}",
+    RE_FLAGS_IS,
+)
+_TAG_NAME_PATTERN: Final = compile_pattern(r"\{%[-+~]?\s*+(?P<end>end)?(?P<name>\w+)", re.I)
+_END_TAG_NAME_PATTERN: Final = compile_pattern(r"\{%[-+~]?\s*+end(\w+)", re.I)
+
+
+def _reaches_past_cdata(contents: str, block_names: set[str]) -> bool:
+    """Whether a CDATA section holds only a part of a djlint:off or a template block."""
+    # Only a djlint:off left open gets to the character after the contents.
+    unformatted = _UNFORMATTED_BLOCK_PATTERN.finditer(f"{contents}]")
+    if any(block.end() > len(contents) for block in unformatted):
+        return True
+    opened: dict[str, int] = {}
+    for tag in _CDATA_TAG_PATTERN.finditer(contents):
+        name = None if tag["raw"] else _TAG_NAME_PATTERN.match(tag.group())
+        if name is None or name["name"].lower() not in block_names:
+            continue
+        block = name["name"].lower()
+        # `{% set a = 1 %}` opens nothing, `{% set a | f(b=1) %}` does.
+        if block == "set" and "=" in tag.group().partition("|")[0]:
+            continue
+        opened[block] = opened.get(block, 0) + (-1 if name["end"] else 1)
+        if opened[block] < 0:
+            return True
+    return any(opened.values())
+
+
+def mask_cdata(html: str) -> tuple[str, list[str]]:
+    """Hide what is in the CDATA sections from the formatter pipeline.
+
+    It is text, so its whitespace and its tags have to stay. One character stands
+    for each of its own, so a line is as long as before.
+    """
+    contents: list[str] = []
+    if "<![CDATA[" not in html or KEPT_CDATA in html:
+        return html, contents
+
+    block_names = {name.lower() for name in _END_TAG_NAME_PATTERN.findall(html)}
+    parts: list[str] = []
+    position = 0
+    for match in _CDATA_PATTERN.finditer(_disarm_unclosed_raw_text(html, closed_by_gt=True)[0]):
+        start, end = match.span("cdata")
+        text = html[start:end] if match["unclosed"] is None else ""
+        if text and not _reaches_past_cdata(text, block_names):
+            contents.append(text)
+            parts += html[position:start], KEPT_CDATA * len(text)
+            position = end
+    return "".join((*parts, html[position:])), contents
+
+
+def restore_cdata(html: str, contents: list[str]) -> str:
+    """Put what is in the CDATA sections back after formatting."""
+    if not contents:
+        return html
+    remaining = iter(contents)
+    return _KEPT_CDATA_PATTERN.sub(lambda _match: next(remaining), html)
 
 
 @lru_cache(maxsize=_SPAN_CACHE_SIZE)
@@ -746,6 +896,25 @@ def ignored_block_spans(config: Config, html: str) -> list[tuple[int, int]]:
     for start, end in zip(starts, reach, strict=True):
         if spans and start < spans[-1][1]:
             spans[-1] = (spans[-1][0], end)
+        else:
+            spans.append((start, end))
+    return spans
+
+
+def unbreakable_spans(config: Config, html: str) -> list[tuple[int, int]]:
+    """Where the ignored blocks and the insides of the template tags start and end.
+
+    Those that overlap are one. A template tag's own delimiters are left out:
+    they tell whether what the tag stands against is rendered.
+    """
+    template_tags = _inside_template_block(html, template_blocks=config.template_blocks_pattern)
+    spans: list[tuple[int, int]] = []
+    for start, end in sorted((
+        *ignored_block_spans(config, html),
+        *((start + 2, end - 2) for start, end in template_tags),
+    )):
+        if spans and start < spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], end))
         else:
             spans.append((start, end))
     return spans

@@ -71,7 +71,7 @@ def define(
             *current* class (meaning, it is *not* inherited from some base
             class).
 
-            So, for example by implementing ``__eq__`` on a class yourself,
+            So, for example, if you implement ``__eq__`` on a class yourself,
             *attrs* will deduce ``eq=False`` and will create *neither*
             ``__eq__`` *nor* ``__ne__`` (but Python classes come with a
             sensible ``__ne__`` by default, so it *should* be enough to only
@@ -86,7 +86,7 @@ def define(
             like a well-behaved Python exception class:
 
             - the values for *eq*, *order*, and *hash* are ignored and the
-              instances compare and hash by the instance's ids [#]_ ,
+              instances compare and hash by their ids [#]_,
             - all attributes that are either passed into ``__init__`` or have a
               default value are additionally available as a tuple in the
               ``args`` attribute,
@@ -95,8 +95,8 @@ def define(
 
             .. [#]
                Note that *attrs* will *not* remove existing implementations of
-               ``__hash__`` or the equality methods. It just won't add own
-               ones.
+               ``__hash__`` or the equality methods. It just won't add its
+               own.
 
         on_setattr (~typing.Callable | list[~typing.Callable] | None | ~typing.Literal[attrs.setters.NO_OP]):
             A callable that is run whenever the user attempts to set an
@@ -107,6 +107,10 @@ def define(
 
             If no exception is raised, the attribute is set to the return value
             of the callable.
+
+            If the callable is a generator, it may yield exactly once and runs
+            before and after the assignment and its yield value is used as the
+            new value.
 
             If a list of callables is passed, they're automatically wrapped in
             an `attrs.setters.pipe`.
@@ -123,9 +127,11 @@ def define(
                 `init` shows advanced ways to customize the generated
                 ``__init__`` method, including executing code before and after.
 
-        repr(bool):
-            Create a ``__repr__`` method with a human readable representation
-            of *attrs* attributes.
+        repr (bool):
+            Create a ``__repr__`` method with a human-readable representation
+            of *attrs* attributes. If the method encounters a cycle, it shows
+            ``...`` for the nested instance. If it reaches Python's recursion
+            limit, it shows ``...`` for all remaining nested instances.
 
         str (bool):
             Create a ``__str__`` method that is identical to ``__repr__``. This
@@ -137,7 +143,7 @@ def define(
 
             .. seealso::
                 `comparison` describes how to customize the comparison behavior
-                going as far comparing NumPy arrays.
+                going as far as comparing NumPy arrays.
 
         order (bool | None):
             If True, add ``__lt__``, ``__le__``, ``__gt__``, and ``__ge__``
@@ -148,19 +154,19 @@ def define(
             attributes if and only if the types of both classes are
             *identical*.
 
-            If `None` mirror value of *eq*.
+            If `None`, mirror the value of *eq*.
 
             .. seealso:: `comparison`
 
         unsafe_hash (bool | None):
             If None (default), the ``__hash__`` method is generated according
-            how *eq* and *frozen* are set.
+            to how *eq* and *frozen* are set.
 
             1. If *both* are True, *attrs* will generate a ``__hash__`` for
                you.
             2. If *eq* is True and *frozen* is False, ``__hash__`` will be set
                to None, marking it unhashable (which it is).
-            3. If *eq* is False, ``__hash__`` will be left untouched meaning
+            3. If *eq* is False, ``__hash__`` will be left untouched, meaning
                the ``__hash__`` method of the base class will be used. If the
                base class is `object`, this means it will fall back to id-based
                hashing.
@@ -203,7 +209,7 @@ def define(
 
                 2. True immutability is impossible in Python.
 
-                3. This *does* have a minor a runtime performance `impact
+                3. This *does* have a minor runtime performance `impact
                    <how-frozen>` when initializing new instances.  In other
                    words: ``__init__`` is slightly slower with ``frozen=True``.
 
@@ -220,7 +226,8 @@ def define(
             explicitly set ``kw_only=False`` are not affected; base class
             attributes are also not affected.
 
-            Also see *force_kw_only*.
+            To make only the fields after a specific point keyword-only,
+            use `attrs.KW_ONLY`. See also *force_kw_only*.
 
         weakref_slot (bool):
             Make instances weak-referenceable.  This has no effect unless
@@ -237,17 +244,7 @@ def define(
         match_args (bool):
             If True (default), set ``__match_args__`` on the class to support
             :pep:`634` (*Structural Pattern Matching*). It is a tuple of all
-            non-keyword-only ``__init__`` parameter names on Python 3.10 and
-            later. Ignored on older Python versions.
-
-        collect_by_mro (bool):
-            If True, *attrs* collects attributes from base classes correctly
-            according to the `method resolution order
-            <https://docs.python.org/3/howto/mro.html>`_. If False, *attrs*
-            will mimic the (wrong) behavior of `dataclasses` and :pep:`681`.
-
-            See also `issue #428
-            <https://github.com/python-attrs/attrs/issues/428>`_.
+            non-keyword-only ``__init__`` parameter names.
 
         force_kw_only (bool):
             A back-compat flag for restoring pre-25.4.0 behavior.  If True and
@@ -275,34 +272,24 @@ def define(
             (this is usually what you want).
 
         auto_attribs (bool | None):
-            If True, look at type annotations to determine which attributes to
-            use, like `dataclasses`. If False, it will only look for explicit
-            :func:`field` class attributes, like classic *attrs*.
+            If `True`, *attrs* collects fields from type annotations and
+            ignores `typing.ClassVar` annotations. If a field defined with
+            `attrs.field` lacks a type annotation, *attrs* raises
+            `attrs.exceptions.UnannotatedAttributeError`. To allow any type,
+            use ``field_name: typing.Any = field()``.
 
-            If left None, it will guess:
+            If `False`, *attrs* collects only fields defined with
+            `attrs.field`.
 
-            1. If any attributes are annotated and no unannotated
-               `attrs.field`\ s are found, it assumes *auto_attribs=True*.
-            2. Otherwise it assumes *auto_attribs=False* and tries to collect
-               `attrs.field`\ s.
-
-            If *attrs* decides to look at type annotations, **all** fields
-            **must** be annotated. If *attrs* encounters a field that is set to
-            a :func:`field` / `attr.ib` but lacks a type annotation, an
-            `attrs.exceptions.UnannotatedAttributeError` is raised.  Use
-            ``field_name: typing.Any = field(...)`` if you don't want to set a
-            type.
+            If `None` (the default), *attrs* first tries `True`. If any
+            explicit field lacks a type annotation, *attrs* falls back to
+            `False`.
 
             .. warning::
 
-                For features that use the attribute name to create decorators
-                (for example, :ref:`validators <validators>`), you still *must*
-                assign :func:`field` / `attr.ib` to them. Otherwise Python will
-                either not find the name or try to use the default value to
-                call, for example, ``validator`` on it.
-
-            Attributes annotated as `typing.ClassVar`, and attributes that are
-            neither annotated nor set to an `field()` are **ignored**.
+                To use a decorator such as ``@x.validator``, define the field
+                with ``x: int = field()``. A type annotation alone does not
+                bind the name ``x`` in the class body. See :ref:`validators`.
 
         these (dict[str, object]):
             A dictionary of name to the (private) return value of `field()`
@@ -338,28 +325,11 @@ def define(
        and respects attribute-level ``kw_only=False`` settings.
     .. versionadded:: 25.4.0
        Added *force_kw_only* to go back to the previous *kw_only* behavior.
-
-    .. note::
-
-        The main differences to the classic `attr.s` are:
-
-        - Automatically detect whether or not *auto_attribs* should be `True`
-          (c.f. *auto_attribs* parameter).
-        - Converters and validators run when attributes are set by default --
-          if *frozen* is `False`.
-        - *slots=True*
-
-          Usually, this has only upsides and few visible effects in everyday
-          programming. But it *can* lead to some surprising behaviors, so
-          please make sure to read :term:`slotted classes`.
-
-        - *auto_exc=True*
-        - *auto_detect=True*
-        - *order=False*
-        - *force_kw_only=False*
-        - Some options that were only relevant on Python 2 or were kept around
-          for backwards-compatibility have been removed.
-
+    .. versionchanged:: 26.2.0
+       *on_setattr* hooks can now be generator functions that yield exactly
+       once.
+    .. versionchanged:: 26.2.0
+       The generated ``__repr__`` now uses ``...`` at the recursion limit.
     """
 
     def do_it(cls, auto_attribs):
@@ -476,12 +446,12 @@ def field(
             .. seealso:: `defaults`
 
         factory (~typing.Callable):
-            Syntactic sugar for ``default=attr.Factory(factory)``.
+            Shorthand for ``default=attrs.Factory(factory)``.
 
         validator (~typing.Callable | list[~typing.Callable]):
             Callable that is called by *attrs*-generated ``__init__`` methods
-            after the instance has been initialized.  They receive the
-            initialized instance, the :func:`~attrs.Attribute`, and the passed
+            after the instance has been initialized.  It receives the
+            initialized instance, the :class:`~attrs.Attribute`, and the passed
             value.
 
             The return value is *not* inspected so the validator has to throw
@@ -493,8 +463,7 @@ def field(
             Validators can be globally disabled and re-enabled using
             `attrs.validators.get_disabled` / `attrs.validators.set_disabled`.
 
-            The validator can also be set using decorator notation as shown
-            below.
+            You can also define a validator with a decorator.
 
             .. seealso:: :ref:`validators`
 
@@ -507,28 +476,30 @@ def field(
             which means it will be used directly *instead* of calling
             ``repr()`` (the default).
 
-        eq (bool | ~typing.Callable):
-            If True (default), include this attribute in the generated
-            ``__eq__`` and ``__ne__`` methods that check two instances for
-            equality. To override how the attribute value is compared, pass a
-            callable that takes a single value and returns the value to be
-            compared.
+        eq (bool | ~typing.Callable | None):
+            If `True` or `None` (the default), include this attribute in the
+            generated ``__eq__`` and ``__ne__`` methods.
+
+            To customize equality, pass a callable that takes the attribute
+            value and returns the key to compare.
 
             .. seealso:: `comparison`
 
-        order (bool | ~typing.Callable):
-            If True (default), include this attributes in the generated
-            ``__lt__``, ``__le__``, ``__gt__`` and ``__ge__`` methods. To
-            override how the attribute value is ordered, pass a callable that
-            takes a single value and returns the value to be ordered.
+        order (bool | ~typing.Callable | None):
+            If `True`, include this attribute in the generated ``__lt__``,
+            ``__le__``, ``__gt__``, and ``__ge__`` methods. If `None` (the
+            default), use the value of *eq*, including its key function.
+
+            To customize the order, pass a callable that takes the attribute
+            value and returns the key to compare.
 
             .. seealso:: `comparison`
 
         hash (bool | None):
             Include this attribute in the generated ``__hash__`` method.  If
             None (default), mirror *eq*'s value.  This is the correct behavior
-            according the Python spec.  Setting this value to anything else
-            than None is *discouraged*.
+            according to the Python spec.  Setting this value to anything
+            other than None is *discouraged*.
 
             .. seealso:: `hashing`
 
@@ -536,14 +507,14 @@ def field(
             Include this attribute in the generated ``__init__`` method.
 
             It is possible to set this to False and set a default value. In
-            that case this attributed is unconditionally initialized with the
+            that case, this attribute is unconditionally initialized with the
             specified default value or factory.
 
             .. seealso:: `init`
 
         converter (typing.Callable | Converter):
             A callable that is called by *attrs*-generated ``__init__`` methods
-            to convert attribute's value to the desired format.
+            to convert the attribute's value to the desired format.
 
             If a vanilla callable is passed, it is given the passed-in value as
             the only positional argument. It is possible to receive additional
@@ -573,34 +544,41 @@ def field(
 
         kw_only (bool | None):
             Make this attribute keyword-only in the generated ``__init__`` (if
-            *init* is False, this parameter is ignored).  If None (default),
-            mirror the setting from `attrs.define`.
+            *init* is False, this parameter is ignored). If None (default),
+            use the default from `attrs.define` or a preceding
+            `attrs.KW_ONLY` marker.
 
         on_setattr (~typing.Callable | list[~typing.Callable] | None | ~typing.Literal[attrs.setters.NO_OP]):
-            Allows to overwrite the *on_setattr* setting from `attr.s`. If left
-            None, the *on_setattr* value from `attr.s` is used. Set to
-            `attrs.setters.NO_OP` to run **no** `setattr` hooks for this
-            attribute -- regardless of the setting in `define()`.
+            Override the *on_setattr* setting from `attrs.define` for this
+            attribute. If `None` (the default), use the class setting. To
+            disable all hooks for this attribute, use `attrs.setters.NO_OP`.
+
+            A generator hook must yield exactly once. It runs before and
+            after the assignment. The value it yields becomes the new
+            attribute value.
 
         alias (str | None):
             Override this attribute's parameter name in the generated
-            ``__init__`` method. If left None, default to ``name`` stripped
-            of leading underscores. See `private-attributes`.
+            ``__init__`` method. If *alias* is `None`, *attrs* removes the
+            leading underscores from the attribute name. If *init* is
+            `True`, the alias must be a valid Python parameter name.
+            See `private-attributes`.
 
     .. versionadded:: 20.1.0
     .. versionchanged:: 21.1.0
-       *eq*, *order*, and *cmp* also accept a custom callable
+       *eq* and *order* also accept a custom callable.
     .. versionadded:: 22.2.0 *alias*
     .. versionadded:: 23.1.0
-       The *type* parameter has been re-added; mostly for `attrs.make_class`.
+       The *type* parameter has been re-added, mostly for `attrs.make_class`.
        Please note that type checkers ignore this metadata.
     .. versionchanged:: 25.4.0
        *kw_only* can now be None, and its default is also changed from False to
        None.
-
-    .. seealso::
-
-       `attr.ib`
+    .. versionchanged:: 26.2.0
+       *on_setattr* hooks can now be generator functions that yield exactly
+       once.
+       Invalid parameter names now raise
+       `attrs.exceptions.IllegalFieldNameError` when you define the class.
     """
     return attrib(
         default=default,
@@ -622,30 +600,76 @@ def field(
 
 def asdict(inst, *, recurse=True, filter=None, value_serializer=None):
     """
-    Same as `attr.asdict`, except that collections types are always retained
-    and dict is always used as *dict_factory*.
+    Return the attributes of *inst* as a dictionary.
+
+    Args:
+        inst: An instance of an *attrs* class.
+
+        recurse (bool):
+            If `True` (the default), also convert nested *attrs* instances to
+            dictionaries, including those in collections. Lists, tuples, sets,
+            and frozensets keep their types. Dictionary subclasses become
+            plain dictionaries.
+
+        filter (~typing.Callable | None):
+            A callable that takes an `attrs.Attribute` and its value. It
+            returns `True` to include the attribute or `False` to omit it.
+            See `attrs.filters.include` and `attrs.filters.exclude`.
+
+        value_serializer (~typing.Callable | None):
+            A hook that takes the current instance, the `attrs.Attribute`,
+            and its value. It runs after the optional *filter* and returns
+            the value to serialize.
+
+            For calls on collection items, including dictionary keys and
+            values, the first two arguments are `None`.
+
+    Returns:
+        dict: A dictionary that maps attribute names to their values.
+
+    Raises:
+        attrs.exceptions.NotAnAttrsClassError:
+            If *inst* is not an instance of an *attrs* class.
 
     .. versionadded:: 21.3.0
+    .. versionchanged:: 26.2.0
+       Also recurse into *attrs* instances behind a `weakref.proxy`.
     """
-    return _asdict(
-        inst=inst,
-        recurse=recurse,
-        filter=filter,
-        value_serializer=value_serializer,
-        retain_collection_types=True,
-    )
+    return _asdict(inst, recurse, filter, dict, True, value_serializer)
 
 
 def astuple(inst, *, recurse=True, filter=None):
     """
-    Same as `attr.astuple`, except that collections types are always retained
-    and `tuple` is always used as the *tuple_factory*.
+    Return the attribute values of *inst* as a tuple.
+
+    Args:
+        inst: An instance of an *attrs* class.
+
+        recurse (bool):
+            If `True` (the default), also convert nested *attrs* instances to
+            tuples. Lists, tuples, sets, frozensets, and dictionaries keep
+            their types.
+
+        filter (~typing.Callable | None):
+            A callable that takes an `attrs.Attribute` and its value. It
+            returns `True` to include the attribute or `False` to omit it.
+            See `attrs.filters.include` and `attrs.filters.exclude`.
+
+    Returns:
+        tuple: The attribute values in the order that `attrs.fields` reports.
+
+    Raises:
+        attrs.exceptions.NotAnAttrsClassError:
+            If *inst* is not an instance of an *attrs* class.
 
     .. versionadded:: 21.3.0
+    .. versionchanged:: 26.2.0
+       Also apply *filter* to *attrs* instances in dictionary keys and values.
+    .. versionchanged:: 26.2.0
+       Also recurse into *attrs* instances behind a `weakref.proxy` that are
+       direct field values.
     """
-    return _astuple(
-        inst=inst, recurse=recurse, filter=filter, retain_collection_types=True
-    )
+    return _astuple(inst, recurse, filter, tuple, True)
 
 
 def inspect(cls):

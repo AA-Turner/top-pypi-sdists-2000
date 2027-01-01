@@ -5,12 +5,16 @@ Commonly used hooks for on_setattr.
 """
 
 from . import _config
+from ._compat import sentinel
 from .exceptions import FrozenAttributeError
 
 
 def pipe(*setters):
     """
     Run all *setters* and return the return value of the last one.
+
+    .. warning::
+       Generators are not allowed in ``pipe()``.
 
     .. versionadded:: 20.1.0
     """
@@ -28,7 +32,7 @@ def pipe(*setters):
 
 def frozen(_, __, ___):
     """
-    Prevent an attribute to be modified.
+    Prevent an attribute from being modified.
 
     .. versionadded:: 20.1.0
     """
@@ -76,4 +80,4 @@ def convert(instance, attrib, new_value):
 # Sentinel for disabling class-wide *on_setattr* hooks for certain attributes.
 # Sphinx's autodata stopped working, so the docstring is inlined in the API
 # docs.
-NO_OP = object()
+NO_OP = sentinel("NO_OP")

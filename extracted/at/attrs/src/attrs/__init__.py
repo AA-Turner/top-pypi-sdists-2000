@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 from attr import (
+    KW_ONLY,
     NOTHING,
     Attribute,
     AttrsInstance,
@@ -25,10 +26,11 @@ from attr import (
 from attr._make import ClassProps
 from attr._next_gen import asdict, astuple, inspect
 
-from . import converters, exceptions, filters, setters, validators
+from . import exceptions, filters, setters
 
 
 __all__ = [
+    "KW_ONLY",
     "NOTHING",
     "Attribute",
     "AttrsInstance",
@@ -36,14 +38,6 @@ __all__ = [
     "Converter",
     "Factory",
     "NothingType",
-    "__author__",
-    "__copyright__",
-    "__description__",
-    "__doc__",
-    "__email__",
-    "__license__",
-    "__title__",
-    "__url__",
     "__version__",
     "__version_info__",
     "asdict",
@@ -70,3 +64,7 @@ __all__ = [
 ]
 
 __getattr__ = _make_getattr(__name__)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

@@ -127,13 +127,13 @@ class CParser:
         raise ParseError(f"{coord}: {msg}")
 
     def _push_scope(self) -> None:
+        # An empty scope does not change any buffered identifier's classification.
         self._scope_stack.append({})
-        self._typedef_checked_token = None
 
     def _pop_scope(self) -> None:
         assert len(self._scope_stack) > 1, "Cannot pop the global scope"
-        self._scope_stack.pop()
-        self._typedef_checked_token = None
+        if self._scope_stack.pop():
+            self._typedef_checked_token = None
 
     def _add_typedef_name(self, name: str, coord: Coord | None) -> None:
         """Add a new typedef name (ie a TYPEID) to the current scope"""
@@ -156,6 +156,25 @@ class CParser:
             )
         self._scope_stack[-1][name] = False
         self._typedef_checked_token = None
+
+    def _add_declarator_name(self, spec: "_DeclSpec", decl: c_ast.Node) -> None:
+        """Record a declarator's name as soon as the declarator is complete.
+
+        An identifier's scope begins just after its declarator (C11 6.2.1p7),
+        so the name must be visible to its own initializer and to the
+        following declarators of the same declaration, e.g. the T in
+        "int T, x = T * 2;" or "typedef int T, f(T x);".
+        _build_declarations records the names again once all are parsed.
+        """
+        tail = cast(Any, decl)
+        while not isinstance(tail, c_ast.TypeDecl):
+            tail = tail.type
+        if tail.declname is None:
+            return
+        if "typedef" in spec["storage"]:
+            self._add_typedef_name(tail.declname, tail.coord)
+        else:
+            self._add_identifier(tail.declname, tail.coord)
 
     def _is_type_in_scope(self, name: str) -> bool:
         """Is *name* a typedef-name in the current scope?"""
@@ -452,6 +471,26 @@ class CParser:
 
             declarations.append(self._attach_type_attributes(fixed_decl, spec))
 
+        # Normalization may create a separate base type for each declarator.
+        # For `int a, *b;`, the .type chains are:
+        #   Decl(a) -> TypeDecl(a) -> IdentifierType(["int"])
+        #   Decl(b) -> PtrDecl -> TypeDecl(b) -> IdentifierType(["int"])
+        # Walk through any pointer, array, or function layers to TypeDecl,
+        # whose .type points to the base type. Reuse the first declarator's
+        # base type there, preserving each TypeDecl's name and attributes
+        # and the surrounding declarator layers.
+        # Separate declarations, such as `int a; int b;`, keep distinct base types.
+        if len(declarations) > 1:
+            shared_type = None
+            for declaration in declarations:
+                typ: Any = declaration
+                while not isinstance(typ, c_ast.TypeDecl):
+                    typ = typ.type
+                if shared_type is None:
+                    shared_type = typ.type
+                else:
+                    typ.type = shared_type
+
         return declarations
 
     def _build_function_definition(
@@ -553,11 +592,15 @@ class CParser:
             return False
         return tok.type in _STARTS_EXPRESSION
 
+    def _starts_label(self) -> bool:
+        # Labels have a separate namespace, so a typedef name can be a label.
+        return self._peek_type() in {"ID", "TYPEID"} and self._peek_type(2) == "COLON"
+
     def _starts_statement(self) -> bool:
         if self._peek_type() == "ATTRIBUTE_BEGIN":
             mark = self._mark()
             self._parse_attribute_specifier_sequence()
-            starts = not self._starts_declaration()
+            starts = not self._starts_declaration() or self._starts_label()
             self._reset(mark)
             return starts
         tok_type = self._peek_type()
@@ -565,7 +608,7 @@ class CParser:
             return False
         if tok_type in _STARTS_STATEMENT:
             return True
-        return self._starts_expression()
+        return self._starts_expression() or self._starts_label()
 
     def _starts_declarator(self, id_only: bool = False) -> bool:
         tok_type = self._peek_type()
@@ -579,9 +622,9 @@ class CParser:
 
     def _peek_declarator_name_info(self) -> tuple[str | None, bool]:
         mark = self._mark()
-        tok_type, saw_paren = self._scan_declarator_name_info()
+        tok_type, after_lparen = self._scan_declarator_name_info()
         self._reset(mark)
-        return tok_type, saw_paren
+        return tok_type, after_lparen
 
     def _parse_any_declarator(
         self, allow_abstract: bool = False, typeid_paren_as_abstract: bool = False
@@ -590,9 +633,10 @@ class CParser:
         #   int foo(int (aa));   -> aa is a name (ID)
         #   typedef char TT;
         #   int bar(int (TT));   -> TT is a type (TYPEID) in parens
-        name_type, saw_paren = self._peek_declarator_name_info()
+        #   int baz(int (*TT));  -> TT is a name; a type can't follow '*'
+        name_type, after_lparen = self._peek_declarator_name_info()
         if name_type is None or (
-            typeid_paren_as_abstract and name_type == "TYPEID" and saw_paren
+            typeid_paren_as_abstract and name_type == "TYPEID" and after_lparen
         ):
             if not allow_abstract:
                 tok = self._peek()
@@ -602,38 +646,36 @@ class CParser:
             return decl, False
 
         if name_type == "TYPEID":
-            if typeid_paren_as_abstract:
-                decl = self._parse_typeid_noparen_declarator()
-            else:
-                decl = self._parse_typeid_declarator()
+            decl = self._parse_typeid_declarator()
         else:
             decl = self._parse_id_declarator()
         return decl, True
 
-    def _scan_declarator_name_info(self) -> tuple[str | None, bool]:
-        saw_paren = False
+    def _scan_declarator_name_info(
+        self, after_lparen: bool = False
+    ) -> tuple[str | None, bool]:
+        """Scan to the declarator's name and return its token type and whether
+        the name directly follows a '('."""
         while self._accept("TIMES"):
+            after_lparen = False
             self._parse_attribute_specifier_sequence()
             while self._peek_type() in _TYPE_QUALIFIER:
                 self._advance()
 
         tok = self._peek()
         if tok is None:
-            return None, saw_paren
+            return None, False
         if tok.type in {"ID", "TYPEID"}:
             self._advance()
-            return tok.type, saw_paren
+            return tok.type, after_lparen
         if tok.type == "LPAREN":
-            saw_paren = True
             self._advance()
-            tok_type, nested_paren = self._scan_declarator_name_info()
-            if nested_paren:
-                saw_paren = True
+            tok_type, after_lparen = self._scan_declarator_name_info(True)
             depth = 1
             while True:
                 tok = self._peek()
                 if tok is None:
-                    return None, saw_paren
+                    return None, after_lparen
                 if tok.type == "LPAREN":
                     depth += 1
                 elif tok.type == "RPAREN":
@@ -643,8 +685,8 @@ class CParser:
                         break
                     continue
                 self._advance()
-            return tok_type, saw_paren
-        return None, saw_paren
+            return tok_type, after_lparen
+        return None, False
 
     def _starts_direct_abstract_declarator(self) -> bool:
         return self._peek_type() in {"LPAREN", "LBRACKET"}
@@ -856,10 +898,11 @@ class CParser:
                 spec["type"] = [c_ast.IdentifierType(["int"], coord=spec_coord)]
             return [self._parse_function_definition(spec, decl)]
 
+        self._add_declarator_name(spec, decl)
         decl_dict: _DeclInfo = {"decl": decl}
         if self._accept("EQUALS"):
             decl_dict["init"] = self._parse_initializer()
-        decls = self._parse_init_declarator_list(first=decl_dict)
+        decls = self._parse_init_declarator_list(spec, first=decl_dict)
         decls = self._build_declarations(spec=spec, decls=decls, typedef_namespace=True)
         return self._parse_declaration_end(decls)
 
@@ -932,10 +975,10 @@ class CParser:
         decl_infos: list[_DeclInfo] | None = None
         if saw_type:
             if self._starts_declarator():
-                decl_infos = self._parse_init_declarator_list()
+                decl_infos = self._parse_init_declarator_list(spec)
         else:
             if self._starts_declarator(id_only=True):
-                decl_infos = self._parse_init_declarator_list(id_only=True)
+                decl_infos = self._parse_init_declarator_list(spec, id_only=True)
 
         decls: list[c_ast.Node]
         if decl_infos is None:
@@ -1159,21 +1202,27 @@ class CParser:
 
     # BNF: init_declarator_list : init_declarator (',' init_declarator)*
     def _parse_init_declarator_list(
-        self, first: Optional["_DeclInfo"] = None, id_only: bool = False
+        self,
+        spec: "_DeclSpec",
+        first: Optional["_DeclInfo"] = None,
+        id_only: bool = False,
     ) -> list["_DeclInfo"]:
         decls = (
             [first]
             if first is not None
-            else [self._parse_init_declarator(id_only=id_only)]
+            else [self._parse_init_declarator(spec, id_only=id_only)]
         )
 
         while self._accept("COMMA"):
-            decls.append(self._parse_init_declarator(id_only=id_only))
+            decls.append(self._parse_init_declarator(spec, id_only=id_only))
         return decls
 
     # BNF: init_declarator : declarator ('=' initializer)?
-    def _parse_init_declarator(self, id_only: bool = False) -> "_DeclInfo":
+    def _parse_init_declarator(
+        self, spec: "_DeclSpec", id_only: bool = False
+    ) -> "_DeclInfo":
         decl = self._parse_id_declarator() if id_only else self._parse_declarator()
+        self._add_declarator_name(spec, decl)
         if self._accept("EQUALS"):
             return {"decl": decl, "init": self._parse_initializer()}
         return {"decl": decl}
@@ -1375,9 +1424,11 @@ class CParser:
             members.append(self._parse_enumerator())
         return c_ast.EnumeratorList(members, coord)
 
-    # BNF: enumerator : ID ('=' constant_expression)?
+    # BNF: enumerator : identifier_or_typeid ('=' constant_expression)?
     def _parse_enumerator(self) -> c_ast.Node:
-        name_tok = self._expect("ID")
+        name_tok = self._advance()
+        if name_tok.type not in {"ID", "TYPEID"}:
+            self._parse_error("Expected identifier", self._tok_coord(name_tok))
         attributes = self._parse_attribute_specifier_sequence()
         if self._accept("EQUALS"):
             value = self._parse_constant_expression()
@@ -1389,6 +1440,7 @@ class CParser:
             self._tok_coord(name_tok),
             attributes=attributes,
         )
+        # The initializer still sees any typedef from the enclosing scope.
         self._add_identifier(enum.name, enum.coord)
         return enum
 
@@ -1405,22 +1457,18 @@ class CParser:
 
     # BNF: id_declarator : declarator with ID name
     def _parse_id_declarator(self) -> c_ast.Node:
-        return self._parse_declarator_kind(kind="id", allow_paren=True)
+        return self._parse_declarator_kind(kind="id")
 
     # BNF: typeid_declarator : declarator with TYPEID name
     def _parse_typeid_declarator(self) -> c_ast.Node:
-        return self._parse_declarator_kind(kind="typeid", allow_paren=True)
-
-    # BNF: typeid_noparen_declarator : declarator without parenthesized name
-    def _parse_typeid_noparen_declarator(self) -> c_ast.Node:
-        return self._parse_declarator_kind(kind="typeid", allow_paren=False)
+        return self._parse_declarator_kind(kind="typeid")
 
     # BNF: declarator_kind : pointer? direct_declarator(kind)
-    def _parse_declarator_kind(self, kind: str, allow_paren: bool) -> c_ast.Node:
+    def _parse_declarator_kind(self, kind: str) -> c_ast.Node:
         ptr = None
         if self._peek_type() == "TIMES":
             ptr = self._parse_pointer()
-        direct = self._parse_direct_declarator(kind, allow_paren=allow_paren)
+        direct = self._parse_direct_declarator(kind)
         if ptr is not None:
             return self._type_modify_decl(direct, ptr)
         return direct
@@ -1428,11 +1476,9 @@ class CParser:
     # BNF: direct_declarator : ID | TYPEID | '(' declarator ')'
     #                        | direct_declarator '[' ... ']'
     #                        | direct_declarator '(' ... ')'
-    def _parse_direct_declarator(
-        self, kind: str, allow_paren: bool = True
-    ) -> c_ast.Node:
-        if allow_paren and self._accept("LPAREN"):
-            decl = self._parse_declarator_kind(kind, allow_paren=True)
+    def _parse_direct_declarator(self, kind: str) -> c_ast.Node:
+        if self._accept("LPAREN"):
+            decl = self._parse_declarator_kind(kind)
             self._expect("RPAREN")
         else:
             if kind == "id":
@@ -1492,6 +1538,13 @@ class CParser:
                 attributes=self._parse_attribute_specifier_sequence(),
             )
 
+        def accept_vla_star():
+            # '[*]' is a VLA of unspecified size. A '*' followed by anything
+            # else starts the size expression, as in 'int a[*p]'.
+            if self._peek_type() == "TIMES" and self._peek_type(2) == "RBRACKET":
+                return self._advance()
+            return None
+
         if self._accept("STATIC"):
             dim_quals = ["static"] + (self._parse_type_qualifier_list() or [])
             dim = self._parse_assignment_expression()
@@ -1505,7 +1558,7 @@ class CParser:
                 dim = self._parse_assignment_expression()
                 self._expect("RBRACKET")
                 return make_array_decl(dim, dim_quals)
-            times_tok = self._accept("TIMES")
+            times_tok = accept_vla_star()
             if times_tok:
                 self._expect("RBRACKET")
                 dim = c_ast.ID(times_tok.value, self._tok_coord(times_tok))
@@ -1516,7 +1569,7 @@ class CParser:
             self._expect("RBRACKET")
             return make_array_decl(dim, dim_quals)
 
-        times_tok = self._accept("TIMES")
+        times_tok = accept_vla_star()
         if times_tok:
             self._expect("RBRACKET")
             dim = c_ast.ID(times_tok.value, self._tok_coord(times_tok))
@@ -1749,20 +1802,39 @@ class CParser:
         match tok_type:
             case "CASE" | "DEFAULT":
                 return self._parse_labeled_statement()
-            case "ID" if self._peek_type(2) == "COLON":
+            case "ID" | "TYPEID" if self._peek_type(2) == "COLON":
                 return self._parse_labeled_statement()
             case "LBRACE":
                 return self._parse_compound_statement()
             case "IF" | "SWITCH":
-                return self._parse_selection_statement()
+                return self._parse_scoped_statement(self._parse_selection_statement)
             case "WHILE" | "DO" | "FOR":
-                return self._parse_iteration_statement()
+                return self._parse_scoped_statement(self._parse_iteration_statement)
             case "GOTO" | "BREAK" | "CONTINUE" | "RETURN":
                 return self._parse_jump_statement()
             case "PPPRAGMA" | "_PRAGMA":
                 return self._parse_pppragma_directive()
             case _:
                 return self._parse_expression_statement()
+
+    def _parse_scoped_statement(self, parse: Callable[[], c_ast.Node]) -> c_ast.Node:
+        # Selection/iteration statements and their associated substatements
+        # introduce scopes even when they do not contain braces.
+        self._push_scope()
+        try:
+            return parse()
+        finally:
+            self._pop_scope()
+
+    def _parse_statement_body(self) -> c_ast.Node:
+        # A compound or control statement supplies its own body scope.
+        # Other statements need an implicit scope (C11 6.8.4p3, 6.8.5p5).
+        tok_type = self._peek_type()
+        if tok_type == "LBRACE":
+            return self._parse_compound_statement()
+        if tok_type in {"IF", "SWITCH", "WHILE", "DO", "FOR"}:
+            return self._parse_statement()
+        return self._parse_scoped_statement(self._parse_pragmacomp_or_statement)
 
     # BNF: pragmacomp_or_statement : pppragma_directive* statement
     def _parse_pragmacomp_or_statement(self) -> c_ast.Node:
@@ -1778,14 +1850,14 @@ class CParser:
             attributes = self._parse_attribute_specifier_sequence()
             if self._accept("SEMI"):
                 return c_ast.AttributeDeclaration(attributes, attributes[0].coord)
-            if self._starts_declaration():
+            if self._starts_declaration() and not self._starts_label():
                 return self._attribute_declarations(
                     self._parse_declaration(), attributes
                 )
             return self._attribute_statement(self._parse_statement(), attributes)
         if self._peek_type() == "_STATIC_ASSERT":
             return self._parse_static_assert()
-        if self._starts_declaration():
+        if self._starts_declaration() and not self._starts_label():
             return self._parse_declaration()
         return self._parse_statement()
 
@@ -1815,13 +1887,13 @@ class CParser:
             block_items=block_items, coord=self._tok_coord(lbrace_tok)
         )
 
-    # BNF: labeled_statement : ID ':' statement
+    # BNF: labeled_statement : identifier_or_typeid ':' statement
     #                        | CASE constant_expression ':' statement
     #                        | DEFAULT ':' statement
     def _parse_labeled_statement(self) -> c_ast.Node:
         tok_type = self._peek_type()
         match tok_type:
-            case "ID":
+            case "ID" | "TYPEID":
                 name_tok = self._advance()
                 self._expect("COLON")
                 if self._starts_statement():
@@ -1858,16 +1930,16 @@ class CParser:
                 self._expect("LPAREN")
                 cond = self._parse_expression()
                 self._expect("RPAREN")
-                then_stmt = self._parse_pragmacomp_or_statement()
+                then_stmt = self._parse_statement_body()
                 if self._accept("ELSE"):
-                    else_stmt = self._parse_pragmacomp_or_statement()
+                    else_stmt = self._parse_statement_body()
                     return c_ast.If(cond, then_stmt, else_stmt, self._tok_coord(tok))
                 return c_ast.If(cond, then_stmt, None, self._tok_coord(tok))
             case "SWITCH":
                 self._expect("LPAREN")
                 expr = self._parse_expression()
                 self._expect("RPAREN")
-                stmt = self._parse_pragmacomp_or_statement()
+                stmt = self._parse_statement_body()
                 return fix_switch_cases(c_ast.Switch(expr, stmt, self._tok_coord(tok)))
             case _:
                 self._parse_error("Invalid selection statement", self._tok_coord(tok))
@@ -1883,10 +1955,10 @@ class CParser:
                 self._expect("LPAREN")
                 cond = self._parse_expression()
                 self._expect("RPAREN")
-                stmt = self._parse_pragmacomp_or_statement()
+                stmt = self._parse_statement_body()
                 return c_ast.While(cond, stmt, self._tok_coord(tok))
             case "DO":
-                stmt = self._parse_pragmacomp_or_statement()
+                stmt = self._parse_statement_body()
                 self._expect("WHILE")
                 self._expect("LPAREN")
                 cond = self._parse_expression()
@@ -1896,16 +1968,13 @@ class CParser:
             case "FOR":
                 self._expect("LPAREN")
                 if self._peek_type() == "_STATIC_ASSERT" or self._starts_declaration():
-                    # Names declared here are scoped to the loop (C11 6.8.5p5)
-                    self._push_scope()
                     decls = self._parse_declaration()
                     init = c_ast.DeclList(decls, self._tok_coord(tok))
                     cond = self._parse_expression_opt()
                     self._expect("SEMI")
                     next_expr = self._parse_expression_opt()
                     self._expect("RPAREN")
-                    stmt = self._parse_pragmacomp_or_statement()
-                    self._pop_scope()
+                    stmt = self._parse_statement_body()
                     return c_ast.For(init, cond, next_expr, stmt, self._tok_coord(tok))
 
                 init = self._parse_expression_opt()
@@ -1914,20 +1983,20 @@ class CParser:
                 self._expect("SEMI")
                 next_expr = self._parse_expression_opt()
                 self._expect("RPAREN")
-                stmt = self._parse_pragmacomp_or_statement()
+                stmt = self._parse_statement_body()
                 return c_ast.For(init, cond, next_expr, stmt, self._tok_coord(tok))
             case _:
                 self._parse_error("Invalid iteration statement", self._tok_coord(tok))
 
-    # BNF: jump_statement : GOTO ID ';' | BREAK ';' | CONTINUE ';'
+    # BNF: jump_statement : GOTO identifier_or_typeid ';' | BREAK ';' | CONTINUE ';'
     #                     | RETURN expression? ';'
     def _parse_jump_statement(self) -> c_ast.Node:
         tok = self._advance()
         match tok.type:
             case "GOTO":
-                name_tok = self._expect("ID")
+                name = self._parse_identifier_or_typeid()
                 self._expect("SEMI")
-                return c_ast.Goto(name_tok.value, self._tok_coord(tok))
+                return c_ast.Goto(name.name, self._tok_coord(tok))
             case "BREAK":
                 self._expect("SEMI")
                 return c_ast.Break(self._tok_coord(tok))
@@ -2029,12 +2098,11 @@ class CParser:
     def _parse_cast_expression(self) -> c_ast.Node:
         result = self._try_parse_paren_type_name()
         if result is not None:
-            typ, mark, lparen_tok, _ = result
+            typ, _, lparen_tok, _ = result
             if self._peek_type() == "LBRACE":
-                # (type){...} is a compound literal, not a cast. Examples:
-                #   (int){1}      -> compound literal, handled in postfix
-                #   (int) x       -> cast, handled below
-                self._reset(mark)
+                # Reuse the type: reparsing an enum definition would see the
+                # enumerators registered by the first pass.
+                return self._parse_postfix_expression(result)
             else:
                 expr = self._parse_cast_expression()
                 return c_ast.Cast(typ, expr, self._tok_coord(lparen_tok))
@@ -2063,13 +2131,14 @@ class CParser:
             tok = self._advance()
             result = self._try_parse_paren_type_name()
             if result is not None:
-                typ, mark, _, _ = result
+                typ, _, _, _ = result
                 if self._peek_type() != "LBRACE":
                     return c_ast.UnaryOp(tok.value, typ, self._tok_coord(tok))
                 # sizeof (type){...} has an expression operand, including
                 # any postfix operators following the compound literal.
-                self._reset(mark)
-            expr = self._parse_unary_expression()
+                expr = self._parse_postfix_expression(result)
+            else:
+                expr = self._parse_unary_expression()
             return c_ast.UnaryOp(tok.value, expr, self._tok_coord(tok))
 
         if tok_type == "_ALIGNOF":
@@ -2085,9 +2154,12 @@ class CParser:
     #                           | compound_literal postfix_suffix*
     #      compound_literal : '(' storage_class_specifiers? type_name ')'
     #                         braced_initializer
-    def _parse_postfix_expression(self) -> c_ast.Node:
+    def _parse_postfix_expression(
+        self,
+        parsed_type: tuple[c_ast.Typename, int, Token, list[str]] | None = None,
+    ) -> c_ast.Node:
         expr = None
-        result = self._try_parse_paren_type_name()
+        result = parsed_type or self._try_parse_paren_type_name()
         if result is not None:
             typ, mark, lparen_tok, storage = result
             # Disambiguate between casts and compound literals:
@@ -2272,6 +2344,12 @@ class CParser:
             return c_ast.Constant(
                 _PREDEFINED_CONST[tok.type], tok.value, self._tok_coord(tok)
             )
+
+        # A multicharacter constant has type int (C11 6.4.4.4p10) and carries no
+        # integer suffix, so the classification below, which reads the last
+        # three characters of the spelling, does not apply to it.
+        if tok.type == "INT_CONST_CHAR":
+            return c_ast.Constant("int", tok.value, self._tok_coord(tok))
 
         if tok.type in _INT_CONST:
             # Integer suffixes are at most three characters (e.g. ull, wbu).

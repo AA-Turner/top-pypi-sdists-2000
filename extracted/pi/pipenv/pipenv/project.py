@@ -418,9 +418,15 @@ class Project:
             data["requires"] = {"python_version": ".".join(version.split(".")[:2])}
         if python and version and len(version.split(".")) > 2:
             data["requires"].update({"python_full_version": version})
+        elif version and Path(self.pipfile.location).name == "pyproject.toml":
+            from pipenv.patched.pip._vendor.packaging.version import Version
+
+            # A generated floor of >=3.16 excludes 3.16.0a3 itself (#7157).
+            if Version(version).is_prerelease:
+                data["requires"]["python_version"] = f">={version}"
         self.pipfile.write_toml(data)
 
-    def get_or_create_lockfile(self, categories, from_pipfile=False):
+    def get_or_create_lockfile(self, categories, from_pipfile=False, extras=None):
         """Coordinator method that crosses Lockfile/Sources/Pipfile.
 
         Stays on ``Project`` per the T_D.1 §2 ``coordinator`` bucket.
@@ -452,7 +458,9 @@ class Project:
         # TODO(pylock): pylock branch — will fold into the format-detection layer.
         elif self.lockfile.pylock_exists:
             # Prefer pylock.toml when requested or when it is the only lockfile.
-            lockfile_dict = self.lockfile.load_pylock(categories=categories)
+            lockfile_dict = self.lockfile.load_pylock(
+                categories=categories, extras=extras
+            )
             sources = lockfile_dict.get("_meta", {}).get("sources", [])
             if not sources and self.pipfile.exists:
                 sources = self.sources.pipfile_sources(expand_vars=False)

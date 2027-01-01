@@ -11,6 +11,7 @@ Usage documentation at: <https://py-pdf.github.io/fpdf2/Drawing.html>
 import math
 from collections import OrderedDict
 from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy, deepcopy
 from dataclasses import dataclass
 from types import EllipsisType
@@ -57,6 +58,7 @@ from .enums import (
     StrokeCapStyle,
     StrokeJoinStyle,
 )
+from .errors import FPDFUnicodeEncodingException
 from .pattern import (
     Gradient,
     LinearGradient,
@@ -68,6 +70,7 @@ from .pattern import (
     shape_radial_gradient,
 )
 from .syntax import Name, PDFObject, Raw, render_pdf_primitive
+from .unicode_font_utils import suggest_unicode_font_for_error
 from .util import FloatTolerance, Number, NumberClass, number_to_str
 
 if TYPE_CHECKING:
@@ -1098,6 +1101,10 @@ class GraphicsStyle:
                     f"stroke_dash_pattern {value!r} must be a number or sequence of numbers"
                 ) from None
             result = (*accum,)
+        if isinstance(result, tuple) and not all(math.isfinite(v) for v in result):
+            raise ValueError(
+                f"stroke_dash_pattern {value!r} must only contain finite numbers"
+            )
         super().__setattr__("_stroke_dash_pattern", result)
 
     @property
@@ -1111,6 +1118,8 @@ class GraphicsStyle:
 
     @stroke_dash_phase.setter
     def stroke_dash_phase(self, value: InheritType | Number) -> None:
+        if isinstance(value, NumberClass) and not math.isfinite(value):
+            raise ValueError(f"stroke_dash_phase {value!r} must be a finite number")
         if value is self.INHERIT or isinstance(value, NumberClass):
             return super().__setattr__("_stroke_dash_phase", value)
 
@@ -1236,16 +1245,44 @@ class Renderable(Protocol):
     def end_point(self) -> Point: ...
 
 
+# set while the points of a path are written with a transform already applied
+_POINT_TRANSFORM: ContextVar[Optional[Transform]] = ContextVar(
+    "point_transform", default=None
+)
+
+
+@force_nodocument
+@contextmanager
+def points_transformed_by(transform: Transform) -> Generator[None, None, None]:
+    """
+    Apply a transform to the points of the paths rendered in this context, before they
+    are rounded, so that no cm operator is needed.
+    """
+    token = _POINT_TRANSFORM.set(transform)
+    try:
+        yield
+    finally:
+        _POINT_TRANSFORM.reset(token)
+
+
+def _render_point(pt: Point) -> str:
+    transform = _POINT_TRANSFORM.get()
+    if transform is not None:
+        pt = pt @ transform
+        pt = Point(pt.x + 0.0, pt.y + 0.0)  # turns a negative zero into 0
+    return pt.render()
+
+
 def _render_move(pt: Point) -> str:
-    return f"{pt.render()} m"
+    return f"{_render_point(pt)} m"
 
 
 def _render_line(pt: Point) -> str:
-    return f"{pt.render()} l"
+    return f"{_render_point(pt)} l"
 
 
 def _render_curve(ctrl1: Point, ctrl2: Point, end: Point) -> str:
-    return f"{ctrl1.render()} {ctrl2.render()} {end.render()} c"
+    return f"{_render_point(ctrl1)} {_render_point(ctrl2)} {_render_point(end)} c"
 
 
 class Move(NamedTuple):
@@ -2039,6 +2076,10 @@ class Arc(NamedTuple):
         Returns:
             a list of `BezierCurve`.
         """
+        # Like SVG, an arc whose end point is its start point is omitted
+        if last_item.end_point == self.end:
+            return []
+
         radii = self.radii
 
         reverse = Transform.rotation(-self.rotation)
@@ -2056,9 +2097,10 @@ class Arc(NamedTuple):
         rxpy2 = (radii.x * prime.y) ** 2
         rypx2 = (radii.y * prime.x) ** 2
 
+        # 0 when the radii were scaled up, but rounding can make it slightly negative
         centerprime = (
             sign
-            * math.sqrt(round(rxry2 - rxpy2 - rypx2, 8) / (rxpy2 + rypx2))
+            * math.sqrt(max(0.0, round(rxry2 - rxpy2 - rypx2, 8)) / (rxpy2 + rypx2))
             * Point(
                 x=radii.x * prime.y / radii.y,
                 y=-radii.y * prime.x / radii.x,
@@ -2151,10 +2193,12 @@ class Arc(NamedTuple):
         if not curves:
             return "", last_item, initial_point
 
+        previous_items: list[Renderable] = [last_item, *curves[:-1]]
+
         return (
             " ".join(
                 curve.render(resource_registry, style, prev, initial_point)[0]
-                for prev, curve in zip([last_item, *curves[:-1]], curves)
+                for prev, curve in zip(previous_items, curves)
             ),
             curves[-1],
             initial_point,
@@ -2284,8 +2328,20 @@ class Rectangle(NamedTuple):
             the rectangle's origin.
         """
 
+        rendered = f"{self.org.render()} {self.size.render()} re"
+        if _POINT_TRANSFORM.get() is not None:
+            # a transformed rectangle is not always a rectangle
+            x, y, width, height = self.org.x, self.org.y, self.size.x, self.size.y
+            corners = [
+                Point(x + width, y),
+                Point(x + width, y + height),
+                Point(x, y + height),
+            ]
+            rendered = " ".join(
+                [_render_move(self.org), *[_render_line(c) for c in corners], "h"]
+            )
         return (
-            f"{self.org.render()} {self.size.render()} re",
+            rendered,
             Line(self.org),
             initial_point,
         )
@@ -2500,6 +2556,66 @@ class TextRun(NamedTuple):
     abs_y: Optional[float] = None
     transform: Optional[Transform] = None
     run_style: Optional[GraphicsStyle] = None
+    # added after each character, as the letter-spacing of CSS
+    letter_spacing: float = 0.0
+    # the baseline placed at the y of the run, as the dominant-baseline of SVG
+    dominant_baseline: Optional[str] = None
+
+
+# The ascender, descender and x-height of the standard 14 fonts, in thousandths of
+# an em, from their Adobe font metrics files, and of the fonts the bounding boxes
+# are estimated with
+_CORE_FONT_BASELINE_METRICS = {
+    "courier": (629, -157, 426),
+    "helvetica": (718, -207, 523),
+    "times": (683, -217, 450),
+    "symbol": (1010, -293, 505),
+    "zapfdingbats": (820, -143, 410),
+}
+_APPROXIMATE_BASELINE_METRICS = (800, -200, 500)
+
+
+def _baseline_offset(
+    dominant_baseline: Optional[str],
+    size: float,
+    font: "Optional[CoreFont | TTFFont]" = None,
+) -> float:
+    """
+    How far down the alphabetic baseline of a run goes for its y to be on its
+    dominant-baseline, as browsers place it with the metrics of the font.
+    """
+    if dominant_baseline in (None, "auto", "alphabetic"):
+        return 0.0
+    ascent: float
+    descent: float
+    x_height: float
+    if font is None:
+        ascent, descent, x_height = _APPROXIMATE_BASELINE_METRICS
+    elif font.type == "core":
+        family = next(
+            name
+            for name in _CORE_FONT_BASELINE_METRICS
+            if font.fontkey.startswith(name)
+        )
+        ascent, descent, x_height = _CORE_FONT_BASELINE_METRICS[family]
+    else:
+        ttf_font = cast("TTFFont", font)
+        ascent, descent = ttf_font.desc.ascent, ttf_font.desc.descent
+        os2_table = ttf_font.ttfont["OS/2"] if "OS/2" in ttf_font.ttfont else None
+        # sxHeight is only in version 2 and later of the OS/2 table
+        x_height = getattr(os2_table, "sxHeight", 0) * ttf_font.scale or ascent / 2
+    offset = {
+        "middle": x_height / 2,
+        "central": (ascent + descent) / 2,
+        "mathematical": ascent / 2,
+        "hanging": ascent * 0.8,
+        "text-before-edge": ascent,
+        "text-top": ascent,
+        "text-after-edge": descent,
+        "text-bottom": descent,
+        "ideographic": descent,
+    }.get(dominant_baseline, 0.0)
+    return offset * size / 1000
 
 
 class Text(NamedTuple):
@@ -2514,6 +2630,7 @@ class Text(NamedTuple):
     y: float
     text_runs: tuple[TextRun, ...]
     text_anchor: str = "start"  # "start" | "middle" | "end"
+    skip_unpainted_runs: bool = False
 
     @property
     def end_point(self) -> Point:
@@ -2541,8 +2658,14 @@ class Text(NamedTuple):
             pen_x += run.dx
             pen_y += run.dy
             # Fallback width estimation: ~0.5em per glyph
-            approx_width = 0.5 * run.size * max(0, len(run.text))
-            positions.append((pen_x, pen_y, approx_width))
+            approx_width = (0.5 * run.size + run.letter_spacing) * max(0, len(run.text))
+            positions.append(
+                (
+                    pen_x,
+                    pen_y + _baseline_offset(run.dominant_baseline, run.size),
+                    approx_width,
+                )
+            )
             min_left = min(min_left, pen_x)
             max_right = max(max_right, pen_x + approx_width)
             pen_x += approx_width
@@ -2635,7 +2758,21 @@ class Text(NamedTuple):
 
         for run in self.text_runs:
             font = resource_registry.get_font_from_family(run.family, run.emphasis)
+            if font.type == "core":
+                # Same error as FPDF.normalize_text() gives for text outside of the
+                # characters of a core font
+                for index, character in enumerate(run.text):
+                    if character not in font.cw:
+                        raise FPDFUnicodeEncodingException(
+                            text_index=index,
+                            character=character,
+                            font_name=font.fontkey,
+                            suggestion=suggest_unicode_font_for_error(
+                                run.text, font.fontkey
+                            ),
+                        )
             _, width = font.get_text_width(run.text, run.size, None)
+            width += run.letter_spacing * len(run.text)
             if run.abs_x is not None:
                 pen_x = run.abs_x
             if run.abs_y is not None:
@@ -2644,7 +2781,8 @@ class Text(NamedTuple):
             pen_y += run.dy
             min_x = min(min_x, pen_x)
             max_x = max(max_x, pen_x + width)
-            layout.append((pen_x, pen_y, width, run, font))
+            baseline_y = pen_y + _baseline_offset(run.dominant_baseline, run.size, font)
+            layout.append((pen_x, baseline_y, width, run, font))
             pen_x += width
 
         has_absolute = any(run.abs_x is not None for _, _, _, run, _ in layout)
@@ -2680,6 +2818,10 @@ class Text(NamedTuple):
                 PathPaintRule.STROKE_FILL_EVENODD,
             ):
                 tr = 2
+            elif self.skip_unpainted_runs:
+                # Split SVG paint passes need every run for layout, but emitting
+                # invisible copies would duplicate the text during extraction.
+                continue
             else:  # PathPaintRule.DONT_PAINT:
                 tr = 3
 
@@ -2714,7 +2856,7 @@ class Text(NamedTuple):
                         )
                     else:
                         assert isinstance(
-                            fill_color, (DeviceCMYK, DeviceRGB, DeviceRGB)
+                            fill_color, (DeviceCMYK, DeviceRGB, DeviceGray)
                         )
                         run_ops.append(fill_color.serialize().lower())
                 if (
@@ -2727,7 +2869,7 @@ class Text(NamedTuple):
                         )
                     else:
                         assert isinstance(
-                            stroke_color, (DeviceCMYK, DeviceRGB, DeviceRGB)
+                            stroke_color, (DeviceCMYK, DeviceRGB, DeviceGray)
                         )
                         run_ops.append(stroke_color.serialize().upper())
 
@@ -2746,10 +2888,20 @@ class Text(NamedTuple):
                     f"/F{font.i} {number_to_str(run.size)} Tf",
                     f"{number_to_str(tr)} Tr",
                     f"1 0 0 -1 {number_to_str(run_x + anchor_offset)} {number_to_str(run_y)} Tm",
-                    font.encode_text(run.text),
-                    "ET",
                 ]
             )
+            if run.letter_spacing:
+                # the character spacing is reset, as it outlasts the text object
+                run_ops.extend(
+                    [
+                        f"{number_to_str(run.letter_spacing)} Tc",
+                        font.encode_text(run.text),
+                        "0 Tc",
+                        "ET",
+                    ]
+                )
+            else:
+                run_ops.extend([font.encode_text(run.text), "ET"])
 
             if run.run_style is not None:
                 run_ops = ["q"] + run_ops + ["Q"]

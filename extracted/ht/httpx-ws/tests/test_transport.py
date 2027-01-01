@@ -30,6 +30,16 @@ from httpx_ws.transport import (
 )
 
 
+def _message_event(
+    text: str, *, binary: bool, message_finished: bool = True
+) -> wsproto.events.TextMessage | wsproto.events.BytesMessage:
+    if binary:
+        return wsproto.events.BytesMessage(
+            text.encode(), message_finished=message_finished
+        )
+    return wsproto.events.TextMessage(text, message_finished=message_finished)
+
+
 @pytest.fixture
 def websocket_request_headers() -> dict[str, str]:
     return {
@@ -108,12 +118,77 @@ class TestASGIWebSocketAsyncNetworkStream:
                 ping_event = wsproto.events.Ping(b"PING")
                 await stream.write(connection.send(ping_event))
 
-    async def test_read(self, scope):
+    @pytest.mark.parametrize("binary", [False, True])
+    @pytest.mark.parametrize("chunk_size", [1, 4096])
+    @pytest.mark.parametrize("empty_first_fragment", [False, True])
+    async def test_write_fragmented_messages(
+        self, scope: Scope, binary: bool, chunk_size: int, empty_first_fragment: bool
+    ):
+        received_messages = []
+        finished = anyio.Event()
+
+        async def app(scope, receive, send):
+            await receive()
+            await send({"type": "websocket.accept"})
+            while True:
+                message = await receive()
+                if message["type"] == "websocket.disconnect":
+                    finished.set()
+                    return
+                received_messages.append(message)
+
+        fragments = ["", "안녕", "🌍"] if empty_first_fragment else ["안", "녕", "🌍"]
+        key = "bytes" if binary else "text"
+        expected = "안녕🌍".encode() if binary else "안녕🌍"
+        empty = b"" if binary else ""
+        connection = wsproto.connection.Connection(wsproto.connection.CLIENT)
+        async with (
+            create_task_group() as tg,
+            ASGIWebSocketAsyncNetworkStream(app, scope, tg) as (stream, _),
+        ):
+            events = [
+                _message_event(
+                    fragment,
+                    binary=binary,
+                    message_finished=index == len(fragments) - 1,
+                )
+                for index, fragment in enumerate(fragments)
+            ]
+            events.extend(
+                [
+                    _message_event("", binary=binary),
+                    _message_event("안녕🌍", binary=binary),
+                ]
+            )
+            for event in events:
+                data = connection.send(event)
+                for offset in range(0, len(data), chunk_size):
+                    await stream.write(data[offset : offset + chunk_size])
+            await stream.write(connection.send(wsproto.events.CloseConnection(1000)))
+            with anyio.fail_after(1):
+                await finished.wait()
+
+        assert received_messages == [
+            {"type": "websocket.receive", key: expected},
+            {"type": "websocket.receive", key: empty},
+            {"type": "websocket.receive", key: expected},
+        ]
+
+    @pytest.mark.parametrize(
+        "fields,code,reason",
+        [
+            ({}, 1000, ""),
+            ({"code": 1001}, 1001, ""),
+            ({"reason": "bye"}, 1000, "bye"),
+            ({"code": 1001, "reason": "bye"}, 1001, "bye"),
+        ],
+    )
+    async def test_read(self, scope, fields, code, reason):
         async def app(scope, receive, send):
             await send({"type": "websocket.accept"})
             await send({"type": "websocket.send", "text": "SERVER_MESSAGE"})
             await send({"type": "websocket.send", "bytes": b"SERVER_MESSAGE"})
-            await send({"type": "websocket.close", "code": 1000, "reason": ""})
+            await send({"type": "websocket.close", **fields})
 
         connection = wsproto.connection.Connection(wsproto.connection.CLIENT)
         events = []
@@ -129,7 +204,7 @@ class TestASGIWebSocketAsyncNetworkStream:
         assert events == [
             wsproto.events.TextMessage("SERVER_MESSAGE"),
             wsproto.events.BytesMessage(bytearray(b"SERVER_MESSAGE")),
-            wsproto.events.CloseConnection(1000, ""),
+            wsproto.events.CloseConnection(code, reason),
         ]
 
     async def test_read_during_and_after_close(self, scope: Scope) -> None:
@@ -172,9 +247,13 @@ class TestASGIWebSocketAsyncNetworkStream:
             with pytest.raises(UnhandledASGIMessageType):
                 await stream.read(4096)
 
-    async def test_close_immediately(self, scope):
+    @pytest.mark.parametrize(
+        "fields,code,reason",
+        [({}, 1000, ""), ({"reason": "bye"}, 1000, "bye"), ({"code": 1001}, 1001, "")],
+    )
+    async def test_close_immediately(self, scope, fields, code, reason):
         async def app(scope, receive, send):
-            await send({"type": "websocket.close", "code": 1000, "reason": ""})
+            await send({"type": "websocket.close", **fields})
 
         with pytest.raises(ExceptionGroup) as excinfo:
             async with (
@@ -182,7 +261,10 @@ class TestASGIWebSocketAsyncNetworkStream:
                 ASGIWebSocketAsyncNetworkStream(app, scope, tg),
             ):
                 pass
-        assert excinfo.group_contains(WebSocketDisconnect)
+        error = excinfo.value.exceptions[0]
+        assert isinstance(error, WebSocketDisconnect)
+        assert error.code == code
+        assert error.reason == reason
 
     async def test_denial_response(self, scope):
         async def app(scope, receive, send):
@@ -266,6 +348,22 @@ def test_app() -> Starlette:
 
 @pytest.mark.anyio
 class TestASGIWebSocketTransport:
+    async def test_preserves_raw_accept_headers(
+        self, websocket_request_headers: dict[str, str]
+    ):
+        headers = [(b"x-label", b"caf\xe9"), (b"x-label", b"region: \xc3\xa9")]
+
+        async def app(scope: Scope, receive: Receive, send: Send):
+            await receive()
+            await send({"type": "websocket.accept", "headers": headers})
+
+        async with ASGIWebSocketTransport(app=app) as transport:
+            request = httpx.Request(
+                "GET", "ws://localhost/ws", headers=websocket_request_headers
+            )
+            response = await transport.handle_async_request(request)
+            assert [h for h in response.headers.raw if h[0] == b"x-label"] == headers
+
     async def test_http(self, test_app: Starlette):
         async with ASGIWebSocketTransport(app=test_app) as transport:
             request = httpx.Request("GET", "http://localhost:8000/http")
@@ -338,6 +436,49 @@ class TestASGIWebSocketTransport:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("concurrent", [False, True])
+async def test_websocket_request_scopes_are_independent(concurrent):
+    async def app(scope, receive, send):
+        assert (await receive())["type"] == "websocket.connect"
+        await send({"type": "websocket.accept"})
+        await send(
+            {
+                "type": "websocket.send",
+                "text": "|".join(
+                    (
+                        scope["path"],
+                        scope["query_string"].decode(),
+                        dict(scope["headers"])[b"x-test-name"].decode(),
+                    )
+                ),
+            }
+        )
+        await receive()
+
+    results = {}
+    names = ["first", "second", "third", "fourth"]
+    async with httpx.AsyncClient(
+        transport=ASGIWebSocketTransport(app), base_url="http://test"
+    ) as client:
+
+        async def connect(name):
+            async with aconnect_ws(
+                f"/{name}?name={name}", client, headers={"x-test-name": name}
+            ) as websocket:
+                results[name] = await websocket.receive_text()
+
+        if concurrent:
+            async with create_task_group() as task_group:
+                for name in names:
+                    task_group.start_soon(connect, name)
+        else:
+            for name in names:
+                await connect(name)
+
+    assert results == {name: f"/{name}|name={name}|{name}" for name in names}
+
+
+@pytest.mark.anyio
 async def test_subprotocol_support():
     async def websocket_endpoint(websocket: WebSocket):
         await websocket.accept("custom_protocol")
@@ -382,6 +523,29 @@ async def test_keepalive_ping_disabled():
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("mode", ["text", "binary"])
+async def test_receive_fragmented_json(mode):
+    async def websocket_endpoint(websocket: WebSocket):
+        await websocket.accept()
+        message = await websocket.receive_json(mode=mode)
+        await websocket.send_json(message, mode=mode)
+        await websocket.close()
+
+    app = Starlette(routes=[WebSocketRoute("/ws", endpoint=websocket_endpoint)])
+    binary = mode == "binary"
+    with anyio.fail_after(1):
+        async with (
+            httpx.AsyncClient(transport=ASGIWebSocketTransport(app)) as client,
+            aconnect_ws("ws://localhost:8000/ws", client) as ws,
+        ):
+            await ws.send(
+                _message_event('{"message":', binary=binary, message_finished=False)
+            )
+            await ws.send(_message_event(' "안녕🌍"}', binary=binary))
+            assert await ws.receive_json(mode=mode) == {"message": "안녕🌍"}
+
+
+@pytest.mark.anyio
 async def test_cancel_scope_integrity():
     async def websocket_endpoint(websocket: WebSocket):
         await websocket.accept()
@@ -398,6 +562,45 @@ async def test_cancel_scope_integrity():
         with CancelScope():
             async with aconnect_ws("ws://localhost:8000/ws", client):
                 pass
+
+
+@pytest.mark.anyio
+async def test_connect_timeout_tells_the_app_and_lets_the_client_leave():
+    messages: list[str] = []
+
+    async def app(scope, receive, send):
+        await receive()
+        messages.append((await receive())["type"])
+
+    with anyio.fail_after(5):
+        transport = ASGIWebSocketTransport(app, initial_receive_timeout=0.1)
+        async with httpx.AsyncClient(transport=transport) as client:
+            with pytest.raises(
+                RuntimeError, match="didn't accept the connection in time"
+            ):
+                async with aconnect_ws("ws://localhost:8000/ws", client):
+                    pass
+
+    assert messages == ["websocket.disconnect"]
+
+
+@pytest.mark.anyio
+async def test_cancelled_connect_tells_the_app_and_lets_the_client_leave():
+    messages: list[str] = []
+
+    async def app(scope, receive, send):
+        await receive()
+        messages.append((await receive())["type"])
+
+    with anyio.fail_after(5):
+        transport = ASGIWebSocketTransport(app, initial_receive_timeout=10)
+        async with httpx.AsyncClient(transport=transport) as client:
+            with pytest.raises(TimeoutError):
+                with anyio.fail_after(0.1):
+                    async with aconnect_ws("ws://localhost:8000/ws", client):
+                        pass
+
+    assert messages == ["websocket.disconnect"]
 
 
 @pytest.mark.anyio

@@ -38,7 +38,10 @@ from pipenv.patched.pip._internal.req.req_file import parse_requirements
 from pipenv.patched.pip._internal.req.req_install import InstallRequirement
 from pipenv.patched.pip._internal.utils.temp_dir import global_tempdir_manager
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
+from pipenv.patched.pip._vendor.packaging.version import Version
+from pipenv.patched.pip._vendor.rich.errors import MarkupError
 from pipenv.patched.pip._vendor.rich.markup import escape as rich_escape
+from pipenv.patched.pip._vendor.rich.text import Text
 from pipenv.resolver.schema import (
     SCHEMA_VERSION,
     InternalError,
@@ -213,6 +216,37 @@ def get_package_finder(
     )
 
 
+def _metadata_failure_detail(detail):
+    """Plain-text package detail for a MetadataGenerationFailed diagnostic.
+
+    pip stores the detail in ``context`` already escaped for Rich markup,
+    but the caller renders through ``ResolutionFailure``, which escapes
+    the whole message once -- so unescape here to keep the detail escaped
+    exactly once in the final output. For unnamed requirements pip's
+    detail is ``from <link>``; printing the link would leak signed query
+    parameters into logs, so keep only its distribution filename.
+    """
+    if not isinstance(detail, str) or not detail.strip():
+        return "a package"
+    try:
+        plain = Text.from_markup(detail, emoji=False).plain
+    except MarkupError:
+        plain = detail
+    plain = " ".join(plain.split())
+    if plain.lower().startswith("from "):
+        import posixpath
+        from pathlib import PureWindowsPath
+        from urllib.parse import unquote, urlsplit
+
+        target = plain[5:].strip().strip("'\"")
+        if "\\" in target and "://" not in target:
+            name = PureWindowsPath(target.split("?")[0].split("#")[0]).name
+        else:
+            name = posixpath.basename(unquote(urlsplit(target).path).rstrip("/"))
+        return name if name not in ("", ".", "..") else "a package"
+    return plain or "a package"
+
+
 def _format_resolution_error(install_error):
     """Extract and format conflict details from an InstallationError exception chain.
 
@@ -229,7 +263,9 @@ def _format_resolution_error(install_error):
         from pipenv.patched.pip._internal.exceptions import MetadataGenerationFailed
 
         if isinstance(install_error, MetadataGenerationFailed):
-            pkg_name = getattr(install_error, "package_name", None) or "a package"
+            # pip stores the display detail in ``context``; there is no
+            # ``package_name`` attribute.
+            pkg_name = _metadata_failure_detail(getattr(install_error, "context", None))
             return (
                 f"Metadata generation failed for {pkg_name}.\n\n"
                 "This usually means the package uses a legacy build system "
@@ -577,8 +613,8 @@ class Resolver:
         """Extract the target Python version tuple from the Pipfile override."""
         override = _get_pipfile_python_override(self.project)
         if override:
-            parts = override["python_full_version"].split(".")
-            return tuple(int(part) for part in parts)
+            # pip expects integers, but markers need the full prerelease string.
+            return Version(override["python_full_version"]).release
         return None
 
     @property  # cached_property breaks authenticated private indexes
@@ -1188,16 +1224,9 @@ def _generate_resolution_cache_key(
     allow_global,
     pypi_mirror,
     extra_pip_args,
-    resolver_backend=None,
+    resolver_backend,
 ):
-    """Generate a cache key for resolution results.
-
-    T_PLUMBING (Initiative G phase 3): ``resolver_backend`` participates
-    in the key so a pip-resolved cache entry can't satisfy a
-    pure-python lookup.  ``None`` collapses to the empty string so the
-    default-backend cache key is byte-identical to pre-T_PLUMBING (the
-    pre-existing on-disk caches are still valid for the default path).
-    """
+    """Generate a cache key for resolution results from the selected backend."""
     # Get lockfile and pipfile modification times
     lockfile_mtime = "no-lock"
     lock_location = (
@@ -1238,21 +1267,8 @@ def _generate_resolution_cache_key(
         str(clear),
         str(allow_global),
         "|".join(env_factors),
+        f"backend={resolver_backend}",
     ]
-    # T_PLUMBING (Initiative G phase 3): backend selection
-    # participates in the cache key — but ONLY when a non-default
-    # backend is selected.  Appending unconditionally would change
-    # the cache key for every default-path call (the empty string
-    # would still hash differently than the no-component shape),
-    # which would invalidate pre-T_PLUMBING on-disk caches and break
-    # the "default path byte-identical" acceptance criterion.
-    # Also include the PIPENV_RESOLVER env var so that a pure-python
-    # lookup via env var never reuses a pip-backend cache entry.
-    effective_backend = (
-        resolver_backend or os.environ.get("PIPENV_RESOLVER") or ""
-    ).strip()
-    if effective_backend:
-        key_components.append(f"backend={effective_backend}")
 
     key_string = "|".join(key_components)
     return hashlib.sha256(key_string.encode()).hexdigest()
@@ -1569,16 +1585,19 @@ def _selected_backend_for_request(project, resolver_backend=None):
     if backend:
         return backend
 
-    # Prefer the documented ``[pipenv] resolver_backend`` key over the
-    # T_F.5 back-compat alias ``resolver``, matching ``do_lock`` and the
-    # subprocess-side fallback in ``pipenv.resolver.core``.
+    # Prefer ``resolver_backend`` over the legacy ``resolver`` key.
     pipfile_backend = None
     settings = getattr(project, "settings", None)
     if settings is not None and hasattr(settings, "get"):
         pipfile_backend = settings.get("resolver_backend") or settings.get("resolver")
 
     backend = str(pipfile_backend or "").strip()
-    return backend or "pip"
+    if backend:
+        return backend
+
+    from pipenv.resolver.backends import DEFAULT_BACKEND_NAME
+
+    return DEFAULT_BACKEND_NAME
 
 
 def _build_resolver_request(
@@ -2059,16 +2078,6 @@ def venv_resolve_deps(
     extra_pip_args = list(extra_pip_args or [])
 
     selected_backend = _selected_backend_for_request(project, resolver_backend)
-    # Preserve pre-T_PLUMBING cache-key shape for the default path:
-    # default "pip" remains unstamped (None) for byte-identical keys.
-    cache_backend = selected_backend if selected_backend != "pip" else None
-
-    # Check cache before expensive resolution
-    # T_PLUMBING (Initiative G phase 3): include the effective
-    # backend (CLI/env/Pipfile precedence) in the cache key so a
-    # pip-resolved cache entry can't satisfy a pure-python lookup
-    # (and vice versa). Keep the default "pip" path un-stamped so
-    # the cache key is byte-identical to pre-T_PLUMBING.
     cache_key = _generate_resolution_cache_key(
         deps,
         project,
@@ -2078,7 +2087,7 @@ def venv_resolve_deps(
         allow_global,
         pypi_mirror,
         extra_pip_args,
-        resolver_backend=cache_backend,
+        resolver_backend=selected_backend,
     )
 
     # Update and uninstall may call this without going through do_lock.

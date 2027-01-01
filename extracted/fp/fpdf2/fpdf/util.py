@@ -7,7 +7,9 @@ in non-backward-compatible ways.
 """
 
 import decimal
+import math
 import re
+import sys
 
 # nosemgrep: python.lang.compatibility.python37.python37-compatibility-importlib2 (min Python is 3.11)
 from importlib import resources
@@ -70,18 +72,18 @@ absolute_length_units = {
     "pc": 12.0,  # (pica, 12 pt)
     "px": 0.75,  # (reference pixel unit, 0.75 pt)
     # CSS 3
-    "Q": 72.0 / 101.6,  # (quarter-millimeter, 72 / 101.6 pt)
+    "q": 72.0 / 101.6,  # (quarter-millimeter, 72 / 101.6 pt)
 }
 
 
 def resolve_length(length_str: str, default_unit: str = "pt") -> float:
     """Convert a length unit to our canonical length unit, pt."""
-    match = unit_splitter.match(length_str)
+    match = unit_splitter.fullmatch(length_str.strip())
     if match is None:
         raise ValueError(f"Unable to parse '{length_str}' as a length") from None
     value, unit = match.groups()
-    if not unit:
-        unit = default_unit
+    # units are ASCII case-insensitive in CSS: 10PX is 10px
+    unit = (unit or default_unit).lower()
 
     try:
         return float(value) * absolute_length_units[unit]
@@ -183,6 +185,8 @@ def get_scale_factor(unit: str | Number) -> float:
         ValueError
     """
     if isinstance(unit, NumberClass):
+        if not math.isfinite(unit) or unit <= 0:
+            raise ValueError(f"Unit must be a positive number: {unit}")
         return float(unit)
 
     if unit == "pt":
@@ -307,6 +311,13 @@ def format_number(x: float, digits: int = 8) -> str:
     return s
 
 
+def _validate_codepoint(value: int) -> None:
+    if value < 0:
+        raise ValueError(f"Invalid codepoint: {value} (must be non-negative)")
+    if value > sys.maxunicode:
+        raise ValueError(f"Invalid codepoint: {value} (must not exceed U+10FFFF)")
+
+
 def get_parsed_unicode_range(
     unicode_range: str | Sequence[str | int | tuple[int, int]],
 ) -> set[int]:
@@ -342,6 +353,8 @@ def get_parsed_unicode_range(
             if isinstance(end, str):
                 end = int(end.replace("U+", "").replace("u+", ""), 16)
 
+            _validate_codepoint(start)
+            _validate_codepoint(end)
             if start > end:
                 raise ValueError(f"Invalid range: start ({start}) > end ({end})")
 
@@ -358,6 +371,8 @@ def get_parsed_unicode_range(
                 start = int(parts[0].replace("U+", ""), 16)
                 end = int(parts[1].replace("U+", ""), 16)
 
+                _validate_codepoint(start)
+                _validate_codepoint(end)
                 if start > end:
                     raise ValueError(
                         f"Invalid range: start ({hex(start)}) > end ({hex(end)})"
@@ -366,11 +381,11 @@ def get_parsed_unicode_range(
                 codepoints.update(range(start, end + 1))
             else:
                 codepoint = int(item_stripped.replace("U+", ""), 16)
+                _validate_codepoint(codepoint)
                 codepoints.add(codepoint)
 
         elif isinstance(item, int):
-            if item < 0:
-                raise ValueError(f"Invalid codepoint: {item} (must be non-negative)")
+            _validate_codepoint(item)
             codepoints.add(item)
 
         else:

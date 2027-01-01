@@ -127,6 +127,22 @@ pub async fn start_server(
         }
     }
 
+    // Background agents that never got their completion notification. Their nested spans
+    // were already sent, so give this its own budget even if draining connections used up
+    // the shared one (at most half of it on top, still within the outer stop timeout).
+    let flush_timeout = shutdown_timeout
+        .saturating_sub(shutdown_start.elapsed())
+        .max(shutdown_timeout / 2);
+    if tokio::time::timeout(
+        flush_timeout,
+        proxy::flush_async_agents(&span_processor, &state, &client),
+    )
+    .await
+    .is_err()
+    {
+        eprintln!("Timed out sending background agent spans on shutdown");
+    }
+
     // Wait for background tasks (trace sending) with remaining timeout
     let background_count = match background_tasks.lock() {
         Ok(join_set) => join_set.len(),

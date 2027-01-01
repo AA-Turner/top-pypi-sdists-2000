@@ -1,6 +1,9 @@
 import enum
 import sys
 
+# Type checkers recognize this marker in dataclass transforms.
+# We lie/piggy-back on it until type-checkers add support for our version.
+from dataclasses import KW_ONLY as KW_ONLY
 from typing import (
     Any,
     Callable,
@@ -49,14 +52,6 @@ else:
 
 __version__: str
 __version_info__: VersionInfo
-__title__: str
-__description__: str
-__url__: str
-__uri__: str
-__author__: str
-__email__: str
-__license__: str
-__copyright__: str
 
 _T = TypeVar("_T")
 _C = TypeVar("_C", bound=type)
@@ -120,6 +115,9 @@ class Converter(Generic[In, Out]):
         *,
         takes_self: Literal[True],
     ) -> None: ...
+    def __call__(
+        self, value: In, instance: AttrsInstance, field: Attribute[Any], /
+    ) -> Out: ...
 
 class Attribute(Generic[_T]):
     name: str
@@ -135,8 +133,11 @@ class Attribute(Generic[_T]):
     metadata: dict[Any, Any]
     type: type[_T] | None
     kw_only: bool
-    on_setattr: _OnSetAttrType
-    alias: str | None
+    on_setattr: _OnSetAttrType | setters._NoOpType | None
+    # This is not literally true: alias can be None during construction, but is
+    # guaranteed to be a str for downstream use. It is centrally resolved before
+    # and after running the field transformers.
+    alias: str
 
     def evolve(self, **changes: Any) -> "Attribute[Any]": ...
 

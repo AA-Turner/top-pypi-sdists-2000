@@ -32,6 +32,7 @@ __all__ = [
     "matches_re",
     "max_len",
     "min_len",
+    "ne",
     "not_",
     "optional",
     "or_",
@@ -62,7 +63,7 @@ def get_disabled():
     Return a bool indicating whether validators are currently disabled or not.
 
     Returns:
-        bool:`True` if validators are currently disabled.
+        bool: `True` if validators are currently disabled.
 
     .. versionadded:: 21.3.0
     """
@@ -79,7 +80,7 @@ def disabled():
         This context manager is not thread-safe!
 
     .. versionadded:: 21.3.0
-    .. versionchanged:: 26.1.0 The contextmanager is nestable.
+    .. versionchanged:: 26.1.0 The context manager is nestable.
     """
     prev = get_run_validators()
     set_run_validators(False)
@@ -114,14 +115,14 @@ def instance_of(type):
     """
     A validator that raises a `TypeError` if the initializer is called with a
     wrong type for this particular attribute (checks are performed using
-    `isinstance` therefore it's also valid to pass a tuple of types).
+    `isinstance`; therefore, it's also valid to pass a tuple of types).
 
     Args:
         type (type | tuple[type]): The type to check for.
 
     Raises:
         TypeError:
-            With a human readable error message, the attribute (of type
+            With a human-readable error message, the attribute (of type
             `attrs.Attribute`), the expected type, and the value it got.
     """
     return _InstanceOfValidator(type)
@@ -156,10 +157,10 @@ def matches_re(regex, flags=0, func=None):
 
     Args:
         regex (str, re.Pattern):
-            A regex string or precompiled pattern to match against
+            A regex string or precompiled pattern to match against.
 
         flags (int):
-            Flags that will be passed to the underlying re function (default 0)
+            Flags that will be passed to the underlying re function (default 0).
 
         func (typing.Callable):
             Which underlying `re` function to call. Valid options are
@@ -272,14 +273,14 @@ def in_(options):
 
     Raises:
         ValueError:
-            With a human readable error message, the attribute (of type
+            With a human-readable error message, the attribute (of type
             `attrs.Attribute`), the expected options, and the value it got.
 
     .. versionadded:: 17.1.0
     .. versionchanged:: 22.1.0
-       The ValueError was incomplete until now and only contained the human
-       readable error message. Now it contains all the information that has
-       been promised since 17.1.0.
+       The ValueError was incomplete until now and only contained the
+       human-readable error message. Now it contains all the information
+       that has been promised since 17.1.0.
     .. versionchanged:: 24.1.0
        *options* that are a list, dict, or a set are now transformed into a
        tuple to keep the validator hashable.
@@ -315,7 +316,7 @@ class _IsCallableValidator:
 
 def is_callable():
     """
-    A validator that raises a `attrs.exceptions.NotCallableError` if the
+    A validator that raises an `attrs.exceptions.NotCallableError` if the
     initializer is called with a value for this particular attribute that is
     not callable.
 
@@ -323,8 +324,8 @@ def is_callable():
 
     Raises:
         attrs.exceptions.NotCallableError:
-            With a human readable error message containing the attribute
-            (`attrs.Attribute`) name, and the value it got.
+            With a human-readable error message containing the attribute
+            (`attrs.Attribute`) name and the value it got.
     """
     return _IsCallableValidator()
 
@@ -366,10 +367,10 @@ def deep_iterable(member_validator, iterable_validator=None):
         member_validator: Validator(s) to apply to iterable members.
 
         iterable_validator:
-            Validator(s) to apply to iterable itself (optional).
+            Validator(s) to apply to the iterable itself (optional).
 
-    Raises
-        TypeError: if any sub-validators fail
+    Raises:
+        TypeError: if any sub-validators fail.
 
     .. versionadded:: 19.1.0
 
@@ -422,7 +423,7 @@ def deep_mapping(
         value_validator: Validator(s) to apply to dictionary values.
 
         mapping_validator:
-            Validator(s) to apply to top-level mapping attribute.
+            Validator(s) to apply to the top-level mapping attribute.
 
     .. versionadded:: 19.1.0
 
@@ -478,7 +479,7 @@ class _NumberValidator:
 def lt(val):
     """
     A validator that raises `ValueError` if the initializer is called with a
-    number larger or equal to *val*.
+    number larger than or equal to *val*.
 
     The validator uses `operator.lt` to compare the values.
 
@@ -513,7 +514,7 @@ def ge(val):
     The validator uses `operator.ge` to compare the values.
 
     Args:
-        val: Inclusive lower bound for values
+        val: Inclusive lower bound for values.
 
     .. versionadded:: 21.3.0
     """
@@ -523,16 +524,31 @@ def ge(val):
 def gt(val):
     """
     A validator that raises `ValueError` if the initializer is called with a
-    number smaller or equal to *val*.
+    number smaller than or equal to *val*.
 
     The validator uses `operator.gt` to compare the values.
 
     Args:
-       val: Exclusive lower bound for values
+       val: Exclusive lower bound for values.
 
     .. versionadded:: 21.3.0
     """
     return _NumberValidator(val, ">", operator.gt)
+
+
+def ne(val):
+    """
+    A validator that raises `ValueError` if the initializer is called with a
+    number equal to *val*.
+
+    The validator uses `operator.ne` to compare the values.
+
+    Args:
+       val: The value that is not allowed.
+
+    .. versionadded:: 26.2.0
+    """
+    return _NumberValidator(val, "!=", operator.ne)
 
 
 @attrs(repr=False, frozen=True, slots=True)
@@ -557,7 +573,7 @@ def max_len(length):
     with a string or iterable that is longer than *length*.
 
     Args:
-        length (int): Maximum length of the string or iterable
+        length (int): Maximum length of the string or iterable.
 
     .. versionadded:: 21.3.0
     """
@@ -586,7 +602,7 @@ def min_len(length):
     with a string or iterable that is shorter than *length*.
 
     Args:
-        length (int): Minimum length of the string or iterable
+        length (int): Minimum length of the string or iterable.
 
     .. versionadded:: 22.1.0
     """
@@ -618,14 +634,14 @@ def _subclass_of(type):
     """
     A validator that raises a `TypeError` if the initializer is called with a
     wrong type for this particular attribute (checks are performed using
-    `issubclass` therefore it's also valid to pass a tuple of types).
+    `issubclass`; therefore, it's also valid to pass a tuple of types).
 
     Args:
         type (type | tuple[type, ...]): The type(s) to check for.
 
     Raises:
         TypeError:
-            With a human readable error message, the attribute (of type
+            With a human-readable error message, the attribute (of type
             `attrs.Attribute`), the expected type, and the value it got.
     """
     return _SubclassOfValidator(type)
@@ -682,7 +698,7 @@ def not_(validator, *, msg=None, exc_types=(ValueError, TypeError)):
         validator: A validator to be logically inverted.
 
         msg (str):
-            Message to raise if validator fails. Formatted with keys
+            Message to raise if the validator fails. Formatted with keys
             ``exc_types`` and ``validator``.
 
         exc_types (tuple[type, ...]):
@@ -691,7 +707,7 @@ def not_(validator, *, msg=None, exc_types=(ValueError, TypeError)):
 
     Raises:
         ValueError:
-            With a human readable error message, the attribute (of type
+            With a human-readable error message, the attribute (of type
             `attrs.Attribute`), the validator that failed to raise an
             exception, the value it got, and the expected exception types.
 

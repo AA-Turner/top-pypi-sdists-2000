@@ -1,0 +1,1101 @@
+"""Kimi K2.5 Renderer — standalone implementation for moonshotai/Kimi-K2.5-Instruct.
+
+Kimi K2.5 shares the same tokenizer and base message format as Kimi K2
+(moonshotai/Kimi-K2-Instruct) but adds:
+
+1. Thinking mode via a ``<think>`` prefill in the generation prompt.
+2. Multimodal/vision support via ``<|media_begin|>image<|media_content|>...<|media_end|>``.
+3. TypeScript-style tool declarations instead of JSON.
+
+Message format (identical to K2):
+    <|im_system|>system<|im_middle|>You are Kimi...<|im_end|>
+    <|im_user|>user<|im_middle|>Hello<|im_end|>
+    <|im_assistant|>assistant<|im_middle|><think>\\n...\\n</think>\\nResponse<|im_end|>
+
+Generation prompt (thinking enabled):
+    <|im_assistant|>assistant<|im_middle|><think>
+
+Generation prompt (thinking disabled):
+    <|im_assistant|>assistant<|im_middle|><think></think>
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from renderers.reasoning import scan_reasoning, prompt_ends_in_reasoning
+
+from renderers.base import (
+    Message,
+    ParsedResponse,
+    ParsedToolCall,
+    RenderedTokens,
+    Tokenizer,
+    ToolCallParseStatus,
+    ToolSpec,
+    load_json,
+    message_reasoning,
+    resolve_thinking_retention,
+    should_rerender_for_thinking_retention,
+    trim_to_turn_close,
+    unmark_prefill,
+    name_and_arguments,
+)
+from renderers.configs import KimiK25RendererConfig
+from renderers.parsing import (
+    _find,
+    _reasoning_end_token_index,
+    parse_kimi_k2_section,
+)
+from renderers.media import is_image_part, text_of
+from renderers.stream import TokenRenderer, TokenStream
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+_DEFAULT_SYSTEM_PROMPT = "You are Kimi, an AI assistant created by Moonshot AI."
+
+# ---------------------------------------------------------------------------
+# TypeScript-style tool declaration
+# ---------------------------------------------------------------------------
+
+_TS_INDENT = "  "
+_TS_FIELD_DELIMITER = ",\n"
+
+
+def _format_description(description: str, indent: str = "") -> str:
+    return "\n".join(
+        [f"{indent}// {line}" if line else "" for line in description.split("\n")]
+    )
+
+
+class _BaseType:
+    description: str
+    constraints: dict[str, Any]
+
+    def __init__(self, extra_props: dict[str, Any], *, allowed_constraint_keys=()):
+        self.description = extra_props.get("description", "")
+        self.constraints = {
+            k: v for k, v in extra_props.items() if k in allowed_constraint_keys
+        }
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        raise NotImplementedError
+
+    def format_docstring(self, indent: str) -> str:
+        lines = []
+        if self.description:
+            lines.append(_format_description(self.description, indent))
+        if self.constraints:
+            constraints_str = ", ".join(
+                f"{k}: {v}"
+                for k, v in sorted(self.constraints.items(), key=lambda kv: kv[0])
+            )
+            lines.append(f"{indent}// {constraints_str}")
+        return "".join(x + "\n" for x in lines)
+
+
+class _SchemaRegistry:
+    def __init__(self):
+        self.definitions: dict[str, Any] = {}
+        self.has_self_ref = False
+
+    def register_definitions(self, defs: dict[str, Any]) -> None:
+        for def_name, def_schema in defs.items():
+            self.definitions[def_name] = def_schema
+
+    def resolve_ref(self, ref: str) -> dict[str, Any]:
+        if ref == "#":
+            self.has_self_ref = True
+            return {"$self_ref": True}
+        elif ref.startswith("#/$defs/"):
+            def_name = ref.split("/")[-1]
+            if def_name not in self.definitions:
+                raise ValueError(f"Reference not found: {ref}")
+            return self.definitions[def_name]
+        else:
+            raise ValueError(f"Unsupported reference format: {ref}")
+
+
+class _ScalarType(_BaseType):
+    def __init__(self, type_: str, extra_props: dict[str, Any] | None = None):
+        self.type_ = type_
+        allowed: list[str] = []
+        if type_ == "string":
+            allowed = ["maxLength", "minLength", "pattern"]
+        elif type_ in ("number", "integer"):
+            allowed = ["maximum", "minimum"]
+        super().__init__(extra_props or {}, allowed_constraint_keys=allowed)
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        return "number" if self.type_ == "integer" else self.type_
+
+
+class _ObjectType(_BaseType):
+    def __init__(self, schema: dict[str, Any], registry: _SchemaRegistry | None = None):
+        super().__init__(schema)
+        self.properties: list[_TypedParam] = []
+        self.additional_properties: Any = None
+        if not schema:
+            return
+        if "$defs" in schema and registry:
+            registry.register_definitions(schema["$defs"])
+        self.additional_properties = schema.get("additionalProperties")
+        if isinstance(self.additional_properties, dict):
+            self.additional_properties = _parse_type(
+                self.additional_properties, registry
+            )
+        if "properties" not in schema:
+            return
+        required = set(schema.get("required", []))
+        for name, prop in schema["properties"].items():
+            self.properties.append(
+                _TypedParam(
+                    name=name,
+                    type_=_parse_type(prop, registry),
+                    optional=name not in required,
+                    default=prop.get("default") if isinstance(prop, dict) else None,
+                )
+            )
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        required_params = sorted(
+            [p for p in self.properties if not p.optional], key=lambda p: p.name
+        )
+        optional_params = sorted(
+            [p for p in self.properties if p.optional], key=lambda p: p.name
+        )
+        params = required_params + optional_params
+        param_strs = [p.to_typescript_style(indent=indent + _TS_INDENT) for p in params]
+        if self.additional_properties is not None:
+            if self.additional_properties is True:
+                ap_type = "any"
+            elif self.additional_properties is False:
+                ap_type = "never"
+            else:
+                ap_type = self.additional_properties.to_typescript_style(
+                    indent=indent + _TS_INDENT
+                )
+            param_strs.append(f"{indent + _TS_INDENT}[k: string]: {ap_type}")
+        if not param_strs:
+            return "{}"
+        params_str = _TS_FIELD_DELIMITER.join(param_strs)
+        return f"{{\n{params_str}\n{indent}}}"
+
+
+class _ArrayType(_BaseType):
+    def __init__(self, schema: dict[str, Any], registry: _SchemaRegistry | None = None):
+        super().__init__(schema, allowed_constraint_keys=("minItems", "maxItems"))
+        self.item = (
+            _parse_type(schema["items"], registry)
+            if schema.get("items")
+            else _ScalarType("any")
+        )
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        docstring = self.item.format_docstring(indent + _TS_INDENT)
+        if docstring:
+            return (
+                "Array<\n"
+                + docstring
+                + indent
+                + _TS_INDENT
+                + self.item.to_typescript_style(indent=indent + _TS_INDENT)
+                + "\n"
+                + indent
+                + ">"
+            )
+        return f"Array<{self.item.to_typescript_style(indent=indent)}>"
+
+
+class _EnumType(_BaseType):
+    _PYTHON_TYPES: dict[Any, Any] = {
+        "string": str,
+        "number": (int, float),
+        "integer": int,
+        "boolean": bool,
+    }
+
+    def __init__(self, schema: dict[str, Any]):
+        super().__init__(schema)
+        self.enum = schema["enum"]
+        declared = schema.get("type")
+        if isinstance(declared, list):
+            if len(declared) > 2 or (len(declared) == 2 and "null" not in declared):
+                raise ValueError(f"Enum type {declared} is not supported")
+            declared = next((t for t in declared if t != "null"), "null")
+        expected = self._PYTHON_TYPES.get(declared, object)
+        for value in self.enum:
+            if value is not None and not isinstance(value, expected):
+                raise ValueError(f"Enum value {value} is not a {declared}")
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        return " | ".join(f'"{e}"' if isinstance(e, str) else str(e) for e in self.enum)
+
+
+class _AnyOfType(_BaseType):
+    def __init__(self, schema: dict[str, Any], registry: _SchemaRegistry | None = None):
+        super().__init__(schema)
+        self.types = [_parse_type(t, registry) for t in schema["anyOf"]]
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        return " | ".join(t.to_typescript_style(indent=indent) for t in self.types)
+
+
+class _UnionType(_BaseType):
+    _MAPPING = {
+        "string": "string",
+        "number": "number",
+        "integer": "number",
+        "boolean": "boolean",
+        "null": "null",
+        "object": "{}",
+        "array": "Array<any>",
+    }
+
+    def __init__(self, schema: dict[str, Any]):
+        super().__init__(schema)
+        self.types = [self._MAPPING[t] for t in schema["type"]]
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        return " | ".join(self.types)
+
+
+class _RefType(_BaseType):
+    def __init__(self, schema: dict[str, Any], registry: _SchemaRegistry):
+        super().__init__(schema)
+        ref = schema["$ref"]
+        resolved = registry.resolve_ref(ref)
+        if resolved.get("$self_ref", False):
+            self.ref_name = "parameters"
+            self.is_self_ref = True
+        else:
+            self.ref_name = ref.split("/")[-1]
+            self.is_self_ref = False
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        return self.ref_name
+
+
+_ParamType = (
+    _ScalarType
+    | _ObjectType
+    | _ArrayType
+    | _EnumType
+    | _AnyOfType
+    | _UnionType
+    | _RefType
+)
+
+
+class _TypedParam:
+    def __init__(
+        self, name: str, type_: _ParamType, optional: bool = True, default: Any = None
+    ):
+        self.name = name
+        self.type_ = type_
+        self.optional = optional
+        self.default = default
+
+    def to_typescript_style(self, indent: str = "") -> str:
+        comments = self.type_.format_docstring(indent)
+        if self.default is not None:
+            default = self.default
+            if not isinstance(default, (int, float)):  # these print as in Python
+                default = json.dumps(default, ensure_ascii=False)
+            comments += f"{indent}// Default: {default}\n"
+        opt = "?" if self.optional else ""
+        return (
+            comments
+            + f"{indent}{self.name}{opt}: {self.type_.to_typescript_style(indent=indent)}"
+        )
+
+
+def _parse_type(
+    schema: dict[str, Any] | bool, registry: _SchemaRegistry | None = None
+) -> _ParamType:
+    if isinstance(schema, bool):
+        return _ScalarType("any" if schema else "null")
+    if "$ref" in schema and registry:
+        return _RefType(schema, registry)
+    if "anyOf" in schema:
+        return _AnyOfType(schema, registry)
+    if "enum" in schema:
+        return _EnumType(schema)
+    if "type" in schema:
+        typ = schema["type"]
+        if isinstance(typ, list):
+            return _UnionType(schema)
+        if typ == "object":
+            return _ObjectType(schema, registry)
+        if typ == "array":
+            return _ArrayType(schema, registry)
+        return _ScalarType(typ, schema)
+    if schema == {}:
+        return _ScalarType("any")
+    raise ValueError(f"Invalid JSON Schema object: {schema}")
+
+
+def _function_to_typescript(function: dict[str, Any]) -> str:
+    """Convert an OpenAI-format function definition to TypeScript-style string."""
+    registry = _SchemaRegistry()
+    parameters = function.get("parameters") or {}
+    parsed = _ObjectType(parameters, registry)
+
+    interfaces: list[str] = []
+    root_interface_name: str | None = None
+
+    if registry.has_self_ref:
+        root_interface_name = "parameters"
+        params_str = _TS_FIELD_DELIMITER.join(
+            p.to_typescript_style(indent=_TS_INDENT) for p in parsed.properties
+        )
+        params_str = f"\n{params_str}\n" if params_str else ""
+        interfaces.append(f"interface {root_interface_name} {{{params_str}}}")
+
+    for def_name, def_schema in registry.definitions.items():
+        obj_type = _parse_type(def_schema, registry)
+        params_str = obj_type.to_typescript_style()
+        description_part = ""
+        if desc := def_schema.get("description", ""):
+            description_part = _format_description(desc) + "\n"
+        interfaces.append(f"{description_part}interface {def_name} {params_str}")
+
+    interface_str = "\n".join(interfaces)
+    func_name = function.get("name", "function")
+    if root_interface_name:
+        type_def = f"type {func_name} = (_: {root_interface_name}) => any;"
+    else:
+        params_str = parsed.to_typescript_style()
+        type_def = f"type {func_name} = (_: {params_str}) => any;"
+
+    description = function.get("description")
+    return "\n".join(
+        filter(
+            bool,
+            [
+                interface_str,
+                (description and _format_description(description)) or "",
+                type_def,
+            ],
+        )
+    )
+
+
+def _encode_tools_typescript(tools: list[ToolSpec]) -> str:
+    """Convert a list of ToolSpec dicts to TypeScript-style tool declaration string.
+
+    Mirrors the upstream encoder shipped with the K2.5/K2.6 tokenizer
+    (``tool_declaration_ts.encode_tools_to_typescript_style``): unwraps
+    OpenAI ``{"type":"function","function":{...}}`` and skips other
+    tool types.
+    """
+    if not tools:
+        return ""
+    functions = []
+    for tool in tools:
+        # Support both shapes:
+        #  * OpenAI envelope: {"type": "function", "function": {...}}
+        #  * Flat ``ToolSpec`` (TypedDict in renderers.base): {name, description, parameters}
+        # ToolNamespaceConfig non-function entries (e.g. ``"_plugin"``) are
+        # skipped explicitly.
+        if tool.get("type") and tool.get("type") != "function":
+            continue
+        if isinstance(tool.get("function"), dict):
+            func_def_dict = tool["function"]
+        else:
+            func_def_dict = tool
+        if not func_def_dict:
+            continue
+        func_def = _function_to_typescript(func_def_dict)
+        if func_def:
+            functions.append(func_def)
+    if not functions:
+        return ""
+    functions_str = "\n".join(functions)
+    return "# Tools\n\n## functions\nnamespace functions {\n" + functions_str + "\n}\n"
+
+
+def _sort_keys(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _sort_keys(v) for k, v in sorted(value.items())}
+    if isinstance(value, list):
+        return [_sort_keys(item) for item in value]
+    return value
+
+
+def _declare_tools(tools: list[ToolSpec]) -> str:
+    """Declare ``tools`` as the official tokenizer does.
+
+    That is TypeScript, or JSON when a schema has something that the TypeScript
+    converter does not know, such as ``oneOf`` or ``const``.
+    """
+    tools = _sort_keys(tools)
+    try:
+        declaration = _encode_tools_typescript(tools)
+    except Exception:  # noqa: BLE001 - the official tokenizer catches all, too
+        declaration = ""
+    return declaration or json.dumps(tools, separators=(",", ":"), ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Kimi K2.5 response parsing (mirrors K2 format, same token structure)
+# ---------------------------------------------------------------------------
+
+_TOOL_CALLS_SECTION_RE = re.compile(
+    r"<\|tool_calls_section_begin\|>(.*?)<\|tool_calls_section_end\|>"
+    r"|<\|tool_call_section_begin\|>(.*?)<\|tool_call_section_end\|>",
+    re.DOTALL,
+)
+_TOOL_CALL_RE = re.compile(
+    r"<\|tool_call_begin\|>\s*([^<]+:\d+)\s*<\|tool_call_argument_begin\|>\s*(.*?)\s*<\|tool_call_end\|>",
+    re.DOTALL,
+)
+
+
+def _parse_kimi_k2_response(
+    tokenizer,
+    token_ids: list[int],
+    *,
+    stop_ids: set[int],
+    prefilled_thinking: bool,
+    tool_calls_section_begin_id: int | None,
+    tool_calls_section_end_id: int | None,
+    tool_call_begin_id: int | None,
+    tool_call_argument_begin_id: int | None,
+    tool_call_end_id: int | None,
+) -> ParsedResponse:
+    """Parse Kimi K2/K2.5 completion tokens.
+
+    Primary path: walk token IDs via :func:`parse_kimi_k2_section`. That gives
+    every ``ParsedToolCall`` a ``token_span`` pointing back into the
+    (stop-stripped) input — what the trainer needs for selective loss masking.
+
+    Fallback path: regex on decoded text. Only used when none of the section
+    delimiters appear as special tokens, which in practice means the model
+    emitted the literal ``<|tool_call_section_begin|>`` string (the singular
+    variant is *not* in the K2.5 special-token vocab — confirmed by tokenizer
+    probe). Spans stay ``None`` here since text positions don't cheaply map
+    back to token offsets across BPE.
+
+    Initial reasoning is identified before scanning tool-call sections.
+    """
+    # Strip stop token
+    ids = list(token_ids)
+    for i, t in enumerate(ids):
+        if t in stop_ids:
+            ids = ids[:i]
+            break
+
+    boundary = scan_reasoning(
+        tokenizer,
+        ids,
+        tool_start_id=tool_calls_section_begin_id,
+        tool_start_closes_reasoning=True,
+        prefilled=prefilled_thinking,
+        assistant_prefix="<|im_assistant|>assistant<|im_middle|>",
+    )
+    if boundary.is_open:
+        return ParsedResponse(
+            content="", reasoning_content=boundary.text, reasoning_complete=False
+        )
+
+    # Reasoning first: a tool-call section the model drafts *inside* its
+    # <think> trace must not be parsed as a real call (regression #78 — cf.
+    # parse_qwen3). K2.5 renders </think> as text, so locate the boundary by
+    # decoding; the section scan then starts past it. content_ids still begins
+    # at 0, so the </think> text-split below recovers reasoning unchanged.
+    # Without </think>, the section opener itself ends reasoning.
+    if boundary.closed_by_tool:
+        reasoning_end = _find(ids, tool_calls_section_begin_id)
+    elif boundary.text is not None:
+        reasoning_end = _reasoning_end_token_index(tokenizer, ids)
+    else:
+        reasoning_end = 0
+
+    # Token-ID path — produces spans. Only run if every relevant special
+    # token resolved at init (i.e. is in the tokenizer's vocab).
+    tool_calls: list[ParsedToolCall] = []
+    have_special_tokens = (
+        tool_calls_section_begin_id is not None
+        and tool_calls_section_end_id is not None
+        and tool_call_begin_id is not None
+        and tool_call_argument_begin_id is not None
+        and tool_call_end_id is not None
+    )
+    if have_special_tokens:
+        content_ids, tool_calls = parse_kimi_k2_section(
+            tokenizer,
+            ids,
+            tool_calls_section_begin_ids={tool_calls_section_begin_id},
+            tool_calls_section_end_ids={tool_calls_section_end_id},
+            tool_call_begin_id=tool_call_begin_id,
+            tool_call_argument_begin_id=tool_call_argument_begin_id,
+            tool_call_end_id=tool_call_end_id,
+            scan_start=reasoning_end,
+        )
+        if boundary.closed_by_tool:
+            content_ids = content_ids[reasoning_end:]
+        text = (
+            tokenizer.decode(content_ids, skip_special_tokens=False)
+            if content_ids
+            else ""
+        )
+    else:
+        text = tokenizer.decode(ids, skip_special_tokens=False) if ids else ""
+
+    # Fallback path: model emitted literal-text section delimiters (singular
+    # variant) rather than special tokens. Spans unavailable here. Start the
+    # search past the first </think> so a literal section drafted inside the
+    # reasoning trace isn't matched as a real call (regression #78).
+    if not tool_calls:
+        think_close = text.find("</think>")
+        search_from = think_close + len("</think>") if think_close != -1 else 0
+        tc_match = _TOOL_CALLS_SECTION_RE.search(text, search_from)
+        if tc_match:
+            text = text[: tc_match.start()]
+            tool_section = (
+                tc_match.group(1)
+                if tc_match.group(1) is not None
+                else tc_match.group(2)
+            )
+            for m in _TOOL_CALL_RE.finditer(tool_section):
+                tool_id = m.group(1).strip()
+                args_str = m.group(2).strip()
+                name_part = tool_id.split(":", 1)[0]
+                func_name = (
+                    name_part.split(".", 1)[1] if "." in name_part else name_part
+                )
+                arguments: dict[str, Any] | str
+                invalid_json = False
+                try:
+                    arguments = load_json(args_str)
+                except ValueError:
+                    arguments = args_str
+                    invalid_json = True
+                if not func_name:
+                    status = ToolCallParseStatus.MISSING_NAME
+                elif invalid_json:
+                    status = ToolCallParseStatus.INVALID_JSON
+                elif not isinstance(arguments, dict):
+                    status = ToolCallParseStatus.MALFORMED_STRUCTURE
+                else:
+                    status = ToolCallParseStatus.OK
+                tool_calls.append(
+                    ParsedToolCall(
+                        raw=m.group(0),
+                        name=func_name or None,
+                        arguments=arguments,
+                        status=status,
+                        id=tool_id or None,
+                    )
+                )
+
+    reasoning = boundary.text
+    if reasoning is not None:
+        text = text.partition("</think>")[2].strip("\n")
+
+    return ParsedResponse(
+        content=text.strip(),
+        reasoning_content=reasoning.strip() if reasoning else None,
+        tool_calls=tool_calls,
+    )
+
+
+# ---------------------------------------------------------------------------
+# KimiK25Renderer
+# ---------------------------------------------------------------------------
+
+
+class KimiK25Renderer(TokenRenderer):
+    """Deterministic message → token renderer for Kimi K2.5 models.
+
+    Renders to the same ``<|im_*|>`` format as Kimi K2 but adds:
+    - Generation prompt prefills ``<think>`` (thinking=True, default) or
+      ``<think></think>`` (thinking=False) to control thinking mode. The
+      template's native kwarg name is ``thinking`` (not the more common
+      ``enable_thinking``); we mirror it on
+      :class:`renderers.KimiK25RendererConfig` so
+      ``KimiK25RendererConfig(thinking=False)`` produces the same tokens
+      as ``apply_chat_template(..., thinking=False)``.
+    - Image content rendering via ``<|media_begin|>image<|media_content|>...<|media_end|>``.
+    - TypeScript-style tool declarations instead of JSON.
+
+    The tokenizer should be ``moonshotai/Kimi-K2-Instruct`` (same as K2).
+    """
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether full renders preserve completed conversation prefixes."""
+        # Completing a tool cycle strips its earlier reasoning, even with thinking=False.
+        return False
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: KimiK25RendererConfig | None = None,
+    ):
+        self._tokenizer = tokenizer
+        self.config = config or KimiK25RendererConfig()
+        self.effective_thinking_retention = resolve_thinking_retention(
+            self.config,
+            "tool_cycle" if self.config.thinking else "all",
+        )
+
+        # Core structural tokens — all must be single special tokens in the vocab
+        self._im_user = self._token_id("<|im_user|>")
+        self._im_assistant = self._token_id("<|im_assistant|>")
+        self._im_system = self._token_id("<|im_system|>")
+        self._im_middle = self._token_id("<|im_middle|>")
+        self._im_end = self._token_id("<|im_end|>")
+
+        # Tool call tokens
+        self._tool_calls_section_begin = self._token_id("<|tool_calls_section_begin|>")
+        self._tool_calls_section_end = self._token_id("<|tool_calls_section_end|>")
+        self._tool_call_begin = self._token_id("<|tool_call_begin|>")
+        self._tool_call_argument_begin = self._token_id("<|tool_call_argument_begin|>")
+        self._tool_call_end = self._token_id("<|tool_call_end|>")
+
+        # Media tokens for vision support. The K2.5 chat template wraps each
+        # image with ``<|media_begin|>image<|media_content|><|media_pad|><|media_end|>``
+        # (literal text "image" between the two specials).
+        self._media_begin = self._token_id("<|media_begin|>")
+        self._media_content = self._token_id("<|media_content|>")
+        self._media_pad = self._token_id("<|media_pad|>")
+        self._media_end = self._token_id("<|media_end|>")
+
+        # The stop token for generation
+        self._endoftext: int | None = self._try_token_id("<|endoftext|>")
+
+    media_kinds = ("image",)
+    media_roles = ("system", "developer", "user", "tool")
+
+    @property
+    def mm_token_type_id_map(self) -> dict[int, int]:
+        """``<|media_pad|>`` stands for an image (1)."""
+        return {self._media_pad: 1}
+
+    # ------------------------------------------------------------------
+    # Token helpers
+    # ------------------------------------------------------------------
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        """Render messages to tokens, matching the K2.5 chat template.
+
+        Template structure (whitespace-stripped via Jinja ``{%- ... -%}``):
+          - Optional ``<|im_system|>tool_declare<|im_middle|>{tools}<|im_end|>``
+          - For each message: role tag + role_name + ``<|im_middle|>`` + body
+            + ``<|im_end|>``  (no trailing newline)
+          - Assistant body splits hist vs suffix at the last
+            non-tool-call assistant index: hist gets ``<think></think>``,
+            suffix gets ``<think>{reasoning_content}</think>``
+          - Tool body: ``## Return of {tool_call_id}\n{content}``
+          - Generation prompt: ``<|im_assistant|>assistant<|im_middle|>``
+            + ``<think>`` (or ``<think></think>`` when thinking off)
+        """
+        # Hist/suffix split — assistants up to and including the last
+        # non-tool-call assistant strip reasoning_content, those after
+        # preserve it (matches the template's hist_msgs vs suffix_msgs).
+        last_non_tc_assistant = -1
+        for k in range(len(messages) - 1, -1, -1):
+            m = messages[k]
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                last_non_tc_assistant = k
+                break
+
+        out = TokenStream(self._tokenizer)
+
+        # ── Tool declaration prefix (comes first) ──
+        # K2.5/K2.6's tokenizer auto-computes ``tools_ts_str`` and threads
+        # it into apply_chat_template. Match that with our own TS encoder.
+        # The declaration is recoverable from the ``tools`` argument, so
+        # we attribute the entire tool_declare emission as scaffold —
+        # consistent with Qwen3's tools-header treatment.
+        if tools:
+            out.special(self._im_system)
+            out.text("tool_declare")
+            out.special(self._im_middle)
+            out.text(_declare_tools(tools))
+            out.special(self._im_end)
+
+        # ── Iterate messages ─────────────────────────────────────────
+        for i, msg in enumerate(messages):
+            role = msg.get("role", "")
+            start = len(out.token_ids)
+
+            # set_roles: role tag + role_name + <|im_middle|> — these are
+            # template-injected scaffolding the model never samples (the
+            # generation prompt emits them at inference for assistants;
+            # user / system / tool roles are conversation history).
+            if role == "user":
+                out.special(self._im_user, i)
+            elif role == "assistant":
+                out.special(self._im_assistant, i)
+            else:
+                out.special(self._im_system, i)
+            role_name = msg.get("name") or role
+            out.text(role_name, i)
+            out.special(self._im_middle, i)
+
+            # Body
+            if role == "assistant":
+                is_suffix = i > last_non_tc_assistant
+                self._render_assistant_body(
+                    out,
+                    msg,
+                    i,
+                    is_suffix=is_suffix,
+                )
+                # ``<|im_end|>`` is the model's stop signal — it samples
+                # this to end its turn, so it is part of the sampled
+                # stream (and the assistant's body). Kimi K2.5 has no
+                # inter-turn ``\n`` separator (unlike Qwen3), so the
+                # turn-close token is the last sampled token.
+                out.special(self._im_end, i, is_sampled=True, is_content=True)
+                unmark_prefill(
+                    self._tokenizer,
+                    self._generation_prompt_ids(),
+                    out.token_ids,
+                    start,
+                    out.sampled_mask,
+                    out.is_content,
+                )
+                continue
+            elif role == "tool":
+                self._render_tool_body(
+                    out,
+                    msg,
+                    i,
+                )
+            else:
+                # User / other content branches — images allowed. All
+                # non-assistant content is conversation history, never
+                # sampled by the model. The body is caller-provided, so
+                # ``is_content=True`` over the content emit.
+                self._emit_content(
+                    out,
+                    msg["content"],
+                    i,
+                    is_sampled=False,
+                    is_content=True,
+                )
+
+            out.special(self._im_end, i)
+
+        # ── Generation prompt ────────────────────────────────────────
+        if add_generation_prompt:
+            out.ids(self._generation_prompt_ids())
+
+        return out.rendered(messages)
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,  # noqa: ARG002 — section-JSON wire format quotes strings, schema not needed
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        stop_ids: set[int] = {self._im_end}
+        if self._endoftext is not None:
+            stop_ids.add(self._endoftext)
+
+        return _parse_kimi_k2_response(
+            self._tokenizer,
+            token_ids,
+            stop_ids=stop_ids,
+            prefilled_thinking=prompt_ends_in_reasoning(
+                self._tokenizer,
+                prompt_ids,
+                stop_ids=stop_ids,
+                assistant_prefix="<|im_assistant|>assistant<|im_middle|>",
+            ),
+            tool_calls_section_begin_id=self._tool_calls_section_begin,
+            tool_calls_section_end_id=self._tool_calls_section_end,
+            tool_call_begin_id=self._tool_call_begin,
+            tool_call_argument_begin_id=self._tool_call_argument_begin,
+            tool_call_end_id=self._tool_call_end,
+        )
+
+    def get_stop_token_ids(self) -> list[int]:
+        stop = [self._im_end]
+        if self._endoftext is not None:
+            stop.append(self._endoftext)
+        return stop
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> "RenderedTokens | None":
+        boundary = scan_reasoning(
+            self._tokenizer,
+            previous_completion_ids,
+            prompt_ids=previous_prompt_ids,
+            stop_ids=set(self.get_stop_token_ids()),
+            tool_start_id=self._tool_calls_section_begin,
+            tool_start_closes_reasoning=True,
+            assistant_prefix="<|im_assistant|>assistant<|im_middle|>",
+        )
+        if boundary.is_open:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            previous_completion_ids = [
+                *previous_completion_ids,
+                *list(self._tokenizer.encode("</think>", add_special_tokens=False)),
+            ]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+        ):
+            return None
+
+        close_ids: set[int] = {self._im_end}
+        if self._endoftext is not None:
+            close_ids.add(self._endoftext)
+        previous_ids = trim_to_turn_close(
+            previous_prompt_ids,
+            previous_completion_ids,
+            close_ids,
+            synthesize_close=self._im_end,
+        )
+        if previous_ids is None:
+            return None
+
+        out = TokenStream(self._tokenizer, previous_ids)
+
+        # Bridge handles user/system/tool only (reject_assistant_in_extension
+        # blocks assistants), so no hist/suffix split needed.
+        for i, msg in enumerate(new_messages):
+            role = msg.get("role")
+            if role == "user":
+                out.special(self._im_user, i)
+            elif role in ("system", "tool"):
+                out.special(self._im_system, i)
+            else:
+                return None
+
+            role_name = msg.get("name") or role
+            out.text(role_name, i)
+            out.special(self._im_middle, i)
+
+            if role == "tool":
+                self._render_tool_body(
+                    out,
+                    msg,
+                    i,
+                )
+            else:
+                self._emit_content(
+                    out,
+                    msg["content"],
+                    i,
+                    is_sampled=False,
+                    is_content=True,
+                )
+
+            out.special(self._im_end, i)
+
+        # Generation prompt.
+        out.ids(self._generation_prompt_ids())
+
+        return out.rendered(new_messages)
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _emit_image(
+        self,
+        out: TokenStream,
+        part: dict[str, Any],
+        msg_idx: int = -1,
+        *,
+        is_sampled: bool = False,
+        is_content: bool = False,
+    ) -> None:
+        """Emit ``<|media_begin|>image<|media_content|><|media_pad|><|media_end|>\\n``.
+
+        The newline is part of the template, whatever follows.
+        """
+        out.special(self._media_begin, msg_idx, is_sampled=is_sampled)
+        out.text("image", msg_idx, is_sampled=is_sampled)
+        out.special(self._media_content, msg_idx, is_sampled=is_sampled)
+        out.special(
+            self._media_pad, msg_idx, is_sampled=is_sampled, is_content=is_content
+        )
+        out.add_media("image", part)
+        out.special(self._media_end, msg_idx, is_sampled=is_sampled)
+        out.text("\n", msg_idx, is_sampled=is_sampled)
+
+    def _emit_content(
+        self,
+        out: TokenStream,
+        content: Any,
+        msg_idx: int,
+        *,
+        is_sampled: bool,
+        is_content: bool = True,
+        prefix: str = "",
+    ) -> None:
+        """Emit message content with its images.
+
+        Text is tokenized in one pass, as in the template, together with
+        ``prefix``: template text that comes right before the content.
+
+        ``is_content`` is for the text and the ``<|media_pad|>`` of each image. The
+        tokens around that are scaffold.
+        """
+        segments = [(prefix, False)]
+
+        def flush() -> None:
+            out.segments(segments, msg_idx, is_sampled=is_sampled)
+            segments.clear()
+
+        if not isinstance(content, list):
+            content = [{"type": "text", "text": text_of(content)}]
+        for part in content:
+            if is_image_part(part):
+                flush()
+                self._emit_image(
+                    out, part, msg_idx, is_sampled=is_sampled, is_content=is_content
+                )
+            else:
+                segments.append((part["text"], is_content))
+        flush()
+
+    def _generation_prompt_ids(self) -> list[int]:
+        think = "<think>" if self.config.thinking else "<think></think>"
+        return [
+            self._im_assistant,
+            *self._encode("assistant"),
+            self._im_middle,
+            *self._encode(think),
+        ]
+
+    def _render_assistant_body(
+        self,
+        out: TokenStream,
+        msg: Message,
+        msg_idx: int,
+        *,
+        is_suffix: bool,
+    ) -> None:
+        """Emit assistant body (after the role tag): ``<think>...</think>`` +
+        content + optional tool_calls section. No ``<|im_end|>``; caller emits
+        that.
+
+        ``is_suffix`` mirrors the template's hist/suffix split — historical
+        assistants strip ``reasoning_content`` (template emits literal
+        ``<think></think>``), suffix assistants preserve it unless ``thinking``
+        is off.
+        """
+        text_content = text_of(msg["content"])
+        reasoning_content = message_reasoning(msg)
+        if not isinstance(reasoning_content, str):
+            reasoning_content = ""
+            if "</think>" in text_content:
+                before, _, after = text_content.partition("</think>")
+                reasoning_content = before.split("<think>", 1)[-1]
+                text_content = after.lstrip("\n")
+
+        # Assistant body is model-sampled content: ``<think>...</think>``
+        # block, text content, and any tool_calls section all live in
+        # the sampled stream. The closing ``<|im_end|>`` is emitted by
+        # ``render`` (also is_sampled=True; it's the model's stop
+        # signal). On assistant tokens ``is_content == sampled_mask`` by
+        # construction.
+        if is_suffix and self.config.thinking:
+            out.text(
+                f"<think>{reasoning_content}</think>",
+                msg_idx,
+                is_sampled=True,
+                is_content=True,
+            )
+        else:
+            out.text("<think></think>", msg_idx, is_sampled=True, is_content=True)
+        out.text(text_content, msg_idx, is_sampled=True, is_content=True)
+
+        tool_calls = msg.get("tool_calls") or []
+        if tool_calls:
+            out.special(
+                self._tool_calls_section_begin,
+                msg_idx,
+                is_sampled=True,
+                is_content=True,
+            )
+            for tc in tool_calls:
+                _, arguments = name_and_arguments(tc)
+                args_str = json.dumps(arguments, ensure_ascii=False)
+                # Template emits ``tool_call['id']`` verbatim — empty when
+                # missing. Round-trip requires caller to pass id in
+                # ``functions.{name}:{idx}`` form (Kimi's parser recovers
+                # the function name from that field).
+                tool_id = tc.get("id") or ""
+                out.special(
+                    self._tool_call_begin,
+                    msg_idx,
+                    is_sampled=True,
+                    is_content=True,
+                )
+                out.text(tool_id, msg_idx, is_sampled=True, is_content=True)
+                out.special(
+                    self._tool_call_argument_begin,
+                    msg_idx,
+                    is_sampled=True,
+                    is_content=True,
+                )
+                out.text(args_str, msg_idx, is_sampled=True, is_content=True)
+                out.special(
+                    self._tool_call_end,
+                    msg_idx,
+                    is_sampled=True,
+                    is_content=True,
+                )
+            out.special(
+                self._tool_calls_section_end,
+                msg_idx,
+                is_sampled=True,
+                is_content=True,
+            )
+
+    def _render_tool_body(
+        self,
+        out: TokenStream,
+        msg: Message,
+        msg_idx: int,
+    ) -> None:
+        """Emit tool-result body (after the role tag): ``## Return of {id}\\n``
+        + content. No ``<|im_end|>``; caller emits that.
+
+        The K2.5 template emits the ``## Return of …`` header unconditionally
+        — when ``tool_call_id`` is missing the interpolation yields empty
+        string and you get ``## Return of \\n``. We mirror that.
+        """
+        # Tool messages are conversation-history injected by the runtime
+        # between assistant turns — the model never samples any of these
+        # tokens, so every emission is is_sampled=False. The ``## Return
+        # of …\n`` header is template-synthesised scaffold; the
+        # ``content`` body bytes get ``is_content=True``.
+        tool_call_id = msg.get("tool_call_id") or ""
+        self._emit_content(
+            out,
+            msg.get("content"),
+            msg_idx,
+            is_sampled=False,
+            is_content=True,
+            prefix=f"## Return of {tool_call_id}\n",
+        )

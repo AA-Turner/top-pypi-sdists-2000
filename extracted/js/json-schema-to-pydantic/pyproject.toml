@@ -1,0 +1,53 @@
+[project]
+name = "json-schema-to-pydantic"
+dynamic = ["version"]
+description = "A Python library for automatically generating Pydantic v2 models from JSON Schema definitions"
+license = "MIT"  # or your chosen license
+authors = [
+     { name = "Richard Gyiko", email = "gyiko.richard@outlook.com" }
+]
+keywords = ["json-schema", "pydantic", "validation", "schema", "conversion"]
+classifiers = [
+     "Development Status :: 4 - Beta",
+     "Intended Audience :: Developers",
+     "License :: OSI Approved :: MIT License",
+     "Programming Language :: Python :: 3",
+     "Programming Language :: Python :: 3.10",
+     "Programming Language :: Python :: 3.11",
+     "Programming Language :: Python :: 3.12",
+     "Programming Language :: Python :: 3.13",
+     "Programming Language :: Python :: 3.14",
+     "Topic :: Software Development :: Libraries :: Python Modules",
+     "Typing :: Typed",
+]
+urls.Homepage = "https://github.com/richard-gyiko/json-schema-to-pydantic"
+urls.Bug-Tracker = "https://github.com/richard-gyiko/json-schema-to-pydantic/issues"
+urls.Documentation = "https://github.com/richard-gyiko/json-schema-to-pydantic#readme"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.10.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.0.3",
+    "pytest-cov>=6.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+     "src"
+]
+
+[tool.ruff.lint]
+# Pin ruff's classic default rule set; ruff 0.17 expanded the defaults
+select = ["E4", "E7", "E9", "F"]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"

@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from string import ascii_letters, digits
 from typing import Literal, assert_never
 
 Dialect = Literal["legacy", "c23"]
@@ -120,7 +121,7 @@ class CLexer:
 
         while self._pos < n:
             match text[self._pos]:
-                case " " | "\t" | "\f" | "\v":
+                case " " | "\t" | "\f" | "\v" | "\r":
                     self._pos += 1
                 case "\n":
                     self._lineno += 1
@@ -157,20 +158,53 @@ class CLexer:
         """
         text = self._lexdata
         pos = self._pos
+        char = text[pos]
         # Attribute arguments are balanced token sequences, not C expressions.
         # Keep them opaque so the parser does not interpret their contents as
         # C expressions or declarations.
         if self._in_attribute:
-            if text[pos] == "(":
+            if char == "(":
                 return self._attribute_arguments()
             if match := _attribute_end.match(text, pos):
                 self._in_attribute = False
                 return self._attribute_token("ATTRIBUTE_END", match.end())
         # Only run regexp check if we are starting an attribute, to avoid
         # costly regex matching for every token.
-        elif text[pos] == "[" and (match := _attribute_begin.match(text, pos)):
+        elif char == "[" and (match := _attribute_begin.match(text, pos)):
             self._in_attribute = True
             return self._attribute_token("ATTRIBUTE_BEGIN", match.end())
+        # An identifier start other than a literal prefix (L, u, U) can only
+        # begin an identifier or keyword, so match it without the master regex.
+        if char in _identifier_only_first_chars:
+            m = _identifier_pattern.match(text, pos)
+            assert m is not None
+            end = m.end()
+            value = text[pos:end]
+            tok_type = (
+                "ID" if self._in_attribute else self._keyword_map.get(value, "ID")
+            )
+            tok = self._make_token(tok_type, value, pos)
+            self._pos = end
+            return tok
+        # A plain string literal can't also match BAD_STRING_LITERAL, the only
+        # master-regex alternative before it that can start with '"'. Match it
+        # directly to skip the costly failed attempt at a bad escape.
+        if char == '"' and (m := _string_literal_pattern.match(text, pos)):
+            tok = self._make_token("STRING_LITERAL", m.group(), pos)
+            self._pos = m.end()
+            return tok
+        if char not in _regex_first_chars:
+            # No master-regex alternative can start here, so the longest fixed
+            # literal (the first match in the sorted bucket) is the token.
+            for entry in _fixed_tokens_by_first.get(char, ()):
+                if text.startswith(entry.literal, pos):
+                    tok = self._make_token(entry.tok_type, entry.literal, pos)
+                    self._pos = pos + len(entry.literal)
+                    return tok
+            self._error(f"Illegal character {char!r}", pos)
+            self._pos += 1
+            return None
+
         # We pick the longest match between:
         # - the master regex (identifiers, literals, error patterns, etc.)
         # - fixed operator/punctuator literals from the bucket for text[pos]
@@ -194,7 +228,7 @@ class CLexer:
             action, msg = _regex_actions[tok_type]
             best = (length, tok_type, value, action, msg)
 
-        if bucket := _fixed_tokens_by_first.get(text[pos]):
+        if bucket := _fixed_tokens_by_first.get(char):
             for entry in bucket:
                 if text.startswith(entry.literal, pos):
                     length = len(entry.literal)
@@ -209,7 +243,7 @@ class CLexer:
                     break
 
         if best is None:
-            self._error(f"Illegal character {text[pos]!r}", pos)
+            self._error(f"Illegal character {char!r}", pos)
             self._pos += 1
             return None
 
@@ -360,7 +394,7 @@ class CLexer:
 
         def skip_ws() -> None:
             nonlocal pos
-            while pos < line_len and line[pos] in " \t":
+            while pos < line_len and line[pos] in " \t\r":
                 pos += 1
 
         skip_ws()
@@ -416,7 +450,7 @@ class CLexer:
             fail("invalid #line directive", pos)
             return
 
-        pp_filename = m.group(0).lstrip('"').rstrip('"')
+        pp_filename = m.group(0)[1:-1]
         pos += len(m.group(0))
 
         # Consume arbitrary sequence of numeric flags after the directive
@@ -467,8 +501,10 @@ class CLexer:
         start = pos
         while pos < n and text[pos] != "\n":
             pos += 1
-        if pos > start:
-            toks.append(self._make_token("PPPRAGMASTR", text[start:pos], start))
+        # A CRLF terminator is not part of the pragma's payload.
+        end = pos - 1 if pos > start and text[pos - 1] == "\r" else pos
+        if end > start:
+            toks.append(self._make_token("PPPRAGMASTR", text[start:end], start))
         if pos < n and text[pos] == "\n":
             self._lineno += 1
             pos += 1
@@ -788,6 +824,13 @@ for _rule in _regex_rules:
 # `lastgroup` to recover which token kind fired; this avoids iterating over all
 # regexes on every character while keeping the same token-level semantics.
 _regex_master: re.Pattern[str] = re.compile("|".join(_regex_pattern_parts))
+_identifier_pattern: re.Pattern[str] = re.compile(_identifier)
+_string_literal_pattern: re.Pattern[str] = re.compile(_string_literal)
+# Identifier start characters that cannot begin a literal prefix (L, u, U).
+_identifier_only_first_chars = frozenset(ascii_letters + "_$").difference("LuU")
+# Every master-regex alternative starts with one of these characters. Other
+# characters (most punctuators) can skip the regex and go to the fixed tokens.
+_regex_first_chars = frozenset(ascii_letters + digits + "_$.'\"/")
 
 
 @dataclass(frozen=True)

@@ -54,6 +54,8 @@ class ASGIWebSocketAsyncNetworkStream(AsyncNetworkStream):
         self.connection = wsproto.WSConnection(wsproto.ConnectionType.SERVER)
         self.connection.initiate_upgrade_connection(scope["headers"], scope["path"])
         self._aentered = False
+        self._text_fragments: list[str] = []
+        self._bytes_fragments: list[bytes | bytearray] = []
 
     async def __aenter__(
         self,
@@ -65,6 +67,7 @@ class ASGIWebSocketAsyncNetworkStream(AsyncNetworkStream):
         self._aentered = True
         self._task_group.start_soon(self._run)
         async with contextlib.AsyncExitStack() as stack:
+            stack.push_async_callback(self.aclose)
             await self.send({"type": "websocket.connect"})
 
             try:
@@ -75,11 +78,12 @@ class ASGIWebSocketAsyncNetworkStream(AsyncNetworkStream):
                     "Did you forget to call accept()?"
                 ) from e
 
-            stack.push_async_callback(self.aclose)
-
             if message["type"] == "websocket.close":
                 await stack.aclose()
-                raise WebSocketDisconnect(message["code"], message.get("reason"))
+                raise WebSocketDisconnect(
+                    message.get("code", CloseReason.NORMAL_CLOSURE),
+                    message.get("reason"),
+                )
 
             # Websocket Denial Response extension
             # Ref: https://asgi.readthedocs.io/en/latest/extensions.html#websocket-denial-response
@@ -128,7 +132,10 @@ class ASGIWebSocketAsyncNetworkStream(AsyncNetworkStream):
             if data_bytes is not None:
                 event = wsproto.events.BytesMessage(data_bytes)
         elif type == "websocket.close":
-            event = wsproto.events.CloseConnection(message["code"], message["reason"])
+            event = wsproto.events.CloseConnection(
+                message.get("code", CloseReason.NORMAL_CLOSURE),
+                message.get("reason", ""),
+            )
 
         return self.connection.send(event)
 
@@ -146,17 +153,28 @@ class ASGIWebSocketAsyncNetworkStream(AsyncNetworkStream):
                     }
                 )
             elif isinstance(event, wsproto.events.TextMessage):
-                await self.send({"type": "websocket.receive", "text": event.data})
+                if event.data:
+                    self._text_fragments.append(event.data)
+                if event.message_finished:
+                    text = "".join(self._text_fragments)
+                    self._text_fragments.clear()
+                    await self.send({"type": "websocket.receive", "text": text})
             elif isinstance(event, wsproto.events.BytesMessage):
-                await self.send({"type": "websocket.receive", "bytes": event.data})
+                if event.data:
+                    self._bytes_fragments.append(event.data)
+                if event.message_finished:
+                    data = b"".join(self._bytes_fragments)
+                    self._bytes_fragments.clear()
+                    await self.send({"type": "websocket.receive", "bytes": data})
             else:
                 raise UnhandledWebSocketEvent(event)
 
     async def aclose(self) -> None:
-        with contextlib.suppress(anyio.ClosedResourceError):
-            await self.send({"type": "websocket.disconnect"})
-        await self._receive_queue.aclose()
-        await self._send_queue.aclose()
+        with anyio.CancelScope(shield=True):
+            with contextlib.suppress(anyio.ClosedResourceError):
+                await self.send({"type": "websocket.disconnect"})
+            await self._receive_queue.aclose()
+            await self._send_queue.aclose()
 
     async def send(self, message: Message) -> None:
         await self._receive_queue.send(message)
@@ -250,6 +268,7 @@ class ASGIWebSocketTransport(ASGITransport):
 
     async def _create_asgi_websocket_async_network_stream(
         self,
+        scope: Scope,
         *,
         task_status: anyio.abc.TaskStatus[
             tuple["ASGIWebSocketAsyncNetworkStream", bytes]
@@ -257,7 +276,7 @@ class ASGIWebSocketTransport(ASGITransport):
     ) -> None:
         stream = ASGIWebSocketAsyncNetworkStream(
             self.app,  # ty: ignore[invalid-argument-type]
-            self.scope,
+            scope,
             self._task_group,
             self._initial_receive_timeout,
         )
@@ -274,13 +293,13 @@ class ASGIWebSocketTransport(ASGITransport):
 
         self.scope = scope
         stream, accept_response = await self._task_group.start(
-            self._create_asgi_websocket_async_network_stream
+            self._create_asgi_websocket_async_network_stream, scope
         )
-        accept_response_lines = accept_response.decode("utf-8").splitlines()
+        accept_response_lines = accept_response.splitlines()
         headers = [
-            typing.cast(tuple[str, str], line.split(": ", 1))
+            typing.cast(tuple[bytes, bytes], line.split(b": ", 1))
             for line in accept_response_lines[1:]
-            if line.strip() != ""
+            if line.strip()
         ]
 
         return Response(

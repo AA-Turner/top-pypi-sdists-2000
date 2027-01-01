@@ -1,6 +1,7 @@
 """Unit tests for pipenv.routines.update helpers."""
 
 import json
+import tomllib
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,6 +18,8 @@ from pipenv.routines.update import (
     get_reverse_dependencies,
     upgrade,
 )
+from pipenv.utils.manifest_edits import EditTarget
+from pipenv.utils.project_formats import read_manifest
 
 
 def _make_project(verbose=False):
@@ -498,6 +501,48 @@ def test_process_package_args_writes_an_explicit_request(package, index_name, en
     )
 
 
+@pytest.mark.parametrize("lock_only", [False, True])
+@pytest.mark.parametrize(
+    ("package", "entry"),
+    [
+        ("requests[socks]>=2.32", {"version": ">=2.32", "extras": ["socks"]}),
+        ("requests @ https://example.org/r.zip", {"file": "https://example.org/r.zip"}),
+        (
+            "requests @ git+https://github.com/psf/requests@v2.32.5",
+            {"git": "https://github.com/psf/requests", "ref": "v2.32.5"},
+        ),
+    ],
+)
+def test_process_package_args_pyproject_resolves_the_whole_request(
+    tmp_path, package, entry, lock_only
+):
+    """Without the extras or the URL, other dependencies would be locked."""
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_text('[project]\nname = "demo"\ndependencies = []\n')
+    project = MagicMock()
+    project.pipfile.get_entry.side_effect = lambda name, category: read_manifest(
+        tomllib.loads(manifest.read_text())
+    )[category].get(name)
+    requested_packages = {"packages": {}}
+
+    _process_package_args(
+        project,
+        RoutineContext.from_cli(lock_only=lock_only),
+        package_args=[package],
+        pipfile_category="packages",
+        index_name=None,
+        reverse_deps={},
+        explicitly_requested={"requests": ["default"]},
+        category="default",
+        has_package_args=True,
+        requested_packages=requested_packages,
+        pyproject_targets=[EditTarget("project")],
+        manifest_path=manifest,
+    )
+
+    assert requested_packages["packages"] == {"requests": entry}
+
+
 # ---------------------------------------------------------------------------
 # do_update routing – `pipenv update` (no args) must do lock + sync (issue #6672)
 # ---------------------------------------------------------------------------
@@ -724,6 +769,7 @@ def test_upgrade_of_all_categories_updates_each_lock_section():
         "packages": {"six": "==1.16.0"},
         "dev-packages": {"iniconfig": "==2.0.0"},
     }
+    project.pipfile.get_section.side_effect = project.pipfile.parsed.__getitem__
     project.lockfile.as_dict.side_effect = lambda: {
         "_meta": {},
         "default": {"six": {"version": "==1.15.0"}},
@@ -775,6 +821,7 @@ def test_get_modified_pipfile_entries_matches_non_normalized_pipfile_names():
             "requests": "==2.31.0",
         }
     }
+    project.pipfile.get_section.side_effect = lambda name: project.pipfile.parsed[name]
     project.lockfile.as_dict.return_value = {
         "default": {
             "django": {"version": "==4.2.1"},
@@ -835,6 +882,7 @@ def test_get_modified_pipfile_entries_compares_the_source(entry, locked, is_modi
     project = MagicMock()
     project.sources.get_default_index.return_value = {"name": "pypi"}
     project.pipfile.parsed = {"packages": {"pkg": entry}}
+    project.pipfile.get_section.side_effect = project.pipfile.parsed.__getitem__
     project.lockfile.as_dict.return_value = {"default": {"pkg": locked}}
 
     modified = get_modified_pipfile_entries(project, ["packages"])
@@ -872,6 +920,7 @@ def test_get_modified_pipfile_entries_compares_the_index_of_dev_packages(
         "packages": {"Pkg": default} if default else {},
         "dev-packages": {"pkg": dev},
     }
+    project.pipfile.get_section.side_effect = project.pipfile.parsed.__getitem__
     project.lockfile.as_dict.return_value = {
         "default": {"pkg": {"version": "==1.0", "index": locked_default}}
         if locked_default

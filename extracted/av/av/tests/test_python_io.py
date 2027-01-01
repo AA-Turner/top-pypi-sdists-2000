@@ -6,6 +6,7 @@ import io
 import os
 import types
 import weakref
+from collections.abc import Callable
 from io import BytesIO
 from re import escape
 from typing import TYPE_CHECKING, Any
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 import av
+from av.filter import loudnorm
 
 from .common import TestCase, fate_png, fate_suite, has_pillow
 from .test_encode import assert_rgb_rotate, write_rgb_rotate
@@ -184,15 +186,86 @@ class CustomIOLogger:
         return MethodLogger(open(url, mode))
 
 
+class ReentrantReader(io.BytesIO):
+    """Calls `hook` from inside the container's own read."""
+
+    hook: Callable[[], object] | None = None
+    errors: list[BaseException]
+
+    def read(self, size: int | None = -1) -> bytes:
+        hook, self.hook = self.hook, None
+        if hook is not None:
+            try:
+                hook()
+            except RuntimeError as e:
+                self.errors.append(e)
+        return super().read(size)
+
+
 class TestPythonIO(TestCase):
+    def test_read_cannot_reenter_container(self) -> None:
+        with open(
+            fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav"), "rb"
+        ) as f:
+            data = f.read()
+
+        for name in ("demux", "seek", "loudnorm"):
+            reader = ReentrantReader(data)
+            reader.errors = []
+            container = av.open(reader, "r", buffer_size=4096)
+            if name == "demux":
+                reader.hook = lambda: next(container.demux())
+            elif name == "seek":
+                reader.hook = lambda: container.seek(0)
+            else:
+                stream = container.streams.audio[0]
+                reader.hook = lambda: loudnorm.stats("i=-24.0", stream)
+
+            assert len(list(container.demux())) > 10
+            assert len(reader.errors) == 1, name
+            assert "already reading or writing" in str(reader.errors[0])
+            container.close()
+
+    def test_buffer_size_must_be_positive(self) -> None:
+        for size in (0, -1):
+            with pytest.raises(ValueError, match="buffer_size"):
+                av.open(io.BytesIO(), "w", format="mpegts", buffer_size=size)
+
     def test_basic_errors(self) -> None:
         self.assertRaises(Exception, av.open, None)
         self.assertRaises(Exception, av.open, None, "w")
 
-    def test_reading_from_buffer(self) -> None:
+    def test_reading(self) -> None:
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = BytesIO(fh.read())
-        read(buf, seekable=True)
+            data = fh.read()
+            fh.seek(0)
+            read(fh, seekable=True)
+        read(BytesIO(data), seekable=True)
+        read(ReadOnlyBuffer(data), seekable=False)
+        read(ReadOnlyPipe(data), seekable=False)
+
+    def test_size_raises_seek_error(self) -> None:
+        class Failing(BytesIO):
+            fail = False
+
+            def seek(self, offset: int, whence: int = 0) -> int:
+                if self.fail:
+                    raise KeyError("seek failed")
+                return super().seek(offset, whence)
+
+        with open(fate_suite("h264/interlaced_crop.mp4"), "rb") as fh:
+            buf = Failing(fh.read())
+
+        with av.open(buf, "r") as container:
+            buf.fail = True
+            with pytest.raises(KeyError, match="seek failed"):
+                container.size
+            buf.fail = False
+
+            # The exception was not left behind for an unrelated call.
+            with av.open(fate_suite("h264/interlaced_crop.mp4")):
+                pass
+            assert container.size == len(buf.getvalue())
 
     def test_close_while_reading(self) -> None:
         class Closing(BytesIO):
@@ -222,20 +295,6 @@ class TestPythonIO(TestCase):
         # This used to overflow FFmpeg's I/O buffer.
         with pytest.raises(ValueError, match="expected at most"):
             av.open(Greedy(), format="mpegts")
-
-    def test_reading_from_buffer_no_seek(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = ReadOnlyBuffer(fh.read())
-        read(buf, seekable=False)
-
-    def test_reading_from_file(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            read(fh, seekable=True)
-
-    def test_reading_from_pipe_readonly(self) -> None:
-        with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
-            buf = ReadOnlyPipe(fh.read())
-        read(buf, seekable=False)
 
     def test_reading_from_write_readonly(self) -> None:
         with open(fate_suite("mpeg2/mpeg2_field_encoding.ts"), "rb") as fh:
@@ -495,3 +554,12 @@ class TestPythonIO(TestCase):
             write(buf)
 
         av.logging.set_level(None)
+
+
+def test_flags_keep_custom_io() -> None:
+    with open(fate_suite("audio-reference/chorusnoise_2ch_44kHz_s16.wav"), "rb") as f:
+        container = av.open(io.BytesIO(f.read()))
+    container.flags = av.container.Flags.gen_pts.value
+    assert container.flags & av.container.Flags.custom_io.value
+    assert container.flags & av.container.Flags.gen_pts.value
+    container.close()

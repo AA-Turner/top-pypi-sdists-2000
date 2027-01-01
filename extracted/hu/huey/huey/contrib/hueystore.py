@@ -19,6 +19,7 @@ def ttl_to_ms(ttl):
 
 class HueyStoreStorage(BaseStorage):
     redis_client = Redis
+    schedule_enqueues = True
 
     def __init__(self, name='huey', blocking=True, acks=False, result_ttl=None,
                  read_timeout=1, lease_timeout=None, connection_pool=None,
@@ -112,11 +113,14 @@ class HueyStoreStorage(BaseStorage):
     def flush_queue(self):
         self.cmd('QFLUSH', self.name)
 
-    def add_to_schedule(self, data, ts):
-        self.cmd('SADD', self.name, self.convert_ts(ts), data)
+    def add_to_schedule(self, data, ts, priority=None):
+        self.cmd('SADD', self.name, self.convert_ts(ts), data, priority or 0)
 
     def read_schedule(self, ts):
         return self.cmd('SREAD', self.name, self.convert_ts(ts))
+
+    def enqueue_scheduled(self, ts):
+        return self.cmd('SENQ', self.name, self.convert_ts(ts))
 
     def schedule_size(self):
         return self.cmd('SLEN', self.name)
@@ -185,11 +189,15 @@ class HueyStoreStorage(BaseStorage):
     def dlq_size(self):
         return self.cmd('DLQLEN', self.name)
 
-    def dlq_items(self, limit=None):
-        return self.cmd('DLQITEMS', self.name, limit or 0)
+    def dlq_items(self, limit=None, receipts=False):
+        if not receipts:
+            return self.cmd('DLQITEMS', self.name, limit or 0)
+        items = self.cmd('DLQITEMS', self.name, limit or 0, 1)
+        return list(zip(items[1::2], items[::2]))
 
-    def dlq_requeue(self, count=None):
-        return self.cmd('DLQREQUEUE', self.name, count or 0)
+    def dlq_requeue(self, count=None, receipt=None):
+        args = () if receipt is None else (receipt,)
+        return self.cmd('DLQREQUEUE', self.name, count or 0, *args)
 
     def flush_dlq(self):
         self.cmd('DLQFLUSH', self.name)

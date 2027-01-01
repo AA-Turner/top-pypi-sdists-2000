@@ -3,19 +3,32 @@ import os
 import queue
 import shutil
 import sys
+import tomllib
 import warnings
 from collections import defaultdict
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
 from pipenv import environments, exceptions
+from pipenv.environment import Environment
 from pipenv.patched.pip._internal.exceptions import PipError
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.routines.context import RoutineContext
 from pipenv.routines.lock import do_lock
+from pipenv.routines.manifest_routing import (
+    apply_edits,
+    edit_targets,
+    group_categories,
+    is_pyproject_backed,
+    print_results,
+    requirement_line,
+    requirement_name,
+    run_edit,
+    validate_selection,
+)
 from pipenv.utils import console, err, fileutils
 from pipenv.utils.benchmark_events import span, traced
 from pipenv.utils.dependencies import (
@@ -25,6 +38,7 @@ from pipenv.utils.dependencies import (
     import_requirements,
     install_req_from_pipfile,
     normalize_editable_path_for_pip,
+    parse_categories,
     requirement_from_lockfile,
 )
 from pipenv.utils.dependencies import (
@@ -32,7 +46,12 @@ from pipenv.utils.dependencies import (
 )
 from pipenv.utils.indexes import get_source_list
 from pipenv.utils.internet import download_file, is_valid_url
-from pipenv.utils.locking import Lockfile, atomic_open_for_write
+from pipenv.utils.locking import (
+    Lockfile,
+    atomic_open_for_write,
+    resolve_write_target,
+)
+from pipenv.utils.manifest_edits import EditRefusedError, add_requirement
 from pipenv.utils.pip import (
     get_trusted_hosts,
     pip_install_deps,
@@ -92,7 +111,64 @@ def _target_marker_environment(project, allow_global=False):
     }
 
 
-def _check_pylock_environment(project, categories, allow_global=False):
+def _uses_project_extras(project) -> bool:
+    """Whether ``--extras`` selects PEP 751 optional-dependency extras."""
+    if is_pyproject_backed(project):
+        return True
+    return not project.pipfile.exists and project.lockfile.uses_pylock
+
+
+def _parse_requested_extras(raw_extras) -> tuple[str, ...]:
+    if not raw_extras:
+        return ()
+    if isinstance(raw_extras, str):
+        parsed = parse_categories(raw_extras)
+    else:
+        parsed = list(raw_extras)
+    return tuple(dict.fromkeys(extra for extra in parsed if extra))
+
+
+def _validate_requested_extras(requested, available, *, source_name):
+    known = {canonicalize_name(extra) for extra in available}
+    unknown = [extra for extra in requested if canonicalize_name(extra) not in known]
+    if not unknown:
+        return tuple(dict.fromkeys(canonicalize_name(extra) for extra in requested))
+    missing = ", ".join(repr(extra) for extra in unknown)
+    if available:
+        avail = ", ".join(available)
+        raise exceptions.PipenvUsageError(
+            f"Unknown extra(s): {missing}. Available extras in {source_name}: {avail}."
+        )
+    raise exceptions.PipenvUsageError(
+        f"Unknown extra(s): {missing}. No optional dependencies are defined in "
+        f"{source_name}."
+    )
+
+
+def _resolve_selected_extras(project, raw_extras, *, use_pylock, skip_lock):
+    """Parse and validate ``--extras`` for pyproject.toml / pylock.toml projects."""
+    requested = _parse_requested_extras(raw_extras)
+    if not requested or not _uses_project_extras(project):
+        return ()
+    if use_pylock and not skip_lock:
+        path = project.lockfile.pylock_location
+        try:
+            pylock = PylockFile.from_path(path)
+            pylock.raise_for_malformed_fields()
+        except (OSError, PylockError) as e:
+            raise exceptions.PipenvException(f"{path} can't be installed: {e}") from e
+        return _validate_requested_extras(
+            requested, pylock.extras, source_name=os.path.basename(path)
+        )
+    if is_pyproject_backed(project) and project.pipfile.exists:
+        available = list(project.pipfile.get_optional_dependencies())
+        return _validate_requested_extras(
+            requested, available, source_name="pyproject.toml"
+        )
+    return ()
+
+
+def _check_pylock_environment(project, categories, allow_global=False, extras=None):
     """Raise if ``pylock.toml`` doesn't apply to the target Python environment.
 
     PEP 751 requires installers to error when the lock's ``requires-python``,
@@ -101,13 +177,14 @@ def _check_pylock_environment(project, categories, allow_global=False):
     """
     path = project.lockfile.pylock_location
     environment = _target_marker_environment(project, allow_global=allow_global)
+    selected_extras = {canonicalize_name(extra) for extra in (extras or ())}
     try:
         pylock = PylockFile.from_path(path)
         # Structural check first: reading extras or selecting groups
         # from a malformed lock crashes before conversion can reject it.
         pylock.raise_for_malformed_fields()
         pylock.check_environment(
-            extras=set(),
+            extras=selected_extras,
             dependency_groups=pylock.groups_for_categories(categories),
             environment=environment,
         )
@@ -272,6 +349,13 @@ def handle_new_packages(
         getattr(exec_opts, "config_settings", ()), extra_pip_args
     )
     index = sel.index
+    pyproject_backed = is_pyproject_backed(project)
+    manifest_path = Path(project.pipfile.location) if pyproject_backed else None
+    pyproject_targets = (
+        edit_targets(project, groups=sel.groups, optionals=sel.optionals, dev=sel.dev)
+        if pyproject_backed
+        else None
+    )
 
     new_packages = []
     if packages or editable_packages:
@@ -321,7 +405,28 @@ def handle_new_packages(
                         pkg_requirement.name if pkg_requirement else None,
                         extra_pip_args,
                     )
-                    if pipfile_categories:
+                    if pyproject_backed:
+                        try:
+                            line = requirement_line(pkg_line)
+                        except EditRefusedError as exc:
+                            err.print(str(exc))
+                            sys.exit(2)
+
+                        def edit(target, preview, line=line):
+                            return add_requirement(
+                                manifest_path, line, target, preview=preview
+                            )
+
+                        results = run_edit(lambda: apply_edits(pyproject_targets, edit))
+                        print_results(results)
+                        normalized_name = requirement_name(line)
+                        assert pyproject_targets is not None
+                        for tgt, result in zip(pyproject_targets, results, strict=True):
+                            if result.changed:
+                                new_packages.append(
+                                    (normalized_name, tgt.name or "project")
+                                )
+                    elif pipfile_categories:
                         for category in pipfile_categories:
                             added, cat, normalized_name = project.pipfile.add_package(
                                 pkg_requirement,
@@ -383,6 +488,8 @@ def handle_new_packages(
             index=index,
             resolver=exec_opts.resolver,
             extra_pip_args=tuple(extra_pip_args),
+            groups=tuple(sel.groups),
+            optionals=tuple(sel.optionals),
         )
         # On failure, do_install restores the Pipfile from its snapshot.
         do_update(project, update_ctx)
@@ -465,6 +572,15 @@ def handle_lockfile(project, ctx: RoutineContext):
                     old_hash=old_hash,
                     new_hash=new_hash,
                 )
+        elif policy.deploy and not project.lockfile.uses_pylock:
+            from pipenv.utils.deploy_validation import lock_conflicts_with_manifest
+
+            reason = lock_conflicts_with_manifest(
+                project, project.lockfile.load_primary(repair=False)
+            )
+            if reason:
+                err.print(f"Cannot deploy: {reason}.", style="red")
+                raise exceptions.DeployException
     elif not project.lockfile.any_exists and not policy.skip_lock:
         handle_missing_lockfile(project, ctx)
 
@@ -583,7 +699,7 @@ def restore_project_files(
             if current == content:
                 continue
             if content is None:
-                path.unlink(missing_ok=True)
+                resolve_write_target(path).unlink(missing_ok=True)
             else:
                 with atomic_open_for_write(path, binary=True) as f:
                     f.write(content)
@@ -592,7 +708,7 @@ def restore_project_files(
 
 
 @contextmanager
-def restore_files_on_failure(project):
+def restore_files_on_failure(project, *, skip_lock=False):
     """Put the Pipfile and the lock files back if the block does not finish.
 
     If something else saved the Pipfile meanwhile, leave all of them: the snapshot
@@ -600,7 +716,7 @@ def restore_files_on_failure(project):
     written: the error can say to run `pipenv lock`, which needs the new entry.
     """
     pipfile_snapshot = project.pipfile.snapshot()
-    lock_snapshots = snapshot_locks(project)
+    lock_snapshots = {} if skip_lock else snapshot_locks(project)
     project.lockfile.published = {}
     project.pipfile.guard_writes = True
     project.pipfile.keeps_edit = False
@@ -633,6 +749,51 @@ def restore_files_on_failure(project):
         project.lockfile.published = None
 
 
+def _is_project_path(project, path, root):
+    # Relative to the invocation directory, before Project changed cwd. A URL or
+    # a path with extras does not exist as a path.
+    try:
+        return project.path_to(path).resolve(strict=True) == root
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def _install_editable_project(project, ctx, root, requirements_dir):
+    console.print(
+        f"Installing -e {root}...", style="bold green", markup=False, emoji=False
+    )
+    target = ctx.target_env
+    opts = ctx.execution_options
+    sources = get_source_list(
+        project,
+        index=ctx.package_selection.index,
+        trusted_hosts=get_trusted_hosts(),
+        pypi_mirror=target.pypi_mirror,
+        lockfile_sources=_pipfile_install_sources(project)
+        if project.lockfile.pylock_exists
+        else None,
+    )
+    package_pip_args, pip_args = _split_config_settings_pip_args(
+        opts.config_settings, opts.extra_pip_args
+    )
+    pip_args.extend(f"--config-settings={setting}" for setting in package_pip_args[1::2])
+    install_ctx = replace(
+        ctx,
+        execution_options=replace(
+            opts, ignore_hashes=True, no_deps=True, extra_pip_args=pip_args
+        ),
+    )
+    batch_install_iteration(
+        project,
+        install_ctx,
+        [],
+        sources,
+        queue.Queue(),
+        requirements_dir,
+        editable_project=root.as_uri(),
+    )
+
+
 def do_install(project, ctx: RoutineContext) -> None:
     """Install user-requested packages and/or apply the Pipfile.
 
@@ -640,6 +801,15 @@ def do_install(project, ctx: RoutineContext) -> None:
     design doc (``docs/dev/initiative-c-design.md`` sections 2 and 6).
     Post T_C.7, every helper in this module is also on ``RoutineContext``.
     """
+    pyproject_backed = is_pyproject_backed(project)
+    validate_selection(
+        "install",
+        groups=ctx.package_selection.groups,
+        optionals=ctx.package_selection.optionals,
+        dev=ctx.package_selection.dev,
+        extras=ctx.package_selection.extras,
+        pyproject_backed=pyproject_backed,
+    )
     requirements_directory = fileutils.create_tracked_tempdir(
         suffix="-requirements", prefix="pipenv-"
     )
@@ -651,19 +821,47 @@ def do_install(project, ctx: RoutineContext) -> None:
     editable_normalized = tuple(
         normalize_editable_path_for_pip(p) for p in pkg_sel.editable_packages if p
     )
+    editable_root = None
+    if pyproject_backed and editable_normalized:
+        root = Path(project.pipfile.location).parent.resolve()
+        remaining = tuple(
+            p for p in editable_normalized if not _is_project_path(project, p, root)
+        )
+        if remaining != editable_normalized:
+            try:
+                manifest = tomllib.loads(project.pipfile.read())
+            except ValueError as exc:
+                raise exceptions.PipenvUsageError(
+                    f"Invalid {project.pipfile.location}: {exc}"
+                ) from exc
+            if isinstance(manifest.get("project"), dict):
+                editable_root = root
+                editable_normalized = remaining
     ctx = replace(
         ctx,
         package_selection=replace(pkg_sel, editable_packages=editable_normalized),
     )
-
-    # Pin default categories if the user didn't pass any. Matches the
-    # pre-migration ``do_install`` behaviour exactly.
-    if not ctx.package_selection.categories:
-        default_cats = ("dev-packages",) if ctx.package_selection.dev else ("packages",)
-        ctx = replace(
-            ctx,
-            package_selection=replace(ctx.package_selection, categories=default_cats),
+    if (
+        editable_root is not None
+        and pkg_sel.optionals
+        and not ctx.package_selection.package_args
+    ):
+        raise exceptions.PipenvUsageError(
+            "--optional chooses where to record packages. "
+            f"Use --extras {pkg_sel.optionals[0]} to install an extra."
         )
+
+    categories = pkg_sel.categories
+    if pyproject_backed and (pkg_sel.groups or not categories):
+        targets = edit_targets(
+            project, groups=pkg_sel.groups, optionals=pkg_sel.optionals, dev=pkg_sel.dev
+        )
+        categories = tuple(group_categories(targets))
+    if not categories:
+        categories = ("dev-packages",) if pkg_sel.dev else ("packages",)
+    ctx = replace(
+        ctx, package_selection=replace(ctx.package_selection, categories=categories)
+    )
 
     # Local working copies of the flags / selections used below.
     target = ctx.target_env
@@ -676,62 +874,99 @@ def do_install(project, ctx: RoutineContext) -> None:
     lock_snapshots = {}
     pipfile_snapshot = None
     restore_pipfile = adding_packages
-    if adding_packages:
-        # Setup can create the Pipfile and the first lock before the upgrade.
+    if adding_packages or sel.requirementstxt:
+        # Setup can create the Pipfile and the first lock before the upgrade
+        # or the import.
         pipfile_snapshot = project.pipfile.snapshot()
     if adding_packages and not policy.skip_lock:
         lock_snapshots = snapshot_locks(project)
 
     try:
-        with span(
-            "project",
-            reason="disabled" if target.system else "reuse",
+        # A requirements import can wait for a download, so keep what others save.
+        with (
+            restore_files_on_failure(project, skip_lock=policy.skip_lock)
+            if sel.requirementstxt and not adding_packages
+            else nullcontext()
         ):
-            ensure_project(
-                project,
-                python=target.python,
-                system=target.system,
-                warn=True,
-                deploy=policy.deploy,
-                skip_requirements=False,
-                pypi_mirror=target.pypi_mirror,
-                site_packages=target.site_packages,
-                pipfile_categories=pipfile_categories,
-                lockfile_only=policy.ignore_pipfile,
-            )
+            with span(
+                "project",
+                reason="disabled" if target.system else "reuse",
+            ):
+                ensure_project(
+                    project,
+                    python=target.python,
+                    system=target.system,
+                    warn=True,
+                    deploy=policy.deploy,
+                    skip_requirements=False,
+                    pypi_mirror=target.pypi_mirror,
+                    site_packages=target.site_packages,
+                    pipfile_categories=pipfile_categories,
+                    lockfile_only=policy.ignore_pipfile,
+                )
 
-        do_install_validations(project, ctx, requirements_directory)
-        do_init(project, ctx)
+            do_install_validations(project, ctx, requirements_directory)
+            if (
+                pyproject_backed
+                and sel.extras
+                and project.pipfile.exists
+                and not policy.deploy
+                and not policy.ignore_pipfile
+            ):
+                _validate_requested_extras(
+                    _parse_requested_extras(sel.extras),
+                    project.pipfile.get_optional_dependency_names(),
+                    source_name="pyproject.toml",
+                )
+            do_init(project, ctx)
 
-        if not adding_packages:
-            # Keep the existing Pipfile rollback boundary for plain installs.
-            pipfile_snapshot = project.pipfile.snapshot()
-            restore_pipfile = True
+            if not adding_packages and not sel.requirementstxt:
+                # Keep the existing Pipfile rollback boundary for plain installs.
+                pipfile_snapshot = project.pipfile.snapshot()
+                restore_pipfile = True
 
-        if not policy.deploy:
-            handle_new_packages(
-                project,
+            if not policy.deploy:
+                handle_new_packages(
+                    project,
+                    ctx,
+                    perform_upgrades=not policy.skip_lock,
+                )
+            # When --dev was requested, install both default and dev categories
+            # from the Pipfile (the historical do_install behaviour), and any
+            # other selected category.
+            install_categories = tuple(pipfile_categories)
+            if sel.dev:
+                install_categories = tuple(
+                    dict.fromkeys(("packages", "dev-packages", *install_categories))
+                )
+            elif editable_root is not None:
+                install_categories = tuple(
+                    dict.fromkeys(("packages", *install_categories))
+                )
+            deps_ctx = replace(
                 ctx,
-                perform_upgrades=not policy.skip_lock,
+                package_selection=replace(
+                    ctx.package_selection, categories=install_categories
+                ),
             )
-        # When --dev was requested, install both default and dev categories
-        # from the Pipfile (the historical do_install behaviour), and any
-        # other selected category.
-        install_categories = tuple(pipfile_categories)
-        if sel.dev:
-            install_categories = tuple(
-                dict.fromkeys(("packages", "dev-packages", *install_categories))
-            )
-        deps_ctx = replace(
-            ctx,
-            package_selection=replace(
-                ctx.package_selection, categories=install_categories
-            ),
-        )
-        do_install_dependencies(project, deps_ctx, requirements_directory)
+            do_install_dependencies(project, deps_ctx, requirements_directory)
+            if editable_root is not None:
+                _install_editable_project(
+                    project, deps_ctx, editable_root, requirements_directory
+                )
     except BaseException as exc:
         if isinstance(exc, SystemExit) and exc.code in (None, 0):
             raise
+        if (
+            sel.requirementstxt
+            and not pipfile_snapshot
+            and isinstance(
+                exc,
+                (exceptions.RequirementsConflictError, exceptions.RequirementsIndexError),
+            )
+        ):
+            # Don't leave a new Pipfile without the requirements.
+            restore_pipfile = True
         # do_update leaves the files alone when the Pipfile was edited meanwhile.
         if restore_pipfile and project.pipfile.keeps_edit is not True:
             restore_project_files(project, pipfile_snapshot, lock_snapshots)
@@ -967,13 +1202,19 @@ def do_install_dependencies(
             categories = ["packages"]
 
     has_pylock = project.lockfile.pylock_exists
-    use_pylock = (
-        not policy.skip_lock
-        and has_pylock
-        and (project.settings.use_pylock or not project.lockfile.exists)
+    use_pylock = not policy.skip_lock and project.lockfile.uses_pylock
+    selected_extras = _resolve_selected_extras(
+        project, sel.extras, use_pylock=use_pylock, skip_lock=policy.skip_lock
     )
+    if selected_extras and "packages" not in categories:
+        categories.insert(0, "packages")
     if use_pylock:
-        _check_pylock_environment(project, categories, allow_global=target.allow_global)
+        _check_pylock_environment(
+            project,
+            categories,
+            allow_global=target.allow_global,
+            extras=selected_extras,
+        )
 
     # ``skip_lock`` implicitly forces ``ignore_hashes`` ON (you cannot hash
     # packages you never resolved). Compute the effective flag locally so
@@ -988,11 +1229,28 @@ def do_install_dependencies(
             if not exec_opts.bare and not project.s.is_quiet():
                 console.print("Installing dependencies from Pipfile...", style="bold")
             pipfile = project.pipfile.get_section(pipfile_category)
+            if (
+                pipfile_category == "packages"
+                and selected_extras
+                and is_pyproject_backed(project)
+            ):
+                from pipenv.utils.project_formats import combine_default_and_extras
+
+                all_extras = project.pipfile.get_optional_dependencies()
+                chosen_extras = {
+                    extra: all_extras[extra]
+                    for extra in selected_extras
+                    if extra in all_extras
+                }
+                pipfile = combine_default_and_extras(pipfile, chosen_extras)
             if has_pylock:
                 lockfile_sources = _pipfile_install_sources(project)
         else:
             try:
-                lockfile = project.get_or_create_lockfile(categories=categories)
+                lockfile = project.get_or_create_lockfile(
+                    categories=categories,
+                    extras=selected_extras or None,
+                )
             except PylockError as e:
                 # Conversion of a malformed pylock.toml must surface as
                 # a CLI error naming the field, not a traceback.
@@ -1091,14 +1349,16 @@ def batch_install_iteration(
     sources,
     procs,
     requirements_dir,
+    *,
+    editable_project=None,
 ):
     """Run a single pip-install iteration for a batch of deps.
 
     Per T_C.7: consumes :class:`RoutineContext` for the install flags
     (``allow_global`` / ``no_deps`` / ``ignore_hashes`` / ``extra_pip_args``).
     The data-flow args (``deps_to_install``, ``sources``, ``procs``,
-    ``requirements_dir``) are call-state, not user-facing inputs, so they
-    stay as positional params (design doc section 3, "other" group).
+    ``requirements_dir``) are call-state. ``editable_project`` selects a direct
+    editable install for the current project.
 
     TODO(swarm): Design doc section 3 names a future ``BatchInstall``
     object to bundle these call-state args. Out of scope for T_C.7
@@ -1126,6 +1386,7 @@ def batch_install_iteration(
             extra_pip_args=list(exec_opts.extra_pip_args)
             if exec_opts.extra_pip_args
             else None,
+            editable_project=editable_project,
         )
 
         for c in cmds:
@@ -1180,6 +1441,7 @@ def batch_install(
     # the interpreter pipenv itself runs under.  See #6647.
     marker_env = _target_marker_environment(project, allow_global=target.allow_global)
     filtered_deps = []
+    is_satisfied = None
     for dep, pip_line in deps_to_install:
         # Skip packages whose environment markers don't match the target
         # venv's Python environment (e.g. python_version < '3.11' when
@@ -1202,7 +1464,16 @@ def batch_install(
                 style="dim",
             )
             continue
-        if not project.environment.is_satisfied(dep):
+        if is_satisfied is None:
+            environment = project.environment
+            is_satisfied = environment.is_satisfied
+            # Custom environments may provide their own satisfaction policy.
+            if (
+                len(deps_to_install) > 1
+                and getattr(is_satisfied, "__func__", None) is Environment.is_satisfied
+            ):
+                is_satisfied = environment.satisfaction_checker()
+        if not is_satisfied(dep):
             filtered_deps.append((dep, pip_line))
     deps_to_install = filtered_deps
     search_all_sources = project.settings.get("install_search_all_sources", False)

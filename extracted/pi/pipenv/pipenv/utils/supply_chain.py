@@ -46,7 +46,7 @@ from pipenv.utils.dependencies import (
     parse_categories,
     requirement_from_lockfile,
 )
-from pipenv.utils.pylock import PylockError, PylockFile
+from pipenv.utils.pylock import PylockError, PylockFile, is_editable_vcs_package
 
 __all__ = [
     "ArtifactRef",
@@ -259,9 +259,11 @@ def _is_editable(package):
     if not isinstance(package, dict):
         return False
     directory = package.get("directory")
-    return bool(
-        isinstance(directory, dict) and directory.get("editable") is True
-    ) or bool(package.get("editable"))
+    return (
+        bool(isinstance(directory, dict) and directory.get("editable") is True)
+        or bool(package.get("editable"))
+        or is_editable_vcs_package(package)
+    )
 
 
 def _version_key(version):
@@ -501,6 +503,8 @@ def _pylock_entries(pylock, selected, statuses, categories):
             commit = vcs.get("commit-id") if isinstance(vcs, dict) else None
             if not isinstance(commit, str) or not _FULL_HEX_RE.fullmatch(commit.strip()):
                 notes.append("mutable-ref")
+            if is_editable_vcs_package(package):
+                notes.append("editable")
         elif directory is not None:
             editable = (
                 bool(directory.get("editable")) if isinstance(directory, dict) else False
@@ -701,7 +705,14 @@ def _sections(lock, categories):
 
 
 def _merged_pipfile_pins(
-    lock, categories, environment, skip_editable, require_hashes, strict_versions=True
+    lock,
+    categories,
+    environment,
+    skip_editable,
+    require_hashes,
+    strict_versions=True,
+    *,
+    extra_sections=None,
 ):
     """Merge matching pins across sections, preserving inventory source identity.
 
@@ -711,6 +722,8 @@ def _merged_pipfile_pins(
     exact ``==`` pin are kept instead of rejected.
     """
     sections = list(_sections(lock, categories))
+    if extra_sections:
+        sections.extend(extra_sections.items())
     pins = {}
     for section_name, section in sections:
         for name, entry in section.items():
@@ -759,10 +772,13 @@ def _merged_pipfile_pins(
             existing = pins.get(key)
             if existing is not None and pin is not None:
                 if existing["version"] is not None and existing["version"] != pin:
-                    raise ValueError(
+                    message = (
                         f"Conflicting locked versions of {name}. "
                         "Audit each category separately with --categories."
                     )
+                    if extra_sections:
+                        message += " That option leaves out extras."
+                    raise ValueError(message)
             merged = pins.setdefault(
                 key,
                 {
@@ -795,12 +811,24 @@ def _merged_pipfile_pins(
 
 
 def requirement_lines(
-    lock, categories, environment, skip_editable, require_hashes, no_deps=False
+    lock,
+    categories,
+    environment,
+    skip_editable,
+    require_hashes,
+    no_deps=False,
+    *,
+    extra_sections=None,
 ):
     """The audit requirement lines plus the hashed flag."""
     include_hashes = require_hashes or not no_deps
     pins = _merged_pipfile_pins(
-        lock, categories, environment, skip_editable, require_hashes
+        lock,
+        categories,
+        environment,
+        skip_editable,
+        require_hashes,
+        extra_sections=extra_sections,
     )
     hashed = include_hashes and all(pin["hashes"] for pin in pins.values())
     if include_hashes and not hashed and any(pin["hashes"] for pin in pins.values()):
@@ -966,8 +994,11 @@ def select_inventory(
 
     ``lock_path`` bypasses project discovery entirely and works outside a
     project.  Without it, ``project`` (a pipenv Project) is required and its
-    primary lock file is used.  ``environment`` defaults to the running
-    interpreter probed via the pep508checker subprocess probe.
+    primary lock file is used, or with ``extras`` the pylock if the project
+    installs from one.  A ``Pipfile.lock`` has no extras, so asking for them is
+    an error, as is requesting an extra not declared in ``pylock.toml``.
+    ``environment`` defaults to the running interpreter probed via the
+    pep508checker subprocess probe.
 
     Raises :class:`SupplyChainError` (exit-2 family) on any failure.
     """
@@ -989,11 +1020,16 @@ def select_inventory(
             raise SupplyChainError(
                 "select_inventory() needs either lock_path or a project"
             )
-        path, fmt = _project_lock_path(project)
+        path, fmt = _project_lock_path(project, extras)
 
     if fmt == "pylock":
         return _select_pylock_inventory(
             path, categories, extras, environment, skip_editable
+        )
+    if extras:
+        raise SupplyChainError(
+            f"Cannot select extras ({', '.join(extras)}) from {path}: "
+            "extras require a pylock.toml."
         )
     lock = _load_pipfile_lock(path)
     try:
@@ -1017,15 +1053,15 @@ def _detect_format(path) -> str:
     return "pipfile" if stripped[:1] == _JSON_OPEN_BRACE else "pylock"
 
 
-def _project_lock_path(project):
+def _project_lock_path(project, extras=None):
     lockfile = getattr(project, "lockfile", None)
     if lockfile is None:
         raise SupplyChainError("The project does not expose a lock file")
     try:
-        pylock_is_primary = getattr(lockfile, "pylock_is_primary", False)
-        pylock_path = (
-            getattr(lockfile, "pylock_location", None) if pylock_is_primary else None
+        use_pylock = getattr(lockfile, "pylock_is_primary", False) or (
+            bool(extras) and getattr(lockfile, "uses_pylock", False)
         )
+        pylock_path = getattr(lockfile, "pylock_location", None) if use_pylock else None
     except Exception as error:
         raise SupplyChainError(
             f"Could not locate the project's lock file: {error}"
@@ -1054,8 +1090,33 @@ def _load_pipfile_lock(path):
     return lock
 
 
+def _validate_pylock_extras(pylock, extras, source_name):
+    available = pylock.extras
+    if not isinstance(available, list) or not all(
+        isinstance(extra, str) for extra in available
+    ):
+        raise SupplyChainError(f"extras in {source_name} must be an array of strings")
+    known = {canonicalize_name(extra) for extra in available}
+    unknown = _dedupe(extra for extra in extras if canonicalize_name(extra) not in known)
+    if not unknown:
+        return
+    missing = ", ".join(repr(extra) for extra in unknown)
+    if available:
+        avail = ", ".join(available)
+        raise SupplyChainError(
+            f"Unknown extra(s): {missing}. Available extras in {source_name}: {avail}."
+        )
+    raise SupplyChainError(
+        f"Unknown extra(s): {missing}. No optional dependencies are defined in "
+        f"{source_name}."
+    )
+
+
 def _select_pylock_inventory(path, categories, extras, environment, skip_editable):
     pylock = _load_pylock(path)
+    extras = list(extras) if extras else None
+    if extras:
+        _validate_pylock_extras(pylock, extras, path.name)
     entries, selected_groups, skipped_groups = _select_pylock(
         pylock, environment, categories, extras, skip_editable
     )

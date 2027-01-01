@@ -63,26 +63,31 @@ class TestTimeout(TestCase):
         assert duration > DELAY
 
     def test_open_timeout(self) -> None:
-        with self.assertRaises(TimeoutError) as raised:
-            start = time.time()
-            av.open(
-                f"http://localhost:{self.port}/mpeg2_field_encoding.ts", timeout=TIMEOUT
-            )
-
-        duration = time.time() - start
-        assert duration < DELAY
-        # Still an ExitError, which is how timeouts were raised before.
-        assert isinstance(raised.exception, av.ExitError)
+        self._test_open_timeout(TIMEOUT)
 
     def test_open_timeout_2(self) -> None:
-        with self.assertRaises(TimeoutError) as raised:
-            start = time.time()
-            av.open(
-                f"http://localhost:{self.port}/mpeg2_field_encoding.ts",
-                timeout=(TIMEOUT, None),
-            )
+        self._test_open_timeout((TIMEOUT, None))
 
-        duration = time.time() - start
-        assert duration < DELAY
+    def _test_open_timeout(self, timeout: float | tuple[float, None]) -> None:
+        start = time.time()
         # Still an ExitError, which is how timeouts were raised before.
+        with self.assertRaises(TimeoutError) as raised:
+            av.open(
+                f"http://localhost:{self.port}/mpeg2_field_encoding.ts", timeout=timeout
+            )
+        assert time.time() - start < DELAY
         assert isinstance(raised.exception, av.ExitError)
+
+
+def test_seek_while_demuxing_gets_its_own_deadline() -> None:
+    path = fate_suite("mpeg2/mpeg2_field_encoding.ts")
+    with av.open(path, timeout=TIMEOUT) as container:
+        assert container.start_time is not None
+        assert container.duration is not None
+
+        packets = container.demux(video=0)
+        next(packets)
+        # A slow consumer: the deadline of the last read has long passed.
+        time.sleep(2 * TIMEOUT)
+        container.seek(container.start_time + container.duration // 2)
+        assert next(packets).size > 0

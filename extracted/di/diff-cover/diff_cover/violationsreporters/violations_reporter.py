@@ -2,6 +2,7 @@
 Classes for querying the information in a test coverage report.
 """
 
+import contextlib
 import itertools
 import os
 import os.path
@@ -18,6 +19,10 @@ from diff_cover.violationsreporters.base import (
     Violation,
 )
 from diff_cover.violationsreporters.clover import CloverFileIndex
+
+# The source path in a report line. It ends at the first colon, except for the
+# one in a Windows drive like `C:\`.
+SRC_PATH_REGEX = r"((?:[A-Za-z]:[\\/])?[^:]+)"
 
 
 class XmlCoverageReporter(BaseViolationReporter):
@@ -547,7 +552,7 @@ mypy_driver = RegexBasedDriver(
     # Match lines of the form:
     # main.py:1: error: Function is missing a type annotation  [no-untyped-def]
     # foo/bar.py:6: error: "int" has no attribute "upper"  [attr-defined]
-    expression=r"^([^:]+):(\d+):\d*:? (.*)$",
+    expression=SRC_PATH_REGEX + r":(\d+):\d*:? (.*)$",
     command_to_check_install=["mypy", "--version"],
     # mypy exit codes:
     # 0 - no violations;
@@ -560,7 +565,7 @@ pycodestyle_driver = RegexBasedDriver(
     name="pycodestyle",
     supported_extensions=["py"],
     command=["pycodestyle"],
-    expression=r"^([^:]+):(\d+).*([EW]\d{3}.*)$",
+    expression=SRC_PATH_REGEX + r":(\d+).*([EW]\d{3}.*)$",
     command_to_check_install=["pycodestyle", "--version"],
     # pycodestyle exit code is 1 if there are violations
     # http://pycodestyle.pycqa.org/en/latest/intro.html
@@ -574,7 +579,7 @@ pyflakes_driver = RegexBasedDriver(
     # Match lines of the form:
     # path/to/file.py:328: undefined name '_thing'
     # path/to/file.py:418: 'random' imported but unused
-    expression=r"^([^:]+):(\d+):\d*:? (.*)$",
+    expression=SRC_PATH_REGEX + r":(\d+):\d*:? (.*)$",
     command_to_check_install=["pyflakes", "--version"],
     # pyflakes exit code is 1 if there are violations
     # https://github.com/PyCQA/pyflakes/blob/master/pyflakes/api.py#L211
@@ -588,7 +593,7 @@ ruff_check_driver = RegexBasedDriver(
     # Match lines of the form:
     # path/to/file.py:328:27 F541 [*] f-string without any placeholders
     # path/to/file.py:418:26 F841 [*] Local variable `e` is assigned to but never used
-    expression=r"^([^:]+):(\d+):\d*:? (.*)$",
+    expression=SRC_PATH_REGEX + r":(\d+):\d*:? (.*)$",
     command_to_check_install=["ruff", "--version"],
     # ruff exit code is 1 if there are violations
     # https://docs.astral.sh/ruff/linter/#exit-codes
@@ -604,7 +609,7 @@ flake8_driver = RegexBasedDriver(
     command=["flake8"],
     # Match lines of the form:
     # new_file.py:1:17: E231 whitespace
-    expression=r"^([^:]+):(\d+):(?:\d+): ([a-zA-Z]+\d+.*)$",
+    expression=SRC_PATH_REGEX + r":(\d+):(?:\d+): ([a-zA-Z]+\d+.*)$",
     command_to_check_install=["flake8", "--version"],
     # flake8 exit code is 1 if there are violations
     # http://flake8.pycqa.org/en/latest/user/invocation.html
@@ -615,7 +620,7 @@ jshint_driver = RegexBasedDriver(
     name="jshint",
     supported_extensions=["js"],
     command=["jshint"],
-    expression=r"^([^:]+): line (\d+), col \d+, (.*)$",
+    expression=SRC_PATH_REGEX + r": line (\d+), col \d+, (.*)$",
     command_to_check_install=["jshint", "-v"],
     # jshint exit code is 2 if there are violations
     # https://github.com/jshint/jshint/blob/main/src/cli.js
@@ -627,7 +632,7 @@ shellcheck_driver = RegexBasedDriver(
     supported_extensions=["sh"],
     # Use gcc format to ease violations parsing
     command=["shellcheck", "-f", "gcc"],
-    expression=r"^([^:]+):(\d+):(\d+: .*)$",
+    expression=SRC_PATH_REGEX + r":(\d+):(\d+: .*)$",
     command_to_check_install=["shellcheck", "-V"],
     # shellcheck exit code is 1 if there are violations
     # https://www.shellcheck.net/wiki/Integration#exit-codes
@@ -641,7 +646,7 @@ class EslintDriver(RegexBasedDriver):
             name="eslint",
             supported_extensions=["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"],
             command=["eslint", "--format=compact"],
-            expression=r"^([^:]+): line (\d+), col \d+, (.*)$",
+            expression=SRC_PATH_REGEX + r": line (\d+), col \d+, (.*)$",
             command_to_check_install=["eslint", "-v"],
             # eslint exit code is 1 if there are errors
             # https://eslint.org/docs/latest/use/command-line-interface#exit-codes
@@ -659,8 +664,12 @@ class EslintDriver(RegexBasedDriver):
         if self.report_root_path:
             keys = list(violations_dict.keys())
             for key in keys:
-                new_key = os.path.relpath(key, self.report_root_path)
-                violations_dict[util.to_unix_path(new_key)] = violations_dict.pop(key)
+                # Windows has no relative path to a file on another drive
+                with contextlib.suppress(ValueError):
+                    new_key = util.to_unix_path(
+                        os.path.relpath(key, self.report_root_path)
+                    )
+                    violations_dict[new_key] = violations_dict.pop(key)
         return violations_dict
 
 
@@ -725,7 +734,7 @@ class PylintDriver(QualityDriver):
             ],
         )
         self.pylint_expression = re.compile(
-            r"^([^:]+):(\d+): \[(\w+),? ?([^\]]*)] (.*)$"
+            SRC_PATH_REGEX + r":(\d+): \[(\w+),? ?([^\]]*)] (.*)$"
         )
         self.dupe_code_violation = "R0801"
         self.command_to_check_install = ["pylint", "--version"]
@@ -792,6 +801,11 @@ class PylintDriver(QualityDriver):
                     if function_name:
                         error_str = f"{pylint_code}: {function_name}: {message}"
 
+                    # Pylint reports files outside the current directory with an
+                    # absolute path. Windows has no relative path to a file on
+                    # another drive, so keep that one as it is.
+                    with contextlib.suppress(ValueError):
+                        pylint_src_path = os.path.relpath(pylint_src_path)
                     clean_path = util.to_unix_path(pylint_src_path)
                     violation = Violation(int(line_number), error_str)
                     violations_dict[clean_path].append(violation)

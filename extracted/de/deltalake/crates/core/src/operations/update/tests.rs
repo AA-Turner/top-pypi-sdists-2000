@@ -190,7 +190,10 @@ async fn test_update_no_predicate() {
 
     let table = write_batch(table, batch).await;
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
 
     let (table, metrics) = table
         .update()
@@ -199,7 +202,10 @@ async fn test_update_no_predicate() {
         .unwrap();
 
     assert_eq!(table.version(), Some(2));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 4);
@@ -244,7 +250,10 @@ async fn test_update_non_partition() {
 
     let table = write_batch(table, batch).await;
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
 
     let (table, metrics) = table
         .update()
@@ -254,7 +263,10 @@ async fn test_update_non_partition() {
         .unwrap();
 
     assert_eq!(table.version(), Some(2));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 2);
@@ -300,7 +312,10 @@ async fn test_update_partitions() {
 
     let table = write_batch(table, batch.clone()).await;
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 2);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        2
+    );
 
     let (table, metrics) = table
         .update()
@@ -311,7 +326,10 @@ async fn test_update_partitions() {
         .unwrap();
 
     assert_eq!(table.version(), Some(2));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 2);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        2
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 2);
@@ -335,7 +353,10 @@ async fn test_update_partitions() {
     let table = setup_table(Some(vec!["modified"])).await;
     let table = write_batch(table, batch).await;
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 2);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        2
+    );
 
     let (table, metrics) = table
         .update()
@@ -350,7 +371,10 @@ async fn test_update_partitions() {
         .unwrap();
 
     assert_eq!(table.version(), Some(2));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 3);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        3
+    );
     assert_eq!(metrics.num_added_files, 2);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 1);
@@ -447,7 +471,10 @@ async fn test_update_case_sensitive() {
 async fn test_update_null() {
     let table = prepare_values_table().await;
     assert_eq!(table.version(), Some(0));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
 
     let (table, metrics) = table
         .update()
@@ -455,7 +482,10 @@ async fn test_update_null() {
         .await
         .unwrap();
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 5);
@@ -485,7 +515,10 @@ async fn test_update_null() {
         .await
         .unwrap();
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 2);
@@ -520,7 +553,10 @@ async fn test_update_null() {
         .await
         .unwrap();
     assert_eq!(table.version(), Some(1));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
     assert_eq!(metrics.num_added_files, 1);
     assert_eq!(metrics.num_removed_files, 1);
     assert_eq!(metrics.num_updated_rows, 2);
@@ -683,7 +719,7 @@ async fn test_update_struct_field_safe_cast() {
 async fn test_update_struct_field_with_not_null_sibling() {
     for safe_cast in [false, true] {
         let table = not_null_field_table().await;
-        let schema = table.snapshot().unwrap().schema();
+        let schema = table.state().unwrap().schema();
         let (table, _) = table
             .update()
             .with_safe_cast(safe_cast)
@@ -702,7 +738,7 @@ async fn test_update_struct_field_with_not_null_sibling() {
         ];
         let actual = get_data(&table).await;
         assert_batches_sorted_eq!(&expected, &actual);
-        assert_eq!(table.snapshot().unwrap().schema(), schema);
+        assert_eq!(table.state().unwrap().schema(), schema);
     }
 }
 
@@ -981,7 +1017,10 @@ async fn test_update_with_array_that_must_be_coerced() {
 async fn test_no_cdc_on_older_tables() {
     let table = prepare_values_table().await;
     assert_eq!(table.version(), Some(0));
-    assert_eq!(table.snapshot().unwrap().log_data().num_files(), 1);
+    assert_eq!(
+        table.eager_snapshot().await.unwrap().log_data().num_files(),
+        1
+    );
 
     let schema = Arc::new(Schema::new(vec![Field::new(
         "value",
@@ -1180,4 +1219,145 @@ async fn test_update_cdc_enabled_partitions() {
     "| 3     | 2024 | insert           | 1               |",
     "+-------+------+------------------+-----------------+",
     ], &batches }
+}
+
+/// Writes `values` to a CDC enabled table, runs the update, and returns the change data of the
+/// update commit without `_commit_timestamp`.
+async fn update_cdf(values: Vec<i32>, predicate: Option<Expr>, update: Expr) -> Vec<RecordBatch> {
+    let table: DeltaTable = DeltaTable::new_in_memory()
+        .create()
+        .with_column(
+            "value",
+            DeltaDataType::Primitive(PrimitiveType::Integer),
+            true,
+            None,
+        )
+        .with_actions(vec![Action::Protocol(ProtocolInner::new(1, 4).as_kernel())])
+        .with_configuration_property(TableProperty::EnableChangeDataFeed, Some("true"))
+        .await
+        .unwrap();
+    let schema = Arc::new(Schema::new(vec![Field::new(
+        "value",
+        DataType::Int32,
+        true,
+    )]));
+    let batch = RecordBatch::try_new(schema, vec![Arc::new(Int32Array::from(values))]).unwrap();
+    let table = table.write(vec![batch]).await.unwrap();
+
+    let mut builder = table.update().with_update("value", update);
+    if let Some(predicate) = predicate {
+        builder = builder.with_predicate(predicate);
+    }
+    let (table, _metrics) = builder.await.unwrap();
+    assert_eq!(table.version(), Some(2));
+
+    let ctx = SessionContext::new();
+    let cdf = table
+        .scan_cdf()
+        .with_starting_version(2)
+        .build(&ctx.state(), None)
+        .await
+        .unwrap();
+    let mut batches = collect(cdf, ctx.task_ctx()).await.unwrap();
+    batches.iter_mut().for_each(|b| {
+        b.remove_column(3);
+    });
+    batches
+}
+
+#[tokio::test]
+async fn test_update_cdc_unchanged_value() {
+    let batches = update_cdf(vec![1, 2, 3], Some(col("value").eq(lit(2))), col("value")).await;
+    assert_batches_sorted_eq! {[
+    "+-------+------------------+-----------------+",
+    "| value | _change_type     | _commit_version |",
+    "+-------+------------------+-----------------+",
+    "| 2     | update_postimage | 2               |",
+    "| 2     | update_preimage  | 2               |",
+    "+-------+------------------+-----------------+",
+    ], &batches }
+}
+
+#[tokio::test]
+async fn test_update_cdc_swapped_values() {
+    let swap = when(col("value").eq(lit(1)), lit(2))
+        .otherwise(lit(1))
+        .unwrap();
+    let batches = update_cdf(vec![1, 2], None, swap).await;
+    assert_batches_sorted_eq! {[
+    "+-------+------------------+-----------------+",
+    "| value | _change_type     | _commit_version |",
+    "+-------+------------------+-----------------+",
+    "| 1     | update_postimage | 2               |",
+    "| 1     | update_preimage  | 2               |",
+    "| 2     | update_postimage | 2               |",
+    "| 2     | update_preimage  | 2               |",
+    "+-------+------------------+-----------------+",
+    ], &batches }
+}
+
+#[tokio::test]
+async fn test_update_cdc_value_equal_to_existing_row() {
+    let batches = update_cdf(vec![1, 2], Some(col("value").eq(lit(1))), lit(2)).await;
+    assert_batches_sorted_eq! {[
+    "+-------+------------------+-----------------+",
+    "| value | _change_type     | _commit_version |",
+    "+-------+------------------+-----------------+",
+    "| 1     | update_preimage  | 2               |",
+    "| 2     | update_postimage | 2               |",
+    "+-------+------------------+-----------------+",
+    ], &batches }
+}
+
+async fn generated_column_table() -> DeltaTable {
+    let table = DeltaTable::new_in_memory()
+        .create()
+        .with_columns([
+            StructField::new("id", DeltaDataType::LONG, true),
+            StructField::new("x", DeltaDataType::LONG, true),
+            StructField::new("y", DeltaDataType::LONG, true).with_metadata([(
+                "delta.generationExpression",
+                delta_kernel::schema::MetadataValue::String("x * 2".to_string()),
+            )]),
+        ])
+        .await
+        .unwrap();
+
+    let batch = RecordBatch::try_from_iter([
+        (
+            "id",
+            Arc::new(arrow::array::Int64Array::from(vec![1, 2])) as arrow::array::ArrayRef,
+        ),
+        (
+            "x",
+            Arc::new(arrow::array::Int64Array::from(vec![5, 7])) as arrow::array::ArrayRef,
+        ),
+    ])
+    .unwrap();
+    table.write(vec![batch]).await.unwrap()
+}
+
+#[tokio::test]
+async fn test_update_recomputes_generated_column() {
+    let table = generated_column_table().await;
+
+    let (table, metrics) = table
+        .update()
+        .with_predicate(col("id").eq(lit(1)))
+        .with_update("x", lit(10))
+        .await
+        .unwrap();
+    assert_eq!(metrics.num_updated_rows, 1);
+
+    assert_batches_sorted_eq!(
+        &[
+            "+----+----+----+",
+            "| id | x  | y  |",
+            "+----+----+----+",
+            "| 1  | 10 | 20 |",
+            "| 2  | 7  | 14 |",
+            "+----+----+----+",
+        ],
+        &get_data(&table).await
+    );
 }

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: strands-agents
-Version: 1.71.0
+Version: 1.72.0
 Summary: A model-driven approach to building AI agents in just a few lines of code
 Project-URL: Homepage, https://github.com/strands-agents/harness-sdk
 Project-URL: Bug Tracker, https://github.com/strands-agents/harness-sdk/issues
@@ -80,7 +80,6 @@ Requires-Dist: sphinx-rtd-theme<4.0.0,>=1.0.0; extra == 'all'
 Requires-Dist: sphinx<10.0.0,>=5.0.0; extra == 'all'
 Requires-Dist: starlette<2.0.0,>=1.0.0; extra == 'all'
 Requires-Dist: uvicorn<1.0.0,>=0.34.2; extra == 'all'
-Requires-Dist: websockets<17.0.0,>=16.0.0; extra == 'all'
 Requires-Dist: writer-sdk<4.0.0,>=2.2.0; extra == 'all'
 Provides-Extra: anthropic
 Requires-Dist: anthropic<3.0.0,>=0.21.0; extra == 'anthropic'
@@ -115,16 +114,13 @@ Requires-Dist: sphinx-rtd-theme<4.0.0,>=1.0.0; extra == 'bidi-all'
 Requires-Dist: sphinx<10.0.0,>=5.0.0; extra == 'bidi-all'
 Requires-Dist: starlette<2.0.0,>=1.0.0; extra == 'bidi-all'
 Requires-Dist: uvicorn<1.0.0,>=0.34.2; extra == 'bidi-all'
-Requires-Dist: websockets<17.0.0,>=16.0.0; extra == 'bidi-all'
 Provides-Extra: bidi-google
 Requires-Dist: google-genai<3.0.0,>=2.0.0; extra == 'bidi-google'
 Provides-Extra: bidi-io
 Requires-Dist: prompt-toolkit<4.0.0,>=3.0.0; extra == 'bidi-io'
 Requires-Dist: rich<16.0.0,>=15.0.0; extra == 'bidi-io'
 Provides-Extra: bidi-openai
-Requires-Dist: websockets<17.0.0,>=16.0.0; extra == 'bidi-openai'
-Provides-Extra: bidi-openai-live
-Requires-Dist: openai[realtime]<4.0.0,>=3.35.1; extra == 'bidi-openai-live'
+Requires-Dist: openai[realtime]<4.0.0,>=3.35.1; extra == 'bidi-openai'
 Provides-Extra: bidi-pyaudio
 Requires-Dist: pyaudio<0.3.0,>=0.2.0; extra == 'bidi-pyaudio'
 Provides-Extra: cedar

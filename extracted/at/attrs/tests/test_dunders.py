@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 
 """
-Tests for dunder methods from `attrib._make`.
+Tests for dunder methods from `attr._make`.
 """
 
 import copy
 import inspect
 import pickle
+import sys
 
 import pytest
 
@@ -29,10 +30,10 @@ from attr.validators import instance_of
 from .utils import simple_attr, simple_class
 
 
-EqC = simple_class(eq=True)
-EqCSlots = simple_class(eq=True, slots=True)
-OrderC = simple_class(order=True)
-OrderCSlots = simple_class(order=True, slots=True)
+EqC = simple_class(name="EqC", eq=True)
+EqCSlots = simple_class(name="EqCSlots", eq=True, slots=True)
+OrderC = simple_class(name="OrderC", order=True)
+OrderCSlots = simple_class(name="OrderCSlots", order=True, slots=True)
 ReprC = simple_class(repr=True)
 ReprCSlots = simple_class(repr=True, slots=True)
 
@@ -64,16 +65,29 @@ class OrderCallableCSlots:
 # HashC is hashable by explicit definition while HashCSlots is hashable
 # implicitly.  The "Cached" versions are the same, except with hash code
 # caching enabled
-HashC = simple_class(unsafe_hash=True)
-HashCSlots = simple_class(unsafe_hash=None, eq=True, frozen=True, slots=True)
-HashCCached = simple_class(unsafe_hash=True, cache_hash=True)
+HashC = simple_class(name="HashC", unsafe_hash=True)
+HashCSlots = simple_class(
+    name="HashCSlots", unsafe_hash=None, eq=True, frozen=True, slots=True
+)
+HashCCached = simple_class(
+    name="HashCCached", unsafe_hash=True, cache_hash=True
+)
 HashCSlotsCached = simple_class(
-    unsafe_hash=None, eq=True, frozen=True, slots=True, cache_hash=True
+    name="HashCSlotsCached",
+    unsafe_hash=None,
+    eq=True,
+    frozen=True,
+    slots=True,
+    cache_hash=True,
 )
 # the cached hash code is stored slightly differently in this case
 # so it needs to be tested separately
 HashCFrozenNotSlotsCached = simple_class(
-    frozen=True, slots=False, unsafe_hash=True, cache_hash=True
+    name="HashCFrozenNotSlotsCached",
+    frozen=True,
+    slots=False,
+    unsafe_hash=True,
+    cache_hash=True,
 )
 
 
@@ -81,7 +95,7 @@ def _add_init(cls, frozen):
     """
     Add a __init__ method to *cls*.  If *frozen* is True, make it immutable.
 
-    This function used to be part of _make.  It wasn't used anymore however
+    This function used to be part of _make.  It wasn't used anymore; however,
     the tests for it are still useful to test the behavior of _make_init.
     """
     has_pre_init = bool(getattr(cls, "__attrs_pre_init__", False))
@@ -154,7 +168,7 @@ class TestEqOrder:
     @pytest.mark.parametrize("cls", [EqC, EqCSlots])
     def test_unequal_same_class(self, cls):
         """
-        Unequal objects of correct type are detected as unequal.
+        Unequal objects of the correct type are detected as unequal.
         """
         assert cls(1, 2) != cls(2, 1)
         assert not (cls(1, 2) == cls(2, 1))
@@ -162,7 +176,7 @@ class TestEqOrder:
     @pytest.mark.parametrize("cls", [EqCallableC, EqCallableCSlots])
     def test_unequal_same_class_callable(self, cls):
         """
-        Unequal objects of correct type are detected as unequal.
+        Unequal objects of the correct type are detected as unequal.
         """
         assert cls("Test", 1) != cls("foo", 2)
         assert not (cls("Test", 1) == cls("foo", 2))
@@ -172,8 +186,8 @@ class TestEqOrder:
     )
     def test_unequal_different_class(self, cls):
         """
-        Unequal objects of different type are detected even if their attributes
-        match.
+        Unequal objects of different types are detected even if their
+        attributes match.
         """
 
         class NotEqC:
@@ -339,12 +353,26 @@ class TestAddRepr:
 
         assert "C(b=2)" == repr(C(1, 2))
 
-    @pytest.mark.parametrize("cls", [ReprC, ReprCSlots])
+    @pytest.mark.parametrize(
+        "cls", [ReprC, ReprCSlots], ids=["ReprC", "ReprCSlots"]
+    )
     def test_repr_works(self, cls):
         """
         repr returns a sensible value.
         """
         assert "C(a=1, b=2)" == repr(cls(1, 2))
+
+    def test_shared_repr_guard(self):
+        """
+        Classes share the recursion guard. inspect.getsource() still shows
+        each class's own formatting code.
+        """
+        A = make_class("A", ["a"])
+        B = make_class("B", ["b"])
+
+        assert A.__repr__.__code__ is B.__repr__.__code__
+        assert "self.a" in inspect.getsource(A.__repr__)
+        assert "self.b" in inspect.getsource(B.__repr__)
 
     def test_custom_repr_works(self):
         """
@@ -393,6 +421,51 @@ class TestAddRepr:
         cycle.cycle = {"cycle": [cycle]}
         assert "LongCycle(value=14, cycle={'cycle': [...]})" == repr(cycle)
 
+    def test_deep_nesting(self):
+        """
+        At the recursion limit, repr replaces the rest of the chain with
+        an ellipsis.
+        """
+        Node = make_class("Node", ["child"])
+        # PyPy can recurse past the reported limit.
+        nodes = [Node(None)]
+        for _ in range(2 * sys.getrecursionlimit()):
+            nodes.append(Node(nodes[-1]))
+
+        result = repr(nodes[-1])
+        depth = result.count("Node(")
+
+        assert depth > 1
+        assert "Node(child=" * depth + "..." + ")" * depth == result
+
+        # No node can remain marked as part of a cycle.
+        for node in nodes:
+            node.child = None
+
+            assert "Node(child=None)" == repr(node)
+
+    def test_recursion_limit_stops_siblings(self):
+        """
+        Once repr reaches the recursion limit, it replaces all remaining
+        instances with an ellipsis.
+        """
+        Leaf = make_class("Leaf", [])
+        Node = make_class("Node", ["left", "right"])
+        leaf = Leaf()
+        node = leaf
+        # PyPy can recurse past the reported limit.
+        for _ in range(2 * sys.getrecursionlimit()):
+            node = Node(node, leaf)
+
+        result = repr(node)
+        depth = result.count("Node(")
+
+        assert depth > 1
+        assert "Node(left=" * depth + "..." + ", right=...)" * depth == result
+
+        # The next repr starts from a clean state.
+        assert "Node(left=Leaf(), right=Leaf())" == repr(Node(leaf, leaf))
+
     def test_underscores(self):
         """
         repr does not strip underscores.
@@ -420,7 +493,7 @@ class TestAddRepr:
         """
         If str is True, it returns the same as repr.
 
-        This only makes sense when subclassing a class with an poor __str__
+        This only makes sense when subclassing a class with a poor __str__
         (like Exceptions).
         """
 
@@ -495,13 +568,15 @@ class TestAddHash:
 
     def test_enforce_no_cache_hash_without_hash(self):
         """
-        Ensure exception is thrown if caching the hash code is requested
+        Ensure an exception is thrown if caching the hash code is requested
         but attrs is not requested to generate `__hash__`.
         """
         exc_args = (
-            "Invalid value for cache_hash.  To use hash caching,"
-            " hashing must be either explicitly or implicitly "
-            "enabled.",
+            (
+                "Invalid value for cache_hash.  To use hash caching,"
+                " hashing must be either explicitly or implicitly "
+                "enabled."
+            ),
         )
         with pytest.raises(TypeError) as e:
             make_class("C", {}, unsafe_hash=False, cache_hash=True)
@@ -521,12 +596,14 @@ class TestAddHash:
 
     def test_enforce_no_cached_hash_without_init(self):
         """
-        Ensure exception is thrown if caching the hash code is requested
+        Ensure an exception is thrown if caching the hash code is requested
         but attrs is not requested to generate `__init__`.
         """
         exc_args = (
-            "Invalid value for cache_hash.  To use hash caching,"
-            " init must be True.",
+            (
+                "Invalid value for cache_hash.  To use hash caching,"
+                " init must be True."
+            ),
         )
         with pytest.raises(TypeError) as e:
             make_class("C", {}, init=False, unsafe_hash=True, cache_hash=True)
@@ -618,7 +695,7 @@ class TestAddHash:
 
     def test_cache_hashing(self):
         """
-        Ensure that hash computation if cached if and only if requested
+        Ensure that hash computation is cached if and only if requested.
         """
 
         class HashCounter:

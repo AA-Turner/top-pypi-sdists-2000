@@ -1,7 +1,8 @@
-from collections.abc import Buffer as _BufferLike
 from collections.abc import Iterator
 from fractions import Fraction
 from typing import Literal, final, overload
+
+from typing_extensions import Buffer as _BufferLike
 
 from av.audio.frame import AudioFrame
 from av.audio.stream import AudioStream
@@ -60,6 +61,7 @@ PktSideDataT = Literal[
     "exif",
     "dynamic_hdr_smpte_2094_app5",
     "hevc_conf",
+    "gain_map_params",
 ]
 
 @final
@@ -85,7 +87,7 @@ class Packet[StreamT: Stream](Buffer):
     @property
     def stream(self) -> StreamT | None: ...
     @stream.setter
-    def stream(self, value: StreamT) -> None: ...
+    def stream(self, value: StreamT | None) -> None: ...
     @property
     def stream_index(self) -> int: ...
     @property

@@ -146,6 +146,25 @@ class TestAttributeParser(unittest.TestCase):
         self.assertEqual(array.type.attributes[0].attributes[0].name, "outer")
         self.assertEqual(array.type.type.attributes[0].attributes[0].name, "inner")
 
+    def test_atomic_specifier_declarator_attributes(self):
+        # _Atomic(T) replaces the declarator's TypeDecl; its attributes must
+        # move to the TypeDecl that ends up carrying the name.
+        ast = self.parser.parse(
+            "_Atomic(int) x [[vendor::x]]; _Atomic(int) *p [[vendor::p]]; "
+            "_Atomic(int *) q [[vendor::q]]; struct S { _Atomic(int) m [[vendor::m]]; };"
+        )
+        x, p, q, s = ast.ext
+        self.assertEqual(x.type.declname, "x")
+        self.assertEqual(x.type.quals, ["_Atomic"])
+        self.assertEqual(x.type.attributes[0].attributes[0].name, "x")
+        self.assertEqual(p.type.type.declname, "p")
+        self.assertEqual(p.type.type.attributes[0].attributes[0].name, "p")
+        self.assertEqual(q.type.quals, ["_Atomic"])
+        self.assertEqual(q.type.type.declname, "q")
+        self.assertEqual(q.type.type.attributes[0].attributes[0].name, "q")
+        member = s.type.decls[0]
+        self.assertEqual(member.type.attributes[0].attributes[0].name, "m")
+
     def test_function_and_parameter_attributes(self):
         func = self.parser.parse(
             "[[nodiscard]] int f([[maybe_unused]] int x, [[vendor::arg]] int) [[unsequenced]] { return x; }"
@@ -235,6 +254,35 @@ class TestAttributeParser(unittest.TestCase):
         self.assertIsInstance(label.stmt, c_ast.EmptyStatement)
         self.assertEqual(declaration.name, "value")
         self.assertIsInstance(end.stmt, c_ast.EmptyStatement)
+
+    def test_typedef_names_as_attributed_labels(self):
+        tree = self.parser.parse("""
+            typedef int T, U;
+            void f(void) {
+                goto T;
+                [[maybe_unused]] T: [[maybe_unused]] U:
+                [[maybe_unused]] T value;
+            }
+        """)
+        jump, label, declaration = tree.ext[-1].body.block_items
+        self.assertEqual(jump.name, "T")
+        self.assertEqual(label.name, "T")
+        self.assertIsInstance(label.stmt, c_ast.Label)
+        self.assertEqual(label.stmt.name, "U")
+        self.assertIsInstance(label.stmt.stmt, c_ast.EmptyStatement)
+        for node in (label, label.stmt, declaration):
+            self.assertEqual(node.attributes[0].attributes[0].name, "maybe_unused")
+        self.assertEqual(declaration.type.type.names, ["T"])
+
+    def test_typedef_name_as_attributed_enumerator(self):
+        tree = self.parser.parse("""
+            typedef char T;
+            void f(void) { enum { T [[deprecated]] = sizeof(T) }; }
+        """)
+        enumerator = tree.ext[1].body.block_items[0].type.values.enumerators[0]
+        self.assertEqual(enumerator.attributes[0].attributes[0].name, "deprecated")
+        self.assertIsInstance(enumerator.value.expr, c_ast.Typename)
+        self.assertEqual(enumerator.value.expr.type.type.names, ["T"])
 
     def test_scope_and_parameter_shadowing(self):
         ast = self.parser.parse("""
@@ -329,6 +377,32 @@ class TestAttributeGeneration(unittest.TestCase):
             generated,
         )
         self.assertIn("[[maybe_unused]] auto count [[vendor::name]] = 1;", generated)
+
+    def test_atomic_specifier_declarator_attributes(self):
+        generated = self.round_trip("""
+            _Atomic(int) x [[vendor::x]];
+            const _Atomic(int) *p [[vendor::p]], y [[vendor::y]];
+            typedef _Atomic(int) A [[vendor::typedef]];
+            void f(_Atomic(int) arg [[maybe_unused]]);
+        """)
+        self.assertIn("_Atomic int x [[vendor::x]];", generated)
+        self.assertIn("const _Atomic int *p [[vendor::p]], y [[vendor::y]];", generated)
+        self.assertIn("typedef _Atomic int A [[vendor::typedef]];", generated)
+        self.assertIn("void f(_Atomic int arg [[maybe_unused]]);", generated)
+
+    def test_separate_type_attribute_expressions(self):
+        # The first sizeof(x) sees an array; the second sees a pointer. Matching
+        # attribute text must not cause these declarations to be combined.
+        generated = self.round_trip("""
+            typedef int T;
+            char x[16];
+            void f(void) {
+                T [[gnu::vector_size(sizeof(x))]] *x;
+                T [[gnu::vector_size(sizeof(x))]] T, y;
+            }
+        """)
+        self.assertIn("T [[gnu::vector_size(sizeof(x))]] *x;", generated)
+        self.assertIn("T [[gnu::vector_size(sizeof(x))]] T, y;", generated)
 
     def test_tag_and_member_attributes(self):
         generated = self.round_trip("""

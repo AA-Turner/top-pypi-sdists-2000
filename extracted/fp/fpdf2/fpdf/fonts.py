@@ -251,8 +251,9 @@ class TextStyle(FontFace):
             font_family=font_family or self.family,
             font_style=self.emphasis if emphasis is None else emphasis.style,
             font_size_pt=font_size_pt or self.size_pt,
-            color=color or self.color,
-            fill_color=fill_color or self.fill_color,
+            # not "or": black can be passed as the grey level 0
+            color=self.color if color is None else color,
+            fill_color=self.fill_color if fill_color is None else fill_color,
             t_margin=self.t_margin if t_margin is None else t_margin,
             l_margin=self.l_margin if l_margin is None else l_margin,
             b_margin=self.b_margin if b_margin is None else b_margin,
@@ -395,6 +396,14 @@ class TTFFont:
                 ) from exc
             raise
 
+        if "head" not in self.ttfont:
+            # Apple bitmap-only fonts, such as the NISC18030.ttf of macOS, have a
+            # 'bhed' table instead, and no outlines to draw their glyphs with
+            kind = " bitmap-only font" if "bhed" in self.ttfont else ""
+            raise NotImplementedError(
+                f"Font not supported. The{kind} {self.ttffile} has no 'head' table."
+            )
+
         if axes_dict is not None:
             if "fvar" not in self.ttfont:
                 raise AttributeError(f"{self.ttffile} is not a variable font")
@@ -476,12 +485,17 @@ class TTFFont:
             self.scale * self.ttfont["hmtx"].metrics[".notdef"][0]
         )
 
-        os2_table = self.ttfont["OS/2"]
+        # The OS/2 table is optional in Apple fonts, such as the Courier.ttc of macOS
+        os2_table = self.ttfont["OS/2"] if "OS/2" in self.ttfont else None
         post_table = self.ttfont["post"]
+        if os2_table is not None:
+            weight_class = os2_table.usWeightClass
+        else:
+            weight_class = 700 if self.ttfont["head"].macStyle & 1 else 400
 
-        try:
-            cap_height = os2_table.sCapHeight
-        except AttributeError:
+        # sCapHeight is only in version 2 and later of the OS/2 table
+        cap_height = getattr(os2_table, "sCapHeight", None)
+        if cap_height is None:
             cap_height = self.ttfont["hhea"].ascent
 
         # entry for the PDF font descriptor specifying various characteristics of the font
@@ -490,7 +504,7 @@ class TTFFont:
             flags |= FontDescriptorFlags.FIXED_PITCH
         if post_table.italicAngle != 0:
             flags |= FontDescriptorFlags.ITALIC
-        if os2_table.usWeightClass >= 600:
+        if weight_class >= 600:
             flags |= FontDescriptorFlags.FORCE_BOLD
 
         self.desc = PDFFontDescriptor(
@@ -503,12 +517,14 @@ class TTFFont:
                 f" {self.ttfont['head'].xMax * self.scale:.0f} {self.ttfont['head'].yMax * self.scale:.0f}]"
             ),
             italic_angle=int(post_table.italicAngle),
-            stem_v=round(50 + int(pow((os2_table.usWeightClass / 65), 2))),
+            stem_v=round(50 + int(pow((weight_class / 65), 2))),
             missing_width=default_width,
         )
 
         # a map unicode_char -> char_width
-        self.cw: dict[int, float] = defaultdict(lambda: default_width)
+        # Characters missing from the font are not rendered, so they have no width,
+        # except the space, that is always rendered: cf. SubsetMap.get_glyph()
+        self.cw: dict[int, float] = defaultdict(int, {0x20: default_width})
 
         # fonttools cmap = unicode char to glyph name
         # saving only the keys we have a tuple with
@@ -555,8 +571,12 @@ class TTFFont:
         self.name = re.sub("[ ()]", "", self.ttfont["name"].getBestFullName())
         self.up = round(post_table.underlinePosition * self.scale)
         self.ut = round(post_table.underlineThickness * self.scale)
-        self.sp = round(os2_table.yStrikeoutPosition * self.scale)
-        self.ss = round(os2_table.yStrikeoutSize * self.scale)
+        if os2_table is not None:
+            self.sp = round(os2_table.yStrikeoutPosition * self.scale)
+            self.ss = round(os2_table.yStrikeoutSize * self.scale)
+        else:  # as for the core fonts
+            self.sp = 250
+            self.ss = 50
         self.emphasis = TextEmphasis.coerce(style)
         self.subset = SubsetMap(self)
         self.palette_index = palette_index if palette_index is not None else 0
@@ -729,10 +749,12 @@ class TTFFont:
             return self.shaped_text_width(
                 mapped_text, font_size_pt, text_shaping_params
             )
-        return (
-            len(mapped_text),
-            sum(self.cw[ord(c)] for c in mapped_text) * font_size_pt * 0.001,
-        )
+        widths = [self.cw[ord(c)] for c in mapped_text]
+        char_len = len(widths)
+        if 0 in widths:
+            # Do not count the characters missing from the font: they are not rendered
+            char_len = sum(ord(c) in self.glyph_ids or c == " " for c in mapped_text)
+        return (char_len, sum(widths) * font_size_pt * 0.001)
 
     def shaped_text_width(
         self,
@@ -745,7 +767,7 @@ class TTFFont:
         This method will invoke harfbuzz to perform the text shaping and return the sum of "x_advance"
         and "x_offset" for each glyph. This method works for "left to right" or "right to left" texts.
         """
-        _, glyph_positions = self.perform_harfbuzz_shaping(
+        glyph_infos, glyph_positions = self.perform_harfbuzz_shaping(
             text, font_size_pt, text_shaping_params
         )
 
@@ -754,11 +776,16 @@ class TTFFont:
             return (0, 0)
 
         text_width: float = 0
-        for pos in glyph_positions:
+        glyph_count = 0
+        for info, pos in zip(glyph_infos, glyph_positions):
+            if info.codepoint == 0:
+                # .notdef: shape_text() does not render characters missing from the font
+                continue
+            glyph_count += 1
             text_width += (
                 round(self.scale * pos.x_advance + 0.001) * font_size_pt * 0.001
             )
-        return (len(glyph_positions), text_width)
+        return (glyph_count, text_width)
 
     # Disabling this check - looks like cython confuses pylint:
     # pylint: disable=no-member
@@ -784,11 +811,9 @@ class TTFFont:
         )
         if text_shaping_params is None:
             text_shaping_params = {}
-        if (
-            "fragment_direction" in text_shaping_params
-            and text_shaping_params["fragment_direction"] is not None
-        ):
-            buf.direction = text_shaping_params["fragment_direction"].value
+        level = text_shaping_params.get("fragment_level")
+        if level is not None:
+            buf.direction = "rtl" if level % 2 else "ltr"
         if (
             "script" in text_shaping_params
             and text_shaping_params["script"] is not None
@@ -854,11 +879,20 @@ class TTFFont:
             else:
                 cluster_mapping[cl] = [i]
 
+        # A font can draw a letter with several glyphs, for example a base shape and its dots.
+        # The text of a cluster then belongs to the base shape, the only glyph with an advance.
+        clusters: dict[int, list[int]] = defaultdict(list)
+        for cluster_seq, gi in enumerate(glyph_infos):
+            clusters[gi.cluster].append(cluster_seq)
+        main_glyphs = set()
+        for sequence in clusters.values():
+            advancing = [seq for seq in sequence if glyph_positions[seq].x_advance]
+            main_glyphs.add(advancing[0] if len(advancing) == 1 else sequence[0])
+
         for cluster_seq, gi in enumerate(glyph_infos):
             unicode = []
-            if gi.cluster in cluster_mapping:
-                unicode = [ord(text[i]) for i in cluster_mapping[gi.cluster]]
-                cluster_mapping.pop(gi.cluster)
+            if cluster_seq in main_glyphs:
+                unicode = [ord(text[i]) for i in cluster_mapping.get(gi.cluster, ())]
 
             gname = self.ttfont.getGlyphName(gi.codepoint)
             gwidth = round(self.scale * self.ttfont["hmtx"].metrics[gname][0])
@@ -886,6 +920,8 @@ class TTFFont:
                     "x_offset": glyph_positions[cluster_seq].x_offset,
                     "y_offset": glyph_positions[cluster_seq].y_offset,
                     "force_positioning": force_positioning,
+                    "cluster": gi.cluster,
+                    "text": "".join(chr(code) for code in unicode),
                 }
             )
         return text_info

@@ -22,30 +22,36 @@ use crate::kernel::Action;
 use crate::kernel::arrow::engine_ext::{ExpressionEvaluatorExt, SnapshotExt};
 use crate::kernel::snapshot::FIELD_STATS_PARSED;
 use crate::kernel::{
-    ARROW_HANDLER, DataType, EagerSnapshot, LogDataHandler, Metadata, Protocol, Snapshot,
-    TombstoneView, Version,
+    ARROW_HANDLER, DataType, EagerSnapshot, Metadata, Protocol, Snapshot, TombstoneView, Version,
 };
 use crate::logstore::LogStore;
 use crate::{DeltaResult, DeltaTableError};
 
 /// State snapshot currently held by the Delta Table instance.
+///
+/// The state holds the protocol, the metadata, and the log segment of one table version. It
+/// does not hold the active files: they are read from the log when a caller asks for them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeltaTableState {
-    pub(crate) snapshot: EagerSnapshot,
+    #[serde(with = "crate::kernel::snapshot::table_state_serde")]
+    pub(crate) snapshot: Arc<Snapshot>,
 }
 
 impl DeltaTableState {
-    /// Wrap an already-loaded [`EagerSnapshot`] as the in-memory state of a table.
-    pub fn new(snapshot: EagerSnapshot) -> Self {
-        Self { snapshot }
+    /// Use an already-loaded [`Snapshot`] or [`EagerSnapshot`] as the state of a table.
+    ///
+    /// Active files that the snapshot holds in memory stay in memory.
+    pub fn new(snapshot: impl Into<Arc<Snapshot>>) -> Self {
+        Self {
+            snapshot: snapshot.into(),
+        }
     }
 
     /// Create a new DeltaTableState
     pub async fn try_new(log_store: &dyn LogStore, version: Option<Version>) -> DeltaResult<Self> {
         log_store.refresh().await?;
-        // TODO: pass through predictae
-        let snapshot = EagerSnapshot::try_new(log_store, version).await?;
+        let snapshot = Arc::new(Snapshot::try_new(log_store, version).await?);
         Ok(Self { snapshot })
     }
 
@@ -118,12 +124,15 @@ impl DeltaTableState {
 
         let snapshot = EagerSnapshot::new_test(&commit_data).await.unwrap();
 
-        Ok(Self { snapshot })
+        Ok(Self::new(snapshot))
     }
 
-    /// Returns a semantic accessor to the currently loaded log data.
-    pub fn log_data(&self) -> LogDataHandler<'_> {
-        self.snapshot.log_data()
+    /// Read the active files of this table version into memory.
+    ///
+    /// The returned [`EagerSnapshot`] gives synchronous access to the files, for example
+    /// through [`EagerSnapshot::log_data`]. The state itself does not keep them.
+    pub async fn eager_snapshot(&self, log_store: &dyn LogStore) -> DeltaResult<EagerSnapshot> {
+        EagerSnapshot::try_new_with_snapshot(log_store, self.snapshot.clone()).await
     }
 
     /// Full list of tombstones (remove actions) representing files removed from table state).
@@ -131,7 +140,7 @@ impl DeltaTableState {
         &self,
         log_store: &dyn LogStore,
     ) -> BoxStream<'_, DeltaResult<TombstoneView>> {
-        self.snapshot.snapshot().active_tombstones(log_store)
+        self.snapshot.active_tombstones(log_store)
     }
 
     /// Get the transaction version for the given application ID.
@@ -145,8 +154,8 @@ impl DeltaTableState {
         self.snapshot.transaction_version(log_store, app_id).await
     }
 
-    /// Obtain the Eager snapshot of the state
-    pub fn snapshot(&self) -> &EagerSnapshot {
+    /// The snapshot of the table version this state holds.
+    pub fn snapshot(&self) -> &Arc<Snapshot> {
         &self.snapshot
     }
 
@@ -157,7 +166,11 @@ impl DeltaTableState {
         version: Option<Version>,
     ) -> Result<(), DeltaTableError> {
         log_store.refresh().await?;
-        self.snapshot.update(log_store, version).await?;
+        self.snapshot = self
+            .snapshot
+            .clone()
+            .update_from_log_store(log_store, version)
+            .await?;
         Ok(())
     }
 
@@ -190,20 +203,26 @@ impl DeltaTableState {
     /// * `deletion_vector.{field}`: the file's deletion vector descriptor, with
     ///   `cardinality` (Int64) being the number of deleted rows. Only present when
     ///   the table supports deletion vectors, and null for files without one.
-    pub fn add_actions_table(
+    pub async fn add_actions_table(
         &self,
+        log_store: &dyn LogStore,
         flatten: bool,
     ) -> Result<arrow::record_batch::RecordBatch, DeltaTableError> {
-        self.snapshot.add_actions_table(flatten)
+        self.eager_snapshot(log_store)
+            .await?
+            .add_actions_table(flatten)
     }
 
     /// Get add action data as a list of [arrow::record_batch::RecordBatch]
     /// without concatenating them into a single batch.
-    pub fn add_actions_batches(
+    pub async fn add_actions_batches(
         &self,
+        log_store: &dyn LogStore,
         flatten: bool,
     ) -> Result<Vec<arrow::record_batch::RecordBatch>, DeltaTableError> {
-        self.snapshot.add_actions_batches(flatten)
+        self.eager_snapshot(log_store)
+            .await?
+            .add_actions_batches(flatten)
     }
 }
 
@@ -315,7 +334,7 @@ impl Snapshot {
                 table_schema.clone(),
             )?;
             let batch = evaluator.evaluate_arrow(batch.clone())?;
-            Ok(batch.normalize(".", None)?)
+            Ok(flatten_record_batch(&batch)?)
         });
 
         coalesce_batches(evaluated_batches)
@@ -347,7 +366,7 @@ impl Snapshot {
             let file = add_missing_stats_parsed(file, input_arrow_schema.as_ref())?;
             let batch = evaluator.evaluate_arrow(file)?;
             if flatten {
-                Ok(batch.normalize(".", None)?)
+                Ok(flatten_record_batch(&batch)?)
             } else {
                 Ok(batch)
             }
@@ -443,7 +462,7 @@ impl Snapshot {
         let empty_batch = RecordBatch::new_empty(Arc::new(arrow_schema));
 
         if flatten {
-            Ok(empty_batch.normalize(".", None)?)
+            Ok(flatten_record_batch(&empty_batch)?)
         } else {
             Ok(empty_batch)
         }
@@ -494,6 +513,64 @@ fn add_missing_stats_parsed(
         Arc::new(ArrowSchema::new(fields)),
         columns,
     )?)
+}
+
+/// Flatten nested struct columns with `.` separators and propagate parent struct nullability
+/// to flattened leaf fields.
+///
+/// `RecordBatch::normalize` relies on `StructArray::flatten`, which only marks child fields
+/// nullable when the batch's runtime struct array has a null buffer. Propagating schema-level
+/// nullability keeps flattened schemas identical across batches with and without nulls so
+/// `BatchCoalescer` and `concat_batches` do not fail on mixed commits.
+fn flatten_record_batch(batch: &RecordBatch) -> Result<RecordBatch, arrow::error::ArrowError> {
+    let normalized = batch.normalize(".", None)?;
+    let mut expected_nullable = Vec::with_capacity(normalized.num_columns());
+    collect_flattened_nullability(batch.schema().fields(), false, &mut expected_nullable);
+    debug_assert_eq!(expected_nullable.len(), normalized.num_columns());
+
+    let needs_update = normalized
+        .schema()
+        .fields()
+        .iter()
+        .zip(&expected_nullable)
+        .any(|(field, &nullable)| !field.is_nullable() && nullable);
+    if !needs_update {
+        return Ok(normalized);
+    }
+
+    let fields: Vec<_> = normalized
+        .schema()
+        .fields()
+        .iter()
+        .zip(expected_nullable)
+        .map(|(field, nullable)| {
+            if !field.is_nullable() && nullable {
+                Arc::new(field.as_ref().clone().with_nullable(true))
+            } else {
+                Arc::clone(field)
+            }
+        })
+        .collect();
+    let schema = Arc::new(ArrowSchema::new_with_metadata(
+        fields,
+        normalized.schema().metadata().clone(),
+    ));
+    RecordBatch::try_new(schema, normalized.columns().to_vec())
+}
+
+fn collect_flattened_nullability(
+    fields: &arrow::datatypes::Fields,
+    ancestor_nullable: bool,
+    out: &mut Vec<bool>,
+) {
+    for field in fields {
+        let nullable = ancestor_nullable || field.is_nullable();
+        if let arrow::datatypes::DataType::Struct(children) = field.data_type() {
+            collect_flattened_nullability(children, nullable, out);
+        } else {
+            out.push(nullable);
+        }
+    }
 }
 
 /// Coalesce many small [RecordBatch]es into fewer, larger ones.
@@ -560,7 +637,7 @@ mod tests {
                 None,
             )
             .await?;
-        let _actions = table.snapshot()?.add_actions_table(false)?;
+        let _actions = table.eager_snapshot().await?.add_actions_table(false)?;
         Ok(())
     }
 
@@ -571,17 +648,17 @@ mod tests {
             .with_columns(get_delta_schema().fields().cloned())
             .await?;
 
-        let snapshot = table.snapshot()?.snapshot();
+        let snapshot = table.eager_snapshot().await?;
         assert!(snapshot.add_actions_batches(false)?.is_empty());
         assert!(snapshot.add_actions_batches(true)?.is_empty());
         Ok(())
     }
 
-    async fn open_fixture_state(name: &str) -> DeltaResult<DeltaTableState> {
+    async fn open_fixture_state(name: &str) -> DeltaResult<EagerSnapshot> {
         let path = std::fs::canonicalize(format!("../test/tests/data/{name}"))?;
         let url = url::Url::from_directory_path(path).expect("fixture path is absolute");
         let table = crate::open_table(url).await?;
-        Ok(table.snapshot()?.clone())
+        table.eager_snapshot().await
     }
 
     #[tokio::test]
@@ -647,7 +724,7 @@ mod tests {
             .with_save_mode(SaveMode::Append)
             .await?;
 
-        let snapshot = table.snapshot()?.snapshot();
+        let snapshot = table.eager_snapshot().await?;
         let flattened_batches = snapshot.add_actions_batches(true)?;
         assert!(!flattened_batches.is_empty());
         assert!(
@@ -675,12 +752,13 @@ mod tests {
             .with_save_mode(SaveMode::Append)
             .await?;
 
-        let state = table.snapshot()?;
-        let before = state.add_actions_table(true)?;
+        let state = table.state()?;
+        let log_store = table.log_store();
+        let before = state.add_actions_table(log_store.as_ref(), true).await?;
 
         let bytes = serde_json::to_vec(state)?;
         let actual: DeltaTableState = serde_json::from_slice(&bytes)?;
-        let after = actual.add_actions_table(true)?;
+        let after = actual.add_actions_table(log_store.as_ref(), true).await?;
 
         assert_eq!(actual.version(), state.version());
         assert_eq!(after, before);
@@ -701,7 +779,7 @@ mod tests {
             .with_save_mode(SaveMode::Append)
             .await?;
 
-        let snapshot = table.snapshot()?.snapshot();
+        let snapshot = table.eager_snapshot().await?;
 
         // Non-flattened batches should have a nested "partition" struct column
         let batches = snapshot.add_actions_batches(false)?;
@@ -741,7 +819,7 @@ mod tests {
             .with_actions(actions)
             .await?;
 
-        let snapshot = table.snapshot()?.snapshot();
+        let snapshot = table.eager_snapshot().await?;
         let batches = snapshot.add_actions_batches(true)?;
         assert!(batches.len() > 1, "expected multi-batch add-actions output");
 
@@ -814,6 +892,98 @@ mod tests {
         assert_eq!(
             value_array.iter().collect::<Vec<_>>(),
             vec![Some(1), Some(2), Some(3)]
+        );
+
+        Ok(())
+    }
+
+    /// <https://github.com/delta-io/delta-rs/issues/5209>
+    #[tokio::test]
+    async fn test_add_actions_flatten_mixed_dv_commits() -> DeltaResult<()> {
+        use crate::kernel::{DeletionVectorDescriptor, StorageType};
+        use crate::logstore::commit_uri_from_version;
+        use crate::table::config::TableProperty;
+        use crate::test_utils::make_test_add;
+        use object_store::ObjectStoreExt;
+
+        let mut plain_add = make_test_add("part-plain.parquet", &[], 1_700_000_000_000);
+        plain_add.stats = Some(r#"{"numRecords":2}"#.to_string());
+
+        let mut table = DeltaTable::new_in_memory()
+            .create()
+            .with_column(
+                "id",
+                DataType::Primitive(delta_kernel::schema::PrimitiveType::Long),
+                true,
+                None,
+            )
+            .with_configuration_property(TableProperty::EnableDeletionVectors, Some("true"))
+            .with_actions(vec![Action::Add(plain_add)])
+            .await?;
+
+        let mut dv_add = make_test_add("part-dv.parquet", &[], 1_700_000_000_001);
+        dv_add.stats = Some(r#"{"numRecords":2}"#.to_string());
+        dv_add.deletion_vector = Some(DeletionVectorDescriptor {
+            storage_type: StorageType::Inline,
+            path_or_inline_dv: "AAAA".to_string(),
+            offset: None,
+            size_in_bytes: 0,
+            cardinality: 1,
+        });
+
+        let commit_bytes = format!("{}\n", serde_json::to_string(&Action::Add(dv_add))?);
+        table
+            .log_store()
+            .object_store()
+            .put(&commit_uri_from_version(Some(1)), commit_bytes.into())
+            .await?;
+
+        table.load().await?;
+        let state = table.eager_snapshot().await?;
+
+        // Nested representation already succeeds; flattened representation must match it
+        // even when the newest commit contains only DV-bearing files.
+        let nested = state.add_actions_table(false)?;
+        assert_eq!(nested.num_rows(), 2);
+
+        let flattened = state.add_actions_table(true)?;
+        assert_eq!(flattened.num_rows(), 2);
+        for field_name in [
+            "deletion_vector.storageType",
+            "deletion_vector.pathOrInlineDv",
+            "deletion_vector.offset",
+            "deletion_vector.sizeInBytes",
+            "deletion_vector.cardinality",
+        ] {
+            assert!(
+                flattened
+                    .schema()
+                    .field_with_name(field_name)?
+                    .is_nullable(),
+                "expected flattened {field_name} to be nullable"
+            );
+        }
+
+        let batches = state.add_actions_batches(true)?;
+        assert_eq!(batches.len(), 1);
+        assert_eq!(batches[0], flattened);
+
+        let paths = flattened.column_by_name("path").unwrap().as_string::<i32>();
+        let cardinality = flattened
+            .column_by_name("deletion_vector.cardinality")
+            .unwrap()
+            .as_primitive::<Int64Type>();
+        let actual: HashMap<String, Option<i64>> = paths
+            .iter()
+            .zip(cardinality.iter())
+            .map(|(path, card)| (path.unwrap().to_string(), card))
+            .collect();
+        assert_eq!(
+            actual,
+            HashMap::from([
+                ("part-plain.parquet".to_string(), None),
+                ("part-dv.parquet".to_string(), Some(1)),
+            ])
         );
 
         Ok(())

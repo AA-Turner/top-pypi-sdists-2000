@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: arabic-reshaper
-Version: 3.1.0
+Version: 3.2.0
 Summary: Reconstruct Arabic sentences to be used in applications that do not support Arabic
 Project-URL: Homepage, https://github.com/mpcabd/python-arabic-reshaper/
 Project-URL: Repository, https://github.com/mpcabd/python-arabic-reshaper/
@@ -44,7 +44,7 @@ So when you try to print text written in Arabic script in an application
 – or a library – that doesn’t support Arabic you’re pretty likely to end up
 with something that looks like this:
 
-![Arabic text written from left to right with no reshaping](https://mpcabd.xyz/wp-content/uploads/2012/05/arabic-1.png)
+![Arabic text written from left to right with no reshaping](https://raw.githubusercontent.com/mpcabd/python-arabic-reshaper/master/docs/images/not-reshaped-ltr.png)
 
 We have two problems here, first, the characters are in the isolated form,
 which means that every character is rendered regardless of its surroundings,
@@ -56,13 +56,67 @@ implemented purely in Python in
 [python-bidi](https://github.com/MeirKriheli/python-bidi).
 If you use it you’ll end up with something that looks like this:
 
-![Arabic text written from right to left with no reshaping](https://mpcabd.xyz/wp-content/uploads/2012/05/arabic-6.png)
+![Arabic text written from right to left with no reshaping](https://raw.githubusercontent.com/mpcabd/python-arabic-reshaper/master/docs/images/not-reshaped-rtl.png)
 
 The only issue left to solve is to reshape those characters and replace them
 with their correct shapes according to their surroundings. Using this library
 helps with the reshaping so we can get the proper result like this:
 
-![Arabic text written from right to left with reshaping](https://mpcabd.xyz/wp-content/uploads/2012/05/arabic-3.png)
+![Arabic text written from right to left with reshaping](https://raw.githubusercontent.com/mpcabd/python-arabic-reshaper/master/docs/images/reshaped-rtl.png)
+
+## Do you need this library?
+
+This library predates widespread access to real text shaping engines. Today,
+[HarfBuzz](https://harfbuzz.github.io/) is the standard way to shape Arabic
+text, and it is available in Python through
+[uharfbuzz](https://github.com/harfbuzz/uharfbuzz), and inside Pillow when it
+is built with [libraqm](https://github.com/HOST-Oman/libraqm).
+
+`arabic-reshaper` works by replacing letters with their
+[Unicode Presentation Forms](https://en.wikipedia.org/wiki/Arabic_Presentation_Forms-B)
+(U+FB50–U+FEFF), which any font-aware renderer can draw as plain characters.
+HarfBuzz instead picks glyphs using the font's own OpenType rules, and leaves
+your text untouched.
+
+### Use HarfBuzz when you can
+
+If your rendering pipeline can use a real shaper, prefer it. You will get:
+
+* **Correct diacritics:** Harakat are positioned by the font (GPOS), instead of
+  being deleted or shifted.
+* **All the font's ligatures and alternates:** Not just the ligatures Unicode
+  encodes, plus contextual and stylistic features (`calt`, `salt`, `ss01`, …).
+* **Every Arabic-script language:** Letters with no presentation-form
+  codepoints (used in Kurdish, Urdu, Pashto, Sindhi and others) shape
+  correctly, because HarfBuzz doesn't depend on them.
+* **Text that stays text:** Presentation forms break searching, copy-paste,
+  screen readers and Unicode normalization. HarfBuzz only changes glyphs, not
+  the string.
+
+For example, with Pillow you can check `PIL.features.check('raqm')`. If it
+returns `True`, pass the original text straight to `ImageDraw.text(...)` and
+Pillow will shape it and handle direction for you, with no reshaping or bidi
+step needed. Don't pass it reshaped text: it will be shaped and reordered twice,
+and come out reversed with broken letter joining.
+
+### Use this library when you can't
+
+`arabic-reshaper` is still the right tool when:
+
+* **Your renderer only maps characters to glyphs:** For example Pillow
+  without libraqm, some plotting, PDF, GUI and game libraries (depending on
+  their version and build), terminals, and embedded displays such as LCDs and
+  thermal printers.
+* **You need the shaped result as a string:** For example to send to a device,
+  file format or API that only accepts text, not glyph IDs.
+* **You can't install native dependencies:** This library is pure Python with
+  no required dependencies.
+* **Your font only has presentation-form glyphs:** Some older or legacy fonts
+  have no OpenType shaping tables, so a shaper has nothing to work with.
+
+In these cases you will usually also need
+[python-bidi](https://github.com/MeirKriheli/python-bidi) to put the reshaped
+text in visual (right-to-left) order, as shown in the example below.
 
 ## Installation
 
@@ -83,8 +137,10 @@ reshaped_text = arabic_reshaper.reshape(text_to_be_reshaped)
 
 ### Example using PIL Image
 
-PIL Image does not support reshaping out of the box, so to draw Arabic text on an `Image` instance you would need to reshape
-the text for sure.
+If your Pillow build has libraqm support (`PIL.features.check('raqm')` returns
+`True`), you don't need this library to draw Arabic text, see
+[Do you need this library?](#do-you-need-this-library). Without libraqm, Pillow
+draws each character on its own, so you need to reshape the text first.
 
 For this example to work you need to run `pip install --upgrade arabic-reshaper python-bidi pillow`
 
@@ -132,8 +188,10 @@ image.show()
 You can configure the reshaper to your preferences, it has the following
 settings defined:
 
-* `language` (Default: `'Arabic'`): Ignored, the reshaper works with Arabic,
-Farsi, and Urdu, and most probably all other languages that use Arabic script.
+* `language` (Default: `'Arabic'`): Which letter table to use. `'Arabic'`
+works with Arabic, Farsi, Urdu, and most other languages that use Arabic
+script. `'Kurdish'` uses forms that match Kurdish fonts, and `'ArabicV2'` is an
+alternative Arabic table. Any other value falls back to `'Arabic'`.
 * `support_ligatures` (Default: `True`): When this is set to `False`, the
 reshaper will not replace any ligatures, otherwise it will replace enabled
 ligatures.
@@ -158,7 +216,7 @@ form of letters.
 
 Besides the settings above, you can enable/disable supported ligatures. For a
 full list of supported ligatures and their default status check the file
-[default-config.ini](https://github.com/mpcabd/python-arabic-reshaper/blob/32f7497aa24a68ab880d0248b21715928f0ce212/arabic_reshaper/default-config.ini).
+[reshaper_config.py](https://github.com/mpcabd/python-arabic-reshaper/blob/master/arabic_reshaper/reshaper_config.py).
 
 There are multiple ways that you can configure the reshaper in, choose the one
 that suits your deployment:
@@ -183,11 +241,10 @@ reshaped_text = reshaper.reshape(text_to_be_reshaped)
 
 ### Via ArabicReshaper instance `configuration_file`
 
-You can separte the configuration from your code, by copying the file
-[default-config.ini](default-config.ini) and change its settings,
-then save it somewhere in your project, and then you can tell the reshaper
-to use your new config file, just pass the path to your config file to its
-constructor's `configuration_file` parameter like this:
+You can separate the configuration from your code, by writing the settings you
+want to change in an ini file somewhere in your project, and then you can tell
+the reshaper to use your config file, just pass the path to your config file to
+its constructor's `configuration_file` parameter like this:
 
 ```python
 from arabic_reshaper import ArabicReshaper
@@ -250,7 +307,7 @@ The second parameter to `config_for_true_type_font` can be one of
 - `ENABLE_ALL_LIGATURES` (default)
 
 which controls what ligatures to look for, depending on your usage,
-see [default-config.ini](default-config.ini) to know what ligatures are there.
+see [ligatures.py](https://github.com/mpcabd/python-arabic-reshaper/blob/master/arabic_reshaper/ligatures.py) to know what ligatures are there.
 
 ## Tashkeel/Harakat issue
 
@@ -258,6 +315,13 @@ see [default-config.ini](default-config.ini) to know what ligatures are there.
 might not show up properly in their correct place, depending on the application
 or the library that is doing the rendering for you, so you might want to enable
 the `shift_harakat_position` option if you face this problem.
+
+## Text with ANSI color codes
+
+`get_display` from python-bidi treats ANSI escape codes as ordinary text and
+reorders them, which breaks them. A code in the middle of a word also stops the
+letters around it from joining. Split the text on the codes first, then reshape
+and reorder each part on its own.
 
 ## License
 
@@ -273,6 +337,45 @@ Online Arabic Reshaper: http://pydj.mpcabd.xyz/arabic-reshaper/
 https://github.com/mpcabd/python-arabic-reshaper/tarball/master
 
 ## Version History
+
+### 3.2.0
+
+Ligature and harakat fixes.
+
+* Text with a ZWJ (U+200D) before a ligature no longer raises `IndexError` or
+  misses the ligature. See #108. Thanks @alialrikabi313
+* Disabling every ligature no longer raises `KeyError`. This also happened with
+  `config_for_true_type_font` and fonts that have no ligature glyphs. See #109.
+  Thanks @muradpasha2003
+* A ligature that overlaps another one with no usable form is no longer missed.
+  See #86, #87. Thanks @jurajmichalak1
+* `shift_harakat_position` keeps the harakat with their ligature. See #111.
+  Thanks @AndreLBGit
+* Harakat in U+0897–U+089F and U+08CA–U+08D3 are recognised, and no longer
+  break the joining of the letters around them. See #63, #107.
+  Thanks @anqorithm
+* U+08E2 (disputed end of ayah) is not a haraka, so `delete_harakat` keeps it.
+  See #107.
+* **Output changes** for text with a ZWJ, the harakat above or U+08E2, and when
+  using `shift_harakat_position` or enabling more ligatures than the default.
+
+### 3.1.0
+
+Kurdish fixes and Python 3.15 support.
+
+* Kurdish (`language: 'Kurdish'`):
+  * Added `ڵ` (U+06B5, lam with small v), which was left unshaped. See #67, #104.
+  * Added `ڕ` (U+0695, reh with small v below), which was left unshaped. See #106.
+  * `ه` (heh) now uses the right glyph in each position. Before, every form
+    used the medial glyph, so word-initial and final heh had a stray
+    connecting stroke. See #106.
+  * Standalone `ح` (hah) no longer maps to U+FEA1, which Kurdish fonts don't
+    have, so it is drawn again. See #106.
+  * Standalone `ێ` no longer uses the final-form glyph. See #106.
+  * The Kurdish forms are checked against the Sarchia and Unikurd Web fonts.
+    **Output changes** for text with `ه`, `ح`, `ێ`, `ڵ` or `ڕ`.
+* Supports and tests on Python 3.15.
+* `arabic_reshaper.__version__` reports the right version again (it said 3.0.0).
 
 ### 3.0.1
 

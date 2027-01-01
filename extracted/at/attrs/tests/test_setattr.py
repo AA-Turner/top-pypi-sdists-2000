@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 
+import copy
 import pickle
 
 import pytest
@@ -25,8 +26,8 @@ class WithOnSetAttrHook:
 class TestSetAttr:
     def test_change(self):
         """
-        The return value of a hook overwrites the value. But they are not run
-        on __init__.
+        The return value of a hook overwrites the value. But the hook is
+        not run on __init__.
         """
 
         def hook(*a, **kw):
@@ -48,9 +49,54 @@ class TestSetAttr:
         assert "yyy" == h.y
         assert "hooked!" == h.x
 
+    def test_change_with_generator_hook(self):
+        """
+        The value yielded by a generator hook overwrites the value.
+        """
+
+        def hook(instance, attrib, value):
+            yield "yielded!"
+
+        @attr.s
+        class Hooked:
+            x = attr.ib(on_setattr=hook)
+
+        h = Hooked("x")
+
+        assert "x" == h.x
+
+        h.x = "xxx"
+
+        assert "yielded!" == h.x
+
+    def test_generator_hook_executes_after_yielding(self):
+        """
+        Generator post-yield code runs after the value is set on the instance.
+        """
+        calls = []
+
+        def hook(instance, attrib, value):
+            calls.append(("pre", instance.x))
+            yield value
+            calls.append(("post", instance.x))
+
+        @attr.s
+        class Hooked:
+            x = attr.ib(on_setattr=hook)
+
+        h = Hooked("x")
+
+        assert "x" == h.x
+        assert [] == calls
+
+        h.x = "xxx"
+
+        assert [("pre", "x"), ("post", "xxx")] == calls
+        assert "xxx" == h.x
+
     def test_frozen_attribute(self):
         """
-        Frozen attributes raise FrozenAttributeError, others are not affected.
+        Frozen attributes raise FrozenAttributeError; others are not affected.
         """
 
         @attr.s
@@ -105,7 +151,7 @@ class TestSetAttr:
 
     def test_pipe(self):
         """
-        Multiple hooks are possible, in that case the last return value is
+        Multiple hooks are possible; in that case, the last return value is
         used. They can be supplied using the pipe functions or by passing a
         list to on_setattr.
         """
@@ -145,6 +191,145 @@ class TestSetAttr:
 
         assert 42 == p.x1
         assert 23 == p.x2
+
+    def test_generator_hook_not_called_in_init(self):
+        """
+        Generator hooks are not invoked during __init__, same as regular hooks.
+        """
+
+        def hook(instance, attrib, value):
+            yield "hooked"
+
+        @attr.s
+        class Hooked:
+            x = attr.ib(on_setattr=hook)
+
+        h = Hooked("x")
+
+        assert "x" == h.x
+
+        h.x = "xxx"
+
+        assert "hooked" == h.x
+
+    def test_generator_hook_with_define(self):
+        """
+        Generator hooks work with attrs.define.
+        """
+
+        def hook(instance, attrib, value):
+            yield value.upper()
+
+        @attr.define
+        class C:
+            x: str = attr.field(on_setattr=hook)
+
+        c = C("hello")
+
+        assert "hello" == c.x
+
+        c.x = "world"
+
+        assert "WORLD" == c.x
+
+    def test_generator_hook_class_level(self):
+        """
+        Generator hooks work as class-level on_setattr.
+        """
+
+        call_count = 0
+
+        def hook(instance, attrib, value):
+            nonlocal call_count
+            call_count += 1
+            yield value
+
+        @attr.s(on_setattr=hook)
+        class C:
+            x = attr.ib()
+            y = attr.ib()
+
+        c = C(1, 2)
+
+        assert 1 == c.x
+        assert 2 == c.y
+
+        c.x = 10
+        assert 1 == call_count
+
+        c.y = 20
+        assert 2 == call_count
+
+    def test_generator_pre_yield_exception(self):
+        """
+        If a generator raises before yielding, the value is not set.
+        """
+
+        def hook(instance, attrib, value):
+            raise ValueError("bad value")
+            yield
+
+        @attr.s
+        class C:
+            x = attr.ib(on_setattr=hook)
+
+        c = C("original")
+
+        with pytest.raises(ValueError, match="bad value"):
+            c.x = "new"
+
+        assert "original" == c.x
+
+    def test_generator_post_yield_exception(self):
+        """
+        If a generator raises after yielding, the value is already set and
+        the exception propagates.
+        """
+
+        def hook(instance, attrib, value):
+            yield value
+            raise RuntimeError("post-yield failure")
+
+        @attr.s
+        class C:
+            x = attr.ib(on_setattr=hook)
+
+        c = C("original")
+
+        with pytest.raises(RuntimeError, match="post-yield failure"):
+            c.x = "new"
+
+        assert "new" == c.x
+
+    def test_generator_yields_multiple_times(self):
+        """
+        Yielding more than once raises an error and closes the generator.
+        """
+        cleaned_up = False
+
+        def hook(instance, attrib, value):
+            nonlocal cleaned_up
+
+            try:
+                yield "first"
+                yield "second"
+            finally:
+                cleaned_up = True
+
+        @attr.s
+        class C:
+            x = attr.ib(on_setattr=hook)
+
+        c = C("old")
+
+        with pytest.raises(
+            RuntimeError,
+            match="Generator on_setattr hook yielded more than once",
+        ):
+            c.x = "new"
+
+        assert "first" == c.x
+        assert cleaned_up is True
 
     def test_make_class(self):
         """
@@ -198,7 +383,7 @@ class TestSetAttr:
 
     def test_frozen_on_setattr_class_is_caught(self):
         """
-        @attr.s(on_setattr=X, frozen=True) raises an ValueError.
+        @attr.s(on_setattr=X, frozen=True) raises a ValueError.
         """
         with pytest.raises(ValueError) as ei:
 
@@ -210,7 +395,7 @@ class TestSetAttr:
 
     def test_frozen_on_setattr_attribute_is_caught(self):
         """
-        attr.ib(on_setattr=X) on a frozen class raises an ValueError.
+        attr.ib(on_setattr=X) on a frozen class raises a ValueError.
         """
 
         with pytest.raises(ValueError) as ei:
@@ -230,6 +415,49 @@ class TestSetAttr:
         @attr.s(frozen=True)
         class C:
             x = attr.ib(on_setattr=nop)
+
+    def test_no_op_keeps_identity(self):
+        """
+        NO_OP has a readable repr and is still the same object after an
+        attribute that uses it is copied or pickled.
+        """
+
+        @attr.s
+        class C:
+            x = attr.ib(on_setattr=setters.NO_OP)
+
+        a = attr.fields(C).x
+
+        assert "NO_OP" == repr(setters.NO_OP)
+        assert setters.NO_OP is copy.copy(a).on_setattr
+        assert setters.NO_OP is copy.deepcopy(a).on_setattr
+        assert setters.NO_OP is pickle.loads(pickle.dumps(a)).on_setattr
+
+    def test_no_op_works_in_copied_attributes(self, slots):
+        """
+        If a field transformer deep-copies the attributes, NO_OP still disables
+        the class-wide hooks.
+        """
+
+        def copy_fields(cls, fields):
+            return copy.deepcopy(fields)
+
+        @attr.s(
+            slots=slots,
+            on_setattr=setters.frozen,
+            field_transformer=copy_fields,
+        )
+        class C:
+            x = attr.ib()
+            y = attr.ib(on_setattr=setters.NO_OP)
+
+        i = C(1, 2)
+        i.y = 3
+
+        assert 3 == i.y
+
+        with pytest.raises(FrozenAttributeError):
+            i.x = 4
 
     def test_setattr_reset_if_no_custom_setattr(self, slots):
         """
@@ -319,11 +547,11 @@ class TestSetAttr:
     @pytest.mark.xfail(raises=attr.exceptions.FrozenAttributeError)
     def test_slotted_confused(self):
         """
-        If we have a in-between non-attrs class, setattr reset detection
+        If we have an in-between non-attrs class, setattr reset detection
         should still work, but currently doesn't.
 
-        It works with dict classes because we can look the finished class and
-        patch it.  With slotted classes we have to deduce it ourselves.
+        It works with dict classes because we can look at the finished class
+        and patch it.  With slotted classes we have to deduce it ourselves.
         """
 
         @attr.s(slots=True)
@@ -360,8 +588,8 @@ class TestSetAttr:
 
     def test_setattr_restore_respects_auto_detect(self, slots):
         """
-        If __setattr__ should be restored but the user supplied its own and
-        set auto_detect, leave is alone.
+        If __setattr__ should be restored but the user supplied their own and
+        set auto_detect, leave it alone.
         """
 
         @attr.s(auto_detect=True, slots=slots)
@@ -373,7 +601,7 @@ class TestSetAttr:
 
     def test_setattr_auto_detect_frozen(self, slots):
         """
-        frozen=True together with a detected custom __setattr__ are rejected.
+        frozen=True together with a detected custom __setattr__ is rejected.
         """
         with pytest.raises(
             ValueError, match="Can't freeze a class with a custom __setattr__"

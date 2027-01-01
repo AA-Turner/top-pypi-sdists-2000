@@ -2,63 +2,67 @@
 #include <Python.h>
 #include <string.h>
 
-PyObject *PyInit_av__core(void);
-PyObject *PyInit_av__cyutil(void);
-PyObject *PyInit_av_audio_codeccontext(void);
-PyObject *PyInit_av_audio_fifo(void);
-PyObject *PyInit_av_audio_format(void);
-PyObject *PyInit_av_audio_frame(void);
-PyObject *PyInit_av_audio_layout(void);
-PyObject *PyInit_av_audio_plane(void);
-PyObject *PyInit_av_audio_resampler(void);
-PyObject *PyInit_av_audio_stream(void);
-PyObject *PyInit_av_bitstream(void);
-PyObject *PyInit_av_buffer(void);
-PyObject *PyInit_av_codec_codec(void);
-PyObject *PyInit_av_codec_context(void);
-PyObject *PyInit_av_codec_hwaccel(void);
-PyObject *PyInit_av_container_core(void);
-PyObject *PyInit_av_container_input(void);
-PyObject *PyInit_av_container_output(void);
-PyObject *PyInit_av_container_pyio(void);
-PyObject *PyInit_av_container_streams(void);
-PyObject *PyInit_av_device(void);
-PyObject *PyInit_av_dictionary(void);
-PyObject *PyInit_av_error(void);
-PyObject *PyInit_av_filter_context(void);
-PyObject *PyInit_av_filter_filter(void);
-PyObject *PyInit_av_filter_graph(void);
-PyObject *PyInit_av_filter_link(void);
-PyObject *PyInit_av_filter_loudnorm(void);
-PyObject *PyInit_av_format(void);
-PyObject *PyInit_av_frame(void);
-PyObject *PyInit_av_index(void);
-PyObject *PyInit_av_logging(void);
-PyObject *PyInit_av_opaque(void);
-PyObject *PyInit_av_packet(void);
-PyObject *PyInit_av_plane(void);
-PyObject *PyInit_av_rational(void);
-PyObject *PyInit_av_sidedata_encparams(void);
-PyObject *PyInit_av_sidedata_motionvectors(void);
-PyObject *PyInit_av_sidedata_sidedata(void);
-PyObject *PyInit_av_stream(void);
-PyObject *PyInit_av_subtitles_codeccontext(void);
-PyObject *PyInit_av_subtitles_stream(void);
-PyObject *PyInit_av_subtitles_subtitle(void);
-PyObject *PyInit_av_utils(void);
-PyObject *PyInit_av_video_codeccontext(void);
-PyObject *PyInit_av_video_format(void);
-PyObject *PyInit_av_video_frame(void);
-PyObject *PyInit_av_video_plane(void);
-PyObject *PyInit_av_video_reformatter(void);
-PyObject *PyInit_av_video_stream(void);
+#ifdef Py_TARGET_ABI3T
+typedef PySlot *bundle_init;
+#else
+typedef PyObject *bundle_init;
+#endif
+
+bundle_init PyInit_av__core(void);
+bundle_init PyInit_av_audio_codeccontext(void);
+bundle_init PyInit_av_audio_fifo(void);
+bundle_init PyInit_av_audio_format(void);
+bundle_init PyInit_av_audio_frame(void);
+bundle_init PyInit_av_audio_layout(void);
+bundle_init PyInit_av_audio_plane(void);
+bundle_init PyInit_av_audio_resampler(void);
+bundle_init PyInit_av_audio_stream(void);
+bundle_init PyInit_av_bitstream(void);
+bundle_init PyInit_av_buffer(void);
+bundle_init PyInit_av_codec_codec(void);
+bundle_init PyInit_av_codec_context(void);
+bundle_init PyInit_av_codec_hwaccel(void);
+bundle_init PyInit_av_container_core(void);
+bundle_init PyInit_av_container_input(void);
+bundle_init PyInit_av_container_output(void);
+bundle_init PyInit_av_container_pyio(void);
+bundle_init PyInit_av_container_streams(void);
+bundle_init PyInit_av_device(void);
+bundle_init PyInit_av_dictionary(void);
+bundle_init PyInit_av_error(void);
+bundle_init PyInit_av_filter_context(void);
+bundle_init PyInit_av_filter_filter(void);
+bundle_init PyInit_av_filter_graph(void);
+bundle_init PyInit_av_filter_link(void);
+bundle_init PyInit_av_filter_loudnorm(void);
+bundle_init PyInit_av_format(void);
+bundle_init PyInit_av_frame(void);
+bundle_init PyInit_av_index(void);
+bundle_init PyInit_av_logging(void);
+bundle_init PyInit_av_opaque(void);
+bundle_init PyInit_av_packet(void);
+bundle_init PyInit_av_plane(void);
+bundle_init PyInit_av_rational(void);
+bundle_init PyInit_av_sidedata_encparams(void);
+bundle_init PyInit_av_sidedata_motionvectors(void);
+bundle_init PyInit_av_sidedata_sidedata(void);
+bundle_init PyInit_av_stream(void);
+bundle_init PyInit_av_subtitles_codeccontext(void);
+bundle_init PyInit_av_subtitles_stream(void);
+bundle_init PyInit_av_subtitles_subtitle(void);
+bundle_init PyInit_av_utils(void);
+bundle_init PyInit_av_video_codeccontext(void);
+bundle_init PyInit_av_video_format(void);
+bundle_init PyInit_av_video_frame(void);
+bundle_init PyInit_av_video_plane(void);
+bundle_init PyInit_av_video_reformatter(void);
+bundle_init PyInit_av_video_stream(void);
 
 static const struct {
     const char *name;
-    PyObject *(*init)(void);
+    bundle_init (*init)(void);
 } bundled[] = {
     {"av._core", PyInit_av__core},
-    {"av._cyutil", PyInit_av__cyutil},
     {"av.audio.codeccontext", PyInit_av_audio_codeccontext},
     {"av.audio.fifo", PyInit_av_audio_fifo},
     {"av.audio.format", PyInit_av_audio_format},
@@ -138,11 +142,15 @@ static PyObject *bundle_create(PyObject *self, PyObject *spec) {
     for (int i = 0; bundled[i].name; i++) {
         if (strcmp(bundled[i].name, wanted) != 0) continue;
         Py_DECREF(name);
+#ifdef Py_TARGET_ABI3T
+        return PyModule_FromSlotsAndSpec(bundled[i].init(), spec);
+#else
         PyObject *def = bundled[i].init();
         if (!def) return NULL;
         if (PyObject_TypeCheck(def, &PyModuleDef_Type))
             return PyModule_FromDefAndSpec((PyModuleDef *)def, spec);
         return def; /* single-phase init: already a module */
+#endif
     }
     PyErr_Format(PyExc_ImportError, "%U is not in the bundle", name);
     Py_DECREF(name);
@@ -151,12 +159,16 @@ static PyObject *bundle_create(PyObject *self, PyObject *spec) {
 
 /* exec(module): run the body of a module made by create(). */
 static PyObject *bundle_exec(PyObject *self, PyObject *module) {
+#ifdef Py_TARGET_ABI3T
+    if (PyModule_Exec(module) < 0) return NULL;
+#else
     PyModuleDef *def = PyModule_GetDef(module);
     if (!def) {
         if (PyErr_Occurred()) return NULL;
         Py_RETURN_NONE;
     }
     if (def->m_slots && PyModule_ExecDef(module, def) < 0) return NULL;
+#endif
     Py_RETURN_NONE;
 }
 
@@ -167,6 +179,20 @@ static PyMethodDef bundle_methods[] = {
     {NULL, NULL, 0, NULL},
 };
 
+#ifdef Py_TARGET_ABI3T
+PyABIInfo_VAR(bundle_abi);
+
+static PySlot bundle_slots[] = {
+    PySlot_STATIC_DATA(Py_mod_name, "av._bundle"),
+    PySlot_DATA(Py_mod_abi, &bundle_abi),
+    PySlot_STATIC_DATA(Py_mod_methods, bundle_methods),
+    PySlot_DATA(Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED),
+    PySlot_DATA(Py_mod_gil, Py_MOD_GIL_NOT_USED),
+    PySlot_END
+};
+
+PyMODEXPORT_FUNC PyModExport__bundle(void) { return bundle_slots; }
+#else
 static PyModuleDef_Slot bundle_slots[] = {
 #ifdef Py_mod_multiple_interpreters
     {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
@@ -182,3 +208,4 @@ static struct PyModuleDef bundle_module = {
 };
 
 PyMODINIT_FUNC PyInit__bundle(void) { return PyModuleDef_Init(&bundle_module); }
+#endif

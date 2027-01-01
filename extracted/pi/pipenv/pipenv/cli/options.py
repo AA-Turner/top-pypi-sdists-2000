@@ -56,6 +56,9 @@ class InstallState:
         self.extras = None
         self.skip_lock = False
         self.all_categories = False
+        self.groups = []
+        self.optionals = []
+        self.extras = None
 
 
 class LockOptions:
@@ -243,7 +246,8 @@ def _add_audit_subparser(subs):
     p.add_argument(
         "--locked",
         action="store_true",
-        help="Audit all lock categories or the ones selected by --categories.",
+        help="Audit all lock categories and project pylock extras, "
+        "or only the categories selected by --categories.",
     )
     _add_common_options(p)
     _add_system_option(p)
@@ -331,8 +335,22 @@ def _add_attest_subparser(subs):
         metavar="URI",
         help=(
             "Expected signing identity URI, e.g. a GitHub Actions workflow URI "
-            "such as https://github.com/OWNER/REPO/.github/workflows/release.yml"
-            "@refs/heads/main. No default; required. " + _EXIT_CODES_HELP
+            "(https://github.com/OWNER/REPO/.github/workflows/release.yml@refs/heads/main) "
+            "or a GitLab.com CI URI "
+            "(https://gitlab.com/GROUP/PROJECT//.gitlab-ci.yml@refs/tags/v1.0). "
+            "Overrides any identity recorded in pylock.toml; if omitted, Pipenv "
+            "reads [[packages.attestation-identities]] from pylock.toml. "
+            + _EXIT_CODES_HELP
+        ),
+    )
+    p.add_argument(
+        "--lockfile",
+        dest="lockfile",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Path to pylock.toml containing recorded attestation-identities "
+            "(used when --publisher is omitted)."
         ),
     )
     p.add_argument(
@@ -615,51 +633,29 @@ def _add_skip_lock_option(p):
 
 
 def _add_resolver_option(p):
-    """T_F.5: pluggable resolver backend selection.
-
-    Maintainer sign-off 2026-05-12 fixed the flag name as ``--resolver
-    NAME``.  The flag is used only for non-default selection; with no
-    flag, no env var, and no Pipfile field the dispatcher picks
-    ``pip`` (the existing behaviour).
-    """
     p.add_argument(
         "--resolver",
         dest="resolver",
         default=None,
         metavar="NAME",
         help=(
-            "Select the resolver backend (T_F.5 scaffolding; pip is the "
-            "only backend shipped today). Overrides PIPENV_RESOLVER and "
-            "the [pipenv] resolver Pipfile setting."
+            "Select the resolver backend. Overrides PIPENV_RESOLVER and "
+            "the Pipfile's resolver setting."
         ),
     )
 
 
 def _add_backend_option(p):
-    """T_PLUMBING (Initiative G phase 3): constrained backend selector.
-
-    User-facing surface for the pluggable resolver-backend dispatcher.
-    ``--backend NAME`` is the documented spelling on ``pipenv lock``;
-    accepted values are ``pip`` (default), ``pure-python`` and ``uv``.  Unlike
-    ``--resolver NAME`` (kept for back-compat with T_F.5 scaffolding),
-    this flag validates the value at parse time via ``choices=`` so
-    typos fail with an actionable error instead of falling through to
-    the dispatcher's KeyError → InternalError translation.
-
-    When both flags are supplied, ``--backend`` wins (it's the
-    constrained form; ``--resolver`` is a free-form passthrough kept
-    for the older T_F.5 surface).  When neither is set, the dispatcher
-    falls through to PIPENV_RESOLVER / ``[pipenv] resolver_backend`` /
-    ``[pipenv] resolver`` / ``"pip"``.
-    """
+    """Select a registered backend on ``pipenv lock``."""
     p.add_argument(
         "--backend",
         dest="backend",
         choices=("pip", "pure-python", "uv"),
         default=None,
         help=(
-            "Resolver backend to use.  Defaults to "
-            "[pipenv] resolver_backend in Pipfile, then 'pip'."
+            "Select the resolver backend. Overrides --resolver, "
+            "PIPENV_RESOLVER, and the Pipfile's resolver setting. "
+            "The default backend is 'pure-python'."
         ),
     )
 
@@ -695,6 +691,34 @@ def _add_sync_options(p):
     _add_all_categories_option(p)
 
 
+def _add_group_optional_options(p):
+    # ``upgrade``/``update`` compose both the install options and the upgrade
+    # options, so make the helper idempotent.
+    if "--group" in getattr(p, "_option_string_actions", {}):
+        return
+    p.add_argument(
+        "--group",
+        dest="groups",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Dependency group to operate on (repeatable). Only valid for "
+        "pyproject.toml-backed projects; writes to the dependency-groups "
+        "table. Mutually exclusive with --optional, --dev and --extras.",
+    )
+    p.add_argument(
+        "--optional",
+        dest="optionals",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Optional dependencies to operate on (repeatable). Only valid for "
+        "pyproject.toml-backed projects; writes to the "
+        "optional-dependencies table of project. Mutually exclusive with --group "
+        "and with --dev/--extras.",
+    )
+
+
 def _add_install_options(p):
     _add_sync_options(p)
     _add_config_settings_option(p)
@@ -704,6 +728,7 @@ def _add_install_options(p):
     _add_editable_option(p)
     _add_package_arg(p)
     _add_skip_lock_option(p)
+    _add_group_optional_options(p)
 
 
 def _add_lock_options(p):
@@ -726,10 +751,12 @@ def _add_uninstall_options(p):
     _add_editable_option(p)
     _add_package_arg(p)
     _add_skip_lock_option(p)
+    _add_group_optional_options(p)
 
 
 def _add_upgrade_options(p):
     _add_lock_only_option(p)
+    _add_group_optional_options(p)
 
 
 def _add_pylock_subparser(subs):
@@ -933,6 +960,17 @@ def apply_env_vars(namespace):
 # ── Main parser factory ───────────────────────────────────────────────────────
 
 
+class _RunCommand(argparse.Action):
+    """Keep the command and its arguments together so argparse preserves '--'."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        # Only a separator before the command belongs to Pipenv.
+        if values and values[0] == "--":
+            values = values[1:]
+        namespace.run_command = values[0] if values else None
+        namespace.run_args = values[1:]
+
+
 class _PipenvArgumentParser(argparse.ArgumentParser):
     """ArgumentParser subclass that appends 'Did you mean …?' suggestions
     when the user types an unrecognised subcommand name."""
@@ -953,6 +991,177 @@ class _PipenvArgumentParser(argparse.ArgumentParser):
             if suggestions:
                 message += f"  Did you mean '{suggestions[0]}'?"
         super().error(message)
+
+
+def _add_migrate_parser(subs):
+    p = subs.add_parser(
+        "migrate",
+        add_help=False,
+        help="Convert Pipfile projects to pyproject.toml and pylock.toml.",
+    )
+    p.add_argument("-h", "--help", action="store_true")
+    p.add_argument(
+        "--dry-run", action="store_true", help="Validate without changing project files."
+    )
+    p.add_argument(
+        "--keep-legacy", action="store_true", help="Leave the original files active."
+    )
+
+
+def _add_scripts_parser(subs):
+    p = subs.add_parser(
+        "scripts", add_help=False, help="List scripts in current environment config."
+    )
+    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
+    _add_common_options(p)
+
+
+def _add_init_package_options(p):
+    """Flags for ``pipenv init --package`` (scaffolded package, not a plain manifest)."""
+    p.add_argument(
+        "--package",
+        dest="package",
+        action="store_true",
+        default=False,
+        help="Scaffold this directory as a distributable package instead of "
+        "writing a plain pyproject.toml.",
+    )
+    p.add_argument(
+        "--name",
+        dest="name",
+        default=None,
+        help="Name of the package to scaffold (default: prompted or derived).",
+    )
+    p.add_argument(
+        "--import-name",
+        dest="import_name",
+        default=None,
+        metavar="NAME",
+        help="Import package name (default: derived from NAME).",
+    )
+    p.add_argument(
+        "--backend",
+        dest="backend",
+        choices=["setuptools", "hatchling"],
+        default=None,
+        help="Build backend for the package (default: keep or derive the existing one).",
+    )
+    p.add_argument(
+        "--requires-python",
+        dest="requires_python",
+        default=None,
+        metavar="SPEC",
+        help="requires-python specifier for the package (e.g. '>=3.9').",
+    )
+    p.add_argument(
+        "--non-interactive",
+        dest="non_interactive",
+        action="store_true",
+        default=False,
+        help="Do not prompt; all inputs must be provided via flags.",
+    )
+
+
+def _add_new_version_subparsers(subs):
+    _add_new_subparser(subs)
+    _add_version_subparser(subs)
+
+
+def _add_new_subparser(subs):
+    p = subs.add_parser(
+        "new",
+        add_help=False,
+        help="Scaffold a new project (application or library).",
+    )
+    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
+    p.add_argument(
+        "name",
+        metavar="NAME",
+        nargs="?",
+        default=None,
+        help="Name of the project to scaffold.",
+    )
+    p.add_argument(
+        "--app",
+        dest="app",
+        action="store_true",
+        default=False,
+        help="Scaffold an application (dependency-group based, no distribution metadata)",
+    )
+    p.add_argument(
+        "--backend",
+        dest="backend",
+        choices=["setuptools", "hatchling"],
+        default=None,
+        help="Build backend for a library project (default: setuptools when not given).",
+    )
+    p.add_argument(
+        "--import-name",
+        dest="import_name",
+        default=None,
+        metavar="NAME",
+        help="Import package name (default: derived from NAME).",
+    )
+    p.add_argument(
+        "--requires-python",
+        dest="requires_python",
+        default=None,
+        metavar="SPEC",
+        help="requires-python specifier for the project (e.g. '>=3.9').",
+    )
+    p.add_argument(
+        "--yes",
+        dest="yes",
+        action="store_true",
+        default=False,
+        help="Accept all defaults without prompting.",
+    )
+    return p
+
+
+def _add_version_subparser(subs):
+    p = subs.add_parser(
+        "version",
+        add_help=False,
+        help="Show or set the project version from pyproject.toml.",
+    )
+    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
+    p.add_argument(
+        "kind",
+        nargs="?",
+        default="",
+        metavar="KIND",
+        help="'patch', 'minor', 'major', or an explicit version string. "
+        "Omit to show the current version.",
+    )
+    return p
+
+
+def _add_init_parser(subs):
+    p = subs.add_parser(
+        "init",
+        add_help=False,
+        help="Create a pyproject.toml for a new project, prompting for its settings.",
+    )
+    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
+    p.add_argument(
+        "-y",
+        "--yes",
+        dest="yes",
+        action="store_true",
+        default=False,
+        help="Accept all defaults without prompting.",
+    )
+    p.add_argument(
+        "--install",
+        dest="install",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Create the virtualenv and lock after writing the manifest "
+        "(default: ask; off with --yes).",
+    )
+    _add_init_package_options(p)
+    _add_common_options(p)
 
 
 def build_parser():
@@ -1040,30 +1249,10 @@ def build_parser():
     _add_site_packages_option(p)
     _add_install_options(p)
 
-    # ── init ─────────────────────────────────────────────────────────────────
-    p = subs.add_parser(
-        "init",
-        add_help=False,
-        help="Create a Pipfile for a new project, prompting for its settings.",
-    )
-    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
-    p.add_argument(
-        "-y",
-        "--yes",
-        dest="yes",
-        action="store_true",
-        default=False,
-        help="Accept all defaults without prompting.",
-    )
-    p.add_argument(
-        "--install",
-        dest="install",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="Create the virtualenv and lock after writing the Pipfile "
-        "(default: ask; off with --yes).",
-    )
-    _add_common_options(p)
+    _add_migrate_parser(subs)
+    _add_new_version_subparsers(subs)
+
+    _add_init_parser(subs)
 
     # ── remove ───────────────────────────────────────────────────────────────
     p = subs.add_parser(
@@ -1149,12 +1338,15 @@ def build_parser():
 
     # ── run ───────────────────────────────────────────────────────────────────
     p = subs.add_parser(
-        "run", add_help=False, help="Spawn a command installed into the virtualenv."
+        "run",
+        add_help=False,
+        usage="%(prog)s [-h] [--system] [command]",
+        help="Spawn a command installed into the virtualenv.",
     )
     # Only -h/--help and --system are intentionally kept on the run subparser:
     #   -h/--help — needed so ``pipenv run --help`` shows run-specific help.
     #     -h/--help placed *before* run_command triggers help; anything after
-    #     the command name is captured by ``run_args`` (nargs=REMAINDER) so
+    #     the command name is passed through in ``run_args`` so
     #     e.g. ``pipenv run psql -h host`` passes -h through to psql. See #6641.
     #   --system  — pipenv-specific flag used by do_run() to skip venv creation.
     #
@@ -1167,17 +1359,14 @@ def build_parser():
     _add_system_option(p)
     #
     # Use dest="run_command" to avoid overwriting the subparser dest ("command").
-    # ``run_args`` uses argparse.REMAINDER so that every argument after the
-    # command name — including flags that happen to collide with pipenv's own
-    # options like ``-h`` — is captured verbatim and passed through unchanged.
+    # A separate optional command positional would consume a following "--".
     p.add_argument(
         "run_command",
         metavar="command",
-        nargs="?",
-        default=None,
+        nargs=argparse.REMAINDER,
+        action=_RunCommand,
         help="Command to run.",
     )
-    p.add_argument("run_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
 
     # ── check ─────────────────────────────────────────────────────────────────
     p = subs.add_parser(
@@ -1308,12 +1497,7 @@ def build_parser():
     _add_verbose_option(p)
     _add_python_option(p)
 
-    # ── scripts ───────────────────────────────────────────────────────────────
-    p = subs.add_parser(
-        "scripts", add_help=False, help="List scripts in current environment config."
-    )
-    p.add_argument("-h", "--help", dest="help", action="store_true", default=False)
-    _add_common_options(p)
+    _add_scripts_parser(subs)
 
     # ── verify ────────────────────────────────────────────────────────────────
     _add_verify_subparser(subs)
@@ -1370,7 +1554,16 @@ def build_state(args):
     Performs the same validation and verbosity setup that the click callbacks
     formerly handled inline.
     """
-    state = State(chdir=getattr(args, "command", None) != "run")
+    state = State(chdir=getattr(args, "command", None) not in ("run", "attest"))
+
+    # Existing API callers can still explicitly create a Pipfile. Select the
+    # new CLI default before choosing a virtualenv, whose name uses this path.
+    if getattr(args, "command", None) in ("install", "lock", None):
+        from pipenv.utils.project_formats import default_manifest
+
+        manifest = state.project.pipfile
+        if not state.project.s.PIPENV_PIPFILE and not manifest.exists:
+            manifest._location = str(default_manifest(Path(manifest.project_directory)))
 
     # ── Global / common fields ───────────────────────────────────────────────
     state.index = getattr(args, "index", None)
@@ -1388,7 +1581,14 @@ def build_state(args):
     # Initiative G phase 3) takes precedence over the free-form
     # ``--resolver NAME`` flag (T_F.5 scaffolding) when both are
     # supplied — ``--backend`` is the documented user-facing surface.
+    # ``--backend`` doubles as the resolver selector (lock, constrained to
+    # pip/pure-python/uv) and as the build-backend selector for the
+    # scaffold commands (``new`` / ``init --package``, constrained to
+    # setuptools/hatchling). Only resolver-backend values feed the resolver
+    # dispatch; scaffold values are consumed by those routines instead.
     raw_backend = getattr(args, "backend", None)
+    if raw_backend not in (None, "pip", "pure-python", "uv"):
+        raw_backend = None
     raw_resolver = getattr(args, "resolver", None)
     chosen = raw_backend if raw_backend else raw_resolver
     state.resolver = (
@@ -1444,6 +1644,9 @@ def build_state(args):
 
     state.installstate.packages = list(getattr(args, "packages", []))
     state.installstate.editables = list(getattr(args, "editables", None) or [])
+    state.installstate.groups = list(getattr(args, "groups", None) or [])
+    state.installstate.optionals = list(getattr(args, "optionals", None) or [])
+    state.installstate.extras = getattr(args, "extras", None)
 
     raw_categories = getattr(args, "categories", None)
     if raw_categories:
@@ -1473,10 +1676,10 @@ def apply_extra_categories(args, state):
         return
     # --extras adds to the default selection. With --dev, install and
     # uninstall write to [dev-packages] only, and do_install itself adds
-    # [packages] when it installs. sync uses the list as it is.
+    # [packages] when it installs. sync and update use this list directly.
     if not installstate.dev:
         selected = ["packages"]
-    elif args.command == "sync":
+    elif args.command in {"sync", "update"}:
         selected = ["packages", "dev-packages"]
     else:
         selected = ["dev-packages"]

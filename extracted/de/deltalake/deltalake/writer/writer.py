@@ -12,10 +12,12 @@ from arro3.core import RecordBatchReader
 from arro3.core.types import ArrowArrayExportable, ArrowStreamExportable
 
 from deltalake._internal import write_to_deltalake as write_deltalake_rust
+from deltalake.session import _resolve_session_config
 from deltalake.writer._conversion import _convert_arro3_schema_to_delta
 from deltalake.writer._utils import try_get_table_and_table_uri
 
 if TYPE_CHECKING:
+    from deltalake.session import SessionConfig, SessionConfigValue
     from deltalake.table import DeltaTable, WriterProperties
     from deltalake.transaction import (
         CommitProperties,
@@ -33,12 +35,14 @@ def write_deltalake(
     name: str | None = ...,
     description: str | None = ...,
     configuration: Mapping[str, str | None] | None = ...,
+    format_options: Mapping[str, str] | None = ...,
     schema_mode: Literal["merge", "overwrite"] | None = ...,
     storage_options: dict[str, str] | None = ...,
     target_file_size: int | None = ...,
     writer_properties: WriterProperties | None = ...,
     commit_properties: CommitProperties | None = ...,
     post_commithook_properties: PostCommitHookProperties | None = ...,
+    session_config: SessionConfig | Mapping[str, SessionConfigValue] | None = ...,
 ) -> None: ...
 
 
@@ -52,6 +56,7 @@ def write_deltalake(
     name: str | None = ...,
     description: str | None = ...,
     configuration: Mapping[str, str | None] | None = ...,
+    format_options: Mapping[str, str] | None = ...,
     schema_mode: Literal["merge", "overwrite"] | None = ...,
     storage_options: dict[str, str] | None = ...,
     predicate: str | None = ...,
@@ -59,6 +64,7 @@ def write_deltalake(
     writer_properties: WriterProperties | None = ...,
     commit_properties: CommitProperties | None = ...,
     post_commithook_properties: PostCommitHookProperties | None = ...,
+    session_config: SessionConfig | Mapping[str, SessionConfigValue] | None = ...,
 ) -> None: ...
 
 
@@ -71,6 +77,7 @@ def write_deltalake(
     name: str | None = None,
     description: str | None = None,
     configuration: Mapping[str, str | None] | None = None,
+    format_options: Mapping[str, str] | None = None,
     schema_mode: Literal["merge", "overwrite"] | None = None,
     storage_options: dict[str, str] | None = None,
     predicate: str | None = None,
@@ -78,6 +85,7 @@ def write_deltalake(
     writer_properties: WriterProperties | None = None,
     commit_properties: CommitProperties | None = None,
     post_commithook_properties: PostCommitHookProperties | None = None,
+    session_config: SessionConfig | Mapping[str, SessionConfigValue] | None = None,
 ) -> None:
     """Write to a Delta Lake table
 
@@ -98,6 +106,9 @@ def write_deltalake(
         description: User-provided description for this table.
         configuration: A map containing table properties for the metadata action.
             Use [TableProperty][deltalake.TableProperty] for table property keys.
+        format_options: A map of Parquet format options stored on the metadata action, only used
+            when the table is created, e.g. `contentDefinedChunking.enabled` to write data files
+            with content-defined chunking.
         schema_mode: If set to "overwrite", allows replacing the schema of the table. Set to "merge" to merge with existing schema.
         storage_options: Options passed to the native delta filesystem.
         predicate: When using `Overwrite` mode, replace data that matches a predicate.'
@@ -105,7 +116,12 @@ def write_deltalake(
         writer_properties: Pass writer properties to the Rust parquet writer.
         commit_properties: properties of the transaction commit. If None, default values are used.
         post_commithook_properties: properties for the post commit hook. If None, default values are used.
+        session_config: DataFusion session settings the write runs with, as a `SessionConfig` or a mapping of
+            [DataFusion configuration settings](https://datafusion.apache.org/user-guide/configs.html). They are
+            applied on top of the deltalake defaults. For example, `SessionConfig().with_target_partitions(1)`
+            writes the rows in the order of the input.
     """
+    session_config = _resolve_session_config(session_config)
     table, table_uri = try_get_table_and_table_uri(table_or_uri, storage_options)
     if table is not None:
         storage_options = table._storage_options or {}
@@ -127,7 +143,9 @@ def write_deltalake(
         existing_schema = table.schema().to_arrow()
 
     compatible_delta_schema = _convert_arro3_schema_to_delta(
-        data.schema, existing_schema
+        data.schema,
+        existing_schema,
+        replacing_existing_schema=schema_mode == "overwrite",
     )
 
     if table:
@@ -142,9 +160,11 @@ def write_deltalake(
             name=name,
             description=description,
             configuration=configuration,
+            format_options=format_options,
             writer_properties=writer_properties,
             commit_properties=commit_properties,
             post_commithook_properties=post_commithook_properties,
+            session_config=session_config,
         )
     else:
         write_deltalake_rust(
@@ -159,8 +179,10 @@ def write_deltalake(
             name=name,
             description=description,
             configuration=configuration,
+            format_options=format_options,
             storage_options=storage_options,
             writer_properties=writer_properties,
             commit_properties=commit_properties,
             post_commithook_properties=post_commithook_properties,
+            session_config=session_config,
         )

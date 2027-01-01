@@ -13,6 +13,7 @@ except ImportError:
 import struct
 import threading
 import time
+import uuid
 
 try:
     import cysqlite
@@ -26,11 +27,6 @@ try:
 except ImportError:
     ConnectionPool = Redis = TimeoutError = None
 
-try:
-    import psycopg
-except ImportError:
-    psycopg = None
-
 from huey.constants import EmptyData
 from huey.exceptions import ConfigurationError
 from huey.utils import FileLock
@@ -42,6 +38,7 @@ class BaseStorage(object):
     """
     blocking = False  # Does dequeue() block until ready, or should we poll?
     priority = True
+    schedule_enqueues = False  # Does the storage enqueue its own due tasks?
 
     def __init__(self, name='huey', **storage_kwargs):
         self.name = name
@@ -99,6 +96,35 @@ class BaseStorage(object):
         """
         pass
 
+    def dlq_size(self):
+        """
+        Return the number of tasks whose lease expired before they were ack'd.
+        """
+        return 0
+
+    def dlq_items(self, limit=None, receipts=False):
+        """
+        Non-destructively read tasks from the dead-letter queue, oldest first.
+        If `receipts`, return a list of (data, receipt). The receipt may be
+        passed to dlq_requeue(), or to ack() to discard the task.
+        """
+        return []
+
+    def dlq_requeue(self, count=None, receipt=None):
+        """
+        Return tasks to the queue: the one with the given receipt, the oldest
+        `count`, or all of them.
+
+        :return: Number of tasks requeued.
+        """
+        return 0
+
+    def flush_dlq(self):
+        """
+        Remove all data from the dead-letter queue.
+        """
+        pass
+
     def queue_size(self):
         """
         Return the length of the queue.
@@ -125,13 +151,14 @@ class BaseStorage(object):
         """
         raise NotImplementedError
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         """
         Add the given task data to the schedule, to be executed at the given
         timestamp.
 
         :param bytes data: Task data.
         :param datetime ts: Timestamp at which task should be executed.
+        :param float priority: Task priority when enqueued.
         :return: No return value.
         """
         raise NotImplementedError
@@ -145,6 +172,18 @@ class BaseStorage(object):
         :param datetime ts: Timestamp
         :return: List containing task data for tasks which should be executed
                  at or before the given timestamp.
+        """
+        raise NotImplementedError
+
+    def enqueue_scheduled(self, ts):
+        """
+        Move all tasks that should be executed at or before the given
+        timestamp from the schedule onto the queue, in one step. Used in place
+        of read_schedule() when ``schedule_enqueues`` is set, in which case
+        add_to_schedule() also accepts the task's ``priority``.
+
+        :param datetime ts: Timestamp
+        :return: List containing task data for the tasks that were enqueued.
         """
         raise NotImplementedError
 
@@ -339,7 +378,7 @@ class BlackHoleStorage(BaseStorage):
     def queue_size(self): return 0
     def enqueued_items(self, limit=None): return []
     def flush_queue(self): pass
-    def add_to_schedule(self, data, ts): pass
+    def add_to_schedule(self, data, ts, priority=None): pass
     def read_schedule(self, ts): return []
     def schedule_size(self): return 0
     def scheduled_items(self, limit=None): return []
@@ -394,7 +433,7 @@ class MemoryStorage(BaseStorage):
     def flush_queue(self):
         self._queue = []
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         with self._lock:
             heapq.heappush(self._schedule, (ts, data))
 
@@ -464,9 +503,7 @@ class MemoryStorage(BaseStorage):
         self._counters = {}
 
 
-# A custom lua script to pass to redis that will read tasks from the schedule
-# and atomically pop them from the sorted set and return them. It won't return
-# anything if it isn't able to remove the items it reads.
+# Read tasks from schedule and atomically pop & return them.
 SCHEDULE_POP_LUA = """\
 local unix_ts = tonumber(ARGV[1])
 local res = redis.call('zrangebyscore', KEYS[1], '-inf', unix_ts)
@@ -474,15 +511,75 @@ if #res and redis.call('zremrangebyscore', KEYS[1], '-inf', unix_ts) == #res the
     return res
 end"""
 
+# Scripts used when acks=True. Leased items are kept in hash of receipt->item.
+# The receipt is also in one of two sorted sets, scored by deadline: "leases"
+# while a worker holds the item, "dlq" once the lease has expired.
+LEASE_LUA = """\
+local queue, wake, items, leases, dlq = unpack(KEYS)
+local t = redis.call('time')
+local now = t[1] * 1000000 + t[2]
+"""
+
+# Redis will not expire leases, so sweep expired leases into DLQ whenever a
+# task is reserved or the DLQ is read.
+LEASE_SWEEP_LUA = LEASE_LUA + """\
+local due = redis.call('zrangebyscore', leases, '-inf', now, 'withscores')
+for i = 1, #due, 2 do
+    redis.call('zrem', leases, due[i])
+    redis.call('zadd', dlq, due[i + 1], due[i])
+end
+"""
+
+# If the client lost our reply and retried, the receipt already has an item.
+LEASE_RESERVE_LUA = LEASE_SWEEP_LUA + """\
+local item = redis.call('hget', items, ARGV[1])
+if item then return item end
+%s
+if not item then return end
+redis.call('hset', items, ARGV[1], item)
+redis.call('zadd', leases, now + ARGV[2] * 1000, ARGV[1])
+if redis.call('exists', queue) == 1 then
+    redis.call('zadd', wake, 0, 1)
+else
+    redis.call('del', wake)
+end
+return item"""
+
+LEASE_TOUCH_LUA = LEASE_LUA + """\
+if not redis.call('zscore', leases, ARGV[1]) then return 0 end
+redis.call('zadd', leases, now + ARGV[2] * 1000, ARGV[1])
+return 1"""
+
+DLQ_REQUEUE_LUA = LEASE_SWEEP_LUA + """\
+local receipts = {ARGV[2]}
+if not ARGV[2] then
+    receipts = redis.call('zrange', dlq, 0, ARGV[1] - 1)
+elseif not redis.call('zscore', dlq, ARGV[2]) then
+    return 0
+end
+for _, receipt in ipairs(receipts) do
+    local item = redis.call('hget', items, receipt)
+    %s
+    redis.call('hdel', items, receipt)
+    redis.call('zrem', dlq, receipt)
+    redis.call('zadd', wake, 0, 1)
+end
+return #receipts"""
+
 
 class RedisStorage(BaseStorage):
+    acks = False  # Requires Redis>=5.0.
     priority = False  # Use PriorityRedisStorage instead. Requires Redis>=5.0.
     redis_client = Redis
+
+    pop_lua = "item = redis.call('rpop', queue)"
+    push_lua = "redis.call('lpush', queue, item)"
 
     def __init__(self, name='huey', blocking=True, read_timeout=1,
                  connection_pool=None, url=None, client_name=None,
                  notify_result=False, notify_result_ttl=60,
-                 clean_name=True, **connection_params):
+                 clean_name=True, acks=False, lease_timeout=300,
+                 **connection_params):
 
         if Redis is None:
             raise ConfigurationError('"redis" python module not found, cannot '
@@ -509,6 +606,12 @@ class RedisStorage(BaseStorage):
         self.conn = self.redis_client(connection_pool=connection_pool)
         self.connection_params = connection_params
         self._pop = self.conn.register_script(SCHEDULE_POP_LUA)
+        self._sweep = self.conn.register_script(LEASE_SWEEP_LUA)
+        self._reserve = self.conn.register_script(
+            LEASE_RESERVE_LUA % self.pop_lua)
+        self._touch = self.conn.register_script(LEASE_TOUCH_LUA)
+        self._requeue = self.conn.register_script(
+            DLQ_REQUEUE_LUA % self.push_lua)
 
         self.name = self.clean_name(name) if clean_name else name
         self.queue_key = 'huey.redis.%s' % self.name
@@ -518,6 +621,16 @@ class RedisStorage(BaseStorage):
         self.notify_prefix = 'huey.notify.%s.' % self.name
         self.notify_result = notify_result
         self.notify_result_ttl = notify_result_ttl
+
+        self.acks = acks
+        # As in hueystore, None selects the default.
+        self.lease_timeout = lease_timeout or 300
+        self.wake_key = 'huey.wake.%s' % self.name
+        self.lease_item_key = 'huey.lease_items.%s' % self.name
+        self.lease_key = 'huey.leases.%s' % self.name
+        self.dlq_key = 'huey.dlq.%s' % self.name
+        self.lease_keys = (self.queue_key, self.wake_key, self.lease_item_key,
+                           self.lease_key, self.dlq_key)
 
         if client_name is not None:
             self.conn.client_setname(client_name)
@@ -547,11 +660,21 @@ class RedisStorage(BaseStorage):
     def convert_ts(self, ts):
         return time.mktime(ts.timetuple()) + (ts.microsecond * 1e-6)
 
-    def enqueue(self, data, priority=None):
+    def _push(self, conn, data, priority=None):
         if priority:
             raise NotImplementedError('Task priorities are not supported by '
                                       'this storage.')
-        self.conn.lpush(self.queue_key, data)
+        conn.lpush(self.queue_key, data)
+
+    def enqueue(self, data, priority=None):
+        if not self.acks:
+            return self._push(self.conn, data, priority)
+
+        # Scripts cannot block, so reserve() blocks on the wake key instead.
+        pipe = self.conn.pipeline()
+        self._push(pipe, data, priority)
+        pipe.zadd(self.wake_key, {'1': 0})
+        pipe.execute()
 
     def dequeue(self):
         if self.blocking:
@@ -565,6 +688,72 @@ class RedisStorage(BaseStorage):
         else:
             return self.conn.rpop(self.queue_key)
 
+    def _unpack(self, item):
+        return item
+
+    def _lease(self):
+        receipt = uuid.uuid4().hex
+        item = self._reserve(keys=self.lease_keys,
+                             args=[receipt, int(self.lease_timeout * 1000)])
+        if item is None:
+            return None, None
+        return self._unpack(item), receipt
+
+    def reserve(self):
+        if not self.acks:
+            return super(RedisStorage, self).reserve()
+
+        data, receipt = self._lease()
+        if data is None and self.blocking:
+            try:
+                if self.conn.bzpopmin(self.wake_key,
+                                      timeout=self.read_timeout):
+                    return self._lease()
+            except TimeoutError:
+                pass  # As in dequeue(), ConnectionError propagates.
+        return data, receipt
+
+    def _release(self, *receipts):
+        pipe = self.conn.pipeline()
+        pipe.hdel(self.lease_item_key, *receipts)
+        pipe.zrem(self.lease_key, *receipts)
+        pipe.zrem(self.dlq_key, *receipts)
+        return pipe.execute()[0]
+
+    def ack(self, receipt):
+        return self._release(receipt) != 0
+
+    def touch(self, receipt, timeout=None):
+        timeout = int((timeout or self.lease_timeout) * 1000)
+        return self._touch(keys=self.lease_keys, args=[receipt, timeout]) != 0
+
+    def dlq_size(self):
+        self._sweep(keys=self.lease_keys)
+        return self.conn.zcard(self.dlq_key)
+
+    def dlq_items(self, limit=None, receipts=False):
+        self._sweep(keys=self.lease_keys)
+        stop = limit - 1 if limit else -1
+        keys = self.conn.zrange(self.dlq_key, 0, stop)
+        if not keys:
+            return []
+        items = self.conn.hmget(self.lease_item_key, keys)
+        accum = [(self._unpack(item), key.decode('utf8'))
+                 for item, key in zip(items, keys) if item is not None]
+        return accum if receipts else [data for data, _ in accum]
+
+    def dlq_requeue(self, count=None, receipt=None):
+        args = [count or 0]
+        if receipt is not None:
+            args.append(receipt)
+        return self._requeue(keys=self.lease_keys, args=args)
+
+    def flush_dlq(self):
+        self._sweep(keys=self.lease_keys)
+        receipts = self.conn.zrange(self.dlq_key, 0, -1)
+        if receipts:
+            self._release(*receipts)
+
     def queue_size(self):
         return self.conn.llen(self.queue_key)
 
@@ -577,7 +766,7 @@ class RedisStorage(BaseStorage):
     def flush_queue(self):
         self.conn.delete(self.queue_key)
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         self.conn.zadd(self.schedule_key, {data: self.convert_ts(ts)})
 
     def read_schedule(self, ts):
@@ -687,6 +876,10 @@ class RedisStorage(BaseStorage):
     def flush_counters(self):
         self.conn.delete(self.counter_key)
 
+    def flush_all(self):
+        super(RedisStorage, self).flush_all()
+        self.conn.delete(*self.lease_keys)
+
 
 class RedisExpireStorage(RedisStorage):
     # Redis storage subclass that adds expiration to task result values. Since
@@ -778,7 +971,17 @@ class RedisExpireStorage(RedisStorage):
 class RedisPriorityQueue(object):
     priority = True
 
-    def enqueue(self, data, priority=None):
+    # Prefix leased items with their score, so requeueing keeps the priority.
+    pop_lua = """\
+local res = redis.call('zpopmin', queue)
+item = res[1] and struct.pack('>d', res[2]) .. res[1]"""
+    push_lua = """\
+redis.call('zadd', queue, struct.unpack('>d', item), string.sub(item, 9))"""
+
+    def _unpack(self, item):
+        return item[16:]  # Score and timestamp, 8 bytes each.
+
+    def _push(self, conn, data, priority=None):
         priority = 0 if priority is None else -priority
         # Prefix the message with an encoded timestamp to ensure that messages
         # created with the same priority are stored in the correct order. Since
@@ -786,7 +989,7 @@ class RedisPriorityQueue(object):
         # identical messages, except they are enqueued on the same microsecond,
         # from being treated as a single item.
         prefix = struct.pack('>Q', int(time.time() * 1e6))
-        self.conn.zadd(self.queue_key, {prefix + data: priority})
+        conn.zadd(self.queue_key, {prefix + data: priority})
 
     def dequeue(self):
         if self.blocking:
@@ -997,7 +1200,7 @@ class SqliteStorage(BaseSqlStorage):
     def flush_queue(self):
         self.sql('delete from task where queue=?', (self.name,), commit=True)
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         params = (self.name, self.to_blob(data), ts.timestamp())
         self.sql('insert into schedule (queue, data, timestamp) '
                  'values (?, ?, ?)', params, commit=True)
@@ -1147,7 +1350,11 @@ class PostgresStorage(BaseSqlStorage):
     def __init__(self, name='huey', dsn=None, connection=None, blocking=True,
                  read_timeout=1, table_prefix='huey', create_tables=True,
                  **connection_params):
-        if psycopg is None:
+        # Imported here because psycopg checks for gevent only once, at import.
+        # Applications apply the gevent patch after the consumer loads huey.
+        try:
+            import psycopg
+        except ImportError:
             raise ConfigurationError('"psycopg" (version 3.2 or newer) not '
                                      'found, cannot use Postgres storage '
                                      'backend. Run "pip install psycopg" to '
@@ -1206,6 +1413,7 @@ class PostgresStorage(BaseSqlStorage):
         if self.connection is not None:
             conn = self.connection()
         else:
+            import psycopg
             conn = psycopg.connect(self.dsn or '', **self.connection_params)
         conn.autocommit = True
         return conn
@@ -1298,7 +1506,7 @@ class PostgresStorage(BaseSqlStorage):
         self.sql('delete from {} where queue = %s'.format(self.table_task),
                  (self.name,))
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         self.sql('insert into {} (queue, data, timestamp) '
                  'values (%s, %s, %s)'.format(self.table_schedule),
                  (self.name, data, ts.timestamp()))
@@ -1442,9 +1650,18 @@ class FileStorage(BaseStorage):
             self.lock = FileLock(self.lock_file)
 
     def _flush_dir(self, path):
-        if os.path.exists(path):
-            shutil.rmtree(path)
-            os.makedirs(path)
+        with self.lock:
+            if os.path.exists(path):
+                shutil.rmtree(path)
+                os.makedirs(path)
+
+    def _read_dir(self, path, limit=None):
+        accum = []
+        with self.lock:
+            for filename in self._get_sorted_filenames(path)[:limit]:
+                with open(os.path.join(path, filename), 'rb') as fh:
+                    accum.append(fh.read())
+        return accum
 
     def enqueue(self, data, priority=None):
         priority = int(priority or 0)
@@ -1495,12 +1712,7 @@ class FileStorage(BaseStorage):
         return len(self._get_sorted_filenames(self.queue_path))
 
     def enqueued_items(self, limit=None):
-        filenames = self._get_sorted_filenames(self.queue_path)[:limit]
-        accum = []
-        for filename in filenames:
-            with open(os.path.join(self.queue_path, filename), 'rb') as fh:
-                accum.append(fh.read())
-        return accum
+        return self._read_dir(self.queue_path, limit)
 
     def flush_queue(self):
         self._flush_dir(self.queue_path)
@@ -1509,7 +1721,7 @@ class FileStorage(BaseStorage):
         ts = time.mktime(ts.timetuple()) + (ts.microsecond * 1e-6)
         return '%012x' % int(ts * 1000)
 
-    def add_to_schedule(self, data, ts):
+    def add_to_schedule(self, data, ts, priority=None):
         with self.lock:
             if not os.path.exists(self.schedule_path):
                 os.makedirs(self.schedule_path)
@@ -1548,12 +1760,7 @@ class FileStorage(BaseStorage):
         return len(self._get_sorted_filenames(self.schedule_path))
 
     def scheduled_items(self, limit=None):
-        filenames = self._get_sorted_filenames(self.schedule_path)[:limit]
-        accum = []
-        for filename in filenames:
-            with open(os.path.join(self.schedule_path, filename), 'rb') as fh:
-                accum.append(fh.read())
-        return accum
+        return self._read_dir(self.schedule_path, limit)
 
     def flush_schedule(self):
         self._flush_dir(self.schedule_path)
@@ -1605,18 +1812,7 @@ class FileStorage(BaseStorage):
             return None, None
         return key, data[4 + key_len:]
 
-    def peek_data(self, key):
-        filename = self.path_for_key(key)
-        if not os.path.exists(filename):
-            return EmptyData
-
-        with open(filename, 'rb') as fh:
-            _, value = self._unpack_result(fh.read())
-
-        # If file is corrupt or has been tampered with, return EmptyData.
-        return value if value is not None else EmptyData
-
-    def pop_data(self, key):
+    def _read_data(self, key, remove=False):
         filename = self.path_for_key(key)
 
         with self.lock:
@@ -1626,10 +1822,17 @@ class FileStorage(BaseStorage):
             with open(filename, 'rb') as fh:
                 _, value = self._unpack_result(fh.read())
 
-            os.unlink(filename)
+            if remove:
+                os.unlink(filename)
 
         # If file is corrupt or has been tampered with, return EmptyData.
         return value if value is not None else EmptyData
+
+    def peek_data(self, key):
+        return self._read_data(key)
+
+    def pop_data(self, key):
+        return self._read_data(key, remove=True)
 
     def has_data_for_key(self, key):
         return os.path.exists(self.path_for_key(key))
@@ -1671,11 +1874,12 @@ class FileStorage(BaseStorage):
 
     def result_items(self):
         accum = {}
-        for path in self._result_files():
-            with open(path, 'rb') as fh:
-                key, value = self._unpack_result(fh.read())
-            if key is not None:
-                accum[key.decode('utf8')] = value
+        with self.lock:
+            for path in self._result_files():
+                with open(path, 'rb') as fh:
+                    key, value = self._unpack_result(fh.read())
+                if key is not None:
+                    accum[key.decode('utf8')] = value
         return accum
 
     def flush_results(self):

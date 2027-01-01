@@ -11,7 +11,9 @@ use chrono::{DateTime, Utc};
 use delta_kernel::engine::arrow_expression::evaluate_expression::to_json;
 use delta_kernel::expressions::{Scalar, StructData};
 use delta_kernel::scan::scan_row_schema;
-use delta_kernel::schema::DataType;
+use delta_kernel::schema::{DataType, PrimitiveType};
+#[cfg(any(test, feature = "datafusion"))]
+use delta_kernel::table_features::ColumnMappingMode;
 #[cfg(any(test, feature = "datafusion"))]
 use indexmap::IndexMap;
 use object_store::ObjectMeta;
@@ -111,6 +113,36 @@ impl LogicalFileView {
         Self { files, index }
     }
 
+    /// The log replay rows of `files` in one batch, to seed a scan that returns only them.
+    ///
+    /// The batch has the columns that a scan reads from its seed. A replay batch also has
+    /// the parsed stats and partition values, which a scan does not read. A replay with a
+    /// partition predicate even has the parsed partition values twice, under one name, and a
+    /// scan cannot take such a batch as its input.
+    #[cfg(feature = "datafusion")]
+    pub(crate) fn scan_rows(files: &[&LogicalFileView]) -> DeltaResult<RecordBatch> {
+        let batches = files
+            .iter()
+            .map(|file| {
+                let schema = file.files.schema_ref();
+                let columns: Vec<usize> = scan_row_schema()
+                    .fields()
+                    .filter_map(|field| schema.index_of(field.name()).ok())
+                    .collect();
+                Ok(file.files.project(&columns)?)
+            })
+            .collect::<DeltaResult<Vec<_>>>()?;
+        let rows: Vec<(usize, usize)> = files
+            .iter()
+            .enumerate()
+            .map(|(batch, file)| (batch, file.index))
+            .collect();
+        Ok(arrow::compute::interleave_record_batch(
+            &batches.iter().collect::<Vec<_>>(),
+            &rows,
+        )?)
+    }
+
     /// Returns the file path with URL decoding applied.
     pub fn path(&self) -> Cow<'_, str> {
         let raw = get_string_value(self.files.column(*PATH_INDEX), self.index).unwrap();
@@ -192,6 +224,11 @@ impl LogicalFileView {
             })
     }
 
+    /// Returns the tags stored in the log for this file, if any.
+    pub fn tags(&self) -> Option<HashMap<String, Option<String>>> {
+        self.file_constant_map(FIELD_NAME_TAGS)
+    }
+
     fn file_constant_values(&self) -> Option<&StructArray> {
         self.files
             .column_by_name(FIELD_NAME_FILE_CONSTANT_VALUES)
@@ -246,15 +283,19 @@ impl LogicalFileView {
 
     /// Builds the complete typed partition tuple in table metadata order.
     #[cfg(feature = "datafusion")]
+    /// The typed partition values of the file, keyed by the physical names of the partition columns
+    /// (as they are in the log) under column mapping.
     pub(crate) fn full_partition_values(
         &self,
         partition_columns: &[String],
         table_schema: &StructType,
+        mode: ColumnMappingMode,
     ) -> DeltaResult<IndexMap<String, Scalar>> {
-        typed_partition_values_from_raw_map(
+        typed_partition_values_from_raw_map_mapped(
             &self.partition_values_map(),
             partition_columns,
             table_schema,
+            mode,
         )
     }
 
@@ -318,22 +359,7 @@ impl LogicalFileView {
             .files
             .column_by_name(FIELD_NAME_DELETION_VECTOR)
             .and_then(|col| col.as_struct_opt())?;
-        if dv_col.null_count() == dv_col.len() {
-            return None;
-        }
-        dv_col
-            .is_valid(self.index)
-            .then(|| {
-                let storage_col =
-                    dv_col.column(*DV_FIELD_INDICES.get(DV_FIELD_STORAGE_TYPE).unwrap());
-                storage_col
-                    .is_valid(self.index)
-                    .then_some(DeletionVectorView {
-                        data: dv_col,
-                        index: self.index,
-                    })
-            })
-            .flatten()
+        DeletionVectorView::try_new(dv_col, self.index)
     }
 
     /// Internal API
@@ -345,7 +371,7 @@ impl LogicalFileView {
             modification_time: self.modification_time(),
             data_change: true,
             stats: self.stats(),
-            tags: self.file_constant_map(FIELD_NAME_TAGS),
+            tags: self.tags(),
             deletion_vector: self.deletion_vector().map(|dv| dv.descriptor()),
             base_row_id: self.file_constant_i64(FIELD_NAME_BASE_ROW_ID),
             default_row_commit_version: self
@@ -355,10 +381,8 @@ impl LogicalFileView {
     }
 
     /// Converts this file view into an Add action for log operations.
-    #[deprecated(
-        since = "0.31.0",
-        note = "Use Arrow arrays directly instead of converting to Add actions."
-    )]
+    ///
+    /// Allocates an owned copy of every file field on each call.
     pub fn add_action(&self) -> Add {
         self.to_add()
     }
@@ -387,6 +411,21 @@ fn typed_partition_values_from_raw_map(
     partition_columns: &[String],
     table_schema: &StructType,
 ) -> DeltaResult<IndexMap<String, Scalar>> {
+    typed_partition_values_from_raw_map_mapped(
+        raw_partition_values,
+        partition_columns,
+        table_schema,
+        ColumnMappingMode::None,
+    )
+}
+
+#[cfg(any(test, feature = "datafusion"))]
+fn typed_partition_values_from_raw_map_mapped(
+    raw_partition_values: &HashMap<String, Option<String>>,
+    partition_columns: &[String],
+    table_schema: &StructType,
+    mode: ColumnMappingMode,
+) -> DeltaResult<IndexMap<String, Scalar>> {
     let mut partition_values = IndexMap::with_capacity(partition_columns.len());
 
     for column in partition_columns {
@@ -400,7 +439,15 @@ fn typed_partition_values_from_raw_map(
                 msg: format!("Partition column '{column}' is not a primitive type"),
             }
         })?;
-        let scalar = match raw_partition_values.get(column) {
+        let physical = field.physical_name(mode);
+        let scalar = match raw_partition_values.get(physical) {
+            // The write path stores an empty-string partition value verbatim, and
+            // the scan path reads it back as '' (PROTOCOL.md's "" = NULL encoding
+            // applies only to types that cannot represent an empty value). Keep ""
+            // as an empty string here so rewrites (e.g. OPTIMIZE) preserve it.
+            Some(Some(raw)) if raw.is_empty() && primitive_type == &PrimitiveType::String => {
+                Scalar::String(String::new())
+            }
             Some(Some(raw)) => primitive_type.parse_scalar(raw.as_str())?,
             Some(None) => Scalar::Null(field.data_type().clone()),
             None => {
@@ -412,7 +459,7 @@ fn typed_partition_values_from_raw_map(
             }
         };
 
-        partition_values.insert(column.clone(), scalar);
+        partition_values.insert(physical.to_string(), scalar);
     }
 
     Ok(partition_values)
@@ -464,14 +511,11 @@ where
         Scalar::Timestamp(v) => Scalar::Timestamp(func(v, 1_000)),
         Scalar::TimestampNtz(v) => Scalar::TimestampNtz(func(v, 1_000)),
         Scalar::Struct(struct_data) => {
-            let mut fields = Vec::with_capacity(struct_data.fields().len());
             let mut scalars = Vec::with_capacity(struct_data.values().len());
-
-            for (field, value) in struct_data.fields().iter().zip(struct_data.values().iter()) {
-                fields.push(field.clone());
+            for value in struct_data.values() {
                 scalars.push(round_ms_datetimes(value.clone(), func));
             }
-            let data = StructData::try_new(fields, scalars).unwrap();
+            let data = StructData::try_new(struct_data.schema().clone(), scalars).unwrap();
             Scalar::Struct(data)
         }
         value => value,
@@ -489,7 +533,18 @@ struct DeletionVectorView<'a> {
     index: usize,
 }
 
-impl DeletionVectorView<'_> {
+impl<'a> DeletionVectorView<'a> {
+    /// Returns a view into the deletion vector at `index`, if that row has one.
+    fn try_new(data: &'a StructArray, index: usize) -> Option<Self> {
+        if data.null_count() == data.len() || data.is_null(index) {
+            return None;
+        }
+        let storage_col = data.column(*DV_FIELD_INDICES.get(DV_FIELD_STORAGE_TYPE).unwrap());
+        storage_col
+            .is_valid(index)
+            .then_some(DeletionVectorView { data, index })
+    }
+
     /// Converts this view into a DeletionVectorDescriptor.
     fn descriptor(&self) -> DeletionVectorDescriptor {
         DeletionVectorDescriptor {
@@ -606,10 +661,7 @@ mod tests {
     use futures::TryStreamExt;
     use std::sync::Arc;
 
-    fn logical_file_view_with_stats(
-        raw_stats_json: Option<&str>,
-        stats_parsed: StructArray,
-    ) -> LogicalFileView {
+    fn base_scan_row_columns() -> (arrow_schema::Schema, Vec<ArrayRef>) {
         let base_schema: arrow_schema::Schema =
             scan_row_schema().as_ref().try_into_arrow().unwrap();
         let mut columns: Vec<ArrayRef> = base_schema
@@ -622,6 +674,14 @@ mod tests {
         columns[base_schema.index_of("size").unwrap()] = Arc::new(Int64Array::from(vec![1]));
         columns[base_schema.index_of("modificationTime").unwrap()] =
             Arc::new(Int64Array::from(vec![1]));
+        (base_schema, columns)
+    }
+
+    fn logical_file_view_with_stats(
+        raw_stats_json: Option<&str>,
+        stats_parsed: StructArray,
+    ) -> LogicalFileView {
+        let (base_schema, mut columns) = base_scan_row_columns();
         columns[base_schema.index_of("stats").unwrap()] =
             Arc::new(StringArray::from(vec![raw_stats_json]));
 
@@ -712,6 +772,46 @@ mod tests {
         ]);
 
         logical_file_view_with_stats(None, full_stats)
+    }
+
+    fn logical_file_view_with_tags(tags: &[(&str, Option<&str>)]) -> LogicalFileView {
+        use arrow_array::builder::{MapBuilder, MapFieldNames, StringBuilder};
+
+        let (base_schema, mut columns) = base_scan_row_columns();
+
+        let fcv_idx = base_schema.index_of("fileConstantValues").unwrap();
+        let ArrowDataType::Struct(fcv_fields) = base_schema.field(fcv_idx).data_type().clone()
+        else {
+            panic!("fileConstantValues should be a struct");
+        };
+        let map_names = MapFieldNames {
+            entry: "key_value".into(),
+            key: "key".into(),
+            value: "value".into(),
+        };
+        let children: Vec<ArrayRef> = fcv_fields
+            .iter()
+            .map(|field| match field.name().as_str() {
+                "tags" => {
+                    let mut map = MapBuilder::new(
+                        Some(map_names.clone()),
+                        StringBuilder::new(),
+                        StringBuilder::new(),
+                    );
+                    for (key, value) in tags {
+                        map.keys().append_value(key);
+                        map.values().append_option(*value);
+                    }
+                    map.append(true).unwrap();
+                    Arc::new(map.finish()) as ArrayRef
+                }
+                _ => new_null_array(field.data_type(), 1),
+            })
+            .collect();
+        columns[fcv_idx] = Arc::new(StructArray::new(fcv_fields, children, None));
+
+        let batch = RecordBatch::try_new(Arc::new(base_schema), columns).unwrap();
+        LogicalFileView::new(batch, 0)
     }
 
     fn partition_identity_schema() -> StructType {
@@ -959,7 +1059,11 @@ mod tests {
             true,
         )];
         let values = vec![Scalar::Timestamp(1609459200000)];
-        let struct_data = StructData::try_new(fields.clone(), values).unwrap();
+        let struct_data = StructData::try_new(
+            Arc::new(StructType::try_new(fields.clone()).unwrap()),
+            values,
+        )
+        .unwrap();
         let struct_scalar = Scalar::Struct(struct_data);
 
         let rounded = round_ms_datetimes(struct_scalar, &ceil_fn);
@@ -992,7 +1096,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn logical_file_view_add_action_preserves_full_stats_when_stats_parsed_is_partial() {
         let full_stats_json = r#"{"maxValues":{"value":9},"numRecords":11,"nullCount":{"value":0},"minValues":{"value":1}}"#;
         let view = logical_file_view_with_partial_stats(full_stats_json);
@@ -1000,6 +1103,24 @@ mod tests {
         assert_eq!(view.add_action().stats.as_deref(), Some(full_stats_json));
         assert_eq!(view.num_records(), Some(11));
         assert!(view.min_values().is_none());
+    }
+
+    #[test]
+    fn logical_file_view_reads_tags_from_file_constant_values() {
+        let view = logical_file_view_with_tags(&[("foo", Some("bar")), ("no-value", None)]);
+
+        let tags = view.tags().expect("tags map should be present");
+        assert_eq!(tags.get("foo"), Some(&Some("bar".to_string())));
+        assert_eq!(tags.get("no-value"), Some(&None));
+        // to_add must preserve the tags
+        assert_eq!(view.to_add().tags, Some(tags));
+    }
+
+    #[test]
+    fn logical_file_view_tags_absent_when_file_constant_values_null() {
+        let view = logical_file_view_without_raw_stats();
+        assert!(view.tags().is_none());
+        assert!(view.to_add().tags.is_none());
     }
 
     #[test]

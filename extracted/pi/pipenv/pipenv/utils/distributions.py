@@ -172,7 +172,30 @@ def _zip_file_type(info: zipfile.ZipInfo) -> int:
 
 
 def _zip_is_dir(info: zipfile.ZipInfo) -> bool:
+    # Metadata discovery keeps the permissive spelling rule: a
+    # slash-spelled .dist-info entry counts as a directory there even
+    # when its recorded unix type is a regular file, so a second
+    # .dist-info cannot hide behind a mismatched type.
     return info.is_dir() or _zip_file_type(info) == stat.S_IFDIR
+
+
+def _zip_tracked_as_dir(info: zipfile.ZipInfo) -> bool:
+    """Stricter directory rule for member conflict tracking only.
+
+    A trailing slash spells a directory only when no unix type is
+    recorded (the DOS-created convention). Whether a slash-spelled
+    member whose recorded type is a regular file or symlink extracts
+    as that file/link or as a directory depends on the extractor
+    (zipfile.extractall() treats the slash as a directory; extractors
+    honouring the unix type bits create the file/link, leaving a
+    child member nowhere to land). Conflict tracking follows the
+    recorded type, matching the tar path's rule for slash-spelled
+    file members.
+    """
+    file_type = _zip_file_type(info)
+    if file_type == stat.S_IFDIR:
+        return True
+    return file_type == _ZIP_UNSET_TYPE and info.is_dir()
 
 
 def _zip_special_member(info: zipfile.ZipInfo) -> str | None:
@@ -258,8 +281,15 @@ _WINDOWS_RESERVED_NAMES = {
 _WINDOWS_FORBIDDEN_CHARS = frozenset('<>:"|?*')
 
 
-def _windows_uncreatable_component(part: str) -> str | None:
-    """Label a path component Windows cannot create as spelled."""
+def _uncreatable_component(part: str) -> str | None:
+    """Report components that violate the archive portability rules.
+
+    Use a 255-byte UTF-8 limit for compatibility with filesystems such as
+    ext4. Filesystems that count UTF-16 code units may accept longer names.
+    """
+    size = len(part.encode("utf-8", "surrogateescape"))
+    if size > 255:
+        return f"is {size} bytes, over the 255-byte portability limit"
     for char in part:
         if char in _WINDOWS_FORBIDDEN_CHARS or ord(char) < 32:
             return f"contains {char!r}, which Windows forbids in file names"
@@ -271,24 +301,29 @@ def _windows_uncreatable_component(part: str) -> str | None:
     return None
 
 
+def _display_path(part: str) -> str:
+    """Truncate a path or component for an error message (it may be huge)."""
+    return part if len(part) <= 64 else part[:61] + "..."
+
+
 def _check_link_target_components(
     path: Path, kind: str, name: str, target: str, resolved: tuple[str, ...]
 ) -> None:
-    """Reject a link whose target names a Windows-uncreatable component.
+    """Apply the same portability rules to resolved link targets as to members.
 
-    Member names are held to that rule in ``_MemberPathTracker``; a link
-    target is not a member name, so without this check a symlink to
-    ``CON`` or ``file.txt:stream`` (an alternate data stream) passes
-    inspection even though the member it spells could never land on a
-    Windows disk as named -- the device or stream is what resolves.
-    Judged on the resolved path, so ``sub/../CON`` is caught too.
+    ``_MemberPathTracker`` checks member names separately. Check the resolved
+    target here to catch Windows-specific names such as ``sub/../CON`` and
+    ``file.txt:stream``, as well as components longer than 255 UTF-8 bytes
+    that would prevent extraction on filesystems such as ext4.
     """
     for part in resolved:
-        uncreatable = _windows_uncreatable_component(part)
+        uncreatable = _uncreatable_component(part)
         if uncreatable is not None:
             raise DistributionError(
-                f"{path.name}: {kind} link {name!r} points at {target!r}, "
-                f"which has a path component {part!r} that {uncreatable}"
+                f"{path.name}: {kind} link {_display_path(name)!r} "
+                f"points at {_display_path(target)!r}, "
+                f"which has a path component {_display_path(part)!r} "
+                f"that {uncreatable}"
             )
 
 
@@ -422,11 +457,12 @@ class _MemberPathTracker:
         if not parts:
             return
         for part in parts:
-            uncreatable = _windows_uncreatable_component(part)
+            uncreatable = _uncreatable_component(part)
             if uncreatable is not None:
                 raise DistributionError(
-                    f"{self._archive}: {self._kind} member {name!r} "
-                    f"has a path component {part!r} that {uncreatable}"
+                    f"{self._archive}: {self._kind} member {_display_path(name)!r} "
+                    f"has a path component {_display_path(part)!r} "
+                    f"that {uncreatable}"
                 )
         folded = tuple(_folded_component(part) for part in parts)
         for depth in range(1, len(folded)):
@@ -472,6 +508,8 @@ def _check_wheel_members(path: Path, archive: zipfile.ZipFile) -> None:
     tracker = _MemberPathTracker(path, "wheel")
     links = []
     for info in archive.infolist():
+        if not info.filename:
+            raise DistributionError(f"{path.name}: wheel member has an empty name")
         special = _zip_special_member(info)
         if special is not None:
             raise DistributionError(
@@ -489,7 +527,7 @@ def _check_wheel_members(path: Path, archive: zipfile.ZipFile) -> None:
             raise DistributionError(
                 f"{path.name}: wheel member {info.filename!r} is outside the archive root"
             )
-        tracker.register(info.filename, parts, _zip_is_dir(info))
+        tracker.register(info.filename, parts, _zip_tracked_as_dir(info))
         # Unix symlink members carry the target as content.
         if _zip_file_type(info) == stat.S_IFLNK:
             target = archive.read(info).decode("utf-8", "surrogateescape")
@@ -592,6 +630,8 @@ def _check_sdist_members(
     """
     tracker = _MemberPathTracker(path, "sdist")
     for name, is_dir, special, privileged in members:
+        if not name:
+            raise DistributionError(f"{path.name}: sdist member has an empty name")
         if special is not None:
             raise DistributionError(
                 f"{path.name}: sdist member {name!r} is a {special}, not a regular file"
@@ -673,13 +713,16 @@ def _read_sdist_metadata(path: Path) -> tuple[bytes, str | None]:
                         part for part in PurePosixPath(member.name).parts if part != "."
                     )
                     root = parts[0] if len(parts) == 2 else None
-                    # Tar directory names need not end in a slash.
+                    # Only a real directory entry counts as a directory:
+                    # a file or link member spelled with a trailing slash
+                    # (even zero-size) still extracts as that file or
+                    # link, so a child member under it cannot land.
                     _check_sdist_members(
                         path,
                         (
                             (
                                 m.name,
-                                m.isdir() or m.name.endswith("/"),
+                                m.isdir(),
                                 _tar_special_member(m),
                                 _tar_privileged_member(m),
                             )
@@ -731,7 +774,7 @@ def _read_sdist_metadata(path: Path) -> tuple[bytes, str | None]:
                         (
                             (
                                 i.filename,
-                                _zip_is_dir(i),
+                                _zip_tracked_as_dir(i),
                                 _zip_special_member(i),
                                 _zip_privileged_member(i),
                             )

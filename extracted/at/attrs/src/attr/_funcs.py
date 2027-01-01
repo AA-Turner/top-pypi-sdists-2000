@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: MIT
 
 
-import copy
-
 from ._compat import get_generic_base
 from ._make import _OBJ_SETATTR, NOTHING, fields
 from .exceptions import AttrsAttributeNotFoundError
@@ -34,53 +32,36 @@ def asdict(
     value_serializer=None,
 ):
     """
-    Return the *attrs* attribute values of *inst* as a dict.
-
-    Optionally recurse into other *attrs*-decorated classes.
+    Like `attrs.asdict`, with two extra options.
 
     Args:
-        inst: Instance of an *attrs*-decorated class.
-
-        recurse (bool): Recurse into classes that are also *attrs*-decorated.
-
-        filter (~typing.Callable):
-            A callable whose return code determines whether an attribute or
-            element is included (`True`) or dropped (`False`).  Is called with
-            the `attrs.Attribute` as the first argument and the value as the
-            second argument.
-
         dict_factory (~typing.Callable):
-            A callable to produce dictionaries from.  For example, to produce
-            ordered dictionaries instead of normal Python dictionaries, pass in
-            ``collections.OrderedDict``.
+            A callable that creates each dictionary, such as
+            `collections.OrderedDict`. The default is `dict`.
 
         retain_collection_types (bool):
-            Do not convert to `list` when encountering an attribute whose type
-            is `tuple` or `set`.  Only meaningful if *recurse* is `True`.
-
-        value_serializer (typing.Callable | None):
-            A hook that is called for every attribute or dict key/value.  It
-            receives the current instance, field and value and must return the
-            (updated) value.  The hook is run *after* the optional *filter* has
-            been applied.
-
-    Returns:
-        Return type of *dict_factory*.
-
-    Raises:
-        attrs.exceptions.NotAnAttrsClassError:
-            If *cls* is not an *attrs* class.
+            Set to `True` to keep collection types during recursion, as
+            `attrs.asdict` does. By default, lists, tuples, sets, and
+            frozensets become plain lists, except for dictionary keys.
 
     ..  versionadded:: 16.0.0 *dict_factory*
     ..  versionadded:: 16.1.0 *retain_collection_types*
     ..  versionadded:: 20.3.0 *value_serializer*
     ..  versionadded:: 21.3.0
-        If a dict has a collection for a key, it is serialized as a tuple.
+        If *retain_collection_types* is `False`, collections used as dictionary
+        keys become tuples.
     """
-    attrs = fields(inst.__class__)
+    cls = inst.__class__
+    # Fast path for the common case: `fields()` is only needed for its error
+    # handling and for specialized generics.
+    attrs = getattr(cls, "__attrs_attrs__", None)
+    if attrs is None:
+        attrs = fields(cls)
+
     rv = dict_factory()
     for a in attrs:
-        v = getattr(inst, a.name)
+        name = a.name
+        v = getattr(inst, name)
         if filter is not None and not filter(a, v):
             continue
 
@@ -90,64 +71,54 @@ def asdict(
         if recurse is True:
             value_type = type(v)
             if value_type in _ATOMIC_TYPES:
-                rv[a.name] = v
-            elif has(value_type):
-                rv[a.name] = asdict(
+                rv[name] = v
+            elif getattr(v.__class__, "__attrs_attrs__", None) is not None:
+                rv[name] = asdict(
                     v,
-                    recurse=True,
-                    filter=filter,
-                    dict_factory=dict_factory,
-                    retain_collection_types=retain_collection_types,
-                    value_serializer=value_serializer,
+                    True,
+                    filter,
+                    dict_factory,
+                    retain_collection_types,
+                    value_serializer,
                 )
             elif issubclass(value_type, (tuple, list, set, frozenset)):
                 cf = value_type if retain_collection_types is True else list
                 items = [
-                    _asdict_anything(
-                        i,
-                        is_key=False,
-                        filter=filter,
-                        dict_factory=dict_factory,
-                        retain_collection_types=retain_collection_types,
-                        value_serializer=value_serializer,
+                    (
+                        i
+                        if value_serializer is None
+                        and type(i) in _ATOMIC_TYPES
+                        else _asdict_anything(
+                            i,
+                            False,
+                            filter,
+                            dict_factory,
+                            retain_collection_types,
+                            value_serializer,
+                        )
                     )
                     for i in v
                 ]
                 try:
-                    rv[a.name] = cf(items)
+                    rv[name] = cf(items)
                 except TypeError:
                     if not issubclass(cf, tuple):
                         raise
                     # Workaround for TypeError: cf.__new__() missing 1 required
                     # positional argument (which appears, for a namedturle)
-                    rv[a.name] = cf(*items)
+                    rv[name] = cf(*items)
             elif issubclass(value_type, dict):
-                df = dict_factory
-                rv[a.name] = df(
-                    (
-                        _asdict_anything(
-                            kk,
-                            is_key=True,
-                            filter=filter,
-                            dict_factory=df,
-                            retain_collection_types=retain_collection_types,
-                            value_serializer=value_serializer,
-                        ),
-                        _asdict_anything(
-                            vv,
-                            is_key=False,
-                            filter=filter,
-                            dict_factory=df,
-                            retain_collection_types=retain_collection_types,
-                            value_serializer=value_serializer,
-                        ),
-                    )
-                    for kk, vv in v.items()
+                rv[name] = _asdict_dict(
+                    v,
+                    filter,
+                    dict_factory,
+                    retain_collection_types,
+                    value_serializer,
                 )
             else:
-                rv[a.name] = v
+                rv[name] = v
         else:
-            rv[a.name] = v
+            rv[name] = v
     return rv
 
 
@@ -160,22 +131,22 @@ def _asdict_anything(
     value_serializer,
 ):
     """
-    ``asdict`` only works on attrs instances, this works on anything.
+    ``asdict`` only works on attrs instances; this works on anything.
     """
     val_type = type(val)
     if val_type in _ATOMIC_TYPES:
         rv = val
         if value_serializer is not None:
             rv = value_serializer(None, None, rv)
-    elif getattr(val_type, "__attrs_attrs__", None) is not None:
+    elif getattr(val.__class__, "__attrs_attrs__", None) is not None:
         # Attrs class.
         rv = asdict(
             val,
-            recurse=True,
-            filter=filter,
-            dict_factory=dict_factory,
-            retain_collection_types=retain_collection_types,
-            value_serializer=value_serializer,
+            True,
+            filter,
+            dict_factory,
+            retain_collection_types,
+            value_serializer,
         )
     elif issubclass(val_type, (tuple, list, set, frozenset)):
         if retain_collection_types is True:
@@ -187,39 +158,28 @@ def _asdict_anything(
 
         rv = cf(
             [
-                _asdict_anything(
-                    i,
-                    is_key=False,
-                    filter=filter,
-                    dict_factory=dict_factory,
-                    retain_collection_types=retain_collection_types,
-                    value_serializer=value_serializer,
+                (
+                    i
+                    if value_serializer is None and type(i) in _ATOMIC_TYPES
+                    else _asdict_anything(
+                        i,
+                        False,
+                        filter,
+                        dict_factory,
+                        retain_collection_types,
+                        value_serializer,
+                    )
                 )
                 for i in val
             ]
         )
     elif issubclass(val_type, dict):
-        df = dict_factory
-        rv = df(
-            (
-                _asdict_anything(
-                    kk,
-                    is_key=True,
-                    filter=filter,
-                    dict_factory=df,
-                    retain_collection_types=retain_collection_types,
-                    value_serializer=value_serializer,
-                ),
-                _asdict_anything(
-                    vv,
-                    is_key=False,
-                    filter=filter,
-                    dict_factory=df,
-                    retain_collection_types=retain_collection_types,
-                    value_serializer=value_serializer,
-                ),
-            )
-            for kk, vv in val.items()
+        rv = _asdict_dict(
+            val,
+            filter,
+            dict_factory,
+            retain_collection_types,
+            value_serializer,
         )
     else:
         rv = val
@@ -227,6 +187,44 @@ def _asdict_anything(
             rv = value_serializer(None, None, rv)
 
     return rv
+
+
+def _asdict_dict(mapping, filter, dict_factory, retain, value_serializer):
+    """
+    Convert dictionary keys and values for `asdict`.
+    """
+    if dict_factory is dict:
+        # Build the dictionary directly to avoid a temporary list of pairs.
+        return {
+            (
+                key
+                if value_serializer is None and type(key) in _ATOMIC_TYPES
+                else _asdict_anything(
+                    key, True, filter, dict_factory, retain, value_serializer
+                )
+            ): (
+                val
+                if value_serializer is None and type(val) in _ATOMIC_TYPES
+                else _asdict_anything(
+                    val, False, filter, dict_factory, retain, value_serializer
+                )
+            )
+            for key, val in mapping.items()
+        }
+
+    return dict_factory(
+        [
+            (
+                _asdict_anything(
+                    key, True, filter, dict_factory, retain, value_serializer
+                ),
+                _asdict_anything(
+                    val, False, filter, dict_factory, retain, value_serializer
+                ),
+            )
+            for key, val in mapping.items()
+        ]
+    )
 
 
 def astuple(
@@ -237,42 +235,30 @@ def astuple(
     retain_collection_types=False,
 ):
     """
-    Return the *attrs* attribute values of *inst* as a tuple.
-
-    Optionally recurse into other *attrs*-decorated classes.
+    Like `attrs.astuple`, with two extra options.
 
     Args:
-        inst: Instance of an *attrs*-decorated class.
-
-        recurse (bool):
-            Recurse into classes that are also *attrs*-decorated.
-
-        filter (~typing.Callable):
-            A callable whose return code determines whether an attribute or
-            element is included (`True`) or dropped (`False`).  Is called with
-            the `attrs.Attribute` as the first argument and the value as the
-            second argument.
-
         tuple_factory (~typing.Callable):
-            A callable to produce tuples from. For example, to produce lists
-            instead of tuples.
+            A callable that builds the result from a list of attribute values.
+            The default is `tuple`. Pass `list` to return a list.
 
         retain_collection_types (bool):
-            Do not convert to `list` or `dict` when encountering an attribute
-            which type is `tuple`, `dict` or `set`. Only meaningful if
-            *recurse* is `True`.
-
-    Returns:
-        Return type of *tuple_factory*
-
-    Raises:
-        attrs.exceptions.NotAnAttrsClassError:
-            If *cls* is not an *attrs* class.
+            Set to `True` to keep collection types during recursion, as
+            `attrs.astuple` does. By default, lists, tuples, sets, and
+            frozensets become plain lists. Dictionary subclasses become
+            plain dictionaries.
 
     ..  versionadded:: 16.2.0
     """
-    attrs = fields(inst.__class__)
+    cls = inst.__class__
+    # Fast path for the common case: `fields()` is only needed for its error
+    # handling and for specialized generics.
+    attrs = getattr(cls, "__attrs_attrs__", None)
+    if attrs is None:
+        attrs = fields(cls)
+
     rv = []
+    append = rv.append
     retain = retain_collection_types  # Very long. :/
     for a in attrs:
         v = getattr(inst, a.name)
@@ -281,72 +267,72 @@ def astuple(
         value_type = type(v)
         if recurse is True:
             if value_type in _ATOMIC_TYPES:
-                rv.append(v)
-            elif has(value_type):
-                rv.append(
-                    astuple(
-                        v,
-                        recurse=True,
-                        filter=filter,
-                        tuple_factory=tuple_factory,
-                        retain_collection_types=retain,
-                    )
-                )
+                append(v)
+            elif getattr(v.__class__, "__attrs_attrs__", None) is not None:
+                append(astuple(v, True, filter, tuple_factory, retain))
             elif issubclass(value_type, (tuple, list, set, frozenset)):
                 cf = v.__class__ if retain is True else list
                 items = [
                     (
-                        astuple(
-                            j,
-                            recurse=True,
-                            filter=filter,
-                            tuple_factory=tuple_factory,
-                            retain_collection_types=retain,
-                        )
-                        if has(j.__class__)
+                        astuple(j, True, filter, tuple_factory, retain)
+                        if type(j) not in _ATOMIC_TYPES
+                        and getattr(j.__class__, "__attrs_attrs__", None)
+                        is not None
                         else j
                     )
                     for j in v
                 ]
                 try:
-                    rv.append(cf(items))
+                    append(cf(items))
                 except TypeError:
                     if not issubclass(cf, tuple):
                         raise
                     # Workaround for TypeError: cf.__new__() missing 1 required
                     # positional argument (which appears, for a namedturle)
-                    rv.append(cf(*items))
+                    append(cf(*items))
             elif issubclass(value_type, dict):
                 df = value_type if retain is True else dict
-                rv.append(
+                append(
                     df(
-                        (
+                        [
                             (
-                                astuple(
-                                    kk,
-                                    tuple_factory=tuple_factory,
-                                    retain_collection_types=retain,
-                                )
-                                if has(kk.__class__)
-                                else kk
-                            ),
-                            (
-                                astuple(
-                                    vv,
-                                    tuple_factory=tuple_factory,
-                                    retain_collection_types=retain,
-                                )
-                                if has(vv.__class__)
-                                else vv
-                            ),
-                        )
-                        for kk, vv in v.items()
+                                (
+                                    astuple(
+                                        kk,
+                                        filter=filter,
+                                        tuple_factory=tuple_factory,
+                                        retain_collection_types=retain,
+                                    )
+                                    if type(kk) not in _ATOMIC_TYPES
+                                    and getattr(
+                                        kk.__class__, "__attrs_attrs__", None
+                                    )
+                                    is not None
+                                    else kk
+                                ),
+                                (
+                                    astuple(
+                                        vv,
+                                        filter=filter,
+                                        tuple_factory=tuple_factory,
+                                        retain_collection_types=retain,
+                                    )
+                                    if type(vv) not in _ATOMIC_TYPES
+                                    and getattr(
+                                        vv.__class__, "__attrs_attrs__", None
+                                    )
+                                    is not None
+                                    else vv
+                                ),
+                            )
+                            for kk, vv in v.items()
+                        ]
                     )
                 )
             else:
-                rv.append(v)
+                append(v)
         else:
-            rv.append(v)
+            append(v)
 
     return rv if tuple_factory is list else tuple_factory(rv)
 
@@ -408,9 +394,11 @@ def assoc(inst, **changes):
 
     ..  deprecated:: 17.1.0
         Use `attrs.evolve` instead if you can. This function will not be
-        removed du to the slightly different approach compared to
+        removed due to the slightly different approach compared to
         `attrs.evolve`, though.
     """
+    import copy
+
     new = copy.copy(inst)
     attrs = fields(inst.__class__)
     for k, v in changes.items():
@@ -451,10 +439,8 @@ def resolve_types(
             class yet.
 
         include_extras (bool):
-            Resolve more accurately, if possible. Pass ``include_extras`` to
-            ``typing.get_hints``, if supported by the typing module. On
-            supported Python versions (3.9+), this resolves the types more
-            accurately.
+            Resolve more accurately by passing ``include_extras=True`` to
+            `typing.get_type_hints`.
 
     Raises:
         TypeError: If *cls* is not a class.

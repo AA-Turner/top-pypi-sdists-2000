@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 [build-system]
-requires = ["hatchling", "hatch-vcs", "hatch-fancy-pypi-readme>=23.2.0"]
+requires = ["hatchling>=1.27.0", "hatch-vcs", "hatch-fancy-pypi-readme>=23.2.0"]
 build-backend = "hatchling.build"
 
 
@@ -10,17 +10,17 @@ name = "attrs"
 authors = [{ name = "Hynek Schlawack", email = "hs@ox.cx" }]
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 description = "Classes Without Boilerplate"
 keywords = ["class", "attribute", "boilerplate"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
   "Typing :: Typed",
@@ -33,7 +33,6 @@ Documentation = "https://www.attrs.org/"
 Changelog = "https://www.attrs.org/en/stable/changelog.html"
 GitHub = "https://github.com/python-attrs/attrs"
 Funding = "https://github.com/sponsors/hynek"
-Tidelift = "https://tidelift.com/subscription/pkg/pypi-attrs?utm_source=pypi-attrs&utm_medium=pypi"
 
 
 [dependency-groups]
@@ -46,29 +45,51 @@ tests = [
   'cloudpickle; platform_python_implementation == "CPython"',
   "hypothesis",
   "pympler",
-  "pytest",
+  "pytest>9",
   "pytest-xdist[psutil]",
+]
+lint = [
+  "ruff>=0.16",
+  "prek>=0.4",
 ]
 cov = [{ include-group = "tests" }, "coverage[toml]"]
 pyright = ["pyright", { include-group = "tests" }]
-ty = ["ty", { include-group = "tests" }]
-pyrefly = ["pyrefly", { include-group = "tests" }]
+ty = ["ty>=1", { include-group = "tests" }]
+pyrefly = ["pyrefly>=1.2.0", { include-group = "tests" }]
 benchmark = [
   { include-group = "tests" },
   "pytest-codspeed",
   "pytest-xdist[psutil]",
 ]
+tox = ["tox>4", "tox-uv-bare"]
 docs = [
   "cogapp",
   "furo",
   "myst-parser",
   "sphinx",
+  "sphinx-llm",
   "sphinx-notfound-page",
   "sphinxcontrib-towncrier",
   "towncrier",
 ]
 docs-watch = [{ include-group = "docs" }, "watchfiles"]
-dev = [{ include-group = "tests" }, "ruff"]
+dev = [
+    { include-group = "tox" },
+    { include-group = "tests" },
+    { include-group = "lint" },
+    { include-group = "pyrefly" },
+    { include-group = "ty" },
+]
+
+
+[tool.uv]
+# Dependency cooldown
+exclude-newer = "1 week"
+
+[tool.uv.exclude-newer-package]
+# Improved attrs support is recent and ongoing in modern type checkers.
+ty = false
+pyrefly = false
 
 
 [tool.hatch.version]
@@ -124,11 +145,6 @@ url = "https://www.variomedia.de/"
 img = "Variomedia.svg"
 
 [[tool.sponcon.sponsors]]
-title = "Tidelift"
-url = "https://tidelift.com/?utm_source=lifter&utm_medium=referral&utm_campaign=hynek"
-img = "Tidelift.svg"
-
-[[tool.sponcon.sponsors]]
 title = "Kraken Tech"
 url = "https://kraken.tech/"
 img = "Kraken.svg"
@@ -137,6 +153,11 @@ img = "Kraken.svg"
 title = "Privacy Solutions"
 url = "https://privacy-solutions.org/"
 img = "Privacy-Solutions.svg"
+
+[[tool.sponcon.sponsors]]
+title = "Klaviyo"
+url = "https://klaviyo.com/"
+img = "Klaviyo.svg"
 
 [[tool.sponcon.sponsors]]
 title = "FilePreviews"
@@ -148,21 +169,11 @@ title = "TestMu AI"
 url = "https://www.testmuai.com/?utm_medium=sponsor&utm_source=structlog"
 img = "TestMu-AI.svg"
 
-[[tool.sponcon.sponsors]]
-title = "Polar"
-url = "https://polar.sh/"
-img = "Polar.svg"
 
-
-[tool.pytest.ini_options]
-addopts = [
-  "-ra",
-  "--strict-markers",
-  "--strict-config",
-  "--import-mode=importlib", # make src truly unimportable
-]
-xfail_strict = true
-testpaths = "tests"
+[tool.pytest]
+strict = true
+testpaths = ["tests"]
+addopts = ["-ra", "--import-mode=importlib"]
 filterwarnings = ["once::Warning", "ignore:::pympler[.*]"]
 
 
@@ -173,18 +184,14 @@ patch = ["subprocess"]
 source_pkgs = ["attr", "attrs"]
 
 [tool.coverage.paths]
-source = ["src", ".tox/py*/**/site-packages"]
+source = ["src", ".tox/*-tests/**/site-packages"]
 
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-exclude_lines = [
-  "pragma: no cover",
+exclude_also = [
   # PyPy is unacceptably slow under coverage.
   "if PYPY:",
-  # not meant to be executed
-  ': \.\.\.$',
-  '^ +\.\.\.$',
 ]
 
 
@@ -217,6 +224,7 @@ ignore = [
   "ARG",     # unused arguments are normal when implementing interfaces
   "C901",    # we're complex software
   "COM",     # ruff format takes care of our commas
+  "CPY",     # they expect a very specific shape of a copyright notice
   "D",       # We prefer our own docstring style.
   "E501",    # leave line-length enforcement to ruff format
   "ERA001",  # we need to keep around some notes
@@ -229,6 +237,7 @@ ignore = [
   "PLR0912", # we're complex software
   "PLR0913", # yes, many arguments, but most have defaults
   "PLR0915", # we're complex software
+  "PLR0917", # we're complex software
   "PLR2004", # numbers are sometimes fine
   "PLW0603", # sometimes we need globals
   "S307",    # eval FTW
@@ -242,7 +251,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"bench/**" = [
+"benchmarks/**" = [
   "INP001", # Benchmarks don't have to be importable.
 ]
 "**/test_*" = [
@@ -265,9 +274,11 @@ ignore = [
 ]
 
 "src/*/*.pyi" = ["ALL"] # TODO
-"tests/test_annotations.py" = ["FA100"]
-"typing-examples/*" = [
-  "INP001", # not for imports
+"tests/test_annotations.py" = [
+    "FA100",
+    "UP045",   # need old-school type annotations for some asserts
+]
+"typing_tests/*" = [
   "E741",   # ambiguous variable names don't matter in type checks
   "B018",   # useless expressions aren't useless in type checks
   "B015",   # pointless comparison in type checks aren't pointless
@@ -315,4 +326,39 @@ check_untyped_defs = true
 
 
 [tool.pyright]
-include = ["typing-examples/baseline.py"]
+include = [
+  "typing_tests/baseline.py",
+  "typing_tests/classic_api.py",
+  "typing_tests/converters.py",
+]
+# Only respect `# pyright: ignore` so tool-specific ignores stay tool-specific.
+enableTypeIgnoreComments = false
+
+
+[tool.pyrefly]
+project-includes = ["typing_tests"]
+project-excludes = ["typing_tests/mypy.py"]
+# Only respect `# pyrefly: ignore` so tool-specific ignores stay tool-specific.
+enabled-ignores = ["pyrefly"]
+
+
+[tool.ty.environment]
+# Treat ourselves as a third party, so Ty's attrs integration is activated.
+extra-paths = ["src"]
+
+[tool.ty.src]
+# Suppress reveal_type output.
+exclude = ["tests/dataclass_transform_example.py"]
+
+[[tool.ty.overrides]]
+# Play whack-a-mole with error reporting so LSP still works without squiggling
+# everything red.
+rules.all = "ignore"
+include = [
+  "conftest.py",
+  "benchmarks",
+  "docs",
+  "src",
+  "tests",
+  "typing_tests/mypy.py",
+]

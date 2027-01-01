@@ -86,9 +86,9 @@ class TestNextGen:
 
     def test_override_auto_attribs_true(self):
         """
-        Don't guess if auto_attrib is set explicitly.
+        Don't guess if auto_attribs is set explicitly.
 
-        Having an unannotated attrs.ib/attrs.field fails.
+        Having an unannotated attr.ib/attrs.field fails.
         """
         with pytest.raises(attrs.exceptions.UnannotatedAttributeError):
 
@@ -99,9 +99,9 @@ class TestNextGen:
 
     def test_override_auto_attribs_false(self):
         """
-        Don't guess if auto_attrib is set explicitly.
+        Don't guess if auto_attribs is set explicitly.
 
-        Annotated fields that don't carry an attrs.ib are ignored.
+        Annotated fields that don't carry an attr.ib are ignored.
         """
 
         @attrs.define(auto_attribs=False)
@@ -305,6 +305,7 @@ class TestNextGen:
             attrs.define,
             attrs.mutable,
         ],
+        ids=["arg-frozen", "attrs.frozen", "attrs.define", "attrs.mutable"],
     )
     def test_discard_context(self, decorator):
         """
@@ -334,10 +335,11 @@ class TestNextGen:
             attrs.define,
             attrs.mutable,
         ],
+        ids=["arg-frozen", "attrs.frozen", "attrs.define", "attrs.mutable"],
     )
     def test_setting_exception_mutable_attributes(self, decorator):
         """
-        contextlib.contextlib (re-)sets __traceback__ on raised exceptions.
+        contextlib.contextmanager (re-)sets __traceback__ on raised exceptions.
 
         Ensure that works, as well as if done explicitly
         """
@@ -531,7 +533,7 @@ class TestProps:
 
 class TestImports:
     """
-    Verify our re-imports and mirroring works.
+    Verify our re-imports and mirroring work.
     """
 
     def test_converters(self):

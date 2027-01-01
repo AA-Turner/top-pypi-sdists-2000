@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-openpyxl
-Version: 3.1.5.20261230
+Version: 3.1.5.20270101
 Summary: Typing stubs for openpyxl
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -37,4 +37,4 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`0beb824c9ed3f62ff2305207ab9c15cf9cb47af7`](https://github.com/python/typeshed/commit/0beb824c9ed3f62ff2305207ab9c15cf9cb47af7).
+[`426804cd481c1d87dce29d03d582bb79e64e6fe6`](https://github.com/python/typeshed/commit/426804cd481c1d87dce29d03d582bb79e64e6fe6).

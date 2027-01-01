@@ -78,7 +78,7 @@ use url::Url;
 
 pub use self::exec::DeltaScanExec;
 use self::exec::DvExecutionState;
-use self::exec_meta::DeltaScanMetaExec;
+pub(crate) use self::exec_meta::DeltaScanMetaExec;
 pub(crate) use self::plan::{KernelScanPlan, ProjectedScanContract, supports_filters_pushdown};
 use self::replay::{ScanFileContext, ScanFileStream};
 pub(crate) use self::runtime_filter::RuntimeFileFilter;
@@ -147,11 +147,16 @@ pub(super) async fn execution_plan(
         config.clone(),
         stream,
         file_selection,
+        limit,
     )
     .await?;
 
     let file_id_field = scan_plan.contract.file_id_field.clone();
-    if scan_plan.is_metadata_only() && !scan_plan.contract.retain_row_index {
+    // A runtime filter only skips files of a Parquet scan.
+    if scan_plan.is_metadata_only()
+        && !scan_plan.contract.retain_row_index
+        && runtime_filter.is_none()
+    {
         let map_file = |(file_index, f): (usize, &ScanFileContext)| {
             Ok((
                 compact_internal_file_id(file_index),
@@ -359,19 +364,32 @@ async fn replay_files(
     engine: Arc<dyn Engine>,
     scan_plan: &KernelScanPlan,
     scan_config: DeltaScanConfig,
-    stream: ScanMetadataStream,
+    mut metadata_stream: ScanMetadataStream,
     file_selection: Option<&ResolvedFileSelection>,
+    limit: Option<usize>,
 ) -> Result<ReplayedScanFiles> {
     let mut stream = ScanFileStream::new(
         engine,
         &scan_plan.scan,
         scan_config,
         file_selection.map(|selection| &selection.active_file_ids),
-        stream,
+        &mut metadata_stream,
     );
     let mut files = Vec::new();
-    while let Some(file) = stream.try_next().await? {
-        files.extend(file);
+    // DataFusion passes a limit only if every filter is `Exact`, so all live rows count towards it.
+    let mut remaining = limit;
+    while remaining != Some(0)
+        && let Some(batch) = stream.try_next().await?
+    {
+        for file in batch {
+            // The deletion vectors of this batch are already loading, and each one needs its file.
+            if remaining != Some(0) || file.deleted_rows.is_some() {
+                let num_rows = file.stats.num_rows.get_value().copied().unwrap_or(0);
+                let live_rows = num_rows.saturating_sub(file.deleted_rows.unwrap_or(0) as usize);
+                remaining = remaining.map(|rows| rows.saturating_sub(live_rows));
+                files.push(file);
+            }
+        }
     }
 
     let mut public_file_ids = PublicFileIdMap::default();
@@ -395,6 +413,8 @@ async fn replay_files(
         .collect();
 
     let dv_stream = stream.dv_stream.build();
+    // Stop the log replay, its task can hold a thread that loading the deletion vectors needs.
+    drop(metadata_stream);
     let dvs_by_url: HashMap<_, _> = dv_stream
         .try_filter_map(|(url, dv, num_records, cardinality)| {
             ready(match dv {
@@ -413,7 +433,7 @@ async fn replay_files(
     let metrics = ExecutionPlanMetricsSet::new();
     // A gauge, because a runtime filter can skip planned files.
     let files_scanned = MetricBuilder::new(&metrics).global_gauge("count_files_scanned");
-    files_scanned.add(stream.metrics.num_scanned);
+    files_scanned.add(files.len());
 
     Ok(ReplayedScanFiles {
         files,
@@ -499,9 +519,9 @@ fn validate_dv_parquet_metadata(
     }
     let mut total = 0_u64;
     for (group_index, group) in metadata.row_groups().iter().enumerate() {
-        let Ok(expected) = i16::try_from(group_index) else {
+        let Ok(expected) = i32::try_from(group_index) else {
             return plan_err!(
-                "Parquet row-group index {group_index} exceeds i16 for file id '{id}'"
+                "Parquet row-group index {group_index} exceeds i32 for file id '{id}'"
             );
         };
         if group.ordinal() != Some(expected) {
@@ -753,7 +773,7 @@ fn update_partition_stats(
     stats: &Statistics,
     part_stats: &mut HashMap<String, ColumnStatistics>,
 ) -> Result<()> {
-    for (field, stat) in data.fields().iter().zip(data.values().iter()) {
+    for (field, stat) in data.fields().zip(data.values().iter()) {
         let (null_count, value) = if stat.is_null() {
             (stats.num_rows, Precision::Absent)
         } else {
@@ -1058,8 +1078,9 @@ async fn get_read_plan(
         let file_groups =
             partitioned_files_to_file_groups(files, state.config().target_partitions());
         let full_table_width = full_table_schema.fields().len();
+        // A limit can drop rows of the planned files, so their row count is not exact then.
         let (file_groups, mut statistics) =
-            compute_all_files_statistics(file_groups, full_table_schema, true, false)?;
+            compute_all_files_statistics(file_groups, full_table_schema, true, limit.is_some())?;
 
         // Per-file column stats are omitted when there's no predicate (#4522); the merged
         // stat then has an empty column vector. Rebuild it as all-unknown full width so the
@@ -1290,27 +1311,25 @@ mod tests {
     }
 
     #[test]
-    fn test_dv_rejects_row_group_index_beyond_i16() -> TestResult {
+    fn test_dv_accepts_row_group_index_beyond_i16() -> TestResult {
         use parquet::file::metadata::{FileMetaData, RowGroupMetaData};
         use parquet::schema::types::{SchemaDescriptor, Type};
 
         let schema = Arc::new(SchemaDescriptor::new(Arc::new(
             Type::group_type_builder("schema").build()?,
         )));
-        let mut groups = (0..=i16::MAX)
+        // Parquet row-group ordinals are i32, so indices past i16::MAX are valid.
+        let groups = (0..=i32::from(i16::MAX) + 1)
             .map(|ordinal| {
                 RowGroupMetaData::builder(Arc::clone(&schema))
                     .set_ordinal(ordinal)
                     .build()
             })
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        groups.push(RowGroupMetaData::builder(Arc::clone(&schema)).build()?);
         let metadata =
             ParquetMetaData::new(FileMetaData::new(1, 0, None, None, schema, None), groups);
 
-        let err = validate_dv_parquet_metadata(&metadata, None, 0, "f0", "file_id")
-            .expect_err("row-group index must fit i16");
-        assert!(err.to_string().contains("row-group index"));
+        validate_dv_parquet_metadata(&metadata, None, 0, "f0", "file_id")?;
         Ok(())
     }
 
@@ -1368,6 +1387,40 @@ mod tests {
         .await?;
 
         assert!(plan.is::<EmptyExec>());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_limit_plan_does_not_poll_metadata_stream_once_covered() -> TestResult {
+        let log_store = TestTables::LatestNotCheckpointed
+            .table_builder()?
+            .build_storage()?;
+        let snapshot = Snapshot::try_new(&log_store, None).await?;
+        let scan_plan =
+            KernelScanPlan::try_new(&snapshot, None, &[], &DeltaScanConfig::default(), None)?;
+        let session = create_session().into_inner();
+        let state = session.state();
+        let engine = DataFusionEngine::new_from_session(&state);
+        // The newest commit adds a file with enough rows
+        let newest = scan_plan.scan.scan_metadata(engine.clone()).take(1);
+        let stream: ScanMetadataStream = Box::pin(newest.chain(futures::stream::poll_fn(|_| {
+            panic!("unexpected metadata stream poll for a covered limit")
+        })));
+
+        let plan = execution_plan(
+            &DeltaScanConfig::default(),
+            &state,
+            scan_plan,
+            stream,
+            engine,
+            Some(1),
+            None,
+            None,
+        )
+        .await?;
+
+        assert_eq!(plan.fetch(), Some(1));
 
         Ok(())
     }
@@ -1583,6 +1636,7 @@ mod tests {
             transform: None,
             stats: Statistics::new_unknown(&Schema::empty()),
             num_records: None,
+            deleted_rows: None,
             partitions: None,
         }
     }
@@ -1774,7 +1828,7 @@ mod tests {
         let err = adapter
             .adapt(source)
             .expect_err("invalid value cast should fail under DataFusion default cast semantics");
-        match err {
+        match err.find_root() {
             DataFusionError::ArrowError(inner, _) => {
                 assert!(
                     matches!(inner.as_ref(), ArrowError::CastError(_)),
@@ -1831,7 +1885,7 @@ mod tests {
         let err = adapter
             .adapt(source)
             .expect_err("overflow cast should fail under DataFusion default cast semantics");
-        match err {
+        match err.find_root() {
             DataFusionError::ArrowError(inner, _) => {
                 assert!(
                     matches!(inner.as_ref(), ArrowError::CastError(_)),
@@ -2165,7 +2219,7 @@ mod tests {
                 ..Default::default()
             })])
             .build(
-                Some(table.snapshot()?),
+                Some(table.state()?),
                 log_store.clone(),
                 crate::protocol::DeltaOperation::Write {
                     mode: crate::protocol::SaveMode::Append,

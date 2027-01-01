@@ -186,7 +186,11 @@ class Settings(MutableMapping):
         """
         value = self.get("lock_format")
         if value is None:
-            return "both" if self.get("use_pylock", False) else "pipfile"
+            from pipenv.utils.project_formats import default_lock_format
+
+            if "use_pylock" in self:
+                return "both" if self.get("use_pylock") else "pipfile"
+            return default_lock_format(self._project)
         text = str(value).strip().lower()
         if text not in LOCK_FORMATS:
             from pipenv.exceptions import PipenvUsageError
@@ -238,8 +242,7 @@ class Settings(MutableMapping):
         if not pyproject.is_file():
             return False
         try:
-            with open(pyproject, "rb") as handle:
-                doc = tomllib.load(handle)
+            doc = tomllib.loads(pyproject.read_text(encoding="utf-8-sig"))
         except (tomllib.TOMLDecodeError, OSError) as error:
             from pipenv.exceptions import PipenvUsageError
 
@@ -311,7 +314,7 @@ class Settings(MutableMapping):
         back-compat alias; the lock routine prefers
         ``resolver_backend`` over ``resolver`` when both are present.
 
-        Accepted values: ``"pip"`` (default), ``"pure-python"``.
+        Accepted values are ``"pip"``, ``"pure-python"``, and ``"uv"``.
         Unknown values still produce a structured ``InternalError``
         response from the dispatcher rather than crashing — see
         :func:`pipenv.resolver.core.resolve_for_pipenv`.

@@ -1,0 +1,626 @@
+[build-system]
+build-backend = "python_sbom_backend:meson"
+requires = [
+  "meson>=1.12.1",
+  "meson-python>=0.22.1",
+  "patchelf>=0.11; sys_platform=='linux'",
+  "python-sbom-backend>=0.1",
+]
+
+[project]
+name = "turbohtml"
+import-names = [ "turbohtml" ]
+description = "A fast, fully typed HTML toolkit for Python, powered by a C-accelerated core."
+readme = "README.md"
+keywords = [
+  "css-selector",
+  "encoding-detection",
+  "escape",
+  "html",
+  "html5",
+  "markdown",
+  "minify",
+  "parser",
+  "sanitize",
+  "scraping",
+  "unescape",
+  "xml",
+  "xpath",
+]
+license = "MIT"
+license-files = [
+  "LICENSE",
+  "licenses/LICENSE-CHARDETNG",
+  "licenses/LICENSE-LIBPHONENUMBER",
+  "licenses/LICENSE-WHATLANG",
+  "licenses/LICENSE-WHATWG",
+]
+maintainers = [
+  { name = "Bernát Gábor", email = "gaborjbernat@gmail.com" },
+]
+requires-python = ">=3.11"
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Programming Language :: Python :: Free Threading :: 1 - Unstable",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Programming Language :: Python :: Implementation :: PyPy",
+  "Topic :: Internet",
+  "Topic :: Software Development :: Libraries",
+  "Topic :: Text Processing :: Markup :: HTML",
+  "Topic :: Text Processing :: Markup :: Markdown",
+  "Topic :: Text Processing :: Markup :: XML",
+  "Typing :: Typed",
+]
+dynamic = [
+  "version",
+]
+urls.Changelog = "https://turbohtml.readthedocs.io/en/stable/changelog.html"
+urls.CI = "https://github.com/tox-dev/turbohtml/actions/workflows/check.yaml"
+urls.Discussions = "https://github.com/tox-dev/turbohtml/discussions"
+urls.Documentation = "https://turbohtml.readthedocs.io"
+urls.Funding = "https://github.com/sponsors/gaborbernat"
+urls.Homepage = "https://github.com/tox-dev/turbohtml"
+urls.Issues = "https://github.com/tox-dev/turbohtml/issues"
+urls.Releases = "https://github.com/tox-dev/turbohtml/releases"
+urls.Source = "https://github.com/tox-dev/turbohtml"
+scripts.turbohtml = "turbohtml.__main__:main"
+
+[dependency-groups]
+dev = [
+  { include-group = "bench" },
+  { include-group = "coverage" },
+  { include-group = "docs" },
+  { include-group = "fix" },
+  { include-group = "pkg-meta" },
+  { include-group = "release" },
+  { include-group = "test" },
+  { include-group = "type" },
+]
+test = [
+  "beautifulsoup4>=4.15",      # parses the documents the soupsieve selector oracle and the bs4 encoding check read
+  "chardet>=7.7",              # an encoding-detection oracle in tests/test_detect.py
+  "charset-normalizer>=3.5",   # an encoding-detection oracle in tests/test_detect.py
+  "covdefaults>=2.3",
+  "cssselect>=1.6",            # the CSS-to-XPath oracle in tests/css/select/test_to_xpath.py
+  "docutils>=0.22.4",          # render the docs bench-table directive in tests/test_bench_table_directive.py
+  "elementpath>=5.1.4",        # the XPath 2.0 oracle the string-function differential test cross-checks against
+  "html5lib>=1.1",             # compare HTML meaning before the native Markdown conversion
+  "httpx2>=2.13.1",            # the benchmark corpora and the tools/generate_* scripts fetch pinned data over it
+  "jinja2>=3.1.6",             # the markup migration test renders templates with markupsafe swapped for turbohtml.markup
+  "markdown-it-py>=4.2",       # a pure-Python GFM reference to round-trip to_markdown() output back to HTML and check it
+  "meson>=1.12.1",
+  "meson-python>=0.22.1",
+  "ninja>=1.13.2",
+  "pyperf>=2.10",
+  "pytest>=9.1.1",
+  "pytest-codspeed>=5.0.3",    # the benchmark fixture powers the CodSpeed CI gate; a no-op timer without --codspeed
+  "pytest-cov>=7.1",
+  "pytest-mock>=3.16",
+  "pytest-run-parallel>=0.10", # runs each test in many threads to surface free-threaded data races
+  "pytest-xdist>=3.8",
+  "python-sbom-backend>=0.1",
+  "soupsieve>=3",              # the selector oracle passes NOSTRICT, new in 3.0, to accept combinators inside :has()
+  "tenacity>=9.1.4",           # the retry policy wrapping every tools/ HTTP fetch (httpfetch.py)
+  "tinycss2>=1.5.1",           # preserve nested CSS contexts during structural reduction
+  "typing-extensions>=4.16",
+]
+type = [
+  "ty>=0.0.99",
+  "types-lxml>=2026.2.16",
+  { include-group = "bench" }, # type-check the bench competitor modules in tools/bench/competitors
+]
+docs = [
+  "furo>=2025.12.19",
+  "sphinx>=9.1",
+  "sphinx-argparse-cli>=1.21.4",       # generate the CLI reference from the argparse parser so it cannot drift
+  "sphinx-autodoc-typehints>=3.12.1",  # 3.11 types C getset descriptors from the stub
+  "sphinx-codeautolink>=0.19",         # link the names in code and doctest blocks to the API reference
+  "sphinx-copybutton>=0.5.2",
+  "sphinx-design>=0.7",                # the card grid on the landing page
+  "sphinx-issues>=6",
+  "sphinx-last-updated-by-git>=0.3.8", # stamp each page with its last git edit
+  "sphinx-llm!=1.1,>=1",
+  "sphinx-notfound-page>=1.1",         # a versioned 404 page
+  "sphinx-reredirects>=1.1",           # keep old URLs alive after a page moves
+  "sphinx-sitemap>=2.9",               # emit sitemap.xml for crawlers
+  "sphinxcontrib-mermaid>=2.1.1",
+  "sphinxcontrib-towncrier>=0.5.0a0",
+  "sphinxext-opengraph>=0.13",         # OpenGraph tags for link previews
+  "towncrier>=26.9",
+]
+bench = [
+  "airium>=0.3.2",
+  "beautifulsoup4>=4.15",
+  "bleach>=6.4",
+  "boilerpy3>=1.0.7",
+  "calmjs-parse>=1.3.4",
+  "chardet>=7.6",
+  "charset-normalizer>=3.5.2",
+  "courlan>=1.4",
+  "css-html-js-minify>=2.5.5",
+  "csscompressor>=0.9.5",
+  "cssmin>=0.2",
+  "cssselect>=1.5",
+  "dominate>=2.9.1",
+  "extruct>=0.18",
+  "fast-html>=1.0.12",
+  "faust-cchardet>=3.2",
+  "feedparser>=6.0.14",
+  "goose3>=3.1.22",
+  "htbuilder>=0.9",
+  "html-sanitizer>=2.6",
+  "html-text>=0.7.1",
+  "html2text>=2025.4.15",
+  "html5-parser>=0.5",
+  "html5lib>=1.1",
+  "html5validator>=0.4.2",
+  "htmldate>=1.11",
+  "htmlmin2>=0.1.13",
+  "htpy>=26.5.1",
+  "inscriptis>=2.7.5",
+  "jsmin>=3.0.1",
+  "justext>=3.0.2",
+  "lightningcss>=0.3.1",
+  "linkify-it-py>=2.2",
+  "lxml>=6.1.3",
+  "lxml-html-clean>=0.4.5",
+  "markdownify>=1.2.3",
+  "markupsafe>=3.0.3",
+  "markyp-html>=0.2306.2",
+  "microdata>=0.8",
+  "minify-html>=0.18.1",
+  "newspaper3k>=0.2.8",
+  "nh3>=0.3.7",
+  "opengraph-py3>=0.71",
+  "pandas>=3.0.3",
+  "parsel>=1.12.1",
+  "phonenumbers>=9.0.40",
+  "pyquery>=2.1",
+  "rcssmin>=1.2.2",
+  "readabilipy>=0.3",
+  "readability-lxml>=0.8.4.1",
+  "resiliparse>=1.0.9",
+  "rjsmin>=1.2.5",
+  "selectolax>=0.4.13",
+  "simple-html>=3.1.1",
+  "soupsieve>=2.10",
+  "trafilatura>=2.3",
+  "urlextract>=1.10",
+  "w3lib>=2.5",
+  "yattag>=1.16.1",
+  { include-group = "test" },
+]
+build = [
+  "cython>=3",
+  "meson>=1.12.1",
+  "meson-python>=0.22.1",
+  "ninja>=1.13.2",
+  "patchelf>=0.11; sys_platform=='linux'",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
+  "setuptools>=80",
+]
+coverage = [
+  "covdefaults>=2.3",
+  "coverage[toml]>=7.16.2",
+]
+fix = [
+  "pre-commit-uv>=4.3",
+]
+fuzz-build = [
+  "html5lib>=1.1",
+  "markdown-it-py>=4.2",
+  "meson>=1.12.1",
+  "meson-python>=0.22.1",
+  "ninja>=1.13.2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
+  "tinycss2>=1.5.1",
+  "typing-extensions>=4.16",
+]
+fuzz-oracle = [
+  "dharma>=1.3.2",
+  "six>=1.17",
+  "webencodings>=0.6.1",
+]
+pgo = [
+  "httpx2>=2.13.1",
+  "meson>=1.12.1",
+  "meson-python>=0.22.1",
+  "ninja>=1.13.2",
+  "patchelf>=0.11; sys_platform=='linux'",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
+  "tenacity>=9.1.4",
+]
+pkg-meta = [
+  "check-wheel-contents>=0.6.3",
+  "twine>=7",
+  "uv>=0.12.22",
+]
+release = [
+  "prek>=0.5",
+  "release-creator>=4.4.1",
+  "towncrier>=26.9",
+]
+release-news = [
+  "release-creator>=4.4.1",
+  "towncrier>=26.9",
+]
+release-notes = [
+  "release-creator>=4.4.1",
+]
+release-prepare = [
+  "prek>=0.5",
+  "release-creator>=4.4.1",
+  "towncrier>=26.9",
+]
+# an encoding-detection oracle for tests/test_detect.py, installed only where it ships a wheel (none for 3.15, PyPy or
+# Windows ARM64), so no CI job builds it from source
+test-native = [
+  "faust-cchardet>=3.2; implementation_name=='cpython' and python_version<'3.15' and platform_machine!='ARM64'",
+]
+
+[tool.uv]
+dependency-groups.dev = { requires-python = ">=3.15" }
+dependency-groups.docs = { requires-python = ">=3.12" }
+dependency-groups.release = { requires-python = ">=3.15" }
+dependency-groups.release-news = { requires-python = ">=3.15" }
+dependency-groups.release-notes = { requires-python = ">=3.15" }
+dependency-groups.release-prepare = { requires-python = ">=3.15" }
+# PyO3 0.27 refuses CPython versions newer than 3.14 unless it may build against the forward-compatible ABI
+extra-build-variables.minify-html = { PYO3_USE_ABI3_FORWARD_COMPATIBILITY = "1" }
+# simple-html's sdist pins mypy 1.18.2, whose mypyc runtime uses APIs CPython 3.15 deprecates;
+# mypy compiles with -Werror, so those deprecation warnings fail the build
+extra-build-variables.simple-html = { CFLAGS = "-Wno-error=deprecated-declarations" }
+
+[tool.cibuildwheel]
+# abi3 is impossible here (the SWAR paths need the non-limited PyUnicode buffer
+# APIs), so we ship a wheel per interpreter; cibuildwheel automates the matrix.
+# requires-python bounds the low end; free-threading wheels for 3.14+/3.15+ are built automatically.
+enable = [ "pypy" ]
+build-frontend = "build[uv]"
+test-command = "python -c \"import turbohtml; assert turbohtml.unescape(turbohtml.escape('a & b')) == 'a & b'\""
+# Profile-guided optimization for the manylinux/musllinux wheels, where the gcc the spike measured runs. before-build
+# builds the extension instrumented and trains it on the real corpora, leaving the profile in the shared build
+# directory; the wheel build below reuses that directory with -Db_pgo=use so the shipped object is laid out for the
+# hot paths. Scoped to Linux on purpose: the measured win is gcc's, and clang/MSVC add a profile-merge step the
+# release does not need. See tools/pgo_build.py.
+# Nab cannot distinguish glibc and musl targets; preinstall a hashed musllinux Ninja wheel.
+linux.before-build = """\
+  if [ \"$(python -c 'import platform; print(platform.libc_ver()[0])')\" != glibc ]; then { printf 'ninja==1.13.2 '; \
+  printf '%s ' '--hash=sha256:0e083700470c02ca154a855ae6d692d03564f5064cae52e113896f9ccc078418'; printf '%s\\n' \
+  '--hash=sha256:915bd482c4be41c75120fd67a22e0bb3f0fbb3bbc5f95b89787deadd59e27ef2'; } | uv pip install \
+  --require-hashes --only-binary :all: --system --python python --requirements -; fi && rm -rf /tmp/turbohtml-pgo && \
+  uv pip install --preview-features pylock --require-hashes --system --python python --requirements \
+  {project}/pylock.pgo.toml --group pgo && python {project}/tools/pgo_build.py --python python --system --project \
+  {project} --build-dir /tmp/turbohtml-pgo --phase profile\
+  """
+linux.config-settings.build-dir = "/tmp/turbohtml-pgo"
+# -Db_lto lands cross-TU inlining across the header splits the 1.0 rearchitecture introduced (spike #478): the hot
+# selector/tokenizer bodies moved out of their monolith translation units, and LTO is what re-inlines them at link
+# time so the split is perf-neutral. It layers on top of PGO (the profile the use build reads is LTO-consistent
+# because pgo_build.py trains the generate phase with the same flag).
+# -Dstrip arms meson.build's link-time strip of the shipped .so's symbol table (meson-python ignores the
+# install-time strip this option normally drives, so meson.build does it at link instead). Release wheels only;
+# the sdist keeps every source. Visibility is already hidden by extension_module's default, so PyInit__html is
+# the sole dynamic symbol and this only trims the ~65 KB local .symtab that -Db_lto cannot touch.
+linux.config-settings.setup-args = [ "-Dbuildtype=release", "-Db_pgo=use", "-Db_lto=true", "-Dstrip=true" ]
+macos.archs = [ "arm64" ]  # Apple silicon only; x86_64 macOS is end-of-life
+macos.config-settings.setup-args = [ "-Dstrip=true" ]
+windows.archs = [ "AMD64" ]  # 64-bit only; skip the 32-bit x86 build
+# force the MSVC toolchain: meson otherwise picks up MinGW from the runner's PATH (the strip flag is a no-op on
+# MSVC, whose release .pyd carries no symbol table and which exports nothing without dllexport)
+windows.config-settings.setup-args = [ "--vsenv", "-Dstrip=true" ]
+
+# The Linux PGO hook above trains the profile by driving turbohtml from the interpreter it is building for. Under PyPy
+# that run is dominated by cpyext boundary crossings rather than by the C hot paths, so the profile it produces is a
+# picture of the wrong workload, and -Db_pgo=use would lay the object out for it. Drop PGO (and the build directory the
+# two phases share) for the PyPy wheels and keep LTO, which is interpreter-independent. Only Linux needs the override:
+# before-build and the profile arguments are set nowhere else, and matching pp*-macosx / pp*-win here would clobber
+# their own setup-args.
+[[tool.cibuildwheel.overrides]]
+select = "pp*-manylinux*"
+config-settings.setup-args = [ "-Dbuildtype=release", "-Db_lto=true", "-Dstrip=true" ]
+before-build = ""
+
+[tool.ruff]
+line-length = 120
+extend-exclude = [
+  "tests/conformance/chardetng",
+  "tests/conformance/encoding_rs",
+  "tests/conformance/libxml2",
+  "tests/conformance/libxslt",
+  "tests/conformance/python-phonenumbers",
+  "tests/conformance/unicodetools",
+  "tests/html5lib-tests",
+  "tools/fuzz-data",
+  "tools/html5lib-python",
+]  # vendored suites, not our code
+format.preview = true
+format.docstring-code-line-length = 100
+format.docstring-code-format = true
+lint.select = [
+  "ALL",
+]
+lint.ignore = [
+  "CPY",                                       # no copyright statements
+  "DOC",                                       # no support yet
+  "incorrect-blank-line-before-class",         # incompatible with blank-line-before-class
+  "magic-value-comparison",                    # comparing against literal numbers is clear enough on its own
+  "missing-trailing-comma",                    # conflicts with the formatter
+  "multi-line-summary-first-line",             # incompatible with multi-line-summary-second-line
+  "single-line-implicit-string-concatenation", # conflicts with the formatter
+  "undocumented-magic-method",                 # undocumented-public-api (simplint) covers the public API instead
+  "undocumented-public-class",                 # undocumented-public-api (simplint) covers the public API instead
+  "undocumented-public-function",              # undocumented-public-api (simplint) covers the public API instead
+  "undocumented-public-init",                  # undocumented-public-api (simplint) covers the public API instead
+  "undocumented-public-method",                # undocumented-public-api (simplint) covers the public API instead
+  "undocumented-public-nested-class",          # undocumented-public-api (simplint) covers the public API instead
+]
+lint.per-file-ignores."docs/conf.py" = [
+  "any-type",                   # the autodoc-engine wrappers forward Sphinx's arbitrary *args/**kwargs
+  "implicit-namespace-package", # Sphinx config is not part of a package
+  "import-outside-top-level",   # Sphinx internals are imported lazily inside setup(), only when the build runs
+  "import-private-name",        # patching the Sphinx 9 functional autodoc engine requires its private _dynamic modules
+  "private-member-access",      # ... and replacing their private signature/property builders for the C extension
+]
+lint.per-file-ignores."src/turbohtml/{clean,extract,query}/__init__.py" = [
+  "non-empty-init-module", # the public module's implementation lives in its package __init__, re-exported unchanged
+]
+lint.per-file-ignores."tests/**/*.py" = [
+  "assert",                     # asserts allowed in tests
+  "D",                          # don't document tests
+  "implicit-namespace-package", # no implicit namespace
+]
+lint.per-file-ignores."tests/_html/**/*.py" = [
+  "import-private-name",   # these tests mirror the native extension
+  "private-member-access", # fuzz-only hooks have no public wrapper
+]
+lint.per-file-ignores."tests/conformance/test_cssom_jsdom_conformance.py" = [
+  "suspicious-non-cryptographic-random-usage", # deterministic grammar seeds reproduce public parser cases
+]
+lint.per-file-ignores."tests/test_fuzz_amplify_shape.py" = [
+  "suspicious-non-cryptographic-random-usage", # deterministic grammar seeds reproduce public parser cases
+]
+lint.per-file-ignores."tools/**/*.py" = [
+  "implicit-namespace-package",                # no implicit namespace
+  "print",                                     # print allowed in scripts
+  "start-process-with-partial-path",           # git is resolved from PATH
+  "subprocess-without-shell-equals-true",      # fixed git subcommands, not external input
+  "suspicious-non-cryptographic-random-usage", # benchmark data is pseudo-random on purpose, nothing cryptographic
+  "suspicious-subprocess-import",              # generate_version.py shells out to git to derive the version
+]
+lint.isort = { known-first-party = [
+  "turbohtml",
+], required-imports = [
+  "from __future__ import annotations",
+] }
+lint.preview = true
+
+[tool.codespell]
+# codespell skips pinned grammar snapshots: source spellings and embedded values must stay verbatim.
+builtin = "clear,usage,en-GB_to_en-US"
+# café, &notin;, afe (active formatting elements), vave (CSS-minify test value), grey (CSS Color 4), forin (JS dump),
+# opps (the _minify_js PyArg_ParseTuple format "Opps"), fo/nd/te (ISO 639-1 codes in the URL language filter),
+# januar/februar/juni/juli/oktober/dezember (German month names in the date extractor's vocabulary),
+# shttp (a scheme in urllib's uses_relative list the URL join guard mirrors)
+# Tham and Vai (Unicode block names), postition (a soupsieve error message the bench tables quote verbatim)
+ignore-words-list = """\
+  caf,notin,afe,hava,vave,grey,forin,opps,fo,nd,te,januar,februar,juni,juli,oktober,dezember,tha,shttp,tham,vai,postiti\
+  on\
+  """
+skip = """\
+  */html_generation_tables.py,*/css_generation_tables.py,*/html_entities.h,*/tag_atom.h,*/entity_names.h,*/tld_table.h,\
+  */psl_table.h,*/css_colors.h,*/language_data.h,*/idna_table.h,*/normalize_table.h,*/dompurify_expect.mjs,*/package-lo\
+  ck.json\
+  """  # generated tables of HTML5 / IANA / CSS / PSL / language / normalization names, the DOMPurify XSS fixtures, and the npm lockfile
+count = true
+quiet-level = 3
+
+[tool.pyproject-fmt]
+max_supported_python = "3.15"
+
+[tool.ty]
+src.exclude = [
+  "tests/conformance/chardetng",
+  "tests/conformance/encoding_rs",
+  "tests/conformance/libxml2",
+  "tests/conformance/libxslt",
+  "tests/conformance/python-phonenumbers",
+  "tests/conformance/unicodetools",
+  "tests/html5lib-tests",
+  "tools/fuzz-data",
+  "tools/html5lib-python",
+]  # vendored suites, not our code
+environment.extra-paths = [
+  "tools",
+  "docs/_ext",
+]  # bench registry from tools/bench; the bench-table directive from docs/_ext
+environment.python-version = "3.15"
+
+[tool.pytest]
+ini_options.testpaths = [
+  "tests",
+]
+ini_options.pythonpath = [
+  "tools",
+  "tests", # spawned search workers import amplify_seam by name
+]
+# the default set drops "build", which would silently skip tests/build (it mirrors turbohtml.build);
+# testpaths is tests only, so no build artifact dir is ever swept
+ini_options.norecursedirs = [ "*.egg", ".*", "_darcs", "{arch}", "CVS", "dist", "node_modules", "venv" ]
+ini_options.addopts = [
+  "--ignore=tests/conformance/unicodetools",          # vendored Unicode data submodule, not our test modules
+  "--ignore=tests/conformance/xml-conformance-suite", # vendored xmlconf data + JS framework, not our test modules
+  "--ignore=tests/conformance/qt3tests",              # vendored W3C QT3 XQuery/XPath suite data, not our test modules
+  "--ignore=tests/conformance/DOMPurify",             # vendored DOMPurify repo (JS oracle + fixtures), not our test modules
+  "--ignore=tests/conformance/parse5",                # vendored parse5 repo + its nested html5lib-tests data, not our test modules
+  "--ignore=tests/conformance/encoding_rs",           # vendored encoding_rs crate (the decoder oracle), not our test modules
+  "--ignore=tests/conformance/chardetng",             # vendored chardetng crate (the detector oracle), not our test modules
+  "--ignore=tests/conformance/python-phonenumbers",   # vendored phonenumbers port (the phone oracle), not our test modules
+  "--ignore=tests/html5lib-tests",                    # vendored conformance data, not our test modules
+  "--import-mode=importlib",                          # tests mirror the source tree in nested dirs without __init__.py
+]
+ini_options.markers = [
+  "atheris_native: requires the native Atheris runtime",
+  "fuzz_build: requires the fuzz-only extension build",
+  "oracle: requires optional competitor dependencies",
+  "xdist_group: pytest-xdist group name, registered for runs with -p no:xdist",
+]
+ini_options.filterwarnings = [
+  "error",
+]
+
+[tool.coverage]
+# Optional competitors lack wheels on parts of the test matrix. Exclude their checks
+# from portable coverage; the oracle marker scopes exclusions within consolidated modules.
+run.omit = [
+  ".tox/*/cbuild/*",                                   # generated editable-build files can be imported during another tox env's run
+  "tests/_html/fuzz/test_self_test.py",                # dedicated fuzz-only and Atheris checks run in their own envs
+  "tests/benchmarks/*",                                # run only under --codspeed (the CI benchmark job), never in the coverage run
+  "tests/conformance/test_c14n_conformance.py",        # runs only in the dedicated conformance env; the matrix deselects tests/conformance
+  "tests/conformance/test_cssom_jsdom_conformance.py", # differential oracle: skips when the node/jsdom toolchain is absent
+  "tests/conformance/test_dom_jsdom_differential.py",
+  "tests/conformance/test_xml_conformance.py",
+]
+run.parallel = true
+run.plugins = [
+  "covdefaults",
+]
+# coverage defaults to the sysmon core on 3.14+, whose line callbacks run Python code and allocate; the tests that arm a
+# collection for the next allocation (*_during_collection, *_snapshots_arguments) then collect inside the callback
+# instead of inside the C call they target. The C tracer allocates nothing there
+run.core = "ctrace"
+paths.source = [
+  "src",
+  ".tox/*/lib/*/site-packages",
+  ".tox\\*\\Lib\\site-packages",
+  "**/src",
+  "**\\src",
+]
+report.exclude_also = [ '@pytest\.mark\.oracle' ]
+html.skip_covered = false
+# covdefaults omits */__main__.py by default; the CLI lives there, so gate it like the rest
+covdefaults.subtract_omit = "*/__main__.py"
+
+[tool.towncrier]
+name = "turbohtml"
+directory = "docs/changelog"
+filename = "docs/changelog.rst"
+template = "docs/changelog/template.jinja2"
+title_format = false
+issue_format = ":issue:`{issue}`"
+type = [
+  { directory = "feature", name = "Added", showcontent = true },
+  { directory = "change", name = "Changes", showcontent = true },
+  { directory = "bugfix", name = "Fixed", showcontent = true },
+  { directory = "doc", name = "Documentation", showcontent = true },
+  { directory = "breaking", name = "Breaking changes", showcontent = true },
+  { directory = "security", name = "Security", showcontent = true },
+  { directory = "performance", name = "Performance", showcontent = true },
+  { directory = "deprecation", name = "Deprecated", showcontent = true },
+  { directory = "removal", name = "Removed", showcontent = true },
+  { directory = "packaging", name = "Packaging", showcontent = true },
+]
+
+[tool.python-sbom]
+supplier = { name = "tox-dev", url = [ "https://github.com/tox-dev" ] }
+
+[tool.nab]
+mode = "universal"
+base-group = "project-runtime"
+default-groups = []
+uploaded-prior-to = "P7D"
+# expires 2026-12-29
+packages.release-creator.uploaded-prior-to = 2026-12-14T03:33:00Z
+# expires 2026-12-29
+packages.python-sbom.uploaded-prior-to = 2026-12-14T23:04:06Z
+# expires 2026-12-29
+packages.python-sbom-backend.uploaded-prior-to = 2026-12-14T23:46:04Z
+decision-order = "stable"
+matrix.python = ">=3.15,<3.16"
+matrix.platforms = [ "linux_x86_64", "linux_aarch64", "macos_arm64", "windows_amd64" ]
+
+[[tool.nab.package-rules]]
+match = [ "csscompressor" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "cssmin" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "feedfinder2" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "htbuilder" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "html5validator" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "jsmin" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "jstyleson" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "langdetect" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "microdata" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "opengraph-py3" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "pyahocorasick" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "tinysegmenter" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "yattag" ]
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[[tool.nab.package-rules]]
+match = [ "jieba3k" ]
+allow-zip-sdists = true
+assume-universal-deps = true
+build-policy = "build-remote"
+
+[tool.simplint]
+docstring-style = "rst"

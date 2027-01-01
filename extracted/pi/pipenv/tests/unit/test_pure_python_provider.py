@@ -26,7 +26,7 @@ T4 bullets (per ``initiative-g-phase3-plan.md`` T4 validation matrix):
 3. ``incompatibilities`` filter: pass one of the returned candidates as
    incompatible; it is excluded from the output.
 4. ``requires_python`` filter: a candidate whose ``requires_python`` is
-   incompatible with ``target_env["python_version"]`` is excluded.
+   incompatible with the target Python is excluded.
 
 All ``packaging`` imports come from :mod:`pipenv.patched.pip._vendor.packaging`.
 Zero ``pip._internal.*`` imports are
@@ -37,7 +37,10 @@ mirrors the discipline for consistency.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
+
+import pytest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -107,6 +110,7 @@ def _make_provider(
     target_env: Any = None,
     index_urls: list[str] | None = None,
     allow_prereleases: bool = False,
+    supported_tags: Any = None,
 ):
     """Construct a :class:`PurePythonProvider` with dummy dependencies.
 
@@ -124,6 +128,7 @@ def _make_provider(
         target_env={} if target_env is None else target_env,
         index_urls=(["https://pypi.org/simple"] if index_urls is None else index_urls),
         allow_prereleases=allow_prereleases,
+        supported_tags=supported_tags,
     )
 
 
@@ -596,6 +601,54 @@ class TestFindMatchesRequiresPythonFilter:
         # 4.2.0 (no requires_python) and 4.0.0 (>=3.10 accepts 3.12) remain.
         assert versions == ["4.2.0", "4.0.0"]
 
+    @pytest.mark.parametrize(
+        "requires_python, full_version, accepted",
+        [
+            (">=3.12.1", "3.12.10", True),
+            (">=3.12.1", "3.12.0", False),
+            (">=3.8,!=3.12.0", "3.12.10", True),
+            ("!=3.12.10", "3.12.10", False),
+            (">3.12", "3.12.10", True),
+            ("<=3.12", "3.12.10", False),
+            ("<=3.12", "3.12.0", True),
+            # pip ignores the prerelease suffix of the running Python.
+            (">=3.16", "3.16.0a3", True),
+            # ``platform.python_version()`` of a CPython source build.
+            (">=3.12.1", "3.12.10+", True),
+        ],
+    )
+    def test_requires_python_compared_with_full_version(
+        self, requires_python, full_version, accepted
+    ):
+        """``python_version`` is only ``X.Y``, which PEP 440 reads as
+        ``X.Y.0``: bounds must be checked against the full version, for
+        index candidates and for direct references alike."""
+        from types import SimpleNamespace
+
+        cand = _cand(name="django", version="4.2.0", requires_python=requires_python)
+        provider = _make_provider(
+            cache=_FakeCache({(_INDEX, "django"): (cand,)}),
+            index_urls=[_INDEX],
+            target_env={
+                "python_version": ".".join(full_version.split(".")[:2]),
+                "python_full_version": full_version,
+            },
+        )
+        identifier = ("django", frozenset())
+        expected = [cand] if accepted else []
+
+        found = provider.find_matches(
+            identifier,
+            requirements={identifier: iter([_make_requirement(name="django")])},
+            incompatibilities={},
+        )
+        direct = provider._filter_direct_matches(
+            SimpleNamespace(candidate=cand), identifier, [], {}
+        )
+
+        assert list(found) == expected
+        assert direct == expected
+
 
 class TestFindMatchesPrefersWheelOverSdistAtSameVersion:
     """When a release has both a wheel and an sdist, ``find_matches``
@@ -692,6 +745,72 @@ class TestFindMatchesPrefersWheelOverSdistAtSameVersion:
             ("0.8.31", True),
             ("0.8.30", False),
         ]
+
+
+class TestFindMatchesWheelTags:
+    """A release needs a file that the target interpreter can install."""
+
+    LINUX = "cp313-cp313-manylinux_2_17_x86_64"
+    WINDOWS = "cp313-cp313-win_amd64"
+
+    def find(self, *files):
+        from pipenv.patched.pip._vendor.packaging.tags import parse_tag
+
+        cands = []
+        for version, tag, *extra in files:
+            fields = extra[0] if extra else {}
+            cand = _cand(version=version, is_wheel=tag is not None, **fields)
+            if tag:
+                name = f"django-{version}-{tag}.whl"
+                cand = replace(cand, filename=name, wheel_tags=parse_tag(tag))
+            cands.append(cand)
+        provider = _make_provider(
+            cache=_FakeCache({(_INDEX, "django"): cands}),
+            index_urls=[_INDEX],
+            target_env={"python_version": "3.13", "python_full_version": "3.13.1"},
+            supported_tags=parse_tag(self.LINUX) | parse_tag("py3-none-any"),
+        )
+        identifier = ("django", frozenset())
+        found = provider.find_matches(identifier, {identifier: iter([])}, {})
+        return [(c.version, c.filename.split("-", 2)[-1]) for c in found]
+
+    def test_release_without_a_usable_file_is_skipped(self):
+        assert self.find(("2.0", self.WINDOWS), ("1.0", "py3-none-any")) == [
+            ("1.0", "py3-none-any.whl")
+        ]
+
+    def test_only_usable_wheels_supply_metadata(self):
+        assert self.find(("1.0", self.WINDOWS), ("1.0", self.LINUX), ("1.0", None)) == [
+            ("1.0", f"{self.LINUX}.whl")
+        ]
+
+    def test_sdist_keeps_a_release_without_starting_a_build(self):
+        assert self.find(("2.0", self.WINDOWS), ("2.0", None), ("1.0", self.LINUX)) == [
+            ("2.0", f"{self.WINDOWS}.whl"),
+            ("1.0", f"{self.LINUX}.whl"),
+        ]
+
+    INELIGIBLE = pytest.mark.parametrize(
+        "ineligible", [{"requires_python": ">=3.14"}, {"yanked": True}]
+    )
+
+    @INELIGIBLE
+    def test_ineligible_sdist_does_not_keep_a_release(self, ineligible):
+        assert self.find(
+            ("2.0", self.WINDOWS), ("2.0", None, ineligible), ("1.0", "py3-none-any")
+        ) == [("1.0", "py3-none-any.whl")]
+
+    @INELIGIBLE
+    def test_ineligible_foreign_wheel_does_not_hide_the_sdist(self, ineligible):
+        assert self.find(
+            ("2.0", self.WINDOWS, ineligible), ("2.0", None), ("1.0", "py3-none-any")
+        ) == [("2.0", "2.0.tar.gz"), ("1.0", "py3-none-any.whl")]
+
+    @INELIGIBLE
+    def test_ineligible_wheel_does_not_count_as_usable(self, ineligible):
+        assert self.find(
+            ("2.0", self.LINUX, ineligible), ("2.0", self.WINDOWS), ("2.0", None)
+        ) == [("2.0", f"{self.WINDOWS}.whl")]
 
 
 class TestFindMatchesYankedFilter:

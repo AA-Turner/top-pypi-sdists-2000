@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: huey
-Version: 3.6.0
+Version: 3.6.1
 Summary: a little task queue
 Author-email: Charles Leifer <coleifer@gmail.com>
 License: MIT

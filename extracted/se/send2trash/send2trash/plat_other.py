@@ -1,8 +1,6 @@
-# Copyright 2017 Virgil Dupras
-
-# This software is licensed under the "BSD" License as described in the "LICENSE" file,
-# which should be included with this package. The terms are also available at
-# http://www.hardcoded.net/licenses/bsd_license
+# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-FileCopyrightText: 2017 Virgil Dupras
+# SPDX-FileCopyrightText: 2017-2026 Andrew Senetar and Send2Trash contributors
 
 # This is a reimplementation of plat_other.py with reference to the
 # freedesktop.org trash specification:
@@ -16,21 +14,26 @@
 
 
 import errno
-import shutil
 import os
 import os.path as op
-from datetime import datetime
+import shutil
 import stat
+from contextlib import suppress
+from datetime import datetime
 from urllib.parse import quote
-from send2trash.util import preprocess_paths
+
 from send2trash.exceptions import TrashPermissionError
+from send2trash.util import preprocess_paths
 
 FILES_DIR = b"files"
 INFO_DIR = b"info"
 INFO_SUFFIX = b".trashinfo"
 
-# Default of ~/.local/share [3]
-XDG_DATA_HOME = op.expanduser(os.environb.get(b"XDG_DATA_HOME", b"~/.local/share"))
+# Default of ~/.local/share [3]. An empty XDG_DATA_HOME counts as unset,
+# and a relative one is invalid and ignored [3], so neither can put the
+# trash directory relative to the current working directory.
+_xdg_data_home = op.expanduser(os.environb.get(b"XDG_DATA_HOME", b""))
+XDG_DATA_HOME = _xdg_data_home if op.isabs(_xdg_data_home) else op.expanduser(b"~/.local/share")
 HOMETRASH_B = op.join(XDG_DATA_HOME, b"Trash")
 HOMETRASH = os.fsdecode(HOMETRASH_B)
 
@@ -59,10 +62,13 @@ def format_date(date):
 def info_for(src, topdir):
     # ...it MUST not include a ".." directory, and for files not "under" that
     # directory, absolute pathnames must be used. [2]
-    if topdir is None or not is_parent(topdir, src):
-        src = op.abspath(src)
-    else:
-        src = op.relpath(src, topdir)
+    # Resolve parent directories without following the entry being trashed.
+    canonical_src = op.abspath(op.join(op.realpath(op.dirname(src)), op.basename(src)))
+    src = canonical_src
+    if topdir is not None:
+        canonical_topdir = op.realpath(topdir)
+        if op.commonpath((canonical_src, canonical_topdir)) == canonical_topdir:
+            src = op.relpath(canonical_src, canonical_topdir)
 
     info = "[Trash Info]\n"
     info += "Path=" + quote(src) + "\n"
@@ -84,28 +90,39 @@ def trash_move(src, dst, topdir=None, cross_dev=False):
 
     counter = 0
     dest_name = file_name
-    while op.exists(op.join(files_path, dest_name)) or op.exists(op.join(info_path, dest_name + INFO_SUFFIX)):
+    while op.lexists(op.join(files_path, dest_name)) or op.lexists(op.join(info_path, dest_name + INFO_SUFFIX)):
         counter += 1
         dest_name = base_name + b" " + str(counter).encode("ascii") + ext
 
     check_create(files_path)
     check_create(info_path)
 
-    with open(op.join(info_path, dest_name + INFO_SUFFIX), "w") as f:
+    info_file = op.join(info_path, dest_name + INFO_SUFFIX)
+    with open(info_file, "w") as f:
         f.write(info_for(src, topdir))
     dest_path = op.join(files_path, dest_name)
     if cross_dev:
         shutil.move(os.fsdecode(src), os.fsdecode(dest_path))
     else:
-        os.rename(src, dest_path)
+        try:
+            os.rename(src, dest_path)
+        except OSError:
+            with suppress(OSError):
+                os.unlink(info_file)
+            raise
 
 
 def find_mount_point(path):
     # Even if something's wrong, "/" is a mount point, so the loop will exit.
-    # Use realpath in case it's a symlink
+    if op.islink(path):
+        path = op.dirname(path)
+    # Resolve symlinks in parent directories.
     path = op.realpath(path)  # Required to avoid infinite loop
-    while not op.ismount(path):  # Note ismount() does not always detect mounts
-        path = op.split(path)[0]
+    while not op.isdir(path) or not op.ismount(path):  # Note ismount() does not always detect mounts
+        parent = op.split(path)[0]
+        if parent == path:
+            break
+        path = parent
     return path
 
 
@@ -155,6 +172,25 @@ def get_dev(path):
     return os.lstat(path).st_dev
 
 
+def check_removable(path, path_b):
+    # Deleting (renaming) a file requires write and execute permission
+    # on its parent directory, not write permission on the file itself,
+    # so read-only files in a writable directory can be trashed.
+    # Resolve symlinks in the directory part only: a path through a
+    # symlink followed by ".." (link/../file) has a different real
+    # parent than the lexical one abspath() would give, while the
+    # final component may itself be a symlink that must not be
+    # resolved.
+    parent = op.realpath(op.dirname(path_b) or b".")
+    if not os.access(parent, os.W_OK | os.X_OK):
+        raise OSError(errno.EACCES, f"Permission denied: {path}")
+    # Renaming a directory into a different parent also updates its
+    # ".." entry, which requires write permission on the directory
+    # itself; check that up front instead of failing mid-operation.
+    if op.isdir(path_b) and not op.islink(path_b) and not os.access(path_b, os.W_OK):
+        raise OSError(errno.EACCES, f"Permission denied: {path}")
+
+
 def send2trash(paths):
     paths = preprocess_paths(paths)
     for path in paths:
@@ -165,14 +201,18 @@ def send2trash(paths):
         else:
             raise TypeError(f"str, bytes or PathLike expected, not {type(path)}")
 
-        if not op.exists(path_b):
+        if not op.lexists(path_b):
             raise OSError(errno.ENOENT, f"File not found: {path}")
         # ...should check whether the user has the necessary permissions to delete
         # it, before starting the trashing operation itself. [2]
-        if not os.access(path_b, os.W_OK):
-            raise OSError(errno.EACCES, f"Permission denied: {path}")
+        check_removable(path, path_b)
 
-        path_dev = get_dev(path_b)
+        dev_path = (
+            op.realpath(path_b)
+            if op.isdir(path_b) and not op.islink(path_b)
+            else op.realpath(op.dirname(op.abspath(path_b)))
+        )
+        path_dev = get_dev(dev_path)
         # If XDG_DATA_HOME or HOMETRASH do not yet exist we need to stat the
         # home directory, and these paths will be created further on if needed.
         trash_dev = get_dev(op.realpath(op.expanduser(b"~")))
@@ -183,7 +223,7 @@ def send2trash(paths):
             topdir = XDG_DATA_HOME
             dest_trash = HOMETRASH_B
         else:
-            topdir = find_mount_point(path_b)
+            topdir = find_mount_point(dev_path)
             trash_dev = get_dev(topdir)
             if trash_dev != path_dev:
                 raise OSError(f"Couldn't find mount point for {path}")

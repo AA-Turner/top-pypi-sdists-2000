@@ -39,6 +39,9 @@ use tokio::task::JoinSet;
 
 const CREATE_MESSAGE_PATH: &str = "/v1/messages";
 const FOUNDRY_CREATE_MESSAGE_PATH: &str = "/anthropic/v1/messages";
+/// Set by Claude Code (2.1.139+) on every request a subagent makes; equals the agentId
+/// in the "Async agent launched" ack and the task-id of the agent's notifications.
+const CLAUDE_CODE_AGENT_ID_HEADER: &str = "x-claude-code-agent-id";
 
 fn get_unix_nano() -> u64 {
     SystemTime::now()
@@ -150,6 +153,38 @@ async fn send_tool_span<T: Into<crate::spans::ToolSpanData>>(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let export_request = build_tool_span_request(span.into())?;
     send_trace_to_lmnr(export_request, client, project_api_key, laminar_url).await
+}
+
+/// Send the spans of background agents that are still open, so their nested spans
+/// keep a parent. Called on shutdown, after connections have drained.
+pub(crate) async fn flush_async_agents(
+    span_processor: &SpanProcessor,
+    state: &SharedState,
+    client: &Client<HttpsConnector<HttpConnector>, BoxBody<Bytes, hyper::Error>>,
+) {
+    // Read the trace context before draining: draining removes the only copy of the spans.
+    let trace = match state.lock() {
+        Ok(state) => state.trace_context.clone(),
+        Err(e) => {
+            eprintln!("Failed to lock state for trace context: {}", e);
+            None
+        }
+    };
+    let Some(trace) = trace else {
+        return;
+    };
+    for span in span_processor.drain_async_agents(get_unix_nano()) {
+        if let Err(e) = send_tool_span(
+            span,
+            client.clone(),
+            trace.project_api_key.clone(),
+            trace.laminar_url.clone(),
+        )
+        .await
+        {
+            eprintln!("Failed to send background agent span: {}", e);
+        }
+    }
 }
 
 struct PartialToolUseBlock {
@@ -641,9 +676,11 @@ where
             span_processor.update_child_end_time(&ctx.parent_tool_use_id, end_time_unix_nano);
         }
 
-        // A background agent has no meaningful tool_result (it is acked immediately), so its
-        // span completes when its nested chain produces a final response without tool calls.
-        let mut finished_agent_spans: Vec<CompletedSpawningToolSpan> = Vec::new();
+        // A background agent has no meaningful tool_result (it is acked immediately), so keep
+        // the text of its latest final response to use as the span output. The span itself
+        // completes when Claude Code notifies the caller (see complete_notified_async_agents):
+        // a final response here may only be interim, while the agent waits on background
+        // work of its own.
         if let (Some(ctx), Some(resp)) = (&nested_context, &parsed_response) {
             if ctx.parent_tool_type == SpawningToolType::Task
                 && tool_count == 0
@@ -658,11 +695,7 @@ where
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
-                finished_agent_spans.extend(span_processor.finalize_async_agent(
-                    &ctx.parent_tool_use_id,
-                    end_time_unix_nano,
-                    Some(final_text),
-                ));
+                span_processor.record_agent_output(&ctx.parent_tool_use_id, final_text);
             }
         }
 
@@ -733,19 +766,6 @@ where
                             Err(e) => {
                                 eprintln!("Failed to create span request: {}", e);
                             }
-                        }
-                    }
-
-                    for span in finished_agent_spans {
-                        if let Err(e) = send_tool_span(
-                            span,
-                            client.clone(),
-                            trace.project_api_key.clone(),
-                            trace.laminar_url.clone(),
-                        )
-                        .await
-                        {
-                            eprintln!("Failed to send background agent span: {}", e);
                         }
                     }
 
@@ -952,10 +972,19 @@ async fn forward_request(
     // Parse request to check for tool results and subagent context
     let parsed_request: Option<PostMessagesRequest> = serde_json::from_str(&req_body_str).ok();
 
-    // Check if this request belongs to a subagent
+    // Check if this request belongs to a subagent. Claude Code identifies the subagent
+    // making a request with this header.
+    let agent_id = parts
+        .headers
+        .get(CLAUDE_CODE_AGENT_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.is_empty());
     let nested_context = parsed_request
         .as_ref()
-        .and_then(|req| span_processor.find_nested_context(req));
+        .and_then(|req| span_processor.find_nested_context(req, agent_id));
+    if let Some(req) = parsed_request.as_ref() {
+        span_processor.track_background_children(req, nested_context.as_ref());
+    }
 
     // Get the current time for completing any tool spans
     let tool_result_time = get_unix_nano();
@@ -966,11 +995,62 @@ async fn forward_request(
         .map(|req| span_processor.complete_tool_spans(req, tool_result_time))
         .unwrap_or_default();
 
-    // Complete any pending task spans from Task tool_results in this request
+    // Complete any pending task spans from Task tool_results in this request,
+    // and background agents whose completion notification is in this request
     let completed_spawning_tool_spans: Vec<CompletedSpawningToolSpan> = parsed_request
         .as_ref()
-        .map(|req| span_processor.complete_spawning_tool_spans(req, tool_result_time))
+        .map(|req| {
+            let mut spans = span_processor.complete_spawning_tool_spans(req, tool_result_time);
+            let user_agent = parts
+                .headers
+                .get(hyper::header::USER_AGENT)
+                .and_then(|v| v.to_str().ok());
+            spans.extend(span_processor.complete_notified_async_agents(
+                req,
+                tool_result_time,
+                user_agent,
+            ));
+            spans
+        })
         .unwrap_or_default();
+
+    // Send completed tool spans in background. This happens before forwarding: completing
+    // them already removed their pending state, so an upstream failure must not drop them.
+    let all_tool_spans: Vec<crate::spans::ToolSpanData> = completed_tool_spans
+        .into_iter()
+        .map(Into::into)
+        .chain(completed_spawning_tool_spans.into_iter().map(Into::into))
+        .collect();
+
+    if !all_tool_spans.is_empty() {
+        let tool_trace = match state.lock() {
+            Ok(state) => state.trace_context.clone(),
+            Err(e) => {
+                eprintln!("Failed to lock state for trace context: {}", e);
+                None
+            }
+        };
+        if let Some(trace_ctx) = tool_trace {
+            let client_clone = client.clone();
+
+            if let Ok(mut join_set) = background_tasks.lock() {
+                join_set.spawn(async move {
+                    for span in all_tool_spans {
+                        if let Err(e) = send_tool_span(
+                            span,
+                            client_clone.clone(),
+                            trace_ctx.project_api_key.clone(),
+                            trace_ctx.laminar_url.clone(),
+                        )
+                        .await
+                        {
+                            eprintln!("Failed to send tool span: {}", e);
+                        }
+                    }
+                });
+            }
+        }
+    }
 
     // Capture start time right before sending request
     let start_time_unix_nano = get_unix_nano();
@@ -1115,38 +1195,6 @@ async fn forward_request(
             None
         }
     };
-
-    // Send completed tool spans in background
-    let all_tool_spans: Vec<crate::spans::ToolSpanData> = completed_tool_spans
-        .into_iter()
-        .map(Into::into)
-        .chain(completed_spawning_tool_spans.into_iter().map(Into::into))
-        .collect();
-
-    if !all_tool_spans.is_empty() {
-        if let Some(ref trace_ctx) = trace {
-            let client_clone = client.clone();
-            let trace_ctx_clone = trace_ctx.clone();
-            let background_tasks_clone = background_tasks.clone();
-
-            if let Ok(mut join_set) = background_tasks_clone.lock() {
-                join_set.spawn(async move {
-                    for span in all_tool_spans {
-                        if let Err(e) = send_tool_span(
-                            span,
-                            client_clone.clone(),
-                            trace_ctx_clone.project_api_key.clone(),
-                            trace_ctx_clone.laminar_url.clone(),
-                        )
-                        .await
-                        {
-                            eprintln!("Failed to send tool span: {}", e);
-                        }
-                    }
-                });
-            }
-        }
-    }
 
     // Wrap the response body in a stream that captures chunks while forwarding them
     let body_stream = body.into_data_stream();

@@ -2,22 +2,23 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use delta_kernel::table_configuration::TableConfiguration;
-use delta_kernel::table_features::{
-    ColumnMappingMode, assign_column_mapping_metadata, find_max_column_id_in_schema,
-    validate_schema_column_mapping,
-};
+use delta_kernel::table_features::ColumnMappingMode;
 use delta_kernel::transforms::{SchemaTransform, transform_output_type};
 use futures::future::BoxFuture;
 
 use crate::DeltaResult;
 use crate::DeltaTable;
 use crate::errors::DeltaTableError;
+use crate::kernel::schema::column_mapping::{
+    COLUMN_MAPPING_MAX_COLUMN_ID, assign_missing_column_mapping,
+};
 use crate::kernel::transaction::CommitProperties;
 use crate::kernel::{
-    Action, ColumnMetadataKey, EagerSnapshot, Metadata, MetadataExt as _, MetadataValue,
-    ProtocolExt as _, SnapshotMetadataRef, StructField, StructType, resolve_snapshot,
+    Action, ColumnMetadataKey, Metadata, MetadataExt as _, MetadataValue, ProtocolExt as _,
+    Snapshot, SnapshotMetadataRef, StructField, StructType, resolve_snapshot,
 };
 use crate::logstore::LogStoreRef;
 use crate::operations::commit_actions_in_scope;
@@ -27,7 +28,7 @@ use crate::table::config::TableProperty;
 /// Remove constraints from the table
 pub struct SetTablePropertiesBuilder {
     /// A snapshot of the table's state
-    snapshot: Option<EagerSnapshot>,
+    snapshot: Option<Arc<Snapshot>>,
     /// Name of the property
     properties: HashMap<String, String>,
     /// Raise if property doesn't exist
@@ -40,7 +41,7 @@ pub struct SetTablePropertiesBuilder {
 
 impl SetTablePropertiesBuilder {
     /// Create a new builder
-    pub(crate) fn new(log_store: LogStoreRef, snapshot: Option<EagerSnapshot>) -> Self {
+    pub(crate) fn new(log_store: LogStoreRef, snapshot: Option<Arc<Snapshot>>) -> Self {
         Self {
             properties: HashMap::new(),
             raise_if_not_exists: true,
@@ -83,7 +84,8 @@ impl<'a> SchemaTransform<'a> for LogicalNamesAsPhysicalNames {
         field.metadata.insert(
             ColumnMetadataKey::ColumnMappingPhysicalName
                 .as_ref()
-                .to_string(),
+                .to_string()
+                .into(),
             MetadataValue::String(field.name.clone()),
         );
         Cow::Owned(field)
@@ -116,20 +118,17 @@ fn apply_column_mapping_mode(
             let table_schema = table_configuration.logical_schema();
             let schema = LogicalNamesAsPhysicalNames.transform_struct(table_schema.as_ref());
 
-            let mut max_id = find_max_column_id_in_schema(&schema)
-                .max(
-                    table_configuration
-                        .table_properties()
-                        .column_mapping_max_column_id,
-                )
-                .unwrap_or(0);
-            let schema = assign_column_mapping_metadata(&schema, &mut max_id, false)?;
-            validate_schema_column_mapping(&schema, requested_mode)?;
+            let (schema, max_id) = assign_missing_column_mapping(
+                &schema,
+                table_configuration
+                    .table_properties()
+                    .column_mapping_max_column_id,
+                requested_mode,
+            )?;
 
-            Ok(metadata.with_schema(&schema)?.add_config_key(
-                "delta.columnMapping.maxColumnId".to_string(),
-                max_id.to_string(),
-            )?)
+            Ok(metadata
+                .with_schema(Arc::new(schema))?
+                .add_config_key(COLUMN_MAPPING_MAX_COLUMN_ID.to_string(), max_id.to_string())?)
         }
         _ => Err(DeltaTableError::Generic(format!(
             "Changing delta.columnMapping.mode from {current_mode:?} to {requested_mode:?} is not \
@@ -183,7 +182,7 @@ impl std::future::IntoFuture for SetTablePropertiesBuilder {
 
             let properties = this.properties;
             let (actions, operation) = plan_set_table_properties_actions(
-                snapshot.snapshot().metadata_state(),
+                snapshot.metadata_state(),
                 properties,
                 this.raise_if_not_exists,
             )?;
@@ -315,6 +314,7 @@ pub mod tests {
 
     /// Enabling column mapping gives every field, nested fields included, a column id and keeps
     /// the field name as the physical name.
+    #[cfg(feature = "datafusion")]
     #[tokio::test]
     async fn test_enable_column_mapping_keeps_names_as_physical_names() -> crate::DeltaResult<()> {
         let address = StructType::try_new([
@@ -338,7 +338,7 @@ pub mod tests {
 
         let table = set_column_mapping_mode(table, "name").await?;
 
-        let snapshot = table.snapshot()?;
+        let snapshot = table.state()?;
         let configuration = snapshot.metadata().configuration();
         assert_eq!(
             configuration
@@ -380,12 +380,13 @@ pub mod tests {
 
         // The current mode is accepted and leaves the schema as it is.
         let unchanged = set_column_mapping_mode(table.clone(), "name").await?;
-        assert_eq!(unchanged.snapshot()?.schema(), snapshot.schema());
+        assert_eq!(unchanged.state()?.schema(), snapshot.schema());
 
         Ok(())
     }
 
     /// Enabling column mapping upgrades each kind of protocol to one that supports it.
+    #[cfg(feature = "datafusion")]
     #[rstest]
     #[case::legacy(&[], (2, 5), false, false)]
     #[case::table_features(&[("delta.enableDeletionVectors", "true")], (3, 7), true, true)]
@@ -399,7 +400,7 @@ pub mod tests {
     ) -> crate::DeltaResult<()> {
         let table = set_column_mapping_mode(table_with(configuration).await?, "name").await?;
 
-        let snapshot = table.snapshot()?;
+        let snapshot = table.state()?;
         let protocol = snapshot.protocol();
         let has_feature = |features: Option<&[TableFeature]>| {
             features.is_some_and(|features| features.contains(&TableFeature::ColumnMapping))

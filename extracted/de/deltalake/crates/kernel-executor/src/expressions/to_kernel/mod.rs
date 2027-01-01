@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use datafusion::arrow::array::{Array as _, StructArray};
 use datafusion::common::{Result, ScalarValue, plan_datafusion_err, plan_err};
 use datafusion::logical_expr::expr::InList;
@@ -8,7 +10,7 @@ use delta_kernel::expressions::{
     DecimalData, Expression, JunctionPredicate, JunctionPredicateOp, Predicate, Scalar, StructData,
     UnaryPredicate, UnaryPredicateOp,
 };
-use delta_kernel::schema::{DataType, DecimalType, PrimitiveType, StructField};
+use delta_kernel::schema::{DataType, DecimalType, PrimitiveType, StructField, StructType};
 
 /// Converts a DataFusion expression to a Delta predicate.
 ///
@@ -269,6 +271,11 @@ pub(crate) fn datafusion_scalar_to_scalar(scalar: &ScalarValue) -> Result<Scalar
             Some(value) => Ok(Scalar::Long(*value)),
             None => Ok(Scalar::Null(DataType::LONG)),
         },
+        #[cfg(feature = "float16-in-dev")]
+        ScalarValue::Float16(maybe_value) => match maybe_value {
+            Some(value) => Ok(Scalar::Float16(*value)),
+            None => Ok(Scalar::Null(DataType::FLOAT16)),
+        },
         ScalarValue::Float32(maybe_value) => match maybe_value {
             Some(value) => Ok(Scalar::Float(*value)),
             None => Ok(Scalar::Null(DataType::FLOAT)),
@@ -348,7 +355,9 @@ fn struct_scalar(data: &StructArray) -> Result<Scalar> {
             datafusion_scalar_to_scalar(&ScalarValue::try_from_array(column, 0)?)
         })
         .collect::<Result<Vec<_>>>()?;
-    let data = StructData::try_new(fields, values).map_err(|e| plan_datafusion_err!("{e}"))?;
+    let schema = StructType::try_new(fields).map_err(|e| plan_datafusion_err!("{e}"))?;
+    let data =
+        StructData::try_new(Arc::new(schema), values).map_err(|e| plan_datafusion_err!("{e}"))?;
     Ok(Scalar::Struct(data))
 }
 

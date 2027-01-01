@@ -320,7 +320,7 @@ def test_inheritance_from_slots_with_attribute_override():
 
 def test_inherited_slot_reuses_slot_descriptor():
     """
-    We reuse slot descriptor for an attr.ib defined in a slotted attr.s
+    We reuse the slot descriptor for an attr.ib defined in a slotted attr.s
     """
 
     class HasXSlot:
@@ -497,6 +497,234 @@ class TestClosureCellRewriting:
 
         assert D.statmethod() is D
 
+    def test_class_decorator_factory(self, slots):
+        """
+        A factory that a class decorator adds creates instances of the final
+        class, even though the decorator only sees the original one.
+        """
+
+        def add_factory(cls):
+            def create(x):
+                return cls(x)
+
+            cls.create = staticmethod(create)
+            return cls
+
+        @attrs.define(slots=slots)
+        @add_factory
+        class C:
+            x: int
+
+        assert C(42) == C.create(42)
+
+    def test_class_decorator_super(self, slots):
+        """
+        A method that a class decorator adds can call the base method using
+        super(cls, self).
+        """
+
+        def double_method(cls):
+            def method(self):
+                return 2 * super(cls, self).method()
+
+            cls.method = method
+            return cls
+
+        @attrs.define(slots=slots)
+        @double_method
+        class Child(C1Slots):
+            pass
+
+        assert 42 == Child(21, 0).method()
+
+    def test_class_decorator_and_own_super(self, slots):
+        """
+        The class body and a class decorator refer to the class through
+        different closure cells and both see the final class.
+        """
+
+        def add_factory(cls):
+            def create(x, y):
+                return cls(x, y)
+
+            cls.create = staticmethod(create)
+            return cls
+
+        @attrs.define(slots=slots)
+        @add_factory
+        class Child(C1Slots):
+            def method(self):
+                return super().method()
+
+        assert 42 == Child.create(42, 0).method()
+
+    def test_wraps_parent_method(self):
+        """
+        A method can use functools.wraps to copy the metadata of the method
+        that it overrides. functools.wraps also stores that method as
+        __wrapped__. super() works in both methods.
+        """
+
+        class Parent(C1Slots):
+            def method(self):
+                return super().method() + 1
+
+        @attrs.define
+        class Child(Parent):
+            @functools.wraps(Parent.method)
+            def method(self):
+                return 2 * super().method()
+
+        assert 21 == Parent(20, 0).method()
+        assert 42 == Child(20, 0).method()
+
+    def test_captured_helper(self):
+        """
+        A method can call a function that refers to the class by name. That
+        function is not part of the class, so it keeps its reference to the
+        original class.
+        """
+
+        def original_class():
+            return C
+
+        class C:
+            def method(self):
+                return original_class()
+
+        original = C
+        slotted = attrs.define(C)
+
+        assert original is slotted().method()
+
+    def test_replaced_method(self):
+        """
+        A method that attrs replaces with a generated one keeps its references
+        to the original class: __class__ and the name of the class. Only the
+        original class uses that method.
+        """
+
+        class C:
+            def __init__(self):
+                self.references = (__class__, C)
+
+        original = C
+        slotted = attr.s(slots=True)(C)
+
+        assert slotted is not original
+        assert (original, original) == original().references
+
+    def test_static_getattr(self):
+        """
+        If a class has a cached property, attrs wraps the __getattr__ of the
+        class. A __getattr__ that is a static method still sees the slotted
+        class.
+        """
+
+        @attrs.define
+        class C:
+            @functools.cached_property
+            def cached(self):
+                return 42
+
+            @staticmethod
+            def __getattr__(*args):
+                return __class__
+
+        assert C is C().missing
+
+    def test_static_cached_property(self):
+        """
+        The function of a cached property can be a static method. That method
+        still sees the slotted class.
+        """
+
+        @attrs.define
+        class C:
+            @functools.cached_property
+            @staticmethod
+            def cached(*args):
+                return __class__
+
+        assert C is C().cached
+
+    def test_cached_property_that_is_a_property(self):
+        """
+        attrs handles a descriptor that is both a cached property and a
+        property as a cached property, so its function can use super().
+        """
+
+        class CachedProperty(functools.cached_property, property):
+            pass
+
+        @attrs.define
+        class Child(C1Slots):
+            @CachedProperty
+            def value(self):
+                return super().method()
+
+        assert 42 == Child(42, 0).value
+
+    def test_metaclass_clears_namespace(self):
+        """
+        The generated __getattr__ sees the slotted class, even if the metaclass
+        clears the namespace after it creates the class.
+        """
+
+        class Meta(type):
+            def __new__(mcs, name, bases, namespace):
+                cls = super().__new__(mcs, name, bases, namespace)
+                namespace.clear()
+
+                return cls
+
+        class Base(metaclass=Meta):
+            pass
+
+        @attrs.define
+        class C(Base):
+            @functools.cached_property
+            def cached(self):
+                return 42
+
+        c = C()
+
+        assert 42 == c.cached
+        with pytest.raises(AttributeError):
+            c.missing
+
+    def test_made_up_attributes(self):
+        """
+        A class attribute can be an object that makes up every attribute, like
+        a mock of Sphinx's autodoc. attrs does not follow a chain of such
+        attributes.
+        """
+
+        class Mock:
+            def __init__(self, depth):
+                self.depth = depth
+
+            def __getattr__(self, name):
+                return self()
+
+            def __call__(self):
+                if self.depth == 10:
+                    pytest.fail("attrs follows made-up attributes.")
+
+                return Mock(self.depth + 1)
+
+            def __len__(self):
+                return 0
+
+        @attrs.define
+        class Child(C1Slots):
+            mocked = Mock(0)
+
+            def method(self):
+                return super().method()
+
+        assert 42 == Child(42, 0).method()
+
 
 @pytest.mark.skipif(PYPY, reason="__slots__ only block weakref on CPython")
 def test_not_weakrefable():
@@ -608,7 +836,7 @@ def test_slots_empty_cell():
     `method.__closure__`. Since `attrs` replaces the class with a clone,
     `_ClassBuilder._create_slots_class(self)` will rewrite these references so
     it keeps working. This method was not properly covering the edge case where
-    the closure cell was empty, we fixed it and this is the non-regression
+    the closure cell was empty; we fixed it and this is the non-regression
     test.
     """
 
@@ -738,7 +966,7 @@ def test_slots_super_property_get_shortcut():
 
 def test_slots_cached_property_allows_call():
     """
-    cached_property in slotted class allows call.
+    cached_property in a slotted class allows a call.
     """
 
     @attr.s(slots=True)
@@ -754,7 +982,7 @@ def test_slots_cached_property_allows_call():
 
 def test_slots_cached_property_class_does_not_have__dict__():
     """
-    slotted class with cached property has no __dict__ attribute.
+    A slotted class with a cached property has no __dict__ attribute.
     """
 
     @attr.s(slots=True)
@@ -998,7 +1226,8 @@ def test_slots_with_multiple_cached_property_subclasses_works():
 
 def test_slotted_cached_property_can_access_super():
     """
-    Multiple sub-classes shouldn't break cached properties.
+    A cached property can use super(). Access to a missing attribute still
+    raises AttributeError.
     """
 
     @attr.s(slots=True)
@@ -1011,7 +1240,12 @@ def test_slotted_cached_property_can_access_super():
         def f(self):
             return super().x * 2
 
-    assert B(x=1).f == 2
+    b = B(x=1)
+
+    assert 2 == b.f
+
+    with pytest.raises(AttributeError):
+        b.missing
 
 
 def test_slots_sub_class_avoids_duplicated_slots():
@@ -1153,7 +1387,7 @@ class A:
 def test_slots_unpickle_after_attr_removed():
     """
     We don't assign attributes we don't have anymore if the class has
-    removed it.
+    removed them.
     """
     a = A(1, 2, 3)
     a_pickled = pickle.dumps(a)
@@ -1175,7 +1409,8 @@ def test_slots_unpickle_after_attr_removed():
 
 def test_slots_unpickle_after_attr_added(frozen):
     """
-    We don't assign attribute we haven't had before if the class has one added.
+    We don't assign an attribute we haven't had before if the class has
+    one added.
     """
     a = A(1, 2, 3)
     a_pickled = pickle.dumps(a)
@@ -1201,7 +1436,7 @@ def test_slots_unpickle_after_attr_added(frozen):
 
 def test_slots_unpickle_is_backward_compatible(frozen):
     """
-    Ensure object pickled before v22.2.0 can still be unpickled.
+    Ensure an object pickled before v22.2.0 can still be unpickled.
     """
     a = A(1, 2, 3)
 

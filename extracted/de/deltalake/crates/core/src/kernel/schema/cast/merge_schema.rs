@@ -1,6 +1,9 @@
 //! Provide schema merging for delta schemas
 //!
+use std::borrow::Borrow;
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::hash::Hash;
 
 use arrow::datatypes::DataType::Dictionary;
 use arrow_schema::{
@@ -12,12 +15,17 @@ use delta_kernel::schema::ColumnMetadataKey;
 use crate::kernel::schema::cast::can_cast_safely;
 use crate::kernel::{ArrayType, DataType as DeltaDataType, MapType, StructField, StructType};
 
-fn try_merge_metadata<T: std::cmp::PartialEq + Clone>(
-    left: &mut HashMap<String, T>,
-    right: &HashMap<String, T>,
-) -> Result<(), ArrowError> {
+fn try_merge_metadata<K, T>(
+    left: &mut HashMap<K, T>,
+    right: &HashMap<K, T>,
+) -> Result<(), ArrowError>
+where
+    K: Borrow<str> + Eq + Hash + Clone + Display,
+    T: PartialEq + Clone,
+{
     for (k, v) in right {
-        if let Some(vl) = left.get(k) {
+        let key: &str = k.borrow();
+        if let Some(vl) = left.get(key) {
             if vl != v {
                 return Err(ArrowError::SchemaError(format!(
                     "Cannot merge metadata with different values for key {k}"
@@ -25,7 +33,7 @@ fn try_merge_metadata<T: std::cmp::PartialEq + Clone>(
             }
         } else {
             // I'm not sure if updating the schema metadata is even valid?
-            if k != ColumnMetadataKey::GenerationExpression.as_ref() {
+            if key != ColumnMetadataKey::GenerationExpression.as_ref() {
                 // At least new generated expression may not be insert into existing column metadata!
                 left.insert(k.clone(), v.clone());
             } else {
@@ -345,12 +353,12 @@ fn merge_arrow_vec_fields(
                         // have merged in.
                         f.set_metadata(field.metadata().clone());
 
-                        let mut field_metadata = f.metadata().clone();
+                        let mut field_metadata = HashMap::from(f.metadata());
                         // Column generation expressions are table-defined metadata and should not
                         // be inferred or overridden by incoming batch schemas. Ignore them when
                         // merging Arrow field metadata to avoid spurious schema errors when the
                         // input includes conflicting `delta.generationExpression` metadata.
-                        let mut right_metadata = right_field.metadata().clone();
+                        let mut right_metadata = HashMap::from(right_field.metadata());
                         right_metadata.remove(ColumnMetadataKey::GenerationExpression.as_ref());
                         try_merge_metadata(&mut field_metadata, &right_metadata)?;
                         f.set_metadata(field_metadata);

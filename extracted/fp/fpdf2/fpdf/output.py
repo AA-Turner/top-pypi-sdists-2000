@@ -25,10 +25,16 @@ from fontTools import subset as ftsubset
 from .annotations import AnnotationDict, PDFAnnotation
 from .drawing import ImageSoftMask, PaintSoftMask
 from .drawing_primitives import Transform
-from .enums import OutputIntentSubType, PageLabelStyle, PDFResourceType, SignatureFlag
+from .enums import (
+    OutputIntentSubType,
+    PageLabelStyle,
+    PDFResourceType,
+    SignatureFlag,
+)
 from .errors import FPDFException
 from .font_type_3 import Type3Font
 from .fonts import CORE_FONTS, CoreFont, TTFFont
+from .html import HTMLFragment
 from .image_datastructures import RasterImageInfo
 from .line_break import TotalPagesSubstitutionFragment
 from .outline import OutlineDictionary, OutlineItemDictionary, build_outline_objs
@@ -47,9 +53,10 @@ from .syntax import (
     build_obj_dict,
     create_dictionary_string as pdf_dict,
     create_list_string as pdf_list,
+    encode_text_string,
     iobj_ref as pdf_ref,
 )
-from .util import int2roman, int_to_letters, trim_trailing_zeros
+from .util import int2roman, trim_trailing_zeros
 
 try:
     from endesive import signer
@@ -293,7 +300,7 @@ class PDFCatalog(PDFObject):
     ) -> None:
         super().__init__()
         self.type = Name("Catalog")
-        self.lang = PDFString(lang) if lang else None
+        self.lang = PDFString(lang, encrypt=True) if lang else None
         self.page_layout = page_layout
         self.page_mode = page_mode
         self.viewer_preferences = viewer_preferences
@@ -342,7 +349,7 @@ class PDFOptionalContentGroup(PDFObject):
     def __init__(self, name: str, on_view: bool, on_print: bool) -> None:
         super().__init__()
         self.type = Name("OCG")
-        self.name = PDFString(name)
+        self.name = PDFString(name, encrypt=True)
         # The /Usage entry is applied automatically by the viewer through the
         # /AS usage-application array declared in the catalog's /OCProperties:
         view_state = "ON" if on_view else "OFF"
@@ -351,6 +358,18 @@ class PDFOptionalContentGroup(PDFObject):
             f"<< /View << /ViewState /{view_state} >>"
             f" /Print << /PrintState /{print_state} >> >>"
         )
+
+
+class PDFNavigationNode(PDFObject):
+    """A state in a page's presentation (ISO 32000-1, table 163)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.type = Name("NavNode")
+        self.n_a: Optional[Raw] = None
+        self.p_a: Optional[Raw] = None
+        self.next: Optional[PDFNavigationNode] = None
+        self.prev: Optional[PDFNavigationNode] = None
 
 
 class PDFFontStream(PDFContentStream):
@@ -440,6 +459,14 @@ class PDFICCProfile(PDFContentStream):
         self.alternate = Name(alternate)
 
 
+def _page_label_letters(n: int) -> str:
+    """
+    Letters of page label number `n`, as defined in the PDF specification:
+    A to Z for the first 26 pages, AA to ZZ for the next 26, and so on.
+    """
+    return chr(ord("A") + (n - 1) % 26) * ((n - 1) // 26 + 1)
+
+
 class PDFPageLabel:
     """
     This will be displayed by some PDF readers to identify pages.
@@ -463,7 +490,7 @@ class PDFPageLabel:
 
     @property
     def p(self) -> Optional[PDFString]:
-        return PDFString(self._prefix) if self._prefix else None
+        return PDFString(self._prefix, encrypt=True) if self._prefix else None
 
     def __repr__(self) -> str:
         return f"PDFPageLabel({self._style}, {self._prefix}, {self.st})"
@@ -478,15 +505,21 @@ class PDFPageLabel:
             elif self._style == PageLabelStyle.LOWER_ROMAN:
                 ret += int2roman(self.st or 1).lower()
             elif self._style == PageLabelStyle.UPPER_LETTER:
-                start = (self.st or 1) - 1
-                ret += int_to_letters(start)
+                ret += _page_label_letters(self.st or 1)
             elif self._style == PageLabelStyle.LOWER_LETTER:
-                start = (self.st or 1) - 1
-                ret += int_to_letters(start).lower()
+                ret += _page_label_letters(self.st or 1).lower()
         return ret
 
-    def serialize(self) -> dict[str, Any]:
-        return build_obj_dict({key: getattr(self, key) for key in dir(self)})
+    def serialize(
+        self,
+        _security_handler: Optional["StandardSecurityHandler"] = None,
+        _obj_id: Optional[int] = None,
+    ) -> dict[str, Any]:
+        return build_obj_dict(
+            {key: getattr(self, key) for key in dir(self)},
+            _security_handler=_security_handler,
+            _obj_id=_obj_id,
+        )
 
     def get_style(self) -> Optional[PageLabelStyle]:
         return self._style
@@ -497,6 +530,37 @@ class PDFPageLabel:
     def get_start(self) -> int:
         return self.st or 1
 
+    def is_continued_by(self, page_label: "PDFPageLabel") -> bool:
+        """
+        Return True if `page_label` carries on the numbering of this label:
+        same style, same prefix, and no explicit start value of its own.
+        """
+        has_same_style = page_label.get_style() == self.get_style()
+        has_same_prefix = page_label.get_prefix() == self.get_prefix()
+        has_explicit_start = bool(page_label.st)
+        return has_same_style and has_same_prefix and not has_explicit_start
+
+    def next_label(self) -> "PDFPageLabel":
+        "Return a new label with the same style & prefix, numbered one past this one."
+        return PDFPageLabel(self.get_style(), self.get_prefix(), self.get_start() + 1)
+
+    @staticmethod
+    def resolve(
+        previous_page_label: Optional["PDFPageLabel"],
+        page_label: Optional["PDFPageLabel"],
+    ) -> Optional["PDFPageLabel"]:
+        """
+        Compute the label of a page, given the label of the previous page
+        and the label requested for this page (if any).
+        """
+        if page_label is None:
+            return previous_page_label.next_label() if previous_page_label else None
+        if previous_page_label and previous_page_label.is_continued_by(page_label):
+            page_label.st = previous_page_label.get_start() + 1
+        if not page_label.st:
+            page_label.st = 1
+        return page_label
+
 
 class PDFPage(PDFObject):
     __slots__ = (  # RAM usage optimization
@@ -505,6 +569,7 @@ class PDFPage(PDFObject):
         "contents",
         "dur",
         "trans",
+        "pres_steps",
         "annots",
         "group",
         "media_box",
@@ -530,6 +595,7 @@ class PDFPage(PDFObject):
         self.contents = contents
         self.dur = duration if duration else None
         self.trans = transition
+        self.pres_steps: Optional[PDFNavigationNode] = None
         self.annots: Optional[PDFArray] = PDFArray()  # list of PDFAnnotation
         self.group: Optional[str] = None
         self.media_box: Optional[str] = None
@@ -568,27 +634,7 @@ class PDFPage(PDFObject):
         previous_page_label: Optional[PDFPageLabel],
         page_label: Optional[PDFPageLabel],
     ) -> None:
-        if (
-            previous_page_label
-            and page_label
-            and page_label.get_style() == previous_page_label.get_style()
-            and page_label.get_prefix() == previous_page_label.get_prefix()
-            and not page_label.st
-        ):
-            page_label.st = previous_page_label.get_start() + 1
-
-        if page_label:
-            if page_label.st is None or page_label.st == 0:
-                page_label.st = 1
-
-        if previous_page_label and not page_label:
-            page_label = PDFPageLabel(
-                previous_page_label.get_style(),
-                previous_page_label.get_prefix(),
-                previous_page_label.get_start() + 1,
-            )
-
-        self._page_label = page_label
+        self._page_label = PDFPageLabel.resolve(previous_page_label, page_label)
 
     def get_page_label(self) -> Optional[PDFPageLabel]:
         return self._page_label
@@ -725,20 +771,22 @@ class OutputIntentDictionary:
         self.type = Name("OutputIntent")
         self.s = Name(OutputIntentSubType.coerce(subtype).value)
         self.output_condition_identifier = (
-            PDFString(output_condition_identifier)
+            PDFString(output_condition_identifier, encrypt=True)
             if output_condition_identifier
             else None
         )
         self.output_condition = (
-            PDFString(output_condition) if output_condition else None
+            PDFString(output_condition, encrypt=True) if output_condition else None
         )
-        self.registry_name = PDFString(registry_name) if registry_name else None
+        self.registry_name = (
+            PDFString(registry_name, encrypt=True) if registry_name else None
+        )
         self.dest_output_profile = (
             dest_output_profile
             if dest_output_profile and isinstance(dest_output_profile, PDFICCProfile)
             else None
         )
-        self.info = PDFString(info) if info else None
+        self.info = PDFString(info, encrypt=True) if info else None
 
     def serialize(
         self,
@@ -765,6 +813,10 @@ FONT_FAMILY_ALIASES = {
     "verdana": "helvetica",
     "tahoma": "helvetica",
     "segoe ui": "helvetica",
+    # the generic families of CSS Fonts 4, for the fonts of the user interface
+    "system-ui": "helvetica",
+    "ui-sans-serif": "helvetica",
+    "ui-rounded": "helvetica",
     # serif
     "serif": "times",
     "times": "times",
@@ -772,12 +824,14 @@ FONT_FAMILY_ALIASES = {
     "georgia": "times",
     "cambria": "times",
     "garamond": "times",
+    "ui-serif": "times",
     # mono
     "monospace": "courier",
     "courier": "courier",
     "courier new": "courier",
     "consolas": "courier",
     "monaco": "courier",
+    "ui-monospace": "courier",
     # symbol
     "symbol": "symbol",
     "zapfdingbats": "zapfdingbats",
@@ -866,15 +920,22 @@ class ResourceCatalog:
         return self.graphics_styles[style_str]
 
     def add_optional_content_group(
-        self, on_view: bool, on_print: bool, label: str, page_number: int
+        self,
+        on_view: bool,
+        on_print: bool,
+        label: str,
+        page_number: int,
+        *,
+        reuse: bool = True,
     ) -> str:
         """
         Register an Optional Content Group for the given visibility and associate
-        it with a page. Groups sharing the same visibility are reused.
+        it with a page. Groups with the same visibility are reused by default.
+        Presentation steps need independent groups, even with the same visibility.
         Returns the resource name (e.g. "OC1") to reference in a /OC marked sequence.
         """
         state = (on_view, on_print)
-        name = self._ocg_names_by_state.get(state)
+        name = self._ocg_names_by_state.get(state) if reuse else None
         if name is None:
             name = f"OC{len(self.optional_content_groups) + 1}"
             self.optional_content_groups[name] = {
@@ -882,7 +943,8 @@ class ResourceCatalog:
                 "on_print": on_print,
                 "label": label,
             }
-            self._ocg_names_by_state[state] = name
+            if reuse:
+                self._ocg_names_by_state[state] = name
         self.resources_per_page[(page_number, PDFResourceType.PROPERTIES)].add(name)
         return name
 
@@ -1080,6 +1142,10 @@ class OutputProducer:
             self._add_pdf_obj(embedded_file, "embedded_files")
             self._add_pdf_obj(embedded_file.file_spec(), "file_spec")
         self._add_optional_content_groups(catalog_obj)
+        for page in page_objs:
+            steps = fpdf._presentation_steps.get(page)
+            if steps:
+                self._add_presentation_steps(page, steps)
         self._insert_resources(page_objs)
         struct_tree_root_obj = self._add_structure_tree()
         outline_dict_obj, outline_items = self._add_document_outline()
@@ -1123,6 +1189,9 @@ class OutputProducer:
                             f"Invalid reference to non-existing page {dest.page_number} present on page {page_obj.index()}: "
                         )
                 dests.extend(page_dests)
+                ocg_name = annot.optional_content_group()
+                if ocg_name is not None:
+                    annot.o_c = self._ocg_objs_per_name[ocg_name]
             if not page_obj.annots:
                 # Avoid serializing an empty PDFArray:
                 page_obj.annots = None
@@ -1243,6 +1312,10 @@ class OutputProducer:
         for page_obj in self.fpdf.pages.values():
             assert isinstance(page_obj.annots, PDFArray)
             for annot_obj in page_obj.annots:
+                if isinstance(annot_obj.dest, HTMLFragment):
+                    annot_obj.dest = annot_obj.dest.resolve(
+                        self.fpdf.named_destinations
+                    )
                 if isinstance(annot_obj, PDFAnnotation):  # distinct from AnnotationDict
                     self._add_pdf_obj(annot_obj)
                     if isinstance(annot_obj.v, Signature):
@@ -1377,7 +1450,13 @@ class OutputProducer:
                 # 2. make a subset
                 # notdef_outline=True means that keeps the white box for the .notdef glyph
                 # recommended_glyphs=True means that adds the .notdef, .null, CR, and space glyphs
-                options = ftsubset.Options(notdef_outline=True, recommended_glyphs=True)
+                # Strip some name metadata for compatibility with FontTools <4.69.
+                # Reevaluate this restriction later.
+                options = ftsubset.Options(
+                    notdef_outline=True,
+                    recommended_glyphs=True,
+                    name_IDs=list(range(7)),
+                )
                 # dropping some tables that currently not used:
                 options.drop_tables += [
                     "FFTM",  # FontForge Timestamp table - cf. https://github.com/py-pdf/fpdf2/issues/600
@@ -1395,6 +1474,8 @@ class OutputProducer:
                     "EBDT",  # Embedded Bitmap Data Table
                     "EBLC",  # Embedded Bitmap Location Table
                     "EBSC",  # Embedded Bitmap Scaling Table
+                    "bdat",  # Apple's Bitmap Data table, the EBDT of Apple fonts
+                    "bloc",  # Apple's Bitmap Location table, the EBLC of Apple fonts
                     "SVG ",  # SVG table
                     "CPAL",  # Color Palette table
                     "COLR",  # Color table
@@ -1431,19 +1512,32 @@ class OutputProducer:
                 self._add_pdf_obj(composite_font_obj, "fonts")
                 font_objs_per_index[font.i] = composite_font_obj
 
-                # A CIDFont whose glyph descriptions are based on TrueType or CFF technology
+                # CFF fonts are OpenType fonts with glyph outlines in Compact Font
+                # Format; embed them as CIDFontType0 with the bare CFF program
+                # (ISO 32000-1, 9.9)
+                # - CID-keyed: the charset of the CFF program maps CIDs to glyphs
                 is_cff_cid = font.is_cff and font.is_cid_keyed
-                if is_cff_cid and "CFF " in font.ttfont:
+                # - name-keyed: CIDs are glyph indices (ISO 32000-1, 9.7.4.2)
+                is_cff_name_keyed = (
+                    font.is_cff
+                    and not font.is_cid_keyed
+                    # A CFF2 table cannot be embedded as CIDFontType0C
+                    and "CFF " in font.ttfont
+                )
+                is_cff_font = is_cff_cid or is_cff_name_keyed
+                if is_cff_font and "CFF " in font.ttfont:
                     ttfontstream = font.ttfont["CFF "].compile(font.ttfont)
                 code_to_cid: Optional[dict[int, int]] = None
                 cid_widths: Optional[dict[int, int]] = None
-                if is_cff_cid:
+                if is_cff_font:
                     code_to_cid = {}
                     cid_widths = {}
                     for glyph, code_mapped in font.subset.items():
                         if glyph is None:
                             continue
-                        if (
+                        if is_cff_name_keyed:
+                            cid = code_to_glyph[code_mapped]
+                        elif (
                             glyph.glyph_name.startswith("cid")
                             and glyph.glyph_name[3:].isdigit()
                         ):
@@ -1460,12 +1554,12 @@ class OutputProducer:
                         code_to_cid[code_mapped] = cid
                         cid_widths[cid] = glyph.glyph_width
                 cid_font_obj = PDFFont(
-                    subtype="CIDFontType0" if is_cff_cid else "CIDFontType2",
+                    subtype="CIDFontType0" if is_cff_font else "CIDFontType2",
                     base_font=fontname,
                     d_w=font.desc.missing_width,
                     w=(
                         _cid_font_widths(cid_widths)
-                        if is_cff_cid and cid_widths
+                        if is_cff_font and cid_widths
                         else _tt_font_widths(font)
                     ),
                 )
@@ -1522,12 +1616,22 @@ class OutputProducer:
                 self._add_pdf_obj(to_unicode_obj, "fonts")
                 composite_font_obj.to_unicode = to_unicode_obj
 
-                if is_cff_cid and code_to_cid:
-                    registry = "Adobe"
-                    ordering = "Identity"
-                    supplement = 0
-                    if font.cff_ros:
-                        registry, ordering, supplement = font.cff_ros
+                # Character collection of CFF fonts, to be declared alike by the
+                # CIDFont and its encoding CMap; CIDs of name-keyed fonts are specific
+                # to the font
+                identity_ros = ("Adobe", "Identity", 0)
+                registry, ordering, supplement = font.cff_ros or identity_ros
+                cid_system_info_obj = CIDSystemInfo()
+                if is_cff_font:
+                    cid_system_info_obj.registry = PDFString(registry, encrypt=True)
+                    cid_system_info_obj.ordering = PDFString(ordering, encrypt=True)
+                    cid_system_info_obj.supplement = supplement
+                self._add_pdf_obj(cid_system_info_obj, "fonts")
+                cid_font_obj.c_i_d_system_info = cid_system_info_obj
+
+                if is_cff_font and code_to_cid:
+                    # Encoding CMap (type 1), unlike the ToUnicode CMap (type 2)
+                    cmap_name = f"{registry}-{ordering}-H"
                     cid_mapping = [
                         f"<{code:04X}> {cid}\n"
                         for code, cid in sorted(code_to_cid.items())
@@ -1542,8 +1646,8 @@ class OutputProducer:
                             f"/Ordering ({ordering})\n"
                             f"/Supplement {supplement}\n"
                             ">> def\n"
-                            f"/CMapName /{registry}-{ordering}-UCS def\n"
-                            "/CMapType 2 def\n"
+                            f"/CMapName /{cmap_name} def\n"
+                            "/CMapType 1 def\n"
                             "1 begincodespacerange\n"
                             "<0000> <FFFF>\n"
                             "endcodespacerange\n"
@@ -1556,29 +1660,18 @@ class OutputProducer:
                     )
                     encoding_cmap_obj.type = Name("CMap")  # type: ignore[attr-defined]
                     encoding_cmap_obj.c_map_name = Name(  # type: ignore[attr-defined]
-                        f"{registry}-{ordering}-UCS"
+                        cmap_name
                     )
-                    encoding_cmap_obj.c_i_d_system_info = Raw(  # type: ignore[attr-defined]
-                        f"<< /Registry ({registry}) /Ordering ({ordering}) /Supplement {supplement} >>"
-                    )
+                    encoding_cmap_obj.c_i_d_system_info = cid_system_info_obj  # type: ignore[attr-defined]
                     self._add_pdf_obj(encoding_cmap_obj, "fonts")
                     composite_font_obj.encoding = encoding_cmap_obj  # type: ignore[assignment]
-
-                cid_system_info_obj = CIDSystemInfo()
-                if is_cff_cid and font.cff_ros:
-                    registry, ordering, supplement = font.cff_ros
-                    cid_system_info_obj.registry = PDFString(registry, encrypt=True)
-                    cid_system_info_obj.ordering = PDFString(ordering, encrypt=True)
-                    cid_system_info_obj.supplement = supplement
-                self._add_pdf_obj(cid_system_info_obj, "fonts")
-                cid_font_obj.c_i_d_system_info = cid_system_info_obj
 
                 font_descriptor_obj = font.desc
                 font_descriptor_obj.font_name = Name(fontname)
                 self._add_pdf_obj(font_descriptor_obj, "fonts")
                 cid_font_obj.font_descriptor = font_descriptor_obj
 
-                if not is_cff_cid:
+                if not is_cff_font:
                     # Embed CIDToGIDMap
                     # A specification of the mapping from CIDs to glyph indices
                     cid_to_gid_list = ["\x00"] * 256 * 256 * 2
@@ -1600,7 +1693,7 @@ class OutputProducer:
                     # the embedded font subset (veraPDF rule 6.3.5-3). It is
                     # optional in later parts and deprecated since PDF 2.0.
                     cids_present = {0}
-                    if is_cff_cid and code_to_cid:
+                    if is_cff_font and code_to_cid:
                         cids_present.update(code_to_cid.values())
                     else:
                         cids_present.update(code_to_glyph)
@@ -1614,10 +1707,10 @@ class OutputProducer:
                     font_descriptor_obj.c_i_d_set = cid_set_obj  # type: ignore[attr-defined]
 
                 font_file_cs_obj = PDFFontStream(contents=ttfontstream)
-                if is_cff_cid:
+                if is_cff_font:
                     font_file_cs_obj.subtype = Name("CIDFontType0C")  # type: ignore[attr-defined]
                 self._add_pdf_obj(font_file_cs_obj, "fonts")
-                if is_cff_cid:
+                if is_cff_font:
                     font_descriptor_obj.font_file3 = font_file_cs_obj  # type: ignore[attr-defined]
                 else:
                     font_descriptor_obj.font_file2 = font_file_cs_obj  # type: ignore[attr-defined]
@@ -1762,6 +1855,38 @@ class OutputProducer:
             f" /AS [ << /Event /View /OCGs [{all_refs}] /Category [/View] >>"
             f" << /Event /Print /OCGs [{all_refs}] /Category [/Print] >> ] >> >>"
         )
+
+    def _add_presentation_steps(self, page: PDFPage, steps: list[str]) -> None:
+        """
+        Build a page's navigation nodes (ISO 32000-1, 12.4.4.2).
+
+        The viewer runs the entry action before showing the page. Forward or
+        direct entry starts with no steps visible, backward entry with all.
+        """
+        refs = [self._ocg_objs_per_name[name].ref for name in steps]
+
+        def set_state(state: str, targets: str) -> Raw:
+            return Raw(f"<< /S /SetOCGState /State [/{state} {targets}] >>")
+
+        entry = PDFNavigationNode()
+        self._add_pdf_obj(entry, "presentation_steps")
+        page.pres_steps = entry
+        all_refs = " ".join(refs)
+        entry.n_a = set_state("OFF", all_refs)
+        entry.p_a = set_state("ON", all_refs)
+
+        current = PDFNavigationNode()
+        self._add_pdf_obj(current, "presentation_steps")
+        entry.next = current
+        for ref in refs:
+            following = PDFNavigationNode()
+            self._add_pdf_obj(following, "presentation_steps")
+            current.n_a = set_state("ON", ref)
+            current.next = following
+            following.p_a = set_state("OFF", ref)
+            following.prev = current
+            current = following
+        entry.prev = current
 
     def _add_soft_masks(
         self,
@@ -2275,8 +2400,16 @@ class OutputProducer:
 
             if fpdf.embedded_files:
                 file_spec_names = [
-                    f"{PDFString(embedded_file.basename()).serialize()} {embedded_file.file_spec().ref}"
-                    for embedded_file in fpdf.embedded_files
+                    PDFString(embedded_file.basename(), encrypt=True).serialize(
+                        _security_handler=fpdf._security_handler,
+                        _obj_id=catalog_obj.id,
+                    )
+                    + f" {embedded_file.file_spec().ref}"
+                    # the keys of a name tree must be sorted by their bytes
+                    for embedded_file in sorted(
+                        fpdf.embedded_files,
+                        key=lambda ef: encode_text_string(ef.basename()),
+                    )
                 ]
                 names_dict_entries["/EmbeddedFiles"] = pdf_dict(
                     {"/Names": pdf_list(file_spec_names)}
@@ -2292,7 +2425,10 @@ class OutputProducer:
             if fpdf.named_destinations:
                 # Create a list of name/destination pairs for the Dests name tree
                 dests_names: list[str] = []
-                for name, dest in fpdf.named_destinations.items():
+                for name, dest in sorted(
+                    fpdf.named_destinations.items(),
+                    key=lambda item: encode_text_string(item[0]),
+                ):
                     # Check if this is a placeholder destination (page 0)
                     if dest.page_number == 0:
                         raise FPDFException(
@@ -2313,13 +2449,13 @@ class OutputProducer:
 
                 if dests_names:
                     names_dict_entries["/Dests"] = pdf_dict(
-                        {"/Names": pdf_list(sorted(dests_names))}
+                        {"/Names": pdf_list(dests_names)}
                     )
 
             catalog_obj.names = pdf_dict(names_dict_entries)
 
         page_labels = [
-            f"{i} {pdf_dict(label.serialize())}"
+            f"{i} {pdf_dict(label.serialize(_security_handler=fpdf._security_handler, _obj_id=catalog_obj.id))}"
             for i, page in enumerate(self._iter_pages_in_order())
             if (label := page.get_page_label()) is not None
         ]

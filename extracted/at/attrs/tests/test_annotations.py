@@ -4,6 +4,7 @@
 Tests for PEP-526 type annotations.
 """
 
+import dataclasses
 import sys
 import types
 import typing
@@ -32,6 +33,71 @@ class TestAnnotations:
     """
     Tests for types derived from variable annotations (PEP-526).
     """
+
+    @pytest.mark.parametrize(
+        "marker",
+        [
+            "KW_ONLY",
+            "attrs.KW_ONLY",
+            "'attr.KW_ONLY'",
+            typing.ForwardRef("attrs.KW_ONLY"),
+        ],
+    )
+    def test_kw_only_annotation(self, marker):
+        """
+        String annotations and forward references can mark keyword-only
+        fields. Similar names remain ordinary annotations.
+        """
+
+        @attrs.define
+        class C:
+            x: "attrs.KW_ONLY_SUFFIX"
+            _: marker
+            y: int
+
+        assert (1, 2) == attrs.astuple(C(1, y=2))
+        with pytest.raises(TypeError):
+            C(1, 2)
+
+    @pytest.mark.parametrize(
+        "marker",
+        [
+            dataclasses.KW_ONLY,
+            "dataclasses.KW_ONLY",
+            typing.ForwardRef("dataclasses.KW_ONLY"),
+        ],
+    )
+    def test_dataclasses_kw_only(self, marker):
+        """
+        The marker from dataclasses works too, because the typing spec allows
+        it in all classes that use dataclass_transform.
+        """
+
+        @attrs.define
+        class C:
+            x: int
+            _: marker
+            y: int
+
+        assert (1, 2) == attrs.astuple(C(1, y=2))
+        with pytest.raises(TypeError):
+            C(1, 2)
+
+    def test_resolve_kw_only(self, slots):
+        """
+        A quoted KW_ONLY marker allows type resolution without changes to
+        the original annotation dictionary.
+        """
+        annotations = {"_": "attrs.KW_ONLY", "x": "int"}
+
+        @attrs.resolve_types
+        @attrs.define(slots=slots)
+        class C:
+            __annotations__ = annotations
+
+        assert "attrs.KW_ONLY" == annotations["_"]
+        assert int is attrs.fields(C).x.type
+        assert 1 == C(x=1).x
 
     def test_basic_annotations(self):
         """
@@ -173,7 +239,7 @@ class TestAnnotations:
 
     def test_auto_attribs_subclassing(self, slots):
         """
-        Attributes from base classes are inherited, it doesn't matter if the
+        Attributes from base classes are inherited; it doesn't matter if the
         subclass has annotations or not.
 
         Ref #291
@@ -434,6 +500,23 @@ class TestAnnotations:
 
         assert_init_annotations(C)
 
+    @pytest.mark.skipif(
+        sys.version_info[:2] < (3, 14),
+        reason="Python 3.14 changed annotation evaluation behavior.",
+    )
+    def test_missing_classvar_import(self, slots):
+        """
+        Unimported ClassVars are recognized as ForwardRefs.
+        """
+
+        @attr.s(auto_attribs=True, slots=slots)
+        class C:
+            cls_var: ClassVar[str]  # noqa: F821
+            value: int = 1
+
+        assert "cls_var" not in attr.fields_dict(C)
+        assert 1 == C().value
+
     def test_keyword_only_auto_attribs(self):
         """
         `kw_only` propagates to attributes defined via `auto_attribs`.
@@ -490,7 +573,7 @@ class TestAnnotations:
     def test_non_comparable_defaults(self):
         """
         Regression test for #585: objects that are not directly comparable
-        (for example numpy arrays) would cause a crash when used as
+        (for example, NumPy arrays) would cause a crash when used as
         default values of an attrs auto-attrib class.
         """
 
@@ -691,6 +774,7 @@ class TestAnnotations:
         "typing.ClassVar",
         "'typing.ClassVar[dict]'",
         "t.ClassVar[int]",
+        typing.ForwardRef("ClassVar[str]"),
     ],
 )
 def test_is_class_var(annot):

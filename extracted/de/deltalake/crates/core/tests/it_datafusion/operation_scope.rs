@@ -186,7 +186,7 @@ async fn create_and_write_run_in_one_scope_each_with_a_post_commit_sibling() {
     .await;
     assert_eq!(table.version(), Some(1));
     let events = store.events();
-    // The commit publishes the data files. Expired-log cleanup runs in a sibling scope that
+    // The commit publishes the data files. Post-commit work runs in a sibling scope that
     // writes nothing, so both scopes finish clean.
     assert_eq!(
         events,
@@ -519,7 +519,7 @@ async fn datafusion_insert_into_runs_in_one_scope() {
 #[tokio::test]
 async fn public_checkpoint_functions_own_a_scope() {
     let store = IsolatingLogStore::new();
-    let table = table_with_data(&store).await;
+    let mut table = table_with_data(&store).await;
 
     create_checkpoint(&table).await.unwrap();
     assert_eq!(
@@ -561,7 +561,7 @@ async fn public_checkpoint_functions_own_a_scope() {
     );
 
     store.reset();
-    let deleted = cleanup_metadata(&table).await.unwrap();
+    let deleted = cleanup_metadata(&mut table).await.unwrap();
     assert_eq!(deleted, 0);
     assert_eq!(
         assert_single_operation("cleanup_metadata", &store),
@@ -690,8 +690,10 @@ async fn failed_post_commit_checkpoint_aborts_its_sibling_scope_and_keeps_the_co
     // Scope 1 is the write, scope 2 the sibling that writes the checkpoint.
     store.fail_finish_of_scope(2);
 
-    let err = table.write(vec![batch(&[1])]).await.unwrap_err();
-    assert!(err.to_string().contains("injected failure"), "{err}");
+    // Post-commit checkpoint failures are best-effort: the commit is durable
+    // and the write succeeds even though the checkpoint scope failed.
+    let table = table.write(vec![batch(&[1])]).await.unwrap();
+    assert_eq!(table.version(), Some(1));
     assert_eq!(
         store.events(),
         vec![
@@ -706,7 +708,10 @@ async fn failed_post_commit_checkpoint_aborts_its_sibling_scope_and_keeps_the_co
                 dirty: true
             },
             ScopeEvent::Abort(2),
-            ScopeEvent::Abort(1),
+            ScopeEvent::Finish {
+                scope: 1,
+                dirty: false
+            },
         ]
     );
 

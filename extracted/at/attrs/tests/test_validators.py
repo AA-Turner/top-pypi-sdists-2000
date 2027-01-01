@@ -28,6 +28,7 @@ from attr.validators import (
     matches_re,
     max_len,
     min_len,
+    ne,
     not_,
     optional,
     or_,
@@ -100,7 +101,7 @@ class TestDisableValidators:
 
     def test_disabled_ctx_nested(self):
         """
-        Nested contextmanagers restore correct state.
+        Nested context managers restore the correct state.
         """
         assert _config._run_validators is True
 
@@ -875,9 +876,9 @@ def test_hashability():
         assert hash_func is not object.__hash__
 
 
-class TestLtLeGeGt:
+class TestLtLeGeGtNe:
     """
-    Tests for `Lt, Le, Ge, Gt`.
+    Tests for `Lt, Le, Ge, Gt, Ne`.
     """
 
     BOUND = 4
@@ -887,10 +888,11 @@ class TestLtLeGeGt:
         validator is in ``__all__``.
         """
         assert all(
-            f.__name__ in validator_module.__all__ for f in [lt, le, ge, gt]
+            f.__name__ in validator_module.__all__
+            for f in [lt, le, ge, gt, ne]
         )
 
-    @pytest.mark.parametrize("v", [lt, le, ge, gt])
+    @pytest.mark.parametrize("v", [lt, le, ge, gt, ne])
     def test_retrieve_bound(self, v):
         """
         The configured bound for the comparison can be extracted from the
@@ -906,12 +908,14 @@ class TestLtLeGeGt:
     @pytest.mark.parametrize(
         ("v", "value"),
         [
+            (ne, 3),
             (lt, 3),
             (le, 3),
             (le, 4),
             (ge, 4),
             (ge, 5),
             (gt, 5),
+            (ne, 5),
         ],
     )
     def test_check_valid(self, v, value):
@@ -930,6 +934,7 @@ class TestLtLeGeGt:
             (le, 5),
             (ge, 3),
             (gt, 4),
+            (ne, 4),
         ],
     )
     def test_check_invalid(self, v, value):
@@ -942,7 +947,7 @@ class TestLtLeGeGt:
         with pytest.raises(ValueError):
             Tester(value)
 
-    @pytest.mark.parametrize("v", [lt, le, ge, gt])
+    @pytest.mark.parametrize("v", [lt, le, ge, gt, ne])
     def test_repr(self, v):
         """
         __repr__ is meaningful.
@@ -1059,7 +1064,7 @@ class TestMinLen:
     )
     def test_check_valid(self, value):
         """
-        Silent if len(value) => min_len.
+        Silent if len(value) >= min_len.
         Values can be strings and other iterables.
         """
 
@@ -1373,7 +1378,7 @@ class TestOr:
 
     def test_success(self):
         """
-        Succeeds if at least one of wrapped validators succeed.
+        Succeeds if at least one of the wrapped validators succeeds.
         """
         v = or_(instance_of(str), always_pass)
 

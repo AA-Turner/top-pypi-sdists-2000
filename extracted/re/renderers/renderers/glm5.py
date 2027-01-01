@@ -1,0 +1,859 @@
+"""GLM-5 Renderer — hard-coded Python mirroring the GLM-5 Jinja chat template.
+
+Key differences from Qwen family:
+- Prefix: [gMASK]<sop> before all content
+- Role markers: <|system|>, <|user|>, <|assistant|>, <|observation|> (no im_start/im_end)
+- No end-of-message token — messages separated by next role marker
+- Assistant always emits </think> as separator (even without thinking content)
+- Tool calls: <tool_call>name<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>
+- Tool responses: <|observation|><tool_response>content</tool_response>
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from itertools import groupby
+from collections.abc import Callable
+from typing import Any
+
+from renderers.base import (
+    Message,
+    ParsedResponse,
+    RenderedTokens,
+    Tokenizer,
+    ToolSpec,
+    extract_message_tool_names,
+    message_reasoning,
+    resolve_thinking_retention,
+    should_rerender_for_thinking_retention,
+    name_and_arguments,
+)
+from renderers.configs import (
+    GLM5RendererConfig,
+    GLM51RendererConfig,
+    GLM53FlashRendererConfig,
+    GLM53RendererConfig,
+)
+from renderers.parsing import parse_glm
+from renderers.media import is_image_part, text_of
+from renderers.stream import TokenRenderer, TokenStream
+
+_TOOLS_HEADER = (
+    "\n# Tools\n\n"
+    "You may call one or more functions to assist with the user query.\n\n"
+    "You are provided with function signatures within <tools></tools> XML tags:\n"
+    "<tools>\n"
+)
+
+_TOOLS_FOOTER = (
+    "</tools>\n\n"
+    "For each function call, output the function name and arguments "
+    "within the following XML format:\n"
+    "<tool_call>{function-name}"
+    "<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value>"
+    "<arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>"
+    "...</tool_call>"
+)
+
+
+def _is_list_of_outputs(content: Any) -> bool:
+    return (
+        isinstance(content, list)
+        and bool(content)
+        and isinstance(content[0], dict)
+        and "output" in content[0]
+    )
+
+
+def _is_tool_reference(content: Any) -> bool:
+    return (
+        isinstance(content, list)
+        and bool(content)
+        and isinstance(content[0], dict)
+        and content[0].get("type") == "tool_reference"
+    )
+
+
+class GLM5Renderer(TokenRenderer):
+    """Deterministic message → token renderer for GLM-5 models."""
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether full renders preserve completed conversation prefixes."""
+        # GLM-5.1 also changes empty thinking wrappers across user boundaries.
+        return not self.config.clear_thinking and not (
+            self.keeps_empty_reasoning and self.config.enable_thinking
+        )
+
+    # Whether the template writes empty reasoning as ``<think></think>``, and not
+    # just ``</think>`` as if there were none.
+    keeps_empty_reasoning: bool = False
+    # Whether the template strips the reasoning.
+    trim_reasoning: bool = True
+
+    # GLM-5.1 uses the same template surface and binds the same kwargs.
+    # Subclassed in ``GLM51Renderer`` so the registry can dispatch on the
+    # ``glm-5.1`` discriminator while sharing this implementation.
+    _config_cls: type = GLM5RendererConfig
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: GLM5RendererConfig | GLM51RendererConfig | None = None,
+    ):
+        self._tokenizer = tokenizer
+        self.config = config or type(self)._config_cls()
+        if not self.config.clear_thinking:
+            implied_thinking_retention = "all"
+        elif not getattr(self.config, "enable_thinking", True):
+            implied_thinking_retention = "all"
+        else:
+            implied_thinking_retention = "tool_cycle"
+        self.effective_thinking_retention = resolve_thinking_retention(
+            self.config,
+            implied_thinking_retention,
+        )
+
+        self._gmask = self._token_id("[gMASK]")
+        self._sop = self._token_id("<sop>")
+        self._system = self._token_id("<|system|>")
+        self._user = self._token_id("<|user|>")
+        self._assistant = self._token_id("<|assistant|>")
+        self._observation = self._token_id("<|observation|>")
+        self._endoftext = self._token_id("<|endoftext|>")
+        self._think = self._token_id("<think>")
+        self._think_end = self._token_id("</think>")
+        self._tool_call_tok = self._token_id("<tool_call>")
+        self._tool_call_end_tok = self._token_id("</tool_call>")
+        self._tool_response_tok = self._token_id("<tool_response>")
+        self._tool_response_end_tok = self._token_id("</tool_response>")
+        self._arg_key = self._token_id("<arg_key>")
+        self._arg_key_end = self._token_id("</arg_key>")
+        self._arg_value = self._token_id("<arg_value>")
+        self._arg_value_end = self._token_id("</arg_value>")
+
+    def _emit_preamble(self, out: TokenStream) -> None:
+        """Emit what a version of the template puts right after ``[gMASK]<sop>``."""
+
+    def _emit_body(self, out: TokenStream, content: Any, msg_idx: int) -> None:
+        """Emit a system, user or tool message body. Renderers for models that
+        read images in the conversation override this to place the media."""
+        out.text(text_of(content), msg_idx, is_content=True)
+
+    def _emit_tool_body(
+        self, out: TokenStream, content: Any, msg_idx: int, *, tools
+    ) -> None:
+        self._emit_body(out, content, msg_idx)
+
+    @staticmethod
+    def _prompt_tools(tools: list[ToolSpec]) -> list[ToolSpec]:
+        return tools
+
+    @staticmethod
+    def _last_user_index(messages: list[Message]) -> int:
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i].get("role") == "user":
+                return i
+        return -1
+
+    @staticmethod
+    def _format_tool_spec(tool: ToolSpec) -> str:
+        """Serialise a single tool spec to the exact JSON the Jinja template
+        emits. GLM-5 just ``tojson``s the dict as passed; GLM-5.1 overrides
+        this to unwrap the OpenAI-style ``{"type":"function","function":…}``
+        envelope and filter internal-only keys first.
+        """
+        return json.dumps(tool, ensure_ascii=False)
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        out = TokenStream(self._tokenizer)
+
+        # ── Prefix ──────────────────────────────────────────────────
+        # ``[gMASK]<sop>`` is unconditional template scaffolding at the
+        # very start of the stream — the model never samples these and
+        # they are not part of any message body.
+        out.special(self._gmask)
+        out.special(self._sop)
+        self._emit_preamble(out)
+
+        # ── Tools in system prompt ──────────────────────────────────
+        # The tools-header block is all scaffold by design — the tools
+        # dict is recoverable from the ``tools`` argument; don't
+        # re-attribute the embedded JSON specs as message body.
+        if tools:
+            out.special(self._system)
+            tool_text = _TOOLS_HEADER
+            for tool in self._prompt_tools(tools):
+                tool_text += self._format_tool_spec(tool) + "\n"
+            tool_text += _TOOLS_FOOTER
+            out.text(tool_text)
+
+        # ── Compute last_user_index ─────────────────────────────────
+        last_ui = self._last_user_index(messages)
+
+        # ── Iterate messages ────────────────────────────────────────
+        for i, msg in enumerate(messages):
+            role = msg["role"]
+            content = text_of(msg["content"])
+
+            # A user/tool role marker that closes generation belongs to
+            # the preceding assistant's sampled output, not the next body.
+            closes_assistant_turn = i > 0 and messages[i - 1]["role"] == "assistant"
+
+            if role == "system":
+                out.special(self._system, i)
+                self._emit_body(
+                    out,
+                    msg.get("content", ""),
+                    i,
+                )
+
+            elif role == "user":
+                out.special(
+                    self._user,
+                    i - 1 if closes_assistant_turn else i,
+                    is_sampled=closes_assistant_turn,
+                    is_content=closes_assistant_turn,
+                )
+                self._emit_body(
+                    out,
+                    msg.get("content", ""),
+                    i,
+                )
+
+            elif role == "assistant":
+                self._render_assistant(
+                    out,
+                    messages,
+                    i,
+                    content,
+                    last_ui,
+                )
+
+            elif role == "tool":
+                if i == 0 or messages[i - 1]["role"] != "tool":
+                    for position, (tool_idx, tool_content) in enumerate(
+                        self._tool_results(messages, i)
+                    ):
+                        self._render_tool(
+                            out,
+                            tool_idx,
+                            tool_content,
+                            tools=tools,
+                            starts_block=position == 0,
+                            closing_assistant_index=(
+                                i - 1
+                                if position == 0 and closes_assistant_turn
+                                else None
+                            ),
+                        )
+
+        # ── Generation prompt ───────────────────────────────────────
+        # Gen prompt tokens are what the chat template prepends before
+        # sampling starts — the model continues from these, never emits
+        # them. Always is_sampled=False / is_content=False.
+        if add_generation_prompt:
+            self._emit_generation_prompt(out.special)
+
+        return out.rendered(messages)
+
+    def _emit_generation_prompt(self, emit_special: Callable[..., None]) -> None:
+        """Generation prompt: ``<|assistant|><think>`` when thinking is on, or
+        ``<|assistant|></think>`` when ``enable_thinking=False``. A subclass can
+        override this to prefill a different prompt."""
+        emit_special(self._assistant)
+        if getattr(self.config, "enable_thinking", True):
+            emit_special(self._think)
+        else:
+            emit_special(self._think_end)
+
+    @staticmethod
+    def _ordered_tool_indices(messages: list[Message], block_start: int) -> list[int]:
+        """Return one contiguous tool block in its source order."""
+        block_end = block_start
+        while (
+            block_end + 1 < len(messages)
+            and messages[block_end + 1].get("role") == "tool"
+        ):
+            block_end += 1
+        return list(range(block_start, block_end + 1))
+
+    def _tool_results(
+        self, messages: list[Message], block_start: int
+    ) -> list[tuple[int, Any]]:
+        return [
+            (i, messages[i].get("content", ""))
+            for i in self._ordered_tool_indices(messages, block_start)
+        ]
+
+    def render_order(self, messages: list[Message]) -> list[int] | None:
+        """See :func:`renderers.render_order`."""
+        order: list[int] = []
+        for i, message in enumerate(messages):
+            if message.get("role") != "tool":
+                order.append(i)
+            elif i == 0 or messages[i - 1].get("role") != "tool":
+                results = self._tool_results(messages, i)
+                owners = [j for j, _ in groupby(j for j, _ in results)]
+                # One message's outputs split around another's: no order reproduces it.
+                if len(owners) != len(set(owners)):
+                    return None
+                order.extend(owners)
+        return order
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        return parse_glm(
+            self._tokenizer,
+            token_ids,
+            stop_ids={self._endoftext, self._user, self._observation},
+            think_id=self._think,
+            think_end_id=self._think_end,
+            tool_call_id=self._tool_call_tok,
+            tool_call_end_id=self._tool_call_end_tok,
+            tools=tools,
+            thinking_enabled=getattr(self.config, "enable_thinking", True),
+        )
+
+    def get_stop_token_ids(self) -> list[int]:
+        return [self._endoftext, self._user, self._observation]
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        boundary = self.parse_response(
+            previous_completion_ids, prompt_ids=previous_prompt_ids, tools=tools
+        )
+        if boundary.reasoning_complete is False:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            previous_completion_ids = [*previous_completion_ids, self._think_end]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+        ):
+            return None
+
+        # GLM has no per-turn close token. An assistant turn ends when the
+        # next turn's role marker appears, OR the model emits <|endoftext|>.
+        # vLLM includes these in ``stop_token_ids`` so a clean stop leaves
+        # one of {endoftext, user, observation} at the tail of
+        # previous_completion_ids. A truncated turn has none, and needs none:
+        # the marker of the next message ends it, as in the template.
+        previous_ids = list(previous_prompt_ids) + list(previous_completion_ids)
+        last_prev = previous_ids[-1]
+
+        out = TokenStream(self._tokenizer, previous_ids)
+
+        # The opener-token of the first new_message also ends the previous
+        # assistant turn if the model was cut off. Unlike :meth:`render`, the
+        # bridge emits these with ``is_sampled=False, is_content=False``
+        # — they are template scaffolding for the *next* step's prompt,
+        # not tokens the model produced *in this* step. The RL loss
+        # operates on ``previous_completion_ids`` (what the model
+        # actually sampled this round); bridge tokens belong to the
+        # subsequent prompt and must not be counted as "model output"
+        # by downstream mask consumers. This deliberate disagreement
+        # with ``render()`` reflects the SFT vs RL semantics: render's
+        # masks describe what the model *should* produce given a
+        # complete conversation; bridge's masks describe what it
+        # *actually* produced this step.
+        for i, msg in enumerate(new_messages):
+            role = msg.get("role")
+            if role == "user":
+                # Dedup: model already emitted <|user|> as its stop token.
+                if not (i == 0 and last_prev == self._user):
+                    out.special(self._user, i)
+                self._emit_body(
+                    out,
+                    msg.get("content", ""),
+                    i,
+                )
+            elif role == "system":
+                out.special(self._system, i)
+                self._emit_body(
+                    out,
+                    msg.get("content", ""),
+                    i,
+                )
+            elif role == "tool":
+                prev_is_tool = i > 0 and new_messages[i - 1].get("role") == "tool"
+                if i == 0 and last_prev == self._observation:
+                    # Model already emitted <|observation|>; don't repeat.
+                    pass
+                elif not prev_is_tool:
+                    out.special(self._observation, i)
+                out.special(self._tool_response_tok, i)
+                self._emit_tool_body(
+                    out,
+                    msg.get("content", ""),
+                    i,
+                    tools=tools,
+                )
+                out.special(self._tool_response_end_tok, i)
+            else:
+                return None
+
+        # Generation prompt — match the gen-prompt branch of ``render()``.
+        self._emit_generation_prompt(out.special)
+
+        return out.rendered(new_messages)
+
+    def _missing_reasoning(
+        self, messages: list[Message], index: int, last_user_index: int
+    ) -> str | None:
+        """What the template takes as the reasoning of a message without any."""
+        return None
+
+    def _render_assistant(
+        self,
+        out: TokenStream,
+        messages: list[Message],
+        msg_idx,
+        content,
+        last_user_index,
+    ):
+        msg = messages[msg_idx]
+        if isinstance(given := message_reasoning(msg), str):
+            reasoning = given
+        elif "</think>" in content:
+            before, *_, after = content.split("</think>")
+            reasoning = before.split("<think>")[-1]
+            content = after
+            if self.trim_reasoning:
+                reasoning = reasoning.strip("\n")
+                content = content.lstrip("\n")
+        else:
+            reasoning = self._missing_reasoning(messages, msg_idx, last_user_index)
+        if not self.keeps_empty_reasoning:
+            reasoning = reasoning or None
+
+        # The generation prompt has ``<|assistant|><think>``, or ``</think>`` if
+        # thinking is off, so the model samples neither. By default the template
+        # keeps the reasoning only after the last user message.
+        out.special(self._assistant, msg_idx)
+        keeps_reasoning = msg_idx > last_user_index or not self.config.clear_thinking
+        if keeps_reasoning and reasoning is not None:
+            out.special(self._think, msg_idx)
+            if self.trim_reasoning:
+                reasoning = reasoning.strip()
+            out.text(reasoning, msg_idx, is_sampled=True, is_content=True)
+            out.special(self._think_end, msg_idx, is_sampled=True, is_content=True)
+        else:
+            out.special(self._think_end, msg_idx)
+
+        if content.strip():
+            out.text(content.strip(), msg_idx, is_sampled=True, is_content=True)
+
+        # Tool calls (directly after content, no newlines). All of these
+        # are the model's sampled output — both is_sampled and is_content
+        # are True across the entire tool-call span.
+        tool_calls = msg.get("tool_calls") or []
+        for tc in tool_calls:
+            name, arguments = name_and_arguments(tc)
+
+            out.special(self._tool_call_tok, msg_idx, is_sampled=True, is_content=True)
+            out.text(name, msg_idx, is_sampled=True, is_content=True)
+            for arg_name, arg_value in arguments.items():
+                out.special(self._arg_key, msg_idx, is_sampled=True, is_content=True)
+                out.text(arg_name, msg_idx, is_sampled=True, is_content=True)
+                out.special(
+                    self._arg_key_end, msg_idx, is_sampled=True, is_content=True
+                )
+                out.special(self._arg_value, msg_idx, is_sampled=True, is_content=True)
+                if isinstance(arg_value, str):
+                    out.text(arg_value, msg_idx, is_sampled=True, is_content=True)
+                else:
+                    out.text(
+                        json.dumps(arg_value, ensure_ascii=False),
+                        msg_idx,
+                        is_sampled=True,
+                        is_content=True,
+                    )
+                out.special(
+                    self._arg_value_end, msg_idx, is_sampled=True, is_content=True
+                )
+            out.special(
+                self._tool_call_end_tok, msg_idx, is_sampled=True, is_content=True
+            )
+
+    def _render_tool(
+        self,
+        out: TokenStream,
+        msg_idx: int,
+        content: Any,
+        *,
+        tools: list[ToolSpec] | None = None,
+        starts_block: bool = False,
+        closing_assistant_index: int | None = None,
+    ) -> None:
+        # Tool bodies keep their own attribution; a sampled observation
+        # marker belongs to the assistant that generated it.
+        # The caller supplies the block's assistant because results may
+        # be reordered relative to their input-message indices.
+        closes_assistant_turn = closing_assistant_index is not None
+
+        if starts_block:
+            out.special(
+                self._observation,
+                closing_assistant_index
+                if closing_assistant_index is not None
+                else msg_idx,
+                is_sampled=closes_assistant_turn,
+                is_content=closes_assistant_turn,
+            )
+
+        out.special(self._tool_response_tok, msg_idx)
+        self._emit_tool_body(
+            out,
+            content,
+            msg_idx,
+            tools=tools,
+        )
+        out.special(self._tool_response_end_tok, msg_idx)
+
+
+class GLM51Renderer(GLM5Renderer):
+    """Deterministic message → token renderer for GLM-5.1 models.
+
+    Diverges from GLM-5 in three places:
+
+    - A message with empty reasoning has ``<think></think>``. So does one
+      without reasoning after the last user message, and earlier if another
+      message of the same turn has some.
+    - Tool specs are unwrapped before serialisation: if the caller
+      passes the OpenAI ``{"type":"function","function":{…}}`` envelope,
+      only the inner ``function`` payload is rendered (minus
+      ``defer_loading`` / ``strict`` internal keys).
+    - Whitespace around the reasoning is kept.
+    """
+
+    keeps_empty_reasoning = True
+    trim_reasoning = False
+    _config_cls = GLM51RendererConfig
+
+    def _missing_reasoning(
+        self, messages: list[Message], index: int, last_user_index: int
+    ) -> str | None:
+        if index > last_user_index:
+            return "" if self.config.enable_thinking else None
+        users = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+        start = max((i for i in users if i < index), default=None)
+        if start is None:
+            return None
+        turn = messages[start : next(i for i in users if i > index)]
+        reasoned = any(isinstance(message_reasoning(m), str) for m in turn)
+        return "" if reasoned else None
+
+    @staticmethod
+    def _format_tool_spec(tool: ToolSpec) -> str:
+        spec = tool["function"] if "function" in tool else tool
+        spec = {k: v for k, v in spec.items() if k not in ("defer_loading", "strict")}
+        return json.dumps(spec, ensure_ascii=False)
+
+
+class GLM53Renderer(GLM5Renderer):
+    """Deterministic message → token renderer for GLM-5.3 models.
+
+    GLM-5.3 adds a reasoning-effort system preamble and always starts an
+    assistant generation with ``<think>``.  Its template also orders a tool
+    result block by the preceding assistant's tool-call IDs.
+    """
+
+    _config_cls = GLM53RendererConfig
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: GLM53RendererConfig | None = None,
+    ):
+        super().__init__(tokenizer, config)
+        self.effective_thinking_retention = resolve_thinking_retention(
+            self.config,
+            "tool_cycle" if self.config.clear_thinking else "all",
+        )
+
+    @staticmethod
+    def _format_tool_spec(tool: ToolSpec) -> str:
+        spec = tool["function"] if "function" in tool else tool
+        spec = {k: v for k, v in spec.items() if k not in ("defer_loading", "strict")}
+        return json.dumps(spec, ensure_ascii=False)
+
+    @staticmethod
+    def _prompt_tools(tools: list[ToolSpec]) -> list[ToolSpec]:
+        return [
+            tool
+            for tool in tools
+            if not (tool.get("function") or tool).get("defer_loading")
+        ]
+
+    def _set_parts(self, message: Message, content: list[Any]) -> None:
+        is_result = message.get("role") == "tool"
+        if is_result and _is_list_of_outputs(content):
+            entries = [entry if isinstance(entry, dict) else {} for entry in content]
+            message["content"] = [
+                {**entry, "output": self._read_output(entry.get("output"))}
+                for entry in entries
+            ]
+        elif not (is_result and _is_tool_reference(content)):
+            super()._set_parts(message, content)
+
+    def _read_output(self, output: Any) -> Any:
+        if isinstance(output, list) and not _is_tool_reference(output):
+            return self._read_parts("tool", output)[0]
+        return "" if output is None else output
+
+    def _emit_tool_body(
+        self, out: TokenStream, content: Any, msg_idx: int, *, tools
+    ) -> None:
+        if _is_tool_reference(content):
+            if not tools:
+                raise ValueError("Tool references require tool specifications")
+            text = "<tools>\n"
+            for reference in content:
+                for tool in tools:
+                    spec = tool.get("function") or tool
+                    if spec.get("name") == reference.get("name"):
+                        text += self._format_tool_spec(tool) + "\n"
+            out.text(text + "</tools>", msg_idx)
+        else:
+            super()._emit_tool_body(
+                out,
+                content,
+                msg_idx,
+                tools=tools,
+            )
+
+    def _tool_results(
+        self, messages: list[Message], block_start: int
+    ) -> list[tuple[int, Any]]:
+        """Unpack and order tool results, retaining each input message's owner."""
+        block_end = block_start
+        while (
+            block_end + 1 < len(messages)
+            and messages[block_end + 1].get("role") == "tool"
+        ):
+            block_end += 1
+
+        def identifier(obj: Mapping[str, Any]) -> str:
+            return str(obj.get("tool_call_id") or obj.get("id") or "")
+
+        results: list[tuple[int, str, Any]] = []
+        for i in range(block_start, block_end + 1):
+            content = messages[i].get("content")
+            if _is_list_of_outputs(content):
+                for entry in content:
+                    results.append((i, identifier(entry), entry["output"]))
+            else:
+                results.append((i, identifier(messages[i]), content))
+
+        previous = messages[block_start - 1] if block_start else {}
+        calls = (
+            previous.get("tool_calls") if previous.get("role") == "assistant" else None
+        )
+        if calls:
+            call_ids = [identifier(call) for call in calls]
+            result_ids = [result_id for _, result_id, _ in results]
+            if (
+                all(call_ids)
+                and all(result_ids)
+                and len(set(call_ids)) == len(call_ids)
+                and len(set(result_ids)) == len(result_ids)
+                and set(result_ids) <= set(call_ids)
+            ):
+                by_id = {result_id: (i, content) for i, result_id, content in results}
+                return [by_id[call_id] for call_id in call_ids if call_id in by_id]
+        return [(i, content) for i, _, content in results]
+
+    # ``bridge_to_next_turn`` takes ``previous_tool_call_ids``; callers that hold
+    # the previous assistant message should pass its tool-call IDs.
+    supports_previous_tool_call_ids = True
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        previous_tool_call_ids: Sequence[str] | None = None,
+    ) -> RenderedTokens | None:
+        """``previous_tool_call_ids`` are the IDs of the previous assistant
+        message's tool calls, in order. The template puts the tool results that
+        follow an assistant turn in that order, and the IDs cannot be recovered
+        from the sampled tokens, so without them several results in a row are
+        declined."""
+        tool_messages = [m for m in new_messages if m.get("role") == "tool"]
+        if any(_is_list_of_outputs(m.get("content")) for m in tool_messages):
+            return None
+        # Only the results directly after the assistant turn are ordered by its
+        # calls; a later block has no assistant before it and keeps its order.
+        leading = 0
+        while (
+            leading < len(new_messages) and new_messages[leading].get("role") == "tool"
+        ):
+            leading += 1
+        order = list(range(len(new_messages)))
+        if leading > 1:
+            if previous_tool_call_ids is None:
+                return None
+            assistant: Message = {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"id": call_id} for call_id in previous_tool_call_ids],
+            }
+            results = self._tool_results([assistant, *new_messages[:leading]], 1)
+            order[:leading] = [i - 1 for i, _ in results]
+        reordered = order != sorted(order)
+        if reordered and any(
+            isinstance(new_messages[i].get("content"), list) for i in order[:leading]
+        ):
+            # Media of reordered results would have to be reordered with them.
+            return None
+        bridged = super()._bridge(
+            previous_prompt_ids,
+            previous_completion_ids,
+            [new_messages[i] for i in order],
+            tools=tools,
+        )
+        if bridged is None or not reordered:
+            return bridged
+        # Attribute tokens to the caller's message positions, not the rendered ones.
+        return replace(
+            bridged,
+            message_indices=[
+                order[i] if i >= 0 else i for i in bridged.message_indices
+            ],
+            message_tool_names=extract_message_tool_names(new_messages),
+        )
+
+    def _emit_preamble(self, out: TokenStream) -> None:
+        out.special(self._system)
+        out.text(f"Reasoning Effort: {self.config.reasoning_effort.capitalize()}")
+
+    def _render_assistant(
+        self,
+        out: TokenStream,
+        messages: list[Message],
+        msg_idx,
+        content,
+        last_user_index,
+    ):
+        msg = messages[msg_idx]
+        reasoning_content = ""
+        has_reasoning = False
+        if isinstance(given := message_reasoning(msg), str):
+            reasoning_content = given
+            has_reasoning = True
+        elif "</think>" in content:
+            before, *_, content = content.split("</think>")
+            reasoning_content = before.split("<think>")[-1]
+            has_reasoning = True
+
+        out.special(self._assistant, msg_idx)
+        include_thinking = has_reasoning and (
+            not self.config.clear_thinking or msg_idx > last_user_index
+        )
+        out.special(self._think, msg_idx)
+        if include_thinking:
+            out.text(reasoning_content, msg_idx, is_sampled=True, is_content=True)
+        out.special(self._think_end, msg_idx, is_sampled=True, is_content=True)
+        if content.strip():
+            out.text(content.strip(), msg_idx, is_sampled=True, is_content=True)
+
+        self._render_tool_calls(out, msg, msg_idx)
+
+    def _render_tool_calls(self, out: TokenStream, msg, msg_idx) -> None:
+        for tc in msg.get("tool_calls") or []:
+            name, arguments = name_and_arguments(tc)
+            out.special(self._tool_call_tok, msg_idx, is_sampled=True, is_content=True)
+            out.text(name, msg_idx, is_sampled=True, is_content=True)
+            for arg_name, arg_value in arguments.items():
+                out.special(self._arg_key, msg_idx, is_sampled=True, is_content=True)
+                out.text(arg_name, msg_idx, is_sampled=True, is_content=True)
+                out.special(
+                    self._arg_key_end, msg_idx, is_sampled=True, is_content=True
+                )
+                out.special(self._arg_value, msg_idx, is_sampled=True, is_content=True)
+                out.text(
+                    arg_value
+                    if isinstance(arg_value, str)
+                    else json.dumps(arg_value, ensure_ascii=False),
+                    msg_idx,
+                    is_sampled=True,
+                    is_content=True,
+                )
+                out.special(
+                    self._arg_value_end, msg_idx, is_sampled=True, is_content=True
+                )
+            out.special(
+                self._tool_call_end_tok, msg_idx, is_sampled=True, is_content=True
+            )
+
+
+class GLM53FlashRenderer(GLM53Renderer):
+    """Deterministic message → token renderer for GLM-5.3 Flash.
+
+    GLM-5.3 Flash shares GLM-5.3's text template and adds images: the template
+    renders each image part of a system, user or tool message as
+    ``<|begin_of_image|><|image|><|end_of_image|>``. Video and audio are not
+    supported.
+    """
+
+    _config_cls = GLM53FlashRendererConfig
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: GLM53FlashRendererConfig | None = None,
+    ):
+        super().__init__(tokenizer, config)
+        self._begin_of_image = self._token_id("<|begin_of_image|>")
+        self._image = self._token_id("<|image|>")
+        self._end_of_image = self._token_id("<|end_of_image|>")
+
+    media_kinds = ("image",)
+    media_roles = ("system", "user", "tool")
+
+    @property
+    def mm_token_type_id_map(self) -> dict[int, int]:
+        return {self._image: 1}
+
+    def _emit_body(self, out: TokenStream, content: Any, msg_idx: int) -> None:
+        if not isinstance(content, list):
+            super()._emit_body(out, content, msg_idx)
+            return
+        # Consecutive text parts are joined before encoding, as the template does.
+        text = ""
+        for part in content:
+            if not is_image_part(part):
+                text += part["text"]
+                continue
+            out.text(text, msg_idx, is_content=True)
+            text = ""
+            # The placeholder stands for caller-provided image data (body
+            # content); the markers around it are template scaffolding.
+            out.special(self._begin_of_image, msg_idx)
+            out.special(self._image, msg_idx, is_content=True)
+            out.add_media("image", part)
+            out.special(self._end_of_image, msg_idx)
+        out.text(text, msg_idx, is_content=True)

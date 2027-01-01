@@ -41,7 +41,7 @@ dependencies = [
     "pydantic>=2.13.0",
     "typing-extensions>=4.5.0",
 ]
-version = "0.0.68"
+version = "0.0.69"
 
 [project.optional-dependencies]
 asyncio = [

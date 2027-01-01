@@ -295,6 +295,16 @@ class TestEncodeStreamSemantics(TestCase):
                 second.cctx.height = 16
             with pytest.raises(RuntimeError, match="Cannot change pix_fmt"):
                 second.cctx.pix_fmt = "bgr0"
+            # These crashed other encoders (mpeg4, libx264, flac).
+            with pytest.raises(RuntimeError, match="Cannot change flags"):
+                second.cctx.flags |= av.codec.context.Flags.pass1.value
+            second.cctx.flags = second.cctx.flags
+            with pytest.raises(RuntimeError, match="Cannot change extradata"):
+                second.cctx.extradata = None
+            with pytest.raises(RuntimeError, match="Cannot change rc_buffer_size"):
+                second.cctx.rc_buffer_size = 1
+            with pytest.raises(RuntimeError, match="Cannot change bit_rate_tolerance"):
+                second.cctx.bit_rate_tolerance = 0
 
     def test_stream_index(self) -> None:
         with av.open(self.sandboxed("output.mov"), "w") as output:
@@ -600,6 +610,16 @@ class TestQminQmaxEncoding(TestCase):
 
 
 class TestProfiles(TestCase):
+    def test_profile_unset_and_unknown(self) -> None:
+        ctx = av.CodecContext.create("mpeg4", "w")
+        ctx.profile = "Simple Profile"
+        assert ctx.profile == "Simple Profile"
+        with pytest.raises(ValueError, match="not a profile"):
+            ctx.profile = "nope"
+        assert ctx.profile == "Simple Profile"
+        ctx.profile = None
+        assert ctx.profile is None
+
     def test_profiles(self) -> None:
         """
         Test that we can set different encoder profiles.
@@ -631,6 +651,7 @@ _HWACCEL_ENCODERS = {
     "cuda": "h264_nvenc",
     "qsv": "h264_qsv",
     "videotoolbox": "h264_videotoolbox",
+    "d3d11va": "h264_amf",
 }
 
 
@@ -641,12 +662,26 @@ def get_hwaccel_format(encoder: str, device_type: str) -> str:
     pytest.skip(f"No hardware format for {device_type} on {encoder}")
 
 
+def skip_unless_encoder_opens(encoder: str) -> None:
+    try:
+        ctx = av.CodecContext.create(encoder, "w")
+        assert isinstance(ctx, av.video.codeccontext.VideoCodecContext)
+        ctx.width, ctx.height, ctx.pix_fmt = 320, 240, "nv12"
+        ctx.time_base = Fraction(1, 30)
+        ctx.open()
+    except (av.FFmpegError, ValueError) as e:
+        pytest.skip(f"{encoder} can't be opened here: {e}")
+
+
 def test_hardware_encode() -> None:
     device_type = hwaccel_device_type()
 
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
         pytest.skip(f"No hardware encoder mapped for {device_type}")
+    if device_type == "d3d11va":
+        # d3d11va works on any GPU, h264_amf only on AMD.
+        skip_unless_encoder_opens(encoder)
 
     width, height, n_frames = 320, 240, 24
     hwaccel = av.codec.hwaccel.HWAccel(
@@ -693,6 +728,8 @@ def test_hardware_encode_honors_sw_format() -> None:
     encoder = _HWACCEL_ENCODERS.get(device_type)
     if encoder is None:
         pytest.skip(f"No hardware encoder mapped for {device_type}")
+    if device_type == "d3d11va":
+        pytest.skip("D3D11 can't upload yuv420p frames")
     hw_format = get_hwaccel_format(encoder, device_type)
 
     hwaccel = av.codec.hwaccel.HWAccel(

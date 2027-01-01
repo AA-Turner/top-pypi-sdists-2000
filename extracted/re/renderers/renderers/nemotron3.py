@@ -1,0 +1,816 @@
+"""Nemotron 3 Renderer — hard-coded Python that mirrors the Nemotron 3 chat template.
+
+Nemotron 3 uses the same <|im_start|>/<|im_end|> format as Qwen3.5 but differs in:
+
+1. Tool declarations: XML format inside <tools>...</tools> (not JSON-per-line).
+2. System message ordering: system prompt goes BEFORE tools block.
+3. Thinking block scope: <think></think> is prepended to ALL assistant messages
+   that lack thinking content (not just those after the last user query).
+4. Think separator: single \\n after </think> (not \\n\\n like Qwen3.5).
+5. Empty system message: always prepends an empty system message if none exists.
+6. Disable-thinking generation suffix: <think></think> with no trailing newlines.
+7. Tool response format: trailing newline after </tool_response>.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+from itertools import count
+from typing import Any
+
+from renderers.reasoning import scan_reasoning, prompt_ends_in_reasoning
+
+from renderers.base import (
+    MediaPlaceholder,
+    Message,
+    ParsedResponse,
+    RenderedTokens,
+    Tokenizer,
+    ToolSpec,
+    introduces_user_query,
+    message_reasoning,
+    resolve_thinking_retention,
+    should_rerender_for_thinking_retention,
+    trim_to_turn_close,
+    unmark_prefill,
+    name_and_arguments,
+)
+from renderers.configs import (
+    Nemotron3RendererConfig,
+    Nemotron3UltraRendererConfig,
+    Nemotron35RendererConfig,
+)
+from renderers.parsing import parse_qwen35
+from renderers.media import is_image_part, text_of
+from renderers.stream import TokenRenderer, TokenStream
+
+# ---------------------------------------------------------------------------
+# Tool system prompt constants
+# ---------------------------------------------------------------------------
+
+_TOOLS_HEADER = "# Tools\n\nYou have access to the following functions:\n\n<tools>"
+
+_TOOLS_FOOTER = "\n</tools>"
+
+_TOOLS_INSTRUCTIONS = (
+    "\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:"
+    "\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1"
+    "\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter"
+    "\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>"
+    "\n\n<IMPORTANT>\nReminder:"
+    "\n- Function calls MUST follow the specified format:"
+    " an inner <function=...></function> block must be nested within"
+    " <tool_call></tool_call> XML tags"
+    "\n- Required parameters MUST be specified"
+    "\n- You may provide optional reasoning for your function call"
+    " in natural language BEFORE the function call, but NOT after"
+    "\n- If there is no function call available, answer the question like normal"
+    " with your current knowledge and do not tell the user about function calls"
+    "\n</IMPORTANT>"
+)
+
+
+def _tojson(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _render_extra_keys(obj: dict[str, Any], handled_keys: set[str]) -> list[str]:
+    """Render extra dict keys as XML, mirroring the HF template's render_extra_keys macro.
+
+    Dicts and lists are JSON-encoded; scalars are string-coerced.
+    """
+    lines: list[str] = []
+    for key, value in obj.items():
+        if key in handled_keys:
+            continue
+        if isinstance(value, (dict, list)):
+            lines.append(f"<{key}>{_tojson(value)}</{key}>")
+        else:
+            lines.append(f"<{key}>{value!s}</{key}>")
+    return lines
+
+
+# The Nemotron family ships three chat-template variants. Nano / Super share
+# one (renderer ``Nemotron3Renderer`` / config ``name="nemotron-3"``); Ultra
+# differs in the reasoning-block glue — no ``\n`` around ``</think>`` — and is
+# the ``Nemotron3UltraRenderer`` subclass (``name="nemotron-3-ultra"``);
+# Nemotron 3.5 (Lightning) uses the Ultra glue but defines no effort kwarg and
+# is the ``Nemotron35Renderer`` subclass (``name="nemotron-3.5"``). Which
+# variant a checkpoint uses is carried by ``MODEL_RENDERER_MAP``, so the right
+# renderer class is constructed and the variant is encoded by the class itself.
+
+
+def _is_super(tokenizer) -> bool:
+    """Does this checkpoint use the **Super** flavour of the shared Nano/Super
+    template — i.e. the one whose Jinja defines the ``low_effort`` kwarg?
+
+    Nano and Super share one config (``nemotron-3``). A tokenizer without a
+    template is recognised by its name. Otherwise ``low_effort`` does nothing,
+    as in the Nano template.
+    """
+    template = getattr(tokenizer, "chat_template", None)
+    if isinstance(template, str):
+        return "low_effort" in template
+    name = getattr(tokenizer, "name_or_path", "") or ""
+    return "super" in name.rstrip("/").rsplit("/", 1)[-1].lower()
+
+
+class Nemotron3Renderer(TokenRenderer):
+    """Deterministic message → token renderer for Nemotron-3 Nano / Super.
+
+    The Ultra variant (distinct ``</think>`` glue) is the
+    :class:`Nemotron3UltraRenderer` subclass below; both are registered under
+    their own discriminator and differ only by the class-level hooks here.
+    """
+
+    content_format = "string"
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether full renders preserve completed conversation prefixes."""
+        # An effort hint moves to the newest user, independently of thinking retention.
+        return not self.config.truncate_history_thinking and not self._effort_hint
+
+    # Variant hooks (overridden by ``Nemotron3UltraRenderer``): the default
+    # config to build when none is passed, and whether to use Ultra's
+    # reasoning-block glue.
+    _config_cls: type = Nemotron3RendererConfig
+    _ultra: bool = False
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: Nemotron3RendererConfig | Nemotron3UltraRendererConfig | None = None,
+    ):
+        self._tokenizer = tokenizer
+        cfg = config or type(self)._config_cls()
+        self.config = cfg
+        if not cfg.truncate_history_thinking:
+            implied_thinking_retention = "all"
+        elif not cfg.enable_thinking:
+            implied_thinking_retention = "all"
+        else:
+            implied_thinking_retention = "tool_cycle"
+        self.effective_thinking_retention = resolve_thinking_retention(
+            cfg,
+            implied_thinking_retention,
+        )
+
+        # Resolve the per-variant reasoning-effort hint appended to the last
+        # user message. Ultra honours ``medium_effort``; Super honours
+        # ``low_effort``; Nano honours neither. The non-matching kwarg is
+        # silently ignored (empty hint), exactly as ``apply_chat_template``
+        # ignores a template variable the variant's Jinja never defines.
+        if self._ultra:
+            self._effort_hint = (
+                "\n\n{reasoning effort: efficient}"
+                if getattr(cfg, "medium_effort", False)
+                else ""
+            )
+        elif getattr(cfg, "low_effort", False) and _is_super(tokenizer):
+            self._effort_hint = "\n\n{reasoning effort: low}"
+        else:
+            self._effort_hint = ""
+
+        # Look up special token IDs from the tokenizer (not hardcoded).
+        # <|endoftext|> is optional: Nemotron-3 Nano / Super tokenizers ship
+        # <|im_end|> as the sole EOS; older / larger variants additionally
+        # include <|endoftext|>. Both work with the same chat template.
+        self._im_start = self._token_id("<|im_start|>")
+        self._im_end = self._token_id("<|im_end|>")
+        self._endoftext = self._try_token_id("<|endoftext|>")
+        self._think = self._token_id("<think>")
+        self._think_end = self._token_id("</think>")
+        self._tool_call = self._token_id("<tool_call>")
+        self._tool_call_end = self._token_id("</tool_call>")
+        self._tool_response = self._token_id("<tool_response>")
+        self._tool_response_end = self._token_id("</tool_response>")
+
+    # ------------------------------------------------------------------
+    # Tool declaration formatting (XML, Nemotron 3 style)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _format_tool_declaration(tool: ToolSpec) -> str:
+        """Format a single tool declaration in Nemotron 3 XML format."""
+        # Accept the OpenAI-style ``{"type":"function","function":{...}}``
+        # envelope by unwrapping before formatting.
+        if "function" in tool and isinstance(tool["function"], dict):
+            tool = tool["function"]
+        lines = ["<function>", f"<name>{tool['name']}</name>"]
+        if "description" in tool:
+            description = str(tool["description"]).strip()
+            lines.append(f"<description>{description}</description>")
+        lines.append("<parameters>")
+        params = tool.get("parameters")
+        params = params if isinstance(params, dict) else {}
+        properties = params.get("properties")
+        for name, schema in properties.items() if isinstance(properties, dict) else ():
+            # A schema can also be a bare ``true`` or ``false``.
+            schema = schema if isinstance(schema, dict) else {}
+            lines += ["<parameter>", f"<name>{name}</name>"]
+            if "type" in schema:
+                lines.append(f"<type>{schema['type']!s}</type>")
+            if "description" in schema:
+                description = str(schema["description"]).strip()
+                lines.append(f"<description>{description}</description>")
+            if "enum" in schema:
+                lines.append(f"<enum>{_tojson(schema['enum'])}</enum>")
+            lines += _render_extra_keys(schema, {"name", "type", "description", "enum"})
+            lines.append("</parameter>")
+        lines += _render_extra_keys(params, {"type", "properties", "required"})
+        if "required" in params:
+            lines.append(f"<required>{_tojson(params['required'])}</required>")
+        lines.append("</parameters>")
+        lines.extend(
+            _render_extra_keys(tool, {"type", "name", "description", "parameters"})
+        )
+        lines.append("</function>")
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    # Message normalization
+    # ------------------------------------------------------------------
+
+    def _normalize_messages(
+        self, messages: list[Message]
+    ) -> tuple[list[Message], bool]:
+        """Prepend empty system message if none exists.
+
+        Nemotron 3's HF template always outputs a system message block even
+        when none is provided. Returns ``(messages, auto_injected)`` so the
+        caller can emit the injected system's tokens with ``msg_idx=-1``
+        (keeping message_indices aligned with the caller's input list —
+        ``build_training_sample`` relies on this).
+        """
+        if not messages or messages[0].get("role") != "system":
+            return [{"role": "system", "content": ""}] + list(messages), True
+        return list(messages), False
+
+    # ------------------------------------------------------------------
+    # Core render method
+    # ------------------------------------------------------------------
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        original_messages = list(messages)
+        # Always ensure an empty system message is present.
+        messages, auto_system_injected = self._normalize_messages(messages)
+        # Offset to map indices in the normalized list back to the caller's
+        # original message list. The injected system itself uses msg_idx=-1
+        # (sentinel) so build_training_sample can't dereference it.
+        idx_offset = -1 if auto_system_injected else 0
+
+        def orig_idx(i: int) -> int:
+            if auto_system_injected and i == 0:
+                return -1
+            return i + idx_offset
+
+        out = TokenStream(self._tokenizer)
+
+        # ── 1. System message + optional tools ──────────────────────
+        first_is_system = messages[0].get("role") == "system"
+
+        if tools:
+            # Nemotron 3: system prompt BEFORE tools block
+            sys_idx = orig_idx(0) if first_is_system else -1
+
+            out.special(self._im_start, sys_idx)
+
+            # Build system content: user's system text first, then tools.
+            # The template emits ``system_message`` verbatim (no trim) and
+            # gates the ``\n\n`` separator on its raw length, so keep the
+            # caller's content unstripped.
+            if first_is_system:
+                sys_content = text_of(messages[0]["content"])
+            else:
+                sys_content = ""
+
+            tool_declarations = "\n".join(
+                self._format_tool_declaration(t) for t in tools
+            )
+            tools_block = (
+                _TOOLS_HEADER
+                + "\n"
+                + tool_declarations
+                + _TOOLS_FOOTER
+                + _TOOLS_INSTRUCTIONS
+            )
+
+            # Body = caller's system text only; tools block (header, per-
+            # tool XML, footer, instructions) is scaffold.
+            sys_segments: list[tuple[str, bool]] = [("system\n", False)]
+            if sys_content:
+                sys_segments.append((sys_content, True))
+                sys_segments.append(("\n\n", False))
+            sys_segments.append((tools_block, False))
+            out.segments(sys_segments, sys_idx)
+            out.special(self._im_end, sys_idx)
+            out.text("\n", sys_idx)
+
+        elif first_is_system:
+            sys_idx = orig_idx(0)
+            sys_content = text_of(messages[0]["content"])
+            out.special(self._im_start, sys_idx)
+            sys_segments2: list[tuple[str, bool]] = [("system\n", False)]
+            if sys_content:
+                sys_segments2.append((sys_content, True))
+            out.segments(sys_segments2, sys_idx)
+            out.special(self._im_end, sys_idx)
+            out.text("\n", sys_idx)
+
+        # All Nemotron-3 variants (Nano / Super / Ultra) truncate historical
+        # thinking on every assistant turn *before the last user message* —
+        # the template rule ``truncate_history_thinking and loop.index0 <
+        # last_user_idx`` is byte-identical across the three chat templates.
+        # Compute the last-user index over the normalized ``messages`` list (a
+        # leading system never holds a user, so the relative comparison is
+        # unaffected).
+        last_user_idx_norm = -1
+        for j in range(len(messages) - 1, -1, -1):
+            if messages[j].get("role") == "user":
+                last_user_idx_norm = j
+                break
+
+        # ── 2. Iterate messages ─────────────────────────────────────
+        for i, msg in enumerate(messages):
+            role = msg["role"]
+            # Keep content unstripped: the template emits user / system / tool
+            # content verbatim, and assistant trimming happens inside
+            # ``_assistant_body`` exactly where the template applies it.
+            content = text_of(msg["content"])
+            msg_orig_idx = orig_idx(i)
+
+            if role == "system" and i == 0:
+                continue  # Already handled above
+
+            elif role in ("user", "system"):
+                # The template renders a later system message through the
+                # user branch, under its own role header.
+                out.special(self._im_start, msg_orig_idx)
+                user_segments: list[tuple[str, bool]] = [(f"{role}\n", False)]
+                if content:
+                    user_segments.append((content, True))
+                # Reasoning-effort hint rides on the LAST user message only,
+                # glued to the content so BPE sees them as one chunk (matching
+                # the template's ``content + '\n\n{reasoning effort: …}'``). It
+                # is template scaffold, not caller content → is_content=False.
+                if self._effort_hint and i == last_user_idx_norm:
+                    user_segments.append((self._effort_hint, False))
+                out.segments(user_segments, msg_orig_idx)
+                out.special(self._im_end, msg_orig_idx)
+                out.text("\n", msg_orig_idx)
+
+            elif role == "assistant":
+                # Template: ``include_content = not (truncate_history_thinking
+                # and loop.index0 < last_user_idx)``.
+                include_content = (
+                    not self.config.truncate_history_thinking or i >= last_user_idx_norm
+                )
+                start = len(out.token_ids)
+                self._render_assistant(
+                    out,
+                    msg,
+                    msg_orig_idx,
+                    content,
+                    include_content=include_content,
+                )
+                unmark_prefill(
+                    self._tokenizer,
+                    self._generation_prompt_ids(),
+                    out.token_ids,
+                    start,
+                    out.sampled_mask,
+                    out.is_content,
+                )
+
+            elif role == "tool":
+                self._render_tool(
+                    out,
+                    messages,
+                    i,
+                    content,
+                    msg_orig_idx=msg_orig_idx,
+                    auto_system_injected=auto_system_injected,
+                )
+
+            else:
+                out.special(self._im_start, msg_orig_idx)
+                out.segments([(f"{role}\n", False), (content, True)], msg_orig_idx)
+                out.special(self._im_end, msg_orig_idx)
+                out.text("\n", msg_orig_idx)
+
+        # ── 3. Generation prompt ────────────────────────────────────
+        if add_generation_prompt:
+            for token_id in self._generation_prompt_ids():
+                out.special(token_id)
+
+        return out.rendered(original_messages)
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        stop_ids = {self._im_end}
+        if self._endoftext is not None:
+            stop_ids.add(self._endoftext)
+        return parse_qwen35(
+            self._tokenizer,
+            token_ids,
+            stop_ids=stop_ids,
+            think_id=self._think,
+            think_end_id=self._think_end,
+            tool_call_id=self._tool_call,
+            tool_call_end_id=self._tool_call_end,
+            tools=tools,
+            prefilled_thinking=prompt_ends_in_reasoning(
+                self._tokenizer,
+                prompt_ids,
+                stop_ids=set(self.get_stop_token_ids()),
+            ),
+        )
+
+    def get_stop_token_ids(self) -> list[int]:
+        stop = [self._im_end]
+        if self._endoftext is not None:
+            stop.append(self._endoftext)
+        return stop
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        # The effort hint is in the last user message. A new user message moves it,
+        # and the bridge can't change the previous prompt.
+        if self._effort_hint and introduces_user_query(new_messages):
+            return None
+
+        boundary = scan_reasoning(
+            self._tokenizer,
+            previous_completion_ids,
+            prompt_ids=previous_prompt_ids,
+            stop_ids=set(self.get_stop_token_ids()),
+            tool_start_id=self._tool_call,
+            tool_start_closes_reasoning=True,
+        )
+        if boundary.is_open:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            assert self._think_end is not None
+            previous_completion_ids = [*previous_completion_ids, self._think_end]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+        ):
+            return None
+
+        close_ids: set[int] = {self._im_end}
+        if self._endoftext is not None:
+            close_ids.add(self._endoftext)
+        previous_ids = trim_to_turn_close(
+            previous_prompt_ids,
+            previous_completion_ids,
+            close_ids,
+            synthesize_close=self._im_end,
+        )
+        if previous_ids is None:
+            return None
+
+        out = TokenStream(self._tokenizer, previous_ids)
+
+        out.text("\n")
+
+        for i, msg in enumerate(new_messages):
+            role = msg.get("role")
+            # Unstripped — the template emits user / system / tool content
+            # verbatim (see :meth:`render`).
+            content = text_of(msg["content"])
+            if role == "user":
+                out.special(self._im_start, i)
+                user_segments: list[tuple[str, bool]] = [("user\n", False)]
+                if content:
+                    user_segments.append((content, True))
+                out.segments(user_segments, i)
+                out.special(self._im_end, i)
+                out.text("\n", i)
+            elif role == "system":
+                out.special(self._im_start, i)
+                sys_segments: list[tuple[str, bool]] = [("system\n", False)]
+                if content:
+                    sys_segments.append((content, True))
+                out.segments(sys_segments, i)
+                out.special(self._im_end, i)
+                out.text("\n", i)
+            elif role == "tool":
+                self._render_tool(
+                    out,
+                    new_messages,
+                    i,
+                    content,
+                    msg_orig_idx=i,
+                    auto_system_injected=False,
+                )
+            else:
+                return None
+
+        # Generation prompt.
+        for token_id in self._generation_prompt_ids():
+            out.special(token_id)
+
+        return out.rendered(new_messages)
+
+    def _generation_prompt_ids(self) -> list[int]:
+        # Without thinking the empty block has no newlines.
+        after_think = (
+            self._encode("\n") if self.config.enable_thinking else [self._think_end]
+        )
+        return [
+            self._im_start,
+            *self._encode("assistant\n"),
+            self._think,
+            *after_think,
+        ]
+
+    # ------------------------------------------------------------------
+    # Assistant message rendering
+    # ------------------------------------------------------------------
+
+    def _render_assistant(
+        self,
+        out: TokenStream,
+        msg: Message,
+        msg_idx: int,
+        content: str,
+        *,
+        include_content: bool,
+    ) -> None:
+        # ``<|im_start|>assistant\n`` is template-injected scaffolding —
+        # at inference the chat template emits these as the generation
+        # prompt and the model never samples them. Marking the role tag
+        # as ``is_sampled=False`` keeps the SFT loss mask aligned with
+        # what the model would actually have produced. On assistant the
+        # invariant ``is_content == sampled_mask`` holds.
+        out.special(self._im_start, msg_idx)
+        out.text("assistant\n", msg_idx)
+
+        # Build the body (everything between ``assistant\n`` and ``<|im_end|>``)
+        # as a single string mirroring the chat template's own string algebra,
+        # then tokenise it in one pass. The ``<think>`` / ``</think>`` /
+        # ``<tool_call>`` / ``</tool_call>`` markers are added tokens, so the
+        # tokenizer isolates them — encoding the assembled body yields the same
+        # ids as ``apply_chat_template`` (which likewise encodes a rendered
+        # string). The whole body is sampled content; ``<|im_end|>`` is the
+        # model's stop signal (sampled), and the inter-turn ``\n`` is not.
+        body = self._assistant_body(msg, content, include_content=include_content)
+        if body:
+            out.text(body, msg_idx, is_sampled=True, is_content=True)
+        out.special(self._im_end, msg_idx, is_sampled=True, is_content=True)
+        out.text("\n", msg_idx)
+
+    def _assistant_body(
+        self, msg: Message, raw_content: str, *, include_content: bool
+    ) -> str:
+        """Assemble the assistant body string exactly as the chat template.
+
+        ``include_content`` is the template's ``not (truncate_history_thinking
+        and loop.index0 < last_user_idx)`` (already OR-ed with the
+        ``thinking_retention`` override by the caller): ``True`` keeps the
+        full think+content block,
+        ``False`` collapses historical thinking to an empty ``<think></think>``.
+        """
+        ultra = self._ultra
+
+        # 1. Assemble ``content`` — wrap a ``reasoning_content`` field in
+        #    <think> tags (raw, not stripped: interior whitespace is part of
+        #    the reasoning), else prepend an empty <think></think> only when
+        #    the content carries no inline think tags of its own (which are
+        #    passed through verbatim, like the template).
+        reasoning = message_reasoning(msg)
+        if isinstance(reasoning, str) and reasoning.strip():
+            if ultra:
+                content = "<think>\n" + reasoning + "</think>" + raw_content
+            else:
+                content = "<think>\n" + reasoning + "\n</think>\n" + raw_content
+        else:
+            content = raw_content
+            if "<think>" not in content and "</think>" not in content:
+                content = "<think></think>" + content
+
+        tool_calls = msg.get("tool_calls") or []
+
+        if tool_calls:
+            parts: list[str] = []
+            if content.strip():
+                if include_content:
+                    parts.append(content.strip() + "\n")
+                else:
+                    # Drop historical thinking: keep only what follows the last
+                    # </think> (or precedes a dangling <think>), then re-stamp
+                    # an empty block. Nano/Super trim the remainder; Ultra glues
+                    # it raw (its template omits the trailing ``| trim``).
+                    c = content
+                    if "</think>" in c:
+                        c = c.split("</think>")[-1]
+                    elif "<think>" in c:
+                        c = c.split("<think>")[0]
+                    c = "<think></think>" + (c if ultra else c.strip())
+                    if c:
+                        parts.append(c + "\n")
+            else:
+                # Non-string / empty content: bare collapsed think block, no \n.
+                parts.append("<think></think>")
+            for tc in tool_calls:
+                parts.append(self._format_tool_call(tc))
+            return "".join(parts)
+
+        # No tool calls.
+        if include_content:
+            return content.strip()
+        c = content
+        if "<think>" in c and "</think>" in c:
+            c = "<think></think>" + c.split("</think>")[-1]
+        return c.strip()
+
+    @staticmethod
+    def _format_tool_call(tc: dict[str, Any]) -> str:
+        """Render one tool call as ``<tool_call>…</tool_call>\\n`` XML."""
+        name, arguments = name_and_arguments(tc)
+        parts = ["<tool_call>\n<function=" + name + ">\n"]
+        for arg_name, arg_value in arguments.items():
+            if isinstance(arg_value, (dict, list)):
+                value_str = json.dumps(arg_value, ensure_ascii=False)
+            else:
+                value_str = str(arg_value)
+            parts.append(
+                "<parameter=" + arg_name + ">\n" + value_str + "\n</parameter>\n"
+            )
+        parts.append("</function>\n</tool_call>\n")
+        return "".join(parts)
+
+    # ------------------------------------------------------------------
+    # Tool message rendering
+    # ------------------------------------------------------------------
+
+    def _render_tool(
+        self,
+        out: TokenStream,
+        messages: list[Message],
+        msg_idx: int,
+        content: str,
+        *,
+        msg_orig_idx: int,
+        auto_system_injected: bool,
+    ) -> None:
+        # Tool messages are conversation history injected by the runtime
+        # between assistant turns — the model never samples any of these
+        # tokens, so every emission is is_sampled=False. The ``content``
+        # body bytes get ``is_content=True``; the surrounding wrap is
+        # scaffold.
+        prev_is_tool = msg_idx > 0 and messages[msg_idx - 1]["role"] == "tool"
+        next_is_tool = (
+            msg_idx + 1 < len(messages) and messages[msg_idx + 1]["role"] == "tool"
+        )
+        oi = msg_orig_idx
+
+        if not prev_is_tool:
+            out.special(self._im_start, oi)
+            out.text("user\n", oi)
+        # else: the previous tool's trailing \n already provides the
+        # separator into this block.
+
+        out.special(self._tool_response, oi)
+        out.segments([("\n", False), (content, True), ("\n", False)], oi)
+        out.special(self._tool_response_end, oi)
+        # Nemotron 3: trailing \n after </tool_response>
+        out.text("\n", oi)
+
+        if not next_is_tool:
+            out.special(self._im_end, oi)
+            out.text("\n", oi)
+
+
+class Nemotron3UltraRenderer(Nemotron3Renderer):
+    """Renderer for Nemotron-3 **Ultra**.
+
+    Identical to :class:`Nemotron3Renderer` except the reasoning block is glued
+    as ``<think>\\n{reasoning}</think>{content}`` (no ``\\n`` around
+    ``</think>``) and truncated historical turns collapse to
+    ``<think></think>{content}`` (no ``\\n``) — the difference is carried by the
+    ``_ultra`` class hook. Honours the Ultra-only ``medium_effort`` kwarg.
+    """
+
+    _config_cls = Nemotron3UltraRendererConfig
+    _ultra = True
+
+
+class Nemotron35Renderer(Nemotron3Renderer):
+    """Renderer for Nemotron **3.5** (Lightning).
+
+    The 3.5 chat template is the Ultra variant's minus the effort kwarg: same
+    reasoning-block glue (carried by the ``_ultra`` class hook), but its Jinja
+    defines no reasoning-effort variable, so the config exposes none and the
+    effort hint is always empty.
+    """
+
+    _config_cls = Nemotron35RendererConfig
+    _ultra = True
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: Nemotron35RendererConfig | None = None,
+    ):
+        super().__init__(tokenizer, config)
+        self._image = self._try_token_id("<image>")
+        if self._image is not None:
+            self.content_format = "openai"
+            self.media_kinds = ("image",)
+
+    media_roles = ("system", "user", "assistant", "tool")
+
+    @property
+    def mm_token_type_id_map(self) -> dict[int, int]:
+        return {self._image: 1} if self._image is not None else {}
+
+    @staticmethod
+    def _with_image_tokens(content: list[Any]) -> str:
+        """The text, with the tokens of its images unless it has them already."""
+        text = text_of(content)
+        if "<image>" in text:
+            return text
+        numbered = sum(map(is_image_part, content)) > 1
+        number = count(1)
+        return "".join(
+            (f"<image {next(number)}><image>" if numbered else "<image>")
+            if is_image_part(part)
+            else part["text"]
+            for part in content
+        )
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        transformed: list[Message] = []
+        images: list[Any] = []
+        for message in messages:
+            content = message["content"]
+            if isinstance(content, list):
+                images += filter(is_image_part, content)
+                message = {**message, "content": self._with_image_tokens(content)}
+            transformed.append(message)
+
+        rendered = super()._render_messages(
+            transformed, tools=tools, add_generation_prompt=add_generation_prompt
+        )
+        if not images:
+            return rendered
+        offsets = [i for i, t in enumerate(rendered.token_ids) if t == self._image]
+        if len(offsets) != len(images):
+            raise ValueError(
+                "Nemotron image content must contain one <image> placeholder per image."
+            )
+        media = [
+            MediaPlaceholder("image", offset, part)
+            for offset, part in zip(offsets, images)
+        ]
+        return replace(rendered, media=media)
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        has_new_images = any(
+            isinstance(message["content"], list)
+            and any(map(is_image_part, message["content"]))
+            for message in new_messages
+        )
+        if has_new_images:
+            return None
+        return super()._bridge(
+            previous_prompt_ids,
+            previous_completion_ids,
+            new_messages,
+            tools=tools,
+        )

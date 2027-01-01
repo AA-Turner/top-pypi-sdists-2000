@@ -5,7 +5,7 @@ use datafusion::{
     logical_expr::{binary_expr, col, lit},
 };
 use delta_kernel::expressions::{BinaryExpressionOp, JunctionPredicateOp, Scalar};
-use delta_kernel::schema::{ArrayType, MapType};
+use delta_kernel::schema::{ArrayType, MapType, StructType};
 
 fn assert_junction_expr(expr: &Expr, expected_op: JunctionPredicateOp, expected_children: usize) {
     let delta_expr = to_delta_expression(expr).unwrap();
@@ -535,6 +535,25 @@ fn test_null_literals() {
     }
 }
 
+#[cfg(feature = "float16-in-dev")]
+#[test]
+fn test_float16_literals() {
+    use half::f16;
+
+    let delta_expr =
+        to_delta_expression(&lit(ScalarValue::Float16(Some(f16::from_f32(1.5))))).unwrap();
+    assert_eq!(
+        delta_expr,
+        Expression::Literal(Scalar::Float16(f16::from_f32(1.5)))
+    );
+
+    let delta_expr = to_delta_expression(&lit(ScalarValue::Float16(None))).unwrap();
+    assert_eq!(
+        delta_expr,
+        Expression::Literal(Scalar::Null(DataType::FLOAT16))
+    );
+}
+
 #[test]
 fn test_between_expressions() {
     // Test BETWEEN (not negated) - should be equivalent to: NOT (x < low OR x > high)
@@ -731,7 +750,7 @@ fn test_struct_scalar_round_trip() {
     ];
     let set = Scalar::Struct(
         StructData::try_new(
-            fields.clone(),
+            Arc::new(StructType::try_new(fields.clone()).unwrap()),
             vec![Scalar::Integer(1), Scalar::Null(DataType::STRING)],
         )
         .unwrap(),
@@ -755,11 +774,14 @@ fn test_struct_scalar_with_null_collection_fields() {
     )));
     let scalar = Scalar::Struct(
         StructData::try_new(
-            vec![
-                StructField::nullable("a", DataType::INTEGER),
-                StructField::nullable("list", array.clone()),
-                StructField::nullable("map", map.clone()),
-            ],
+            Arc::new(
+                StructType::try_new([
+                    StructField::nullable("a", DataType::INTEGER),
+                    StructField::nullable("list", array.clone()),
+                    StructField::nullable("map", map.clone()),
+                ])
+                .unwrap(),
+            ),
             vec![Scalar::Integer(1), Scalar::Null(array), Scalar::Null(map)],
         )
         .unwrap(),

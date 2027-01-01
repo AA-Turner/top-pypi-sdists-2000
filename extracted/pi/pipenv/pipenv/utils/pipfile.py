@@ -83,13 +83,18 @@ import io
 import itertools
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
 from pipenv import environments
-from pipenv.exceptions import PipenvException, RequirementsIndexError
+from pipenv.exceptions import (
+    PipenvException,
+    RequirementsConflictError,
+    RequirementsIndexError,
+)
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.patched.pip._vendor.rich.markup import escape as rich_escape
 from pipenv.utils import console, err, pipfile_models
@@ -111,14 +116,15 @@ from pipenv.utils.dependencies import (
 )
 from pipenv.utils.internet import get_url_name, proper_case, url_scheme
 from pipenv.utils.markers import RequirementError
-from pipenv.utils.shell import find_in_parents
+from pipenv.utils.shell import iter_search_directories
 from pipenv.utils.toml import (
     cleanup_toml,
     convert_toml_outline_tables,
     tomlkit_value_to_python,
 )
 from pipenv.vendor import tomlkit
-from pipenv.vendor.tomlkit.items import Comment, SingleKey, Table, Whitespace
+from pipenv.vendor.tomlkit.container import OutOfOrderTableProxy
+from pipenv.vendor.tomlkit.items import AoT, Comment, SingleKey, Table, Whitespace
 
 DEFAULT_NEWLINES = "\n"
 
@@ -156,9 +162,13 @@ def _normalize_package_name_case(value) -> str:
 
 
 def find_pipfile(max_depth=3):
-    """Returns the path of a Pipfile in parent directories."""
-    if path := find_in_parents("Pipfile", max_depth):
-        return path
+    """Return the nearest supported project manifest."""
+    from pipenv.utils.project_formats import manifest_in
+
+    for directory in iter_search_directories(max_depth):
+        candidate = manifest_in(directory)
+        if candidate is not None:
+            return str(candidate)
 
     raise RuntimeError("No Pipfile found!")
 
@@ -192,6 +202,7 @@ def ensure_pipfile(
                 f"[bold yellow]{rich_escape(str(requirements_dir_path))}[/bold yellow] "
                 "instead of [bold]Pipfile[/bold]! Converting..."
             )
+            pipfile_existed = project.pipfile.exists
             # Create a Pipfile...
             project.create_pipfile(python=python)
             with console.status(
@@ -204,7 +215,14 @@ def ensure_pipfile(
                         categories=pipfile_categories,
                         replace_default_source=True,
                     )
-                except RequirementsIndexError:
+                except (RequirementsConflictError, RequirementsIndexError):
+                    # The next command would use the new Pipfile and never import
+                    # the requirements.
+                    pipfile_path = Path(project.pipfile.location)
+                    if pipfile_existed:
+                        pipfile_path.write_text("")
+                    else:
+                        pipfile_path.unlink()
                     raise
                 except Exception:
                     err.print(environments.PIPENV_SPINNER_FAIL_TEXT.format("Failed..."))
@@ -220,7 +238,11 @@ def ensure_pipfile(
                 "[/bold] version, instead."
             )
         else:
-            err.print("Creating a Pipfile for this project...", style="bold")
+            err.print(
+                f"Creating {Path(project.pipfile.location).name} for this project...",
+                style="bold",
+                markup=False,
+            )
             # Create the pipfile if it doesn't exist.
             project.create_pipfile(python=python)
     # Validate the Pipfile's contents.
@@ -551,6 +573,8 @@ class Pipfile:
         self._newlines = DEFAULT_NEWLINES
         self._parsed_cache = None
         self._parsed_mtime_ns = None
+        self._expanded_cache = None
+        self._optional_deps_cache = None
         # What the snapshot or a later write of pipenv left in the file.
         self._known_content = None
         self.guard_writes = False
@@ -661,9 +685,32 @@ class Pipfile:
             return self._parsed_cache
         contents = self.read()
         parsed = self._parse(contents)
+        if Path(self.location).name == "pyproject.toml":
+            from pipenv.utils.project_formats import read_manifest
+
+            parsed = read_manifest(parsed)
         self._parsed_cache = parsed
         self._parsed_mtime_ns = mtime_ns
+        self._expanded_cache = None
+        self._optional_deps_cache = None
         return parsed
+
+    @property
+    def expanded(self) -> tomlkit.toml_document.TOMLDocument | dict:
+        """:attr:`parsed`, with the packages of included groups (PEP 735).
+
+        This is the view to lock and install. Edits have to use
+        :attr:`parsed`: otherwise the included packages would be written
+        into the group.
+        """
+        parsed = self.parsed
+        if not self.exists or Path(self.location).name != "pyproject.toml":
+            return parsed
+        if self._expanded_cache is None:
+            from pipenv.utils.project_formats import expand_includes
+
+            self._expanded_cache = expand_includes(self._parse(self.read()))
+        return self._expanded_cache
 
     def read(self) -> str:
         """Return raw Pipfile contents (empty string if absent).
@@ -701,8 +748,49 @@ class Pipfile:
     # ---- section / category accessors ------------------------------------
 
     def get_section(self, section):
-        """Returns the details from the named section of the Pipfile."""
-        return self.parsed.get(section, {})
+        """Returns the details from the named section of the Pipfile.
+
+        A dependency group has the packages of the groups it includes, too.
+        """
+        return self.expanded.get(section, {})
+
+    def get_optional_dependencies(self):
+        """Return ``[project.optional-dependencies]`` with self-references expanded.
+
+        Returns an empty dict for Pipfile projects or manifests without extras.
+        """
+        _ = self.parsed
+        if not self.exists or Path(self.location).name != "pyproject.toml":
+            return {}
+        if self._optional_deps_cache is None:
+            from pipenv.utils.project_formats import expand_optional_dependencies
+
+            self._optional_deps_cache = expand_optional_dependencies(
+                self._parse(self.read())
+            )
+        return self._optional_deps_cache
+
+    def get_optional_dependency_names(self) -> list[str]:
+        """Return declared optional-dependency extra names (canonicalized)."""
+        if not self.exists or Path(self.location).name != "pyproject.toml":
+            return []
+        return list(self.get_optional_dependencies())
+
+    def _get_included_categories(self):
+        """Map each category to the categories it includes (PEP 735)."""
+        if not self.exists or Path(self.location).name != "pyproject.toml":
+            return {}
+        from pipenv.utils.project_formats import included_categories
+
+        return included_categories(self._parse(self.read()))
+
+    def get_including_categories(self, categories):
+        """Other categories that include one of ``categories`` (PEP 735)."""
+        return [
+            category
+            for category, included in self._get_included_categories().items()
+            if category not in categories and not set(categories).isdisjoint(included)
+        ]
 
     def get_package_categories(self, for_lockfile=False):
         """Ensure we get only package categories and that the default
@@ -819,6 +907,22 @@ class Pipfile:
         """
         if path is None:
             path = self.location
+        if Path(path).name == "pyproject.toml" and Path(path) == Path(self.location):
+            from pipenv.utils.locking import atomic_open_for_write
+            from pipenv.utils.project_formats import write_manifest
+
+            self._refuse_unknown_edit()
+            document = tomlkit.parse(self.read())
+            rendered = write_manifest(document, data, Path(path).parent)
+            with atomic_open_for_write(
+                path, encoding="utf-8", newline=self._newlines
+            ) as f:
+                f.write(rendered)
+            if self.guard_writes:
+                written = rendered.replace("\n", self._newlines)
+                self._known_content = written.encode("utf-8")
+            self._parsed_cache = self._parsed_mtime_ns = None
+            return
         data = convert_toml_outline_tables(data, self._project)
         try:
             formatted_data = tomlkit.dumps(data).rstrip()
@@ -844,10 +948,7 @@ class Pipfile:
         guarded = is_pipfile and self.guard_writes
         if guarded:
             expected = formatted_data.replace("\n", newlines).encode("utf-8")
-            if self.edited_since_snapshot():
-                raise PipenvException(
-                    "The Pipfile was edited before pipenv could write it."
-                )
+            self._refuse_unknown_edit()
         try:
             with open(path, "w", encoding="utf-8", newline=newlines) as f:
                 f.write(formatted_data)
@@ -873,6 +974,10 @@ class Pipfile:
     def edited_since_snapshot(self) -> bool:
         """``True`` if something other than pipenv changed the file since."""
         return self._read_bytes() != self._known_content
+
+    def _refuse_unknown_edit(self) -> None:
+        if self.guard_writes and self.edited_since_snapshot():
+            raise PipenvException("The Pipfile was edited before pipenv could write it.")
 
     def _read_bytes(self) -> bytes | None:
         try:
@@ -1177,10 +1282,67 @@ class Pipfile:
         )
         return self.add_entry(name, normalized_name, entry, category=category)
 
-    def add_entry(self, name, normalized_name, entry, category=None):
-        """Append a prepared Pipfile entry to the named category."""
-        newly_added = False
+    @staticmethod
+    def _move_comments(container, name, target):
+        """Move the comments directly above ``name`` to directly above ``target``.
 
+        Comments followed by a blank line stay: they may head a group of packages.
+        """
+        indices = container._map[SingleKey(name)]
+        for end in indices if isinstance(indices, tuple) else (indices,):
+            start = end
+            while start and isinstance(container.body[start - 1][1], Comment):
+                start -= 1
+            first = container._map[SingleKey(target)]
+            if not first < start < end:
+                continue
+            comments = container.body[start:end]
+            container.body[first:end] = comments + container.body[first:start]
+            for key, old in container._map.items():
+                new = tuple(
+                    index + len(comments) if first <= index < start else index
+                    for index in (old if isinstance(old, tuple) else (old,))
+                )
+                container._map[key] = new if isinstance(old, tuple) else new[0]
+
+    @staticmethod
+    def _set_entry(document, category, normalized_name, entry):
+        """Set a package, in place of its old entry under any spelling of the name.
+
+        A new key goes to the end of the section, away from the comments above the
+        old one and without the comment on its line.
+        """
+        section = document[category]
+        canonical_name = canonicalize_name(normalized_name)
+        old_names = [
+            name for name in section.keys() if canonicalize_name(name) == canonical_name
+        ]
+        in_place = (
+            old_names
+            and isinstance(section, Table)
+            and not isinstance(section[old_names[0]], (Table, AoT, OutOfOrderTableProxy))
+        )
+        for name in old_names[1:] if in_place else old_names:
+            if in_place:
+                Pipfile._move_comments(section.value, name, old_names[0])
+            # A split section is a proxy, which is stale after a change.
+            del document[category][name]
+        if not in_place:
+            document[category][normalized_name] = entry
+            return
+        if isinstance(entry, Mapping):
+            value = tomlkit.inline_table()
+            value.update(entry)
+        else:
+            value = tomlkit.item(entry)
+        section.value._replace(old_names[0], normalized_name, value)
+        # tomlkit renames the key in the document only, not in its dict views.
+        for view in (section.value, section):
+            dict.pop(view, old_names[0], None)
+            dict.__setitem__(view, normalized_name, value)
+
+    def add_entry(self, name, normalized_name, entry, category=None):
+        """Write a prepared Pipfile entry to the named category."""
         # Read and append Pipfile.
         parsed_pipfile = self.parsed
 
@@ -1191,23 +1353,16 @@ class Pipfile:
         section = parsed_pipfile.get(category, {})
         sort = self._project.settings.get("sort_pipfile")
         comments = self._category_comments(section) if sort else None
-        canonical_name = canonicalize_name(normalized_name)
-        for entry_name in section.copy().keys():
-            if canonicalize_name(entry_name) == canonical_name:
-                del parsed_pipfile[category][entry_name]
-
-        # Add the package to the group.
-        if normalized_name not in parsed_pipfile[category]:
-            newly_added = True
-
-        parsed_pipfile[category][normalized_name] = entry
+        self._set_entry(parsed_pipfile, category, normalized_name, entry)
 
         if sort:
-            parsed_pipfile[category] = self._sort_category(section, comments)
+            parsed_pipfile[category] = self._sort_category(
+                parsed_pipfile[category], comments
+            )
 
         # Write Pipfile.
         self.write_toml(parsed_pipfile)
-        return newly_added, category, normalized_name
+        return True, category, normalized_name
 
     def add_packages_batch(self, packages_data, dev=False, categories=None):
         """Add multiple packages to the Pipfile in a single write.
@@ -1261,22 +1416,8 @@ class Pipfile:
 
                 # Add to each specified category
                 for category in categories:
-                    newly_added = False
-
-                    # Remove existing entries under another spelling of the name
-                    section = parsed_pipfile.get(category, {})
-                    canonical_name = canonicalize_name(normalized_name)
-                    for entry_name in section.copy().keys():
-                        if canonicalize_name(entry_name) == canonical_name:
-                            del parsed_pipfile[category][entry_name]
-
-                    # Check if this is a new package
-                    if normalized_name not in parsed_pipfile[category]:
-                        newly_added = True
-
-                    # Add the package
-                    parsed_pipfile[category][normalized_name] = entry
-                    results.append((newly_added, category, normalized_name))
+                    self._set_entry(parsed_pipfile, category, normalized_name, entry)
+                    results.append((True, category, normalized_name))
 
             elif isinstance(package_data, dict):
                 # Handle pre-processed package data
@@ -1286,22 +1427,8 @@ class Pipfile:
 
                 if name and normalized_name and entry:
                     for category in categories:
-                        newly_added = False
-
-                        # Remove existing entries under another spelling of the name
-                        section = parsed_pipfile.get(category, {})
-                        canonical_name = canonicalize_name(normalized_name)
-                        for entry_name in section.copy().keys():
-                            if canonicalize_name(entry_name) == canonical_name:
-                                del parsed_pipfile[category][entry_name]
-
-                        # Check if this is a new package
-                        if normalized_name not in parsed_pipfile[category]:
-                            newly_added = True
-
-                        # Add the package
-                        parsed_pipfile[category][normalized_name] = entry
-                        results.append((newly_added, category, normalized_name))
+                        self._set_entry(parsed_pipfile, category, normalized_name, entry)
+                        results.append((True, category, normalized_name))
 
         for category, package_comments in comments.items():
             parsed_pipfile[category] = self._sort_category(
@@ -1420,6 +1547,33 @@ class Pipfile:
         if not self.exists:
             return ""
 
+        if Path(self.location).name == "pyproject.toml":
+            from pipenv.utils.project_formats import (
+                optional_dependency_refs,
+                read_optional_dependencies,
+            )
+
+            raw = self.parsed
+            doc = self._parse(self.read())
+            includes = self._get_included_categories()
+            optional_deps = read_optional_dependencies(doc)
+            extra_refs = optional_dependency_refs(doc)
+            if includes:
+                raw = dict(raw)
+                # An include counts even if it doesn't add a package.
+                raw["_includes"] = {name: sorted(includes[name]) for name in includes}
+            return self.hash_data(
+                raw,
+                optional_dependencies=optional_deps,
+                optional_refs=extra_refs,
+            )
+        with open(self.location, encoding="utf-8-sig") as pf:
+            raw = pipfile_models.Pipfile.load(pf)._data
+        return self.hash_data(raw)
+
+    @staticmethod
+    def hash_data(raw, *, optional_dependencies=None, optional_refs=None):
+        """Hash normalized dependency data, including a staged migration."""
         import hashlib
         import json
 
@@ -1429,10 +1583,6 @@ class Pipfile:
             """Return a new dict with all keys canonicalized (PEP 503)."""
             return {canonicalize_name(k): v for k, v in section.items()}
 
-        with open(self.location, encoding="utf-8-sig") as pf:
-            p = pipfile_models.Pipfile.load(pf)
-
-        raw = p._data
         data = {
             "_meta": {
                 "sources": raw.get("source", {}),
@@ -1445,6 +1595,14 @@ class Pipfile:
             if category in pipfile_models.HASH_EXCLUDED_SECTIONS:
                 continue
             data[category] = _normalize_section(values)
+        if optional_dependencies:
+            data["_meta"]["optional_dependencies"] = {
+                canonicalize_name(extra): _normalize_section(deps)
+                for extra, deps in optional_dependencies.items()
+            }
+        if optional_refs:
+            # Self-references count even when the referenced extra is empty.
+            data["_meta"]["optional_refs"] = optional_refs
 
         content = json.dumps(data, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(content.encode("utf-8")).hexdigest()

@@ -72,6 +72,24 @@ class TestCLexerNoErrors(unittest.TestCase):
             ],
         )
 
+    def test_crlf_line_endings(self):
+        for source in (
+            "int a;\n\n  int b;\n",
+            "\n \t\n",
+            'const char *s = "\\r\\n";\n',
+            '#line 7 "a.c"\nint a;\n#line 20\nint b;\n',
+            '# 7 "a.c" 1 3\nint a;\n',
+            '#line 7 "ends-in-quote\\""\nint a;\n',
+            "#pragma once\nint a;\n#pragma\nint b;\n",
+            "# pragma pack(1) \t\n#pragma \t\nint a;\n",
+        ):
+            with self.subTest(source=source):
+                self.clex.input(source, filename="initial.c")
+                expected = token_list(self.clex)
+                self.clex.input(source.replace("\n", "\r\n"), filename="initial.c")
+                # Compare values, filenames, and coordinates as well as types.
+                self.assertEqual(token_list(self.clex), expected)
+
     def test_typedef_names_are_identifiers(self):
         self.assertTokensTypes(
             "typedef int T; T value;",
@@ -637,6 +655,16 @@ class TestCLexerNoErrors(unittest.TestCase):
         self.assertEqual(t5.lineno, 99999)
         self.assertEqual(self.clex.filename, r"include/me.h")
 
+    def test_preprocessor_line_escaped_quotes(self):
+        for directive in ("#line", "#"):
+            for filename in (r"ends-in-quote\"", r"\"quoted\"", ""):
+                with self.subTest(directive=directive, filename=filename):
+                    self.clex.input(f'{directive} 10 "{filename}"\nvalue')
+                    token = require_token(self.clex.token())
+                    self.assertEqual(token.filename, filename)
+                    self.assertEqual(token.lineno, 10)
+                    self.assertEqual(self.clex.filename, filename)
+
     def test_preprocessor_line_funny(self):
         str = r"""
         #line 10 "..\6\joe.h"
@@ -821,6 +849,46 @@ class TestCLexerErrors(unittest.TestCase):
         # a compatible preprocessor must remove comments.
         self.assertLexerError("//", ERR_COMMENT)
         self.assertLexerError("/*", ERR_COMMENT)
+
+
+class TestCLexerFastPaths(unittest.TestCase):
+    """The lexer skips the master regex based on the first character of a
+    token. These tests check that the character sets match the regex rules.
+    """
+
+    SUFFIXES = ("", "x", "1", "'", '"', "'x'", '"x"', '8"x"', "8'x'", "*", "/", ".5")
+
+    def test_regex_first_chars(self):
+        from pycparser import c_lexer
+
+        chars = [chr(code) for code in range(0x300)]
+        chars += ["\u00e9", "\u65e5", "\U0001f389"]
+        for char in chars:
+            if char in c_lexer._regex_first_chars:
+                continue
+            for suffix in self.SUFFIXES:
+                self.assertIsNone(
+                    c_lexer._regex_master.match(char + suffix), repr(char + suffix)
+                )
+
+    def test_identifier_only_first_chars(self):
+        from pycparser import c_lexer
+
+        # These characters must start an identifier and no competing token. The
+        # positive check catches invalid starts such as '@', which match no
+        # token rule and would therefore pass all the negative checks.
+        for char in c_lexer._identifier_only_first_chars:
+            self.assertIsNotNone(
+                c_lexer._identifier_pattern.fullmatch(char), repr(char)
+            )
+            for rule in c_lexer._regex_rules:
+                if rule.tok_type == "ID":
+                    continue
+                for suffix in self.SUFFIXES:
+                    self.assertIsNone(
+                        re.match(rule.regex_pattern, char + suffix),
+                        f"{rule.tok_type} {char + suffix!r}",
+                    )
 
 
 if __name__ == "__main__":

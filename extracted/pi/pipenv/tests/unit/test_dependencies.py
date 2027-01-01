@@ -21,6 +21,7 @@ from pipenv.utils.dependencies import (
     clean_resolved_dep,
     expansive_install_req_from_line,
     file_path_from_pipfile,
+    get_default_pins,
     install_req_from_pipfile,
     parse_metadata_file,
     parse_pkginfo_file,
@@ -89,6 +90,17 @@ def test_file_path_from_pipfile_with_extras_appends_bracket_for_bare_paths():
 def test_clean_resolved_dep_preserves_skipped_version_specifier():
     dep = {"name": "demo", "version": ">=1.16.0", "markers": "sys_platform == 'darwin'"}
     assert clean_resolved_dep(None, dep)["demo"]["version"] == ">=1.16.0"
+
+
+def test_clean_resolved_dep_deduplicates_differently_quoted_os_name():
+    dep = {
+        "name": "demo",
+        "markers": 'os_name == "nt"',
+        "os_name": "== 'nt'",
+        "hashes": ["sha256:abc"],
+    }
+    locked = clean_resolved_dep(None, dep, is_top_level=True)
+    assert locked["demo"]["markers"] == "os_name == 'nt'"
 
 
 def test_clean_resolved_dep_with_vcs_url():
@@ -928,6 +940,17 @@ class TestDependencyAsPipInstallLineEditable:
         result = self._call("sibling-lib", dep)
         assert result == "-e ../sibling-lib"
 
+    @pytest.mark.parametrize("key", ["path", "file"])
+    def test_bare_local_dependency_without_directory(self, key, tmp_path, monkeypatch):
+        from pipenv.utils.dependencies import requirement_from_pipfile
+
+        monkeypatch.chdir(tmp_path)
+        dep = {key: "pkg", "extras": ["dev"]}
+        assert self._call("pkg", dep) == "./pkg[dev]"
+        assert requirement_from_pipfile("pkg", dep) == "./pkg[dev]"
+        assert requirement_from_lockfile("pkg", dep) == "./pkg[dev]"
+        assert requirement_from_lockfile("pkg", {key: "pkg"}) == "./pkg"
+
     def test_non_editable_file_url_produces_pep508_line(self):
         """Non-editable remote-file dep produces a PEP 508 '@' line."""
         dep = {"file": "https://example.com/pkg-1.0-py3-none-any.whl"}
@@ -1143,6 +1166,45 @@ class TestPep423Name:
         # matches the lowercase form.
         result = self._call("HTTPS://Example.com/pkg_name")
         assert result == "https://example.com/pkg_name"
+
+
+def test_default_pins_include_unlocked_pipfile_entries():
+    lockfile = {"default": {"locked-pkg": {"version": "==1.0"}}}
+    packages = {
+        "Locked.Pkg": "==2.0",
+        "any": "*",
+        "bare": "1.0",
+        "invalid": 1.11,
+        "local": {"path": "./local"},
+        "New_Pkg": {"version": "<2", "markers": "sys_platform == 'linux'"},
+    }
+
+    assert get_default_pins(lockfile, packages) == {
+        "locked-pkg": {"version": "==1.0"},
+        "bare": {"version": "==1.0"},
+        "new-pkg": {"version": "<2", "markers": "sys_platform == 'linux'"},
+    }
+    assert lockfile == {"default": {"locked-pkg": {"version": "==1.0"}}}
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        {"file": "https://example.org/pkg-1.0-py3-none-any.whl", "index": "pypi"},
+        {"git": "https://example.org/pkg.git", "ref": "0123abc"},
+        {"version": "*", "markers": "sys_platform == 'other'"},
+        {"version": ">=1", "markers": "sys_platform == 'other'"},
+        # How a range is read back from pylock.toml.
+        {"version": "==>=1", "markers": "sys_platform == 'other'"},
+    ],
+)
+def test_default_pins_use_the_pipfile_without_an_exact_version(pin):
+    lockfile = {"default": {"pkg": pin}}
+
+    assert get_default_pins(lockfile, {"pkg": "==2.0"}) == {"pkg": {"version": "==2.0"}}
+    # Without a specifier only a URL is worth keeping: uv can use it.
+    kept = {} if "version" in pin else {"pkg": pin}
+    assert get_default_pins(lockfile, {"pkg": "*"}) == kept
 
 
 class TestGetConstraintsFromResolvedDeps:

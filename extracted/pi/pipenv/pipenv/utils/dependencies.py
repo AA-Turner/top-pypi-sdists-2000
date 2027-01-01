@@ -10,6 +10,7 @@ import tomllib
 import zipfile
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
+from copy import copy
 from functools import cache
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -20,7 +21,11 @@ from typing import (
 )
 from urllib.parse import unquote, urljoin, urlparse, urlsplit, urlunparse, urlunsplit
 
-from pipenv.exceptions import PipenvUsageError, RequirementsIndexError
+from pipenv.exceptions import (
+    PipenvUsageError,
+    RequirementsConflictError,
+    RequirementsIndexError,
+)
 
 # Lazy: ``pipenv.patched.pip._internal.commands.install.InstallCommand``
 # pulls in ~79 ms of pip-internal command/network/cli machinery on
@@ -40,7 +45,7 @@ from pipenv.patched.pip._vendor.packaging.markers import (
 )
 from pipenv.patched.pip._vendor.packaging.requirements import Requirement
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
-from pipenv.patched.pip._vendor.packaging.version import parse
+from pipenv.patched.pip._vendor.packaging.version import InvalidVersion, Version, parse
 
 if TYPE_CHECKING:
     from pipenv.patched.pip._internal.commands.install import InstallCommand
@@ -68,6 +73,7 @@ from .constants import (
 from .indexes import is_trusted_host, parse_indexes, prepare_pip_source_args
 from .internet import get_host_and_port, is_pypi_url, is_valid_url
 from .markers import PipenvMarkers
+from .wheel_filename import parse_sdist_filename, parse_wheel_filename
 
 # Same pattern as ``COMPARE_OP`` in ``distlib.util``.  Importing it from
 # there would load ``ssl``, ``http.client`` and ``xmlrpc`` on every
@@ -93,15 +99,16 @@ def get_version(pipfile_entry):
 
 
 def python_version(path_to_python):
-    from pipenv.vendor.pythonfinder.utils import get_python_version
+    """Return the interpreter's full marker version, including prerelease tags."""
+    from pipenv.utils.supply_chain import SupplyChainError, probe_environment
+    from pipenv.vendor.pythonfinder.utils.path_utils import is_store_placeholder
 
-    if not path_to_python:
+    if not path_to_python or is_store_placeholder(path_to_python):
         return None
     try:
-        version = get_python_version(path_to_python)
-    except Exception:
+        return probe_environment(path_to_python)["python_full_version"]
+    except SupplyChainError:
         return None
-    return version
 
 
 def clean_pkg_version(version):
@@ -616,7 +623,8 @@ def _merge_markers(existing, extra):
     """
     if not existing or not existing.strip():
         return extra
-    if extra in existing:
+    # The resolver and Pipfile can quote the same marker differently.
+    if extra in existing or Marker(extra) == Marker(existing):
         return existing
     if " or " in existing:
         existing = f"({existing})"
@@ -828,6 +836,18 @@ def is_editable_path(path):
     return Path(path).is_dir()
 
 
+def _explicit_local_path(location):
+    """Keep bare paths unambiguous even if the target is missing on this machine."""
+    if (
+        location
+        and location not in (".", "..")
+        and not os.path.dirname(location)
+        and not location.startswith(("http:", "https:", "ftp:", "file:"))
+    ):
+        return f"./{location}"
+    return location
+
+
 def dependency_as_pip_install_line(
     dep_name: str,
     dep: str | Mapping,
@@ -838,7 +858,7 @@ def dependency_as_pip_install_line(
     constraint: bool = False,
 ):
     if isinstance(dep, str):
-        if is_star(dep):
+        if not dep or is_star(dep):
             return dep_name
         elif not COMPARE_OP.match(dep):
             return f"{dep_name}=={dep}"
@@ -878,7 +898,7 @@ def dependency_as_pip_install_line(
                     # e.g. ".whl".
                     req_str = f"{dep_name}{extras} @ {location}"
                 else:
-                    req_str = f"{location}{extras}"
+                    req_str = f"{_explicit_local_path(location)}{extras}"
                 # Add markers for file/path dependencies
                 if include_markers and dep.get("markers"):
                     req_str = f"{req_str}; {dep['markers']}"
@@ -917,13 +937,8 @@ def dependency_as_pip_install_line(
         include_vcs = "" if f"{vcs}+" in vcs_url else f"{vcs}+"
         # legacy format is the only format supported for editable installs https://github.com/pypa/pip/issues/9106
         if dep.get("editable") and ("file://" in vcs_url or is_editable_path(dep[vcs])):
-            editable_url = f"{include_vcs}{vcs_url}"
-            if "#egg=" not in vcs_url:
-                # Extras must not be in the #egg= fragment (pip validates it as
-                # a PEP 508 project name). Append extras after the egg fragment.
-                git_req = f"-e {editable_url}#egg={dep_name}"
-            else:
-                git_req = f"-e {editable_url}"
+            editable_url = _vcs_url_with_egg(f"{include_vcs}{vcs_url}", dep_name)
+            git_req = f"-e {editable_url}"
             if "subdirectory" in dep:
                 git_req += f"&subdirectory={dep['subdirectory']}"
             git_req += extras
@@ -1340,12 +1355,22 @@ def ensure_path_is_relative(file_path):
 
 
 def determine_path_specifier(package: InstallRequirement):
+    from pipenv.resolver.direct_refs import is_hash_fragment
+
     if package.link:
+        hashes = [
+            part
+            for part in urlsplit(package.link.url).fragment.split("&")
+            if is_hash_fragment(part)
+        ]
         if package.link.scheme in ["http", "https"]:
             url = package.link.url_without_fragment
             subdirectory = package.link.subdirectory_fragment
-            return f"{url}#subdirectory={subdirectory}" if subdirectory else url
+            parts = hashes + ([f"subdirectory={subdirectory}"] if subdirectory else [])
+            return f"{url}#{'&'.join(parts)}" if parts else url
         if package.link.scheme == "file":
+            if hashes:
+                return package.link.url
             return ensure_path_is_relative(package.link.file_path)
     return None
 
@@ -1496,8 +1521,8 @@ def find_package_name_from_filename(filename, file):
             return possible_name
 
     if basename == "setup.py":
-        content = file.read().decode()
-        possible_name = parse_setup_file(content)
+        # Pass bytes so that ast.parse honors a BOM or an encoding declaration.
+        possible_name = parse_setup_file(file.read())
         if possible_name:
             return possible_name
 
@@ -1819,6 +1844,16 @@ def normalize_vcs_url(vcs_url):
     return vcs_url, vcs_ref
 
 
+def _split_vcs_path_ref(path):
+    """Split the path of a VCS URL into the repository path and its ref.
+
+    An "@" that starts a path segment (``/@scope/repo.git``) belongs to the
+    repository, not to a ref.
+    """
+    match = re.fullmatch(r"(.*[^/])@(.*)", path)
+    return match.groups() if match else (path, "")
+
+
 def _vcs_url_with_ref(vcs, vcs_url, ref=""):
     """Put ``ref`` at the end of the URL path, before any query or fragment.
 
@@ -1833,7 +1868,7 @@ def _vcs_url_with_ref(vcs, vcs_url, ref=""):
     # Parse the transport alone so git+file:/// retains all three slashes.
     prefix = f"{vcs}+" if vcs_url.startswith(f"{vcs}+") else ""
     parsed_url = urlparse(vcs_url.removeprefix(prefix))
-    repository_path = parsed_url.path.rsplit("@", 1)[0]
+    repository_path, _ = _split_vcs_path_ref(parsed_url.path)
     path = f"{repository_path}@{ref}"
     return prefix + parsed_url._replace(path=path).geturl()
 
@@ -1852,6 +1887,15 @@ def _vcs_url_with_subdirectory(vcs_url, subdirectory=""):
         return vcs_url
     separator = "&" if "#" in vcs_url else "#"
     return f"{vcs_url}{separator}subdirectory={subdirectory}"
+
+
+def _vcs_url_with_egg(vcs_url, package_name):
+    """Append an egg field to the URL fragment unless it already has one."""
+    _, hash_mark, fragment = vcs_url.partition("#")
+    if "#egg=" in vcs_url or "&egg=" in fragment:
+        return vcs_url
+    separator = "&" if hash_mark else "#"
+    return f"{vcs_url}{separator}egg={package_name}"
 
 
 class VCSURLProcessor:
@@ -2114,6 +2158,52 @@ def get_constraints_from_resolved_deps(resolved_deps):
     return constraints
 
 
+def _is_url_lock_entry(pin):
+    return any(key in pin for key in (*VCS_LIST, "path", "file"))
+
+
+def _has_exact_version(pin):
+    """Whether a lock entry has a version that can constrain other categories.
+
+    Not one for a URL or path, or for an entry that its marker excludes. That is
+    locked with its own specifier, which can be ``*`` or a range.
+    """
+    version = pin.get("version")
+    if _is_url_lock_entry(pin) or not str(version).startswith("=="):
+        return False
+    try:
+        Version(version.removeprefix("=="))
+    except InvalidVersion:
+        return False
+    return True
+
+
+def get_default_pins(lockfile, pipfile_packages):
+    """Get the "default" pins for resolving another category without "default".
+
+    The Pipfile specifier is used for a ``[packages]`` entry without an exact
+    version in the lock, such as one that was added after the last lock.
+    """
+    pins = {
+        canonicalize_name(name): pin
+        for name, pin in lockfile.get("default", {}).items()
+        if isinstance(pin, Mapping)
+        and (_has_exact_version(pin) or _is_url_lock_entry(pin))
+    }
+    for name, entry in pipfile_packages.items():
+        canonical = canonicalize_name(name)
+        if not isinstance(entry, (str, Mapping)):
+            continue
+        if canonical in pins and _has_exact_version(pins[canonical]):
+            continue
+        for constraint in get_constraints_from_deps({name: entry}):
+            specifier = constraint.removeprefix(canonical)
+            if specifier:
+                fields = entry if isinstance(entry, Mapping) else {}
+                pins[canonical] = {**fields, "version": specifier}
+    return pins
+
+
 def prepare_constraint_file(
     constraints,
     directory=None,
@@ -2322,6 +2412,104 @@ def _iter_requirements_lines(path, session, including=(), *, constraint=False):
                 )
 
 
+def _display_url(link):
+    """Return a link's URL without credentials, query and fragment."""
+    return redact_auth_from_url(re.split(r"[?#]", link.url, maxsplit=1)[0])
+
+
+def _apply_constraints(package, constraints):
+    """Limit a requested package to its constraints, as pip does.
+
+    A Pipfile entry with a URL has no place for a version limit. Raise an error if the
+    URL's version breaks the limit, and print a warning if that version is unknown.
+    """
+    from pipenv.patched.pip._internal.models.link import links_equivalent
+
+    # pip caches parsed requirements, so don't change the shared object.
+    package.req = copy(package.req)
+    for constraint in constraints:
+        package.req.specifier &= constraint.specifier
+        if constraint.link is None:
+            continue
+        if package.link is None:
+            package.link = package.original_link = constraint.link
+        elif package.match_markers() and not links_equivalent(
+            package.link, constraint.link
+        ):
+            raise RequirementsConflictError(
+                f"{package.name} has two different URLs in the requirements and "
+                f"constraints: {_display_url(package.link)} and "
+                f"{_display_url(constraint.link)}"
+            )
+    limit = package.req.specifier
+    if package.link is None or not limit:
+        return
+    filename = package.link.filename
+    wheel = parse_wheel_filename(filename)
+    # The filename of an archive does not tell the version of a project in a
+    # subdirectory of it.
+    sdist = None if package.link.subdirectory_fragment else parse_sdist_filename(filename)
+    name, version = wheel[:2] if wheel else sdist or (None, None)
+    if name == canonicalize_name(package.name):
+        if limit.contains(version, prereleases=True):
+            return
+        if package.match_markers():
+            raise RequirementsConflictError(
+                f"{package.name}{limit} conflicts with version {version} from "
+                f"{_display_url(package.link)}"
+            )
+    err.print(
+        f"The limit {package.name}{limit} was not imported, because the Pipfile entry "
+        "uses a URL.",
+        style="yellow",
+        markup=False,
+    )
+
+
+def _parse_constrained_requirements(path):
+    """Return the packages that a requirements file requests, limited by its constraints.
+
+    A constraint limits a package wherever its ``-c`` line is, and requests nothing
+    itself. Like pip, skip a constraint if its marker doesn't match.
+    """
+    from pipenv.patched.pip._internal.network.session import PipSession
+    from pipenv.patched.pip._internal.req import parse_requirements
+    from pipenv.patched.pip._internal.req.constructors import (
+        install_req_from_parsed_requirement,
+    )
+
+    packages = []
+    constraints = {}
+    for parsed in parse_requirements(path, session=PipSession()):
+        package = install_req_from_parsed_requirement(parsed)
+        if not parsed.constraint:
+            packages.append(package)
+        elif package.name and package.match_markers():
+            constraints.setdefault(canonicalize_name(package.name), []).append(package)
+
+    for package in packages:
+        if package.name and package.name not in BAD_PACKAGES:
+            limits = constraints.get(canonicalize_name(package.name))
+            if limits:
+                _apply_constraints(package, limits)
+
+    unused = constraints.keys() - {canonicalize_name(p.name) for p in packages if p.name}
+    if unused:
+        err.print(
+            f"Constraints that match no named requirement were not imported: {len(unused)}",
+            style="yellow",
+        )
+        unnamed = [_display_url(p.link) for p in packages if not p.name and p.link]
+        if unnamed:
+            err.print(
+                "Constraints can't limit requirements without a package name: "
+                + ", ".join(unnamed),
+                style="yellow",
+                markup=False,
+            )
+    return packages
+
+
 def import_requirements(
     project, r=None, dev=False, categories=None, replace_default_source=False
 ):
@@ -2329,10 +2517,6 @@ def import_requirements(
     # Pip requires a `PipSession` which is a subclass of requests.Session.
     # Since we're not making any network calls, it's initialized to nothing.
     from pipenv.patched.pip._internal.network.session import PipSession
-    from pipenv.patched.pip._internal.req import parse_requirements
-    from pipenv.patched.pip._internal.req.constructors import (
-        install_req_from_parsed_requirement,
-    )
 
     if r and not Path(r).is_file():
         raise OSError(f"Requirements file not found: {r}")
@@ -2358,6 +2542,9 @@ def import_requirements(
             indexes.append(extra_index)
         if trusted_host:
             trusted_hosts.append(get_host_and_port(trusted_host))
+
+    # Report conflicts before the Pipfile changes.
+    packages = _parse_constrained_requirements(str(r))
 
     # Add indexes to the Pipfile before packages, so each imported
     # package can be tagged with the primary index's resulting source
@@ -2413,10 +2600,7 @@ def import_requirements(
 
     # Collect all packages for batch processing
     packages_to_add = []
-    req_path = str(r) if isinstance(r, Path) else r
-
-    for f in parse_requirements(req_path, session=PipSession()):
-        package = install_req_from_parsed_requirement(f)
+    for package in packages:
         if package.name not in BAD_PACKAGES:
             if primary_index_name:
                 package.index = primary_index_name
@@ -2466,6 +2650,7 @@ def add_index_to_pipfile_with_trust_check(project, index, trusted_hosts=None):
 
 def _location_with_extras(name, location, extras):
     """Return a pip line for a file/path dependency, keeping its extras."""
+    location = _explicit_local_path(location)
     if not extras:
         return location
     extras_str = f"[{','.join(extras)}]"
@@ -2508,11 +2693,11 @@ def requirement_from_lockfile(
             )
             subdirectory = package_info.get("subdirectory", "")
             include_vcs = "" if f"{vcs}+" in vcs_url else f"{vcs}+"
-            egg_fragment = "" if "#egg=" in vcs_url else f"#egg={package_name}"
             if package_info.get("editable"):
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
-                pip_line = f"-e {include_vcs}{vcs_url}{egg_fragment}"
+                url = _vcs_url_with_egg(f"{include_vcs}{vcs_url}", package_name)
+                pip_line = f"-e {url}"
                 pip_line += f"&subdirectory={subdirectory}" if subdirectory else ""
                 pip_line += extras
             else:
@@ -2605,7 +2790,7 @@ def requirement_from_pipfile(package_name, package_spec, include_markers=True):
     """
     # Handle simple string specifications like "*", ">=1.0", "==1.0"
     if isinstance(package_spec, str):
-        if is_star(package_spec):
+        if not package_spec or is_star(package_spec):
             return package_name
         elif package_spec.startswith(("==", ">=", "<=", ">", "<", "~=", "!=")):
             return f"{package_name}{package_spec}"
@@ -2653,12 +2838,12 @@ def requirement_from_pipfile(package_name, package_spec, include_markers=True):
             vcs_url = _vcs_url_with_ref(vcs_type, vcs_url, ref)
             prefix = f"{vcs_type}+"
             export_url = vcs_url if vcs_url.startswith(prefix) else prefix + vcs_url
-            egg_fragment = f"#egg={package_name}" if "#egg=" not in vcs_url else ""
 
             if package_spec.get("editable"):
                 # Extras must not be in the #egg= fragment (pip validates it as
                 # a PEP 508 project name). Append extras after the egg fragment.
-                line = f"-e {export_url}{egg_fragment}"
+                url = _vcs_url_with_egg(export_url, package_name)
+                line = f"-e {url}"
                 if subdirectory:
                     line += f"&subdirectory={subdirectory}"
                 line += extras

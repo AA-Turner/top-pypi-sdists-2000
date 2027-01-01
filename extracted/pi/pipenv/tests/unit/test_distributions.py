@@ -421,7 +421,9 @@ def test_sdist_tarball_dot_slash_and_directory_entry_accepted(tmp_path):
 
     sdist = tmp_path / "demo-1.0.tar.gz"
     with tarfile.open(sdist, "w:gz") as archive:
-        archive.addfile(tarfile.TarInfo("./demo-1.0/"))
+        dir_info = tarfile.TarInfo("./demo-1.0/")
+        dir_info.type = tarfile.DIRTYPE
+        archive.addfile(dir_info)
         for name, data in [
             ("./demo-1.0/PKG-INFO", b"Name: demo\nVersion: 1.0\n"),
             ("demo-1.0/pyproject.toml", b"[project]\n"),
@@ -1307,6 +1309,91 @@ def test_sdist_windows_uncreatable_link_target_rejected(tmp_path, link_type, tar
         inspect_distribution(path)
 
 
+@pytest.mark.parametrize(
+    "member",
+    [
+        # 256 ASCII bytes in one component.
+        "demo_pkg/" + "a" * 253 + ".py",
+        # 129 characters but 257 UTF-8 bytes: the cap counts bytes.
+        "demo_pkg/" + "\u00e9" * 127 + ".py",
+        # An over-long directory component, not just the file name.
+        "demo_pkg/" + "a" * 256 + "/module.py",
+    ],
+)
+def test_wheel_overlong_component_member_rejected(tmp_path, member):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr(member, "x")
+    with pytest.raises(DistributionError, match="255-byte"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_component_at_255_byte_limit_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("demo_pkg/" + "a" * 252 + ".py", "x")
+        archive.writestr("demo_pkg/" + "\u00e9" * 126 + ".py", "x")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_sdist_overlong_component_member_rejected(tmp_path):
+    sdist = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(sdist, "a") as archive:
+        archive.writestr("demo_pkg-1.0.0/" + "a" * 4096, "x")
+    with pytest.raises(DistributionError, match="4096 bytes, over the 255-byte") as exc:
+        inspect_distribution(sdist)
+    assert len(str(exc.value)) < 512
+
+
+def test_sdist_tarball_overlong_component_member_rejected(tmp_path):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        member = tarfile.TarInfo("demo_pkg-1.0.0/" + "a" * 256)
+        member.size = 1
+        archive.addfile(member, io.BytesIO(b"x"))
+    with pytest.raises(DistributionError, match="255-byte"):
+        inspect_distribution(path)
+
+
+def test_wheel_overlong_component_link_target_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        entry = zipfile.ZipInfo("demo_pkg/link")
+        entry.create_system = 3
+        entry.external_attr = 0o120777 << 16
+        archive.writestr(entry, "../" + "a" * 4096)
+    with pytest.raises(DistributionError, match="4096 bytes, over the 255-byte") as exc:
+        inspect_distribution(wheel)
+    assert len(str(exc.value)) < 512
+
+
+@pytest.mark.parametrize("link_type", [tarfile.SYMTYPE, tarfile.LNKTYPE])
+def test_sdist_overlong_component_link_target_rejected(tmp_path, link_type):
+    import io
+
+    path = tmp_path / "demo_pkg-1.0.0.tar.gz"
+    meta = SDIST_PKG_INFO.format(version="1.0.0").encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("demo_pkg-1.0.0/PKG-INFO")
+        info.size = len(meta)
+        archive.addfile(info, io.BytesIO(meta))
+        link = tarfile.TarInfo("demo_pkg-1.0.0/link")
+        link.type = link_type
+        target = "a" * 256
+        if link_type == tarfile.LNKTYPE:
+            target = "demo_pkg-1.0.0/" + target
+        link.linkname = target
+        archive.addfile(link)
+    with pytest.raises(DistributionError, match="255-byte"):
+        inspect_distribution(path)
+
+
 def _wheel_symlink(archive, name, target):
     entry = zipfile.ZipInfo(name)
     entry.create_system = 3
@@ -1503,3 +1590,171 @@ def test_sdist_hardlink_without_file_member_rejected(tmp_path, members):
 def test_sdist_hardlink_to_file_member_accepted(tmp_path, members):
     path = _make_sdist_with_members(tmp_path, members)
     assert inspect_distribution(path).normalized_name == "demo-pkg"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # A trailing slash does not turn a regular file into a directory:
+        # extraction creates the file, then the child cannot land under it.
+        [
+            ("demo_pkg-1.0.0/sub/", tarfile.REGTYPE, "", b"data"),
+            ("demo_pkg-1.0.0/sub/child.py", tarfile.REGTYPE, "", b"x"),
+        ],
+        # Zero-byte regular files are still files, not directory entries.
+        [
+            ("demo_pkg-1.0.0/sub/", tarfile.REGTYPE, "", b""),
+            ("demo_pkg-1.0.0/sub/child.py", tarfile.REGTYPE, "", b"x"),
+        ],
+        # The same holds for link members spelled with a trailing slash.
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            ("demo_pkg-1.0.0/alias/", tarfile.SYMTYPE, "real.py", None),
+            ("demo_pkg-1.0.0/alias/child.py", tarfile.REGTYPE, "", b"x"),
+        ],
+        [
+            ("demo_pkg-1.0.0/real.py", tarfile.REGTYPE, "", b"x"),
+            (
+                "demo_pkg-1.0.0/link/",
+                tarfile.LNKTYPE,
+                "demo_pkg-1.0.0/real.py",
+                None,
+            ),
+            ("demo_pkg-1.0.0/link/child.py", tarfile.REGTYPE, "", b"x"),
+        ],
+    ],
+)
+def test_sdist_member_under_slash_spelled_file_rejected(tmp_path, members):
+    path = _make_sdist_with_members(tmp_path, members)
+    with pytest.raises(DistributionError, match="lands under file member"):
+        inspect_distribution(path)
+
+
+def test_sdist_slash_spelled_file_without_child_accepted(tmp_path):
+    path = _make_sdist_with_members(
+        tmp_path, [("demo_pkg-1.0.0/sub/", tarfile.REGTYPE, "", b"data")]
+    )
+    assert inspect_distribution(path).normalized_name == "demo-pkg"
+
+
+def _zip_member(archive, name, mode, data):
+    entry = zipfile.ZipInfo(name)
+    entry.create_system = 3
+    entry.external_attr = mode << 16
+    archive.writestr(entry, data)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        # A trailing slash does not turn a zip regular file into a
+        # directory when the recorded unix type says file: extraction
+        # creates the file, then the child cannot land under it.
+        [
+            ("demo_pkg/sub/", 0o100644, "data"),
+            ("demo_pkg/sub/child.py", None, "x"),
+        ],
+        # The same holds for symlink members spelled with a slash: a
+        # child under the link would be written through it, landing
+        # wherever the target points instead of under the link name.
+        [
+            ("demo_pkg/real.py", None, "x"),
+            ("demo_pkg/alias/", 0o120777, "real.py"),
+            ("demo_pkg/alias/child.py", None, "x"),
+        ],
+    ],
+)
+def test_wheel_member_under_slash_spelled_file_rejected(tmp_path, members):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        for name, mode, data in members:
+            if mode is None:
+                archive.writestr(name, data)
+            else:
+                _zip_member(archive, name, mode, data)
+    with pytest.raises(DistributionError, match="lands under file member"):
+        inspect_distribution(wheel)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        [
+            ("demo_pkg-1.0.0/sub/", 0o100644, "data"),
+            ("demo_pkg-1.0.0/sub/child.py", None, "x"),
+        ],
+        [
+            ("demo_pkg-1.0.0/real.py", None, "x"),
+            ("demo_pkg-1.0.0/alias/", 0o120777, "real.py"),
+            ("demo_pkg-1.0.0/alias/child.py", None, "x"),
+        ],
+    ],
+)
+def test_sdist_zip_member_under_slash_spelled_file_rejected(tmp_path, members):
+    path = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        for name, mode, data in members:
+            if mode is None:
+                archive.writestr(name, data)
+            else:
+                _zip_member(archive, name, mode, data)
+    with pytest.raises(DistributionError, match="lands under file member"):
+        inspect_distribution(path)
+
+
+def test_zip_slash_spelled_file_without_child_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        _zip_member(archive, "demo_pkg/sub/", 0o100644, "data")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_zip_directory_spellings_with_child_accepted(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        # DOS-created directory: trailing slash, DOS directory bit,
+        # unix type bits left unset.
+        entry = zipfile.ZipInfo("demo_pkg/dos/")
+        entry.create_system = 0
+        entry.external_attr = 0x10
+        archive.writestr(entry, b"")
+        archive.writestr("demo_pkg/dos/child.py", "x")
+        # Unix directory type, with and without the trailing slash.
+        _zip_member(archive, "demo_pkg/unix/", 0o040755, "")
+        archive.writestr("demo_pkg/unix/child.py", "x")
+        _zip_member(archive, "demo_pkg/bare", 0o040755, "")
+        archive.writestr("demo_pkg/bare/child.py", "x")
+    assert inspect_distribution(wheel).normalized_name == "demo-pkg"
+
+
+def test_wheel_second_slash_spelled_dist_info_rejected(tmp_path):
+    # Metadata discovery keeps the permissive spelling rule: an empty
+    # slash-spelled second .dist-info counts as a directory there even
+    # though its recorded unix type is a regular file.
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        _zip_member(archive, "other-1.0.dist-info/", 0o100644, "")
+    with pytest.raises(DistributionError, match=r"multiple \.dist-info directories"):
+        inspect_distribution(wheel)
+
+
+def test_wheel_empty_member_name_rejected(tmp_path):
+    wheel = _make_wheel(tmp_path)
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr(zipfile.ZipInfo(""), "x")
+    with pytest.raises(DistributionError, match="empty name"):
+        inspect_distribution(wheel)
+
+
+def test_sdist_tar_empty_member_name_rejected(tmp_path):
+    path = _make_sdist_with_members(tmp_path, [("", tarfile.REGTYPE, "", b"x")])
+    with pytest.raises(DistributionError, match="empty name"):
+        inspect_distribution(path)
+
+
+def test_sdist_zip_empty_member_name_rejected(tmp_path):
+    path = _make_sdist_zip(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr(zipfile.ZipInfo(""), "x")
+    with pytest.raises(DistributionError, match="empty name"):
+        inspect_distribution(path)

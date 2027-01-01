@@ -4,6 +4,7 @@ import inspect
 import itertools
 import logging
 import re
+import threading
 import time
 import traceback
 import uuid
@@ -452,7 +453,6 @@ class Huey(object):
         exception = None
         retry_eta = None
         task_value = None
-        result = None
         store = self.results and not isinstance(task, PeriodicTask)
 
         if task.timeout:
@@ -469,7 +469,7 @@ class Huey(object):
                 duration = time.monotonic() - start
 
             # Task fails if the return value cannot be serialized.
-            if store and (task_value is not None or self.store_none):
+            if store or task.on_complete or task.chord_config:
                 result = self.serializer.serialize(task_value)
         except TaskTimeout as exc:
             logger.warning('Task %s timed out after %ss.', task.id,
@@ -529,7 +529,7 @@ class Huey(object):
             self.delete(task.revoke_id)
 
         if exception is None:
-            if result is not None:
+            if store and (task_value is not None or self.store_none):
                 self.storage.put_data(task.id, result, is_result=True)
             self._run_post_execute(task, task_value, exception)
             self._emit(S.SIGNAL_COMPLETE, task)
@@ -722,9 +722,14 @@ class Huey(object):
         return False
 
     def add_schedule(self, task):
-        data = self.serialize_task(task)
         eta = task.eta or datetime.datetime.fromtimestamp(0)
-        self.storage.add_to_schedule(data, eta)
+        if self.storage.schedule_enqueues:
+            # The storage moves the task into the queue.
+            task.resolve_expires(self.utc, eta)
+            self.storage.add_to_schedule(self.serialize_task(task), eta,
+                                         task.priority)
+        else:
+            self.storage.add_to_schedule(self.serialize_task(task), eta)
         logger.info('Added task %s to schedule, eta %s', task.id, eta)
         self._emit(S.SIGNAL_SCHEDULED, task)
 
@@ -732,6 +737,30 @@ class Huey(object):
         if timestamp is None:
             timestamp = self._get_timestamp()
         return self._deserialize_all(self.storage.read_schedule(timestamp))
+
+    def enqueue_scheduled(self, timestamp=None):
+        if timestamp is None:
+            timestamp = self._get_timestamp()
+
+        if self.storage.schedule_enqueues:
+            # The tasks are already on the queue. Only the signal is left.
+            data = self.storage.enqueue_scheduled(timestamp)
+            tasks = self._deserialize_all(data)
+            for task in tasks:
+                self._emit(S.SIGNAL_ENQUEUED, task)
+            return tasks
+
+        # read_schedule() has removed these tasks from the schedule, so one
+        # that fails to enqueue must not take the rest with it.
+        accum = []
+        for task in self.read_schedule(timestamp):
+            try:
+                self.enqueue(task)
+            except Exception:
+                logger.exception('Error enqueueing %s.', task)
+            else:
+                accum.append(task)
+        return accum
 
     def _deserialize_all(self, messages):
         accum = []
@@ -886,9 +915,10 @@ class Task(object):
     def create_id(self):
         return str(uuid.uuid4())
 
-    def resolve_expires(self, utc=True):
+    def resolve_expires(self, utc=True, start=None):
         if self.expires:
-            self.expires_resolved = normalize_expire_time(self.expires, utc)
+            self.expires_resolved = normalize_expire_time(self.expires, utc,
+                                                          start)
         return self.expires_resolved
 
     @property
@@ -1098,6 +1128,7 @@ class TaskLock(object):
         self._ttl = ttl
         self._key = '%s.lock.%s' % (self._huey.name, self._name)
         self._huey._locks.add(self._key)
+        self._local = threading.local()  # Decorator shares lock w/all threads.
 
     def is_locked(self):
         return self._huey.storage.has_data_for_key(self._key)
@@ -1115,11 +1146,18 @@ class TaskLock(object):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self._huey.delete(self._key)
+        # If the ttl expired, another task may have acquired the lock.
+        if self._ttl is not None:
+            token = getattr(self._local, 'token', None)
+            if self._huey.get(self._key, peek=True) != token:
+                return
+        self.clear()
 
     def acquire(self):
-        if not self._huey.put_if_empty(self._key, '1', self._ttl):
+        token = str(uuid.uuid4())
+        if not self._huey.put_if_empty(self._key, token, self._ttl):
             raise TaskLockedException('unable to acquire lock %s' % self._name)
+        self._local.token = token
         return True
 
     def clear(self):

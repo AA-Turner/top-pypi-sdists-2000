@@ -1,11 +1,9 @@
 from collections import namedtuple
-import calendar
 import contextlib
 import datetime
 import os
 import sys
 import threading
-import time
 import warnings
 try:
     import fcntl
@@ -58,30 +56,27 @@ def make_naive(dt):
     """
     Makes an aware datetime.datetime naive in local time zone.
     """
-    tt = dt.utctimetuple()
-    ts = calendar.timegm(tt)
-    local_tt = time.localtime(ts)
-    return datetime.datetime(*local_tt[:6])
+    return dt.astimezone().replace(tzinfo=None)
 
 
-def aware_to_utc(dt):
+def to_utc(dt):
     """
-    Converts an aware datetime.datetime in UTC time zone.
+    Converts a datetime.datetime to naive UTC. Naive values are local time.
     """
     return dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
 
 
-def local_to_utc(dt):
-    """
-    Converts a naive local datetime.datetime in UTC time zone.
-    """
-    return datetime.datetime(*time.gmtime(time.mktime(dt.timetuple()))[:6])
-
-
-def normalize_expire_time(expires, utc=True):
+def normalize_expire_time(expires, utc=True, start=None):
     if isinstance(expires, datetime.datetime):
         return normalize_time(eta=expires, utc=utc)
-    return normalize_time(delay=expires, utc=utc)
+    elif start is None:
+        return normalize_time(delay=expires, utc=utc)
+
+    # A delay counts from start, unless start has already passed.
+    now = utcnow() if utc else datetime.datetime.now()
+    if not isinstance(expires, datetime.timedelta):
+        expires = datetime.timedelta(seconds=expires)
+    return max(start, now) + expires
 
 
 def normalize_time(eta=None, delay=None, utc=True):
@@ -96,13 +91,9 @@ def normalize_time(eta=None, delay=None, utc=True):
     elif not isinstance(eta, datetime.datetime):
         raise ValueError('eta must be a datetime instance')
     else:
-        has_tz = not is_naive(eta)
         if utc:
-            if not has_tz:
-                eta = local_to_utc(eta)
-            else:
-                eta = aware_to_utc(eta)
-        elif has_tz:
+            eta = to_utc(eta)
+        elif not is_naive(eta):
             # Convert TZ-aware into naive localtime.
             eta = make_naive(eta)
         return eta

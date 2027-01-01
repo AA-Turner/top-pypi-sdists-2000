@@ -1,0 +1,762 @@
+"""Poolside Laguna renderer family.
+
+Main properties:
+- Prefix is the single token ``〈|EOS|〉`` (also the EOS / stop token).
+- Role markers are block-style: ``<system>...</system>``, ``<user>...</user>``,
+  ``<assistant>...</assistant>``, ``<tool_response>...</tool_response>``. Of
+  these, only ``<assistant>`` / ``</assistant>`` are single (added) tokens
+  in the tokenizer; everything else is plain text and BPEs into multiple
+  subwords.
+- Assistant turn has an explicit close: ``</assistant>`` is the canonical
+  stop token (alongside ``〈|EOS|〉``).
+- Tool calls: ``<tool_call>`` / ``</tool_call>`` ARE single tokens, but the
+  inner ``<arg_key>`` / ``</arg_key>`` / ``<arg_value>`` / ``</arg_value>``
+  markers are plain text — parsed via regex on the decoded inner block.
+- Both templates bake in the same default Poolside system prompt when
+  ``messages[0]`` is not a system message; a caller-supplied system
+  message overrides it, and an *empty* one opts out of the ``<system>``
+  block entirely (absent tools). The system block also contains the
+  tools section (under a ``### Tools`` header with an
+  ``<available_tools>`` listing).
+- Reasoning is rendered for every assistant message — no last-user-index
+  gating. ``thinking_retention`` is accepted for protocol uniformity but
+  is effectively a no-op since past reasoning is preserved by default.
+
+XS-2.1's template (upstream rev ``575f0f28``) is served by the
+:class:`LagunaXS21Renderer` subclass below:
+
+- Role tags hug their content: ``<user>{content}</user>``, no inner
+  newlines.
+- Assistant reasoning is gated on ``enable_thinking``: on, the turn
+  opens ``<think>{reasoning}</think>`` verbatim (empty reasoning
+  included); off, it opens with a bare ``</think>`` and message
+  reasoning is not rendered. Content and tool-call args render verbatim.
+- Tool-call args pack tightly
+  (``<arg_key>k</arg_key><arg_value>v</arg_value>``) and the tools
+  section ends at ``</available_tools>``.
+- The ``<system>`` block is emitted whenever there is system content,
+  tools, or ``enable_thinking`` — even if that leaves it empty.
+
+Laguna M.1's official template (revision ``2bf8a4ab``) is served by
+:class:`LagunaM1Renderer`. It shares XS.2's byte layout, tool syntax, and
+generation prompt, but has no fallback system prompt and reads assistant
+reasoning from ``reasoning`` before falling back to ``reasoning_content``.
+
+S-2.1 subclasses :class:`LagunaXS21Renderer` from :mod:`renderers.laguna_s21`,
+overriding only the ``_render_history_reasoning`` seam.
+"""
+
+from __future__ import annotations
+
+import json
+
+from renderers.media import text_of
+from renderers.reasoning import scan_reasoning, prompt_ends_in_reasoning
+
+from renderers.base import (
+    Message,
+    ParsedResponse,
+    RenderedTokens,
+    Tokenizer,
+    ToolSpec,
+    message_reasoning,
+    resolve_thinking_retention,
+    should_rerender_for_thinking_retention,
+    unmark_prefill,
+    name_and_arguments,
+)
+from renderers.configs import (
+    LagunaM1RendererConfig,
+    LagunaS21RendererConfig,
+    LagunaXS2RendererConfig,
+    LagunaXS21RendererConfig,
+)
+from renderers.parsing import parse_laguna_xs2
+from renderers.stream import TokenRenderer, TokenStream
+
+_DEFAULT_SYSTEM_MESSAGE = (
+    "You are a helpful, conversationally-fluent assistant made by Poolside. "
+    "You are here to be helpful to users through natural language conversations."
+)
+
+_TOOLS_HEADER = (
+    "\n\n### Tools\n\n"
+    "You may call functions to assist with the user query.\n"
+    "All available function signatures are listed below:\n"
+    "<available_tools>\n"
+)
+
+_TOOLS_FOOTER_THINKING = (
+    "</available_tools>\n\n"
+    "Wrap your thinking in '<think>', '</think>' tags, followed by a function call. "
+    "For each function call, return an unescaped XML-like object with function name "
+    "and arguments within '<tool_call>' and '</tool_call>' tags, like here:\n"
+    "<think> your thoughts here </think>\n"
+    "<tool_call>function-name\n"
+    "<arg_key>argument-key</arg_key>\n"
+    "<arg_value>value-of-argument-key</arg_value>\n"
+    "</tool_call>"
+)
+
+_TOOLS_FOOTER_NO_THINKING = (
+    "</available_tools>\n\n"
+    "For each function call, return an unescaped XML-like object with function name "
+    "and arguments within '<tool_call>' and '</tool_call>' tags, like here:\n"
+    "<tool_call>function-name\n"
+    "<arg_key>argument-key</arg_key>\n"
+    "<arg_value>value-of-argument-key</arg_value>\n"
+    "</tool_call>"
+)
+
+# XS-2.1 tools section: this header, one tojson line per tool, then a
+# bare "</available_tools>" close.
+_TOOLS_HEADER_XS21 = (
+    "### Tools\n\n"
+    "You may call functions to assist with the user query.\n"
+    "All available function signatures are listed below:\n"
+    "<available_tools>\n"
+)
+
+
+def _message_reasoning(msg: Message) -> str | None:
+    """``message_reasoning``, except that Laguna's templates read ``reasoning`` first."""
+    reasoning = msg.get("reasoning")
+    return reasoning if isinstance(reasoning, str) else message_reasoning(msg)
+
+
+class LagunaXS2Renderer(TokenRenderer):
+    content_format = "string"
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether full renders preserve completed conversation prefixes."""
+        return True
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: (
+            LagunaXS2RendererConfig
+            | LagunaM1RendererConfig
+            | LagunaXS21RendererConfig
+            | LagunaS21RendererConfig
+            | None
+        ) = None,
+    ):
+        self._tokenizer = tokenizer
+        self.config = config or LagunaXS2RendererConfig()
+        self.effective_thinking_retention = resolve_thinking_retention(
+            self.config,
+            "all",
+        )
+        # Both templates bake in the same default Poolside system prompt;
+        # an empty caller-supplied system message opts out of the
+        # <system> block (each variant's render mirrors its own gate).
+        self._default_system_message = _DEFAULT_SYSTEM_MESSAGE
+
+        self._eos = self._token_id("〈|EOS|〉")
+        self._think = self._token_id("<think>")
+        self._think_end = self._token_id("</think>")
+        self._assistant = self._token_id("<assistant>")
+        self._assistant_end = self._token_id("</assistant>")
+        self._tool_call = self._token_id("<tool_call>")
+        self._tool_call_end = self._token_id("</tool_call>")
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        out = TokenStream(self._tokenizer)
+
+        out.special(self._eos)
+
+        # ── System header (absorbs messages[0] if it's a system message) ──
+        system_content = self._default_system_message
+        system_msg_idx = -1
+        caller_has_system = bool(messages and messages[0].get("role") == "system")
+        if caller_has_system:
+            system_content = messages[0]["content"]
+            system_msg_idx = 0
+
+        has_sys_content = bool(system_content and system_content.strip())
+        # Mirrors the template's ``(system_message and system_message.strip()) or tools``
+        # gate: when the caller passes an empty system message and no tools,
+        # the whole ``<system>...</system>`` block is omitted.
+        if has_sys_content or tools:
+            if has_sys_content:
+                # The template emits ``<system>\n`` then a second ``\n``
+                # before the system body. Bundle those into one emit so BPE
+                # merges ``\n\n`` into its single-token form (rather than
+                # two ``\n`` atoms).
+                # The same goes for newlines at the start of the body.
+                #
+                # If the caller provided system content, it's body bytes;
+                # otherwise this is the default system prompt (scaffold).
+                out.message_segments(
+                    [
+                        ("<system>\n\n", False, -1),
+                        (system_content.rstrip(), caller_has_system, system_msg_idx),
+                    ]
+                )
+            if tools:
+                tool_text = _TOOLS_HEADER
+                for tool in tools:
+                    tool_text += json.dumps(tool, ensure_ascii=False) + "\n"
+                tool_text += (
+                    _TOOLS_FOOTER_THINKING
+                    if self.config.enable_thinking
+                    else _TOOLS_FOOTER_NO_THINKING
+                )
+                if not has_sys_content:
+                    # No system body: ``<system>\n`` runs straight into the
+                    # tools header's ``\n\n`` — encode them together so BPE
+                    # merges the ``\n\n\n`` seam as the template does.
+                    tool_text = "<system>\n" + tool_text
+                out.text(tool_text)
+            out.text("\n</system>\n")
+
+        # ── Per-message loop ──────────────────────────────────────────
+        for i, msg in enumerate(messages):
+            content = text_of(msg["content"])
+
+            match msg["role"]:
+                case "system":
+                    # Already consumed in the header block.
+                    if i == 0:
+                        continue
+                    # Body = caller's content; the ``<system>...</system>``
+                    # wrap and surrounding ``\n``s are scaffold.
+                    sys_segs: list[tuple[str, bool]] = [("<system>\n", False)]
+                    if content:
+                        sys_segs.append((content, True))
+                    sys_segs.append(("\n</system>\n", False))
+                    out.segments(sys_segs, i)
+                case "user":
+                    user_segs: list[tuple[str, bool]] = [("<user>\n", False)]
+                    if content:
+                        user_segs.append((content, True))
+                    user_segs.append(("\n</user>\n", False))
+                    out.segments(user_segs, i)
+                case "assistant":
+                    start = len(out.token_ids)
+                    self._render_assistant(
+                        out,
+                        msg,
+                        i,
+                        content,
+                    )
+                    unmark_prefill(
+                        self._tokenizer,
+                        self._generation_prompt_ids(),
+                        out.token_ids,
+                        start,
+                        out.sampled_mask,
+                        out.is_content,
+                    )
+                case "tool":
+                    tool_segs: list[tuple[str, bool]] = [("<tool_response>\n", False)]
+                    if content:
+                        tool_segs.append((content, True))
+                    tool_segs.append(("\n</tool_response>\n", False))
+                    out.segments(tool_segs, i)
+
+        # ── Generation prompt ─────────────────────────────────────────
+        if add_generation_prompt:
+            for token_id in self._generation_prompt_ids():
+                out.special(token_id)
+
+        return out.rendered(messages)
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        return parse_laguna_xs2(
+            self._tokenizer,
+            token_ids,
+            stop_ids={self._assistant_end, self._eos},
+            think_id=self._think,
+            think_end_id=self._think_end,
+            tool_call_id=self._tool_call,
+            tool_call_end_id=self._tool_call_end,
+            tools=tools,
+            prefilled_thinking=prompt_ends_in_reasoning(
+                self._tokenizer,
+                prompt_ids,
+                stop_ids=set(self.get_stop_token_ids()),
+                assistant_prefix="<assistant>",
+            ),
+        )
+
+    def get_stop_token_ids(self) -> list[int]:
+        return [self._assistant_end, self._eos]
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        boundary = scan_reasoning(
+            self._tokenizer,
+            previous_completion_ids,
+            prompt_ids=previous_prompt_ids,
+            stop_ids=set(self.get_stop_token_ids()),
+            tool_start_id=self._tool_call,
+            assistant_prefix="<assistant>",
+        )
+        if boundary.is_open:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            previous_completion_ids = [*previous_completion_ids, self._think_end]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+        ):
+            return None
+
+        # ``〈|EOS|〉`` ends a turn as well. A truncated turn has neither.
+        previous_ids = list(previous_prompt_ids) + list(previous_completion_ids)
+        if (
+            not previous_completion_ids
+            or previous_completion_ids[-1] not in self.get_stop_token_ids()
+        ):
+            previous_ids.append(self._assistant_end)
+
+        out = TokenStream(self._tokenizer, previous_ids)
+        # The model stops before the newline that ends its turn in the template.
+        out.text("\n")
+
+        tags = {"user": "user", "system": "system", "tool": "tool_response"}
+        for i, msg in enumerate(new_messages):
+            tag = tags.get(msg.get("role") or "")
+            if tag is None:
+                return None
+            content = text_of(msg["content"])
+            segs: list[tuple[str, bool]] = [(f"<{tag}>\n", False)]
+            if content:
+                segs.append((content, True))
+            segs.append((f"\n</{tag}>\n", False))
+            out.segments(segs, i)
+
+        for token_id in self._generation_prompt_ids():
+            out.special(token_id)
+
+        return out.rendered(new_messages)
+
+    def _generation_prompt_ids(self) -> list[int]:
+        think = self._think if self.config.enable_thinking else self._think_end
+        return [self._assistant, *self._encode("\n"), think]
+
+    def _render_assistant(
+        self,
+        out: TokenStream,
+        msg: Message,
+        msg_idx: int,
+        content: str,
+    ) -> None:
+        # Raw passthrough is shared by XS.2 and M.1; XS-2.1's config does
+        # not expose this template gate.
+        if getattr(self.config, "render_assistant_messages_raw", False):
+            self._render_assistant_raw(
+                out,
+                msg_idx,
+                content,
+            )
+            return
+
+        reasoning_content, content = self._assistant_reasoning_and_content(msg, content)
+
+        # ``<assistant>\n`` is template-injected scaffolding — the chat
+        # template emits these as the generation prompt at inference and
+        # the model never samples them. Marking the role tag as
+        # ``is_sampled=False`` keeps the SFT loss mask aligned with what
+        # the model would actually have produced. ``is_content`` is also
+        # False on the role tag. On assistant the invariant
+        # ``is_content == sampled_mask`` holds.
+        out.special(self._assistant, msg_idx)
+        out.text("\n", msg_idx)
+
+        if reasoning_content:
+            out.special(self._think, msg_idx, is_sampled=True, is_content=True)
+            out.text(
+                "\n" + reasoning_content.strip() + "\n",
+                msg_idx,
+                is_sampled=True,
+                is_content=True,
+            )
+            out.special(self._think_end, msg_idx, is_sampled=True, is_content=True)
+        else:
+            out.special(self._think_end, msg_idx, is_sampled=True, is_content=True)
+
+        # Combined newline-after-</think> with optional content. Bundling
+        # preserves BPE merges across the boundary.
+        post_think_text = "\n"
+        if content.strip():
+            post_think_text += content.strip() + "\n"
+        out.text(post_think_text, msg_idx, is_sampled=True, is_content=True)
+
+        tool_calls = msg.get("tool_calls") or []
+        for tc in tool_calls:
+            name, arguments = name_and_arguments(tc)
+
+            out.special(self._tool_call, msg_idx, is_sampled=True, is_content=True)
+            inner = name + "\n"
+            for k, v in arguments.items():
+                inner += "<arg_key>" + k + "</arg_key>\n"
+                if isinstance(v, str):
+                    val_text = v
+                else:
+                    val_text = json.dumps(v, ensure_ascii=False)
+                inner += "<arg_value>" + val_text + "</arg_value>\n"
+            out.text(inner, msg_idx, is_sampled=True, is_content=True)
+            out.special(self._tool_call_end, msg_idx, is_sampled=True, is_content=True)
+            out.text("\n", msg_idx, is_sampled=True, is_content=True)
+
+        # ``</assistant>`` is the model's stop signal (alongside
+        # ``〈|EOS|〉``) — it samples this to end its turn, so it's part of
+        # the sampled stream. The trailing ``\n`` is template-appended
+        # between turns and never sampled.
+        out.special(self._assistant_end, msg_idx, is_sampled=True, is_content=True)
+        out.text("\n", msg_idx)
+
+    def _assistant_reasoning_and_content(
+        self, msg: Message, content: str
+    ) -> tuple[str, str]:
+        """Return the reasoning and the body as the templates split them."""
+        given = _message_reasoning(msg)
+        reasoning_content = given if isinstance(given, str) else ""
+        if "</think>" in content:
+            before, *_, content = content.split("</think>")
+            if not reasoning_content:
+                reasoning_content = before.split("<think>")[-1].strip("\n")
+            content = content.lstrip("\n")
+        return reasoning_content, content
+
+    def _render_assistant_raw(
+        self,
+        out: TokenStream,
+        msg_idx: int,
+        content: str,
+    ) -> None:
+        """Passthrough assistant rendering matching the Jinja template's
+        ``render_assistant_messages_raw`` branch.
+
+        Three pieces, each conditional on the content's own bytes:
+
+        - Open the assistant turn (``<assistant>\\n``) — always.
+        - Prepend the gen-prompt prefix (``<think>`` if
+          ``enable_thinking``, else ``</think>``) only when ``content``
+          doesn't already start with it. This lets callers ship content
+          that already includes the prefix (e.g. raw rollouts) without
+          duplicating it.
+        - Emit ``content`` verbatim. ``</think>`` and ``</assistant>``
+          land inside the content as added-vocab specials via the
+          tokenizer's default ``split_special_tokens=False`` behaviour,
+          matching what ``apply_chat_template`` does when it tokenises
+          the rendered string.
+        - Append ``\\n</assistant>`` only when ``content`` doesn't end
+          with ``</assistant>`` (or ``</assistant>\\n``), then always
+          emit the inter-turn ``\\n``.
+
+        Tool calls are deliberately ignored in raw mode — the template
+        also ignores ``message.tool_calls`` here. Callers shipping raw
+        content are expected to embed any tool-call payload in the
+        content string themselves.
+        """
+        out.special(self._assistant, msg_idx)
+        out.text("\n", msg_idx)
+
+        if self.config.enable_thinking:
+            if not content.startswith("<think>"):
+                out.special(self._think, msg_idx)
+        else:
+            if not content.startswith("</think>"):
+                out.special(self._think_end, msg_idx)
+
+        out.text(content, msg_idx, is_sampled=True, is_content=True)
+
+        if not (content.endswith("</assistant>\n") or content.endswith("</assistant>")):
+            out.text("\n", msg_idx)
+            out.special(self._assistant_end, msg_idx, is_sampled=True, is_content=True)
+        out.text("\n", msg_idx)
+
+
+class LagunaM1Renderer(LagunaXS2Renderer):
+    """Renderer for the official ``poolside/Laguna-M.1`` checkpoint.
+
+    The token protocol is shared with XS.2, while the absent fallback
+    system prompt and assistant-reasoning precedence are M.1-specific.
+    """
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: LagunaM1RendererConfig | None = None,
+    ):
+        super().__init__(tokenizer, config or LagunaM1RendererConfig())
+        self._default_system_message = ""
+
+
+class LagunaXS21Renderer(LagunaXS2Renderer):
+    """Laguna-XS-2.1 — mirrors the ``poolside/Laguna-XS-2.1`` chat
+    template (upstream rev ``575f0f28``); see the module docstring for
+    its format.
+
+    Token wiring, stop tokens, and the parsing skeleton are shared with
+    :class:`LagunaXS2Renderer`; ``render``, ``bridge_to_next_turn``, and
+    the assistant emit implement this template's format.
+    """
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: LagunaXS21RendererConfig | LagunaS21RendererConfig | None = None,
+    ):
+        super().__init__(tokenizer, config or LagunaXS21RendererConfig())
+
+    def _render_history_reasoning(self) -> bool:
+        """Whether an assistant turn renders its ``<think>{reasoning}</think>``
+        block (vs opening with a bare ``</think>``). Mirrors the template's
+        reasoning-display gate; XS-2.1 gates this on ``enable_thinking`` alone.
+        """
+        return self.config.enable_thinking
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        out = TokenStream(self._tokenizer, overlap_is_content=True)
+
+        out.special(self._eos)
+
+        # ── System header (absorbs messages[0] if it's a system message) ──
+        system_content = self._default_system_message
+        caller_has_system = bool(messages and messages[0].get("role") == "system")
+        if caller_has_system:
+            system_content = messages[0]["content"]
+
+        has_sys_content = bool(system_content and system_content.strip())
+        # The template's gate is ``has_sys or tools or enable_thinking`` —
+        # an empty caller system message opts out of the default, and with
+        # neither tools nor thinking the block vanishes entirely.
+        if has_sys_content or tools or self.config.enable_thinking:
+            # The whole header is one plain-text run — ``<system>`` glues
+            # straight onto the body with no newline — so it must be
+            # tokenized in a single BPE pass.
+            header: list[tuple[str, bool, int]] = [("<system>", False, -1)]
+            if has_sys_content:
+                owner = 0 if caller_has_system else -1
+                header.append((system_content.rstrip(), caller_has_system, owner))
+                if tools:
+                    header.append(("\n\n", False, -1))
+            if tools:
+                tool_text = _TOOLS_HEADER_XS21
+                for tool in tools:
+                    tool_text += json.dumps(tool, ensure_ascii=False) + "\n"
+                tool_text += "</available_tools>"
+                header.append((tool_text, False, -1))
+            header.append(("</system>\n", False, -1))
+            out.message_segments(header, overlap_is_content=True)
+
+        # ── Per-message loop ──────────────────────────────────────────
+        for i, msg in enumerate(messages):
+            content = text_of(msg["content"])
+
+            match msg["role"]:
+                case "system":
+                    # The template slices a leading system message off the
+                    # loop (it lives in the header); later ones render.
+                    if i == 0:
+                        continue
+                    sys_segs: list[tuple[str, bool]] = [("<system>", False)]
+                    if content:
+                        sys_segs.append((content, True))
+                    sys_segs.append(("</system>\n", False))
+                    out.segments(sys_segs, i)
+                case "user":
+                    user_segs: list[tuple[str, bool]] = [("<user>", False)]
+                    if content:
+                        user_segs.append((content, True))
+                    user_segs.append(("</user>\n", False))
+                    out.segments(user_segs, i)
+                case "assistant":
+                    self._render_assistant(
+                        out,
+                        msg,
+                        i,
+                        content,
+                    )
+                case "tool":
+                    tool_segs: list[tuple[str, bool]] = [("<tool_response>", False)]
+                    if content:
+                        tool_segs.append((content, True))
+                    tool_segs.append(("</tool_response>\n", False))
+                    out.segments(tool_segs, i)
+
+        # ── Generation prompt (no newline after <assistant>) ──────────
+        if add_generation_prompt:
+            out.special(self._assistant)
+            if self.config.enable_thinking:
+                out.special(self._think)
+            else:
+                out.special(self._think_end)
+
+        return out.rendered(messages)
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        # The XS-2.1 template renders reasoning and content verbatim (no
+        # newline wrapping), so the parse is verbatim too.
+        return parse_laguna_xs2(
+            self._tokenizer,
+            token_ids,
+            stop_ids={self._assistant_end, self._eos},
+            think_id=self._think,
+            think_end_id=self._think_end,
+            tool_call_id=self._tool_call,
+            tool_call_end_id=self._tool_call_end,
+            tools=tools,
+            strip_newlines=False,
+            prefilled_thinking=prompt_ends_in_reasoning(
+                self._tokenizer,
+                prompt_ids,
+                stop_ids=set(self.get_stop_token_ids()),
+                assistant_prefix="<assistant>",
+            ),
+        )
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        boundary = scan_reasoning(
+            self._tokenizer,
+            previous_completion_ids,
+            prompt_ids=previous_prompt_ids,
+            stop_ids=set(self.get_stop_token_ids()),
+            tool_start_id=self._tool_call,
+            assistant_prefix="<assistant>",
+        )
+        if boundary.is_open:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            previous_completion_ids = [*previous_completion_ids, self._think_end]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+        ):
+            return None
+
+        # ``</assistant>`` is the canonical turn close; ``〈|EOS|〉`` also
+        # stops generation. Truncation (no stop token at the tail)
+        # synthesises the close. The inter-turn ``\n`` the template puts
+        # after ``</assistant>`` is prepended to the first extension
+        # message below so the seam encodes with the tag run.
+        previous_ids = list(previous_prompt_ids) + list(previous_completion_ids)
+        stop_ids = {self._assistant_end, self._eos}
+        if (
+            not previous_ids[len(previous_prompt_ids) :]
+            or previous_ids[-1] not in stop_ids
+        ):
+            previous_ids.append(self._assistant_end)
+
+        out = TokenStream(self._tokenizer, previous_ids, overlap_is_content=True)
+
+        _OPEN = {"user": "<user>", "system": "<system>", "tool": "<tool_response>"}
+        _CLOSE = {
+            "user": "</user>\n",
+            "system": "</system>\n",
+            "tool": "</tool_response>\n",
+        }
+        for i, msg in enumerate(new_messages):
+            role = msg.get("role")
+            if role not in _OPEN:
+                return None
+            content = text_of(msg["content"])
+            lead = "\n" if i == 0 else ""
+            segs: list[tuple[str, bool]] = [(lead + _OPEN[role], False)]
+            if content:
+                segs.append((content, True))
+            segs.append((_CLOSE[role], False))
+            out.segments(segs, i)
+
+        out.special(self._assistant)
+        if self.config.enable_thinking:
+            out.special(self._think)
+        else:
+            out.special(self._think_end)
+
+        return out.rendered(new_messages)
+
+    def _render_assistant(
+        self,
+        out: TokenStream,
+        msg: Message,
+        msg_idx: int,
+        content: str,
+    ) -> None:
+        given = _message_reasoning(msg)
+        reasoning_content = given if isinstance(given, str) else ""
+
+        # ``<assistant>`` plus the think tag that follows are exactly the
+        # generation prompt for the active mode — template-injected
+        # scaffolding the model never samples.
+        out.special(self._assistant, msg_idx)
+
+        if self._render_history_reasoning():
+            # ``<think>{reasoning}</think>`` renders verbatim, even when
+            # the reasoning is empty; the opener is the gen-prompt
+            # prefill, the rest the model sampled.
+            out.special(self._think, msg_idx)
+            if reasoning_content:
+                out.text(reasoning_content, msg_idx, is_sampled=True, is_content=True)
+            out.special(self._think_end, msg_idx, is_sampled=True, is_content=True)
+        else:
+            # Thinking off: any reasoning on the message is dropped and
+            # the turn opens with the prefilled ``</think>``.
+            out.special(self._think_end, msg_idx)
+
+        if content:
+            out.text(content, msg_idx, is_sampled=True, is_content=True)
+
+        tool_calls = msg.get("tool_calls") or []
+        for tc in tool_calls:
+            name, arguments = name_and_arguments(tc)
+
+            out.special(self._tool_call, msg_idx, is_sampled=True, is_content=True)
+            inner = name
+            for k, v in arguments.items():
+                inner += "<arg_key>" + k + "</arg_key>"
+                if isinstance(v, str):
+                    val_text = v
+                else:
+                    val_text = json.dumps(v, ensure_ascii=False)
+                inner += "<arg_value>" + val_text + "</arg_value>"
+            out.text(inner, msg_idx, is_sampled=True, is_content=True)
+            out.special(self._tool_call_end, msg_idx, is_sampled=True, is_content=True)
+
+        out.special(self._assistant_end, msg_idx, is_sampled=True, is_content=True)
+        out.text("\n", msg_idx)

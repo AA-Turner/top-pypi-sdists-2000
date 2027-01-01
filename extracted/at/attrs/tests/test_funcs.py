@@ -5,6 +5,7 @@ Tests for `attr._funcs`.
 """
 
 import re
+import weakref
 
 from collections import OrderedDict
 from typing import Generic, NamedTuple, TypeVar
@@ -51,7 +52,7 @@ class TestAsDict:
     @given(st.sampled_from(MAPPING_TYPES))
     def test_shallow(self, C, dict_factory):
         """
-        Shallow asdict returns correct dict.
+        Shallow asdict returns the correct dict.
         """
         assert {"x": 1, "y": 2} == asdict(
             C(x=1, y=2), False, dict_factory=dict_factory
@@ -60,7 +61,7 @@ class TestAsDict:
     @given(st.sampled_from(MAPPING_TYPES))
     def test_recurse(self, C, dict_class):
         """
-        Deep asdict returns correct dict.
+        Deep asdict returns the correct dict.
         """
         assert {"x": {"x": 1, "y": 2}, "y": {"x": 3, "y": 4}} == asdict(
             C(C(1, 2), C(3, 4)), dict_factory=dict_class
@@ -68,7 +69,7 @@ class TestAsDict:
 
     def test_non_atomic_types(self, C):
         """
-        Non-atomic types that don't have special treatment for are serialized
+        Non-atomic types that don't have special treatment are serialized
         and the types are retained.
         """
 
@@ -81,6 +82,13 @@ class TestAsDict:
         assert expected == asdict(c)
         assert type(asdict(c)["x"]) is Int
         assert type(asdict(c)["y"][0]) is Int
+
+    def test_not_an_attrs_class(self):
+        """
+        Non-attrs instances raise the expected error.
+        """
+        with pytest.raises(attr.exceptions.NotAnAttrsClassError):
+            asdict(object())
 
     def test_nested_lists(self, C):
         """
@@ -100,6 +108,20 @@ class TestAsDict:
 
         assert {"x": {1: {2: {"x": 1, "y": 2}}}, "y": None} == asdict(outer)
 
+    def test_weakref_proxy(self, C):
+        """
+        asdict converts proxied attrs instances in fields, list items, and
+        dictionary values to dictionaries.
+        """
+        target = C(1, 2)
+        proxy = weakref.proxy(target)
+        outer = C(proxy, [proxy, {"item": proxy}])
+        expected = {"x": 1, "y": 2}
+
+        assert {"x": expected, "y": [expected, {"item": expected}]} == asdict(
+            outer
+        )
+
     @given(nested_classes, st.sampled_from(MAPPING_TYPES))
     def test_recurse_property(self, cls, dict_class):
         """
@@ -118,7 +140,9 @@ class TestAsDict:
                     assert_proper_dict_class(field_val, obj_dict[field.name])
                 elif isinstance(field_val, Sequence):
                     dict_val = obj_dict[field.name]
-                    for item, item_dict in zip(field_val, dict_val):
+                    for item, item_dict in zip(
+                        field_val, dict_val, strict=True
+                    ):
                         if has(item.__class__):
                             assert_proper_dict_class(item, item_dict)
                 elif isinstance(field_val, Mapping):
@@ -158,7 +182,7 @@ class TestAsDict:
     def test_lists_tuples_retain_type(self, container, C):
         """
         If recurse and retain_collection_types are True, also recurse
-        into lists and do not convert them into list.
+        into sequences and do not convert them into lists.
         """
         assert {
             "x": 1,
@@ -220,7 +244,7 @@ class TestAsDict:
 
     def test_retain_keys_are_tuples(self):
         """
-        retain_collect_types also retains keys.
+        retain_collection_types also retains keys.
         """
 
         @attr.s
@@ -235,8 +259,8 @@ class TestAsDict:
 
     def test_tuple_keys(self):
         """
-        If a key is collection type, retain_collection_types is False,
-         the key is serialized as a tuple.
+        If a key is a collection type and retain_collection_types is False,
+        the key is serialized as a tuple.
 
         See #646
         """
@@ -248,6 +272,32 @@ class TestAsDict:
         instance = A({(1,): 1})
 
         assert {"a": {(1,): 1}} == attr.asdict(instance)
+
+    def test_dict_factory_nested_collections(self, C):
+        """
+        dict_factory also creates the dictionaries for mappings that are nested
+        in other collections.
+        """
+        result = asdict(
+            C([{"a": 1}], {"b": {"c": 2}}), dict_factory=OrderedDict
+        )
+
+        assert {"x": [{"a": 1}], "y": {"b": {"c": 2}}} == result
+        assert OrderedDict is type(result["x"][0])
+        assert OrderedDict is type(result["y"]["b"])
+
+    def test_value_serializer_nested_collections(self, C):
+        """
+        value_serializer is called for atomic list items, dictionary keys, and
+        dictionary values at any nesting depth.
+        """
+
+        def double_ints(inst, attribute, value):
+            return value * 2 if type(value) is int else value
+
+        assert {"x": [2, [4], {6: 8}], "y": {10: 12}} == asdict(
+            C([1, [2], {3: 4}], {5: 6}), value_serializer=double_ints
+        )
 
     def test_named_tuple_retain_type(self):
         """
@@ -272,8 +322,8 @@ class TestAsDict:
 
     def test_type_error_with_retain_type(self):
         """
-        Serialization that fails with TypeError leaves the error through if
-        they're not tuples.
+        Serialization that fails with TypeError lets the error through if
+        the values are not tuples.
 
         See #1164
         """
@@ -304,7 +354,7 @@ class TestAsTuple:
     @given(st.sampled_from(SEQUENCE_TYPES))
     def test_shallow(self, C, tuple_factory):
         """
-        Shallow astuple returns correct dict.
+        Shallow astuple returns the correct sequence.
         """
         assert tuple_factory([1, 2]) == astuple(
             C(x=1, y=2), False, tuple_factory=tuple_factory
@@ -313,7 +363,7 @@ class TestAsTuple:
     @given(st.sampled_from(SEQUENCE_TYPES))
     def test_recurse(self, C, tuple_factory):
         """
-        Deep astuple returns correct tuple.
+        Deep astuple returns the correct sequence.
         """
         assert tuple_factory(
             [tuple_factory([1, 2]), tuple_factory([3, 4])]
@@ -359,7 +409,9 @@ class TestAsTuple:
                     # This field holds a sequence of something.
                     expected_type = type(obj_tuple[index])
                     assert type(field_val) is expected_type
-                    for obj_e, obj_tuple_e in zip(field_val, obj_tuple[index]):
+                    for obj_e, obj_tuple_e in zip(
+                        field_val, obj_tuple[index], strict=True
+                    ):
                         if has(obj_e.__class__):
                             assert_proper_col_class(obj_e, obj_tuple_e)
                 elif isinstance(field_val, dict):
@@ -367,7 +419,7 @@ class TestAsTuple:
                     tupled = obj_tuple[index]
                     assert type(orig) is type(tupled)
                     for obj_e, obj_tuple_e in zip(
-                        orig.items(), tupled.items()
+                        orig.items(), tupled.items(), strict=True
                     ):
                         if has(obj_e[0].__class__):  # Dict key
                             assert_proper_col_class(obj_e[0], obj_tuple_e[0])
@@ -405,11 +457,81 @@ class TestAsTuple:
         assert tuple_factory([1, {"a": tuple_factory([4, 5])}]) == res
         assert isinstance(res, tuple_factory)
 
+    def test_filter_dicts(self):
+        """
+        The filter also applies to attrs instances that are dictionary keys or
+        values, so excluded attributes don't leak into the result.
+        """
+
+        @attr.s(frozen=True)
+        class User:
+            name = attr.ib()
+            password = attr.ib()
+
+        @attr.s
+        class Users:
+            by_user = attr.ib()
+
+        users = Users({User("key", "secret"): User("value", "secret")})
+
+        assert ({("key",): ("value",)},) == astuple(
+            users, filter=attr.filters.exclude("password")
+        )
+
+    def test_weakref_proxy(self, C):
+        """
+        attrs instances behind a weakref.proxy are converted to tuples when
+        they are direct field values.
+        """
+        target = C(1, 2)
+
+        assert ((1, 2), 3) == astuple(C(weakref.proxy(target), 3))
+
+    def test_weakref_proxy_in_collections(self, C):
+        """
+        astuple converts proxied attrs instances in lists and dictionaries
+        to tuples.
+        """
+        target = C(1, 2)
+        proxy = weakref.proxy(target)
+
+        assert ([(1, 2)], {"x": (1, 2)}) == astuple(C([proxy], {"x": proxy}))
+
+    @pytest.mark.parametrize("retain", [False, True])
+    @pytest.mark.parametrize("container", MAPPING_TYPES)
+    def test_dict_atomic_and_subclass(self, C, retain, container):
+        """
+        Atomic dict entries retain their values and subclasses, while attrs
+        instances are recursively converted.
+        """
+
+        class IntSub(int):
+            pass
+
+        mapping = container({"one": 1, "two": IntSub(2), "three": C(3, 4)})
+        result = astuple(C(mapping, 9), retain_collection_types=retain)
+
+        assert ({"one": 1, "two": 2, "three": (3, 4)}, 9) == result
+        assert (container if retain else dict) is type(result[0])
+        assert IntSub is type(result[0]["two"])
+
+    @pytest.mark.parametrize("retain", [False, True])
+    @pytest.mark.parametrize("container", MAPPING_TYPES)
+    def test_dict_atomic_keys(self, C, retain, container):
+        """
+        Atomic dictionary keys are preserved by recursive tuple conversion.
+        """
+        mapping = container({1: "one", 2: "two"})
+        result = astuple(C(mapping, 9), retain_collection_types=retain)
+
+        assert (mapping, 9) == result
+        assert (container if retain else dict) is type(result[0])
+
     @given(container=st.sampled_from(SEQUENCE_TYPES))
     def test_lists_tuples_retain_type(self, container, C):
         """
         If recurse and retain_collection_types are True, also recurse
-        into lists and do not convert them into list.
+        into sequences and do not convert them into lists.
         """
         assert (1, container([(2, 3), (4, 5), "a"])) == astuple(
             C(1, container([C(2, 3), C(4, 5), "a"])),
@@ -420,7 +542,7 @@ class TestAsTuple:
     def test_dicts_retain_type(self, container, C):
         """
         If recurse and retain_collection_types are True, also recurse
-        into lists and do not convert them into list.
+        into mappings and do not convert them into dicts.
         """
         assert (1, container({"a": (4, 5)})) == astuple(
             C(1, container({"a": C(4, 5)})), retain_collection_types=True
@@ -429,7 +551,7 @@ class TestAsTuple:
     @given(simple_classes(), st.sampled_from(SEQUENCE_TYPES))
     def test_roundtrip(self, cls, tuple_class):
         """
-        Test dumping to tuple and back for Hypothesis-generated classes.
+        Test dumping to a tuple and back for Hypothesis-generated classes.
         """
         instance = cls()
         tuple_instance = astuple(instance, tuple_factory=tuple_class)
@@ -476,8 +598,8 @@ class TestAsTuple:
 
     def test_type_error_with_retain_type(self):
         """
-        Serialization that fails with TypeError leaves the error through if
-        they're not tuples.
+        Serialization that fails with TypeError lets the error through if
+        the values are not tuples.
 
         See #1164
         """
@@ -501,7 +623,7 @@ class TestAsTuple:
 
     def test_non_atomic_types(self, C):
         """
-        Non-atomic types that don't have special treatment for are serialized
+        Non-atomic types that don't have special treatment are serialized
         and the types are retained.
         """
 
@@ -515,6 +637,13 @@ class TestAsTuple:
         assert expected == result
         assert type(result[0]) is Int
         assert type(result[1][0]) is Int
+
+    def test_not_an_attrs_class(self):
+        """
+        Non-attrs instances raise the expected error.
+        """
+        with pytest.raises(attr.exceptions.NotAnAttrsClassError):
+            astuple(object())
 
 
 class TestHas:
@@ -739,7 +868,7 @@ class TestEvolve:
 
     def test_private(self):
         """
-        evolve() acts as `__init__` with regards to private attributes.
+        evolve() acts as `__init__` with regard to private attributes.
         """
 
         @attr.s

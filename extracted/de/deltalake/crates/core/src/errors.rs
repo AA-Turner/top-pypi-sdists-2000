@@ -226,7 +226,7 @@ pub enum DeltaTableError {
     #[error("Invalid version. Start version {start} is greater than end version {end}")]
     ChangeDataInvalidVersionRange { start: Version, end: Version },
 
-    #[error("End timestamp {ending_timestamp} is greater than latest commit timestamp")]
+    #[error("Starting timestamp {ending_timestamp} is greater than latest commit timestamp")]
     ChangeDataTimestampGreaterThanCommit { ending_timestamp: DateTime<Utc> },
 
     #[error("No starting version or timestamp provided for CDC")]
@@ -239,6 +239,17 @@ pub enum DeltaTableError {
         /// Whether the unsupported access was a read or a write.
         mode: ColumnMappingOperation,
         /// Human-readable description of the operation (e.g. "ADD COLUMN").
+        operation: String,
+    },
+
+    /// Error returned when an operation that requires column mapping is attempted on a table
+    /// that does not have it enabled.
+    #[error(
+        "Operation '{operation}' requires column mapping to be enabled on the table \
+         (delta.columnMapping.mode = 'name' or 'id')"
+    )]
+    ColumnMappingRequired {
+        /// Human-readable description of the operation (e.g. "DROP COLUMNS").
         operation: String,
     },
 }
@@ -285,6 +296,13 @@ impl DeltaTableError {
     ) -> Self {
         Self::UnsupportedColumnMapping {
             mode,
+            operation: operation.to_string(),
+        }
+    }
+
+    /// Construct a [`ColumnMappingRequired`](DeltaTableError::ColumnMappingRequired) error.
+    pub fn column_mapping_required(operation: impl ToString) -> Self {
+        Self::ColumnMappingRequired {
             operation: operation.to_string(),
         }
     }

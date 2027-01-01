@@ -7,10 +7,9 @@ import re
 import shlex
 import subprocess
 import sys
+import sysconfig
 import tempfile
 
-from Cython.Build import cythonize
-from Cython.Compiler.AutoDocTransforms import EmbedSignature
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
 from setuptools.errors import CompileError, LinkError
@@ -25,7 +24,22 @@ FFMPEG_LIBRARIES = [
     "swresample",
 ]
 
-if sys.implementation.name == "cpython" and (3, 14) > sys.version_info >= (3, 12):
+# The modules are compiled from the C that nimext writes, one file for every
+# target. From 3.15 on, it is for the free-threaded stable ABI, abi3t
+# (PEP 803): one binary that every CPython from 3.15 on loads, with the GIL or
+# without. Before 3.15, the builds with the GIL share the limited API of 3.12
+# (abi3). 3.11 has the full API alone: nimext's C needs 3.12's limited API.
+abi3t = sys.implementation.name == "cpython" and sys.version_info >= (3, 15)
+
+if abi3t:
+    py_limited_api = True
+    options = {"bdist_wheel": {"py_limited_api": "cp315"}}
+    define_macros = [("Py_TARGET_ABI3T", "0x030F0000")]
+elif (
+    sys.implementation.name == "cpython"
+    and sys.version_info >= (3, 12)
+    and not sysconfig.get_config_var("Py_GIL_DISABLED")
+):
     py_limited_api = True
     options = {"bdist_wheel": {"py_limited_api": "cp312"}}
     define_macros = [("Py_LIMITED_API", 0x030C0000)]
@@ -33,28 +47,10 @@ else:
     py_limited_api = False
     options = {}
     define_macros = []
-
-# Monkey-patch Cython to not overwrite embedded signatures.
-old_embed_signature = EmbedSignature._embed_signature
-
-
-def new_embed_signature(self, sig, doc):
-    # Strip any `self` parameters from the front.
-    sig = re.sub(r"\(self(,\s+)?", "(", sig)
-
-    # If they both start with the same signature; skip it.
-    if sig and doc:
-        new_name = sig.split("(")[0].strip()
-        old_name = doc.split("(")[0].strip()
-        if new_name == old_name:
-            return doc
-        if new_name.endswith("." + old_name):
-            return doc
-
-    return old_embed_signature(self, sig, doc)
-
-
-EmbedSignature._embed_signature = new_embed_signature
+    # Windows' prebuilt pyconfig.h links python3Xt.lib only when the build
+    # defines this.
+    if platform.system() == "Windows" and sysconfig.get_config_var("Py_GIL_DISABLED"):
+        define_macros.append(("Py_GIL_DISABLED", "1"))
 
 
 def get_config_from_directory(ffmpeg_dir):
@@ -144,32 +140,16 @@ else:
     }
 
 IMPORT_NAME = "av"
-# The Cython sources, generated from the .nim ones by scripts/nimtocy.sh:
-# GENERATED_DIR/av/**/*.py + .pxd and GENERATED_DIR/include/*.pxd.
+# The C sources, generated from the .nim ones by scripts/nimext.sh.
 GENERATED_DIR = "generated"
-SHARED_MODULE_NAME = f"{IMPORT_NAME}._cyutil"
 BUNDLE_NAME = f"{IMPORT_NAME}._bundle"
 
-compiler_directives = {
-    "c_string_type": "str",
-    "c_string_encoding": "utf8",
-    "embedsignature": True,
-    "binding": False,
-    "language_level": 3,
-    "freethreading_compatible": True,
-    "emit_code_comments": False,
-    # Otherwise every cdef class gets a __reduce_cython__ and a
-    # __setstate_cython__, which for all but a few only raise the TypeError
-    # that pickle raises without them. A class that pickles asks for them.
-    "auto_pickle": False,
-}
 
-
-def make_extension(name, sources, extra_include_dirs=()):
+def make_extension(name, sources):
     return Extension(
         name,
         sources=sources,
-        include_dirs=[*extra_include_dirs, *extension_extra["include_dirs"]],
+        include_dirs=extension_extra["include_dirs"],
         libraries=extension_extra["libraries"],
         library_dirs=extension_extra["library_dirs"],
         define_macros=define_macros,
@@ -177,59 +157,51 @@ def make_extension(name, sources, extra_include_dirs=()):
     )
 
 
-extensions = [
-    Extension(
-        SHARED_MODULE_NAME,
-        sources=[],
-        define_macros=define_macros,
-        py_limited_api=py_limited_api,
-    ),
-]
+def generated_modules():
+    """(module name, path) of each generated C file of the package."""
+    if not os.path.isdir(os.path.join(GENERATED_DIR, IMPORT_NAME)):
+        print(f"{GENERATED_DIR}/ is missing: run scripts/nimext.sh (or `make nim`)")
+        exit(1)
 
-if not os.path.isdir(os.path.join(GENERATED_DIR, IMPORT_NAME)):
-    print(f"{GENERATED_DIR}/ is missing: run scripts/nimtocy.sh (or `make nim`)")
-    exit(1)
+    for dirname, dirnames, filenames in os.walk(
+        os.path.join(GENERATED_DIR, IMPORT_NAME)
+    ):
+        for filename in filenames:
+            base, ext = os.path.splitext(filename)
+            if ext != ".c":
+                continue
+            path = os.path.join(dirname, filename)
+            # Windows accepts / and \ alike, and os.sep is \ there.
+            rel = os.path.relpath(os.path.join(dirname, base), GENERATED_DIR)
+            yield rel.replace("/", ".").replace(os.sep, "."), path
 
-for dirname, dirnames, filenames in os.walk(os.path.join(GENERATED_DIR, IMPORT_NAME)):
-    for filename in filenames:
-        if os.path.splitext(filename)[1] not in {".pyx", ".py"}:
-            continue
 
-        pyx_path = os.path.join(dirname, filename)
-        base = os.path.relpath(os.path.splitext(pyx_path)[0], GENERATED_DIR)
-
-        # Need to be a little careful because Windows will accept / or \
-        # (where os.sep will be \ on Windows).
-        mod_name = base.replace("/", ".").replace(os.sep, ".")
-
-        extensions.append(make_extension(mod_name, [pyx_path]))
-
-# Cythonize in one pass so that the shared module can be generated alongside the
-# modules that import from it.
-ext_modules = cythonize(
-    extensions,
-    compiler_directives=compiler_directives,
-    build_dir="src",
-    include_path=[os.path.join(GENERATED_DIR, "include"), GENERATED_DIR],
-    shared_utility_qualified_name=SHARED_MODULE_NAME,
-)
+ext_modules = [make_extension(name, [path]) for name, path in generated_modules()]
 
 
 # Every compiled module is linked into one binary, av._bundle, instead of one
 # shared library each: a module costs tens of kilobytes of its own however
 # little it holds, so the single binary is about half the size. Each is still
 # its own Python module. av/__init__.py installs the finder that asks the
-# bundle for them by name, so imports, `__module__` and cimports are unchanged.
+# bundle for them by name, so imports and `__module__` are unchanged.
+# A module is found by its PyInit_ function; one for abi3t, by its
+# PyModExport_ function (PEP 793), which gives the slots to make it from.
 BUNDLE_SOURCE = """\
 /* Generated by setup.py; do not edit. */
 #include <Python.h>
 #include <string.h>
 
+#ifdef Py_TARGET_ABI3T
+typedef PySlot *bundle_init;
+#else
+typedef PyObject *bundle_init;
+#endif
+
 %(prototypes)s
 
 static const struct {
     const char *name;
-    PyObject *(*init)(void);
+    bundle_init (*init)(void);
 } bundled[] = {
 %(entries)s
     {NULL, NULL},
@@ -263,11 +235,15 @@ static PyObject *bundle_create(PyObject *self, PyObject *spec) {
     for (int i = 0; bundled[i].name; i++) {
         if (strcmp(bundled[i].name, wanted) != 0) continue;
         Py_DECREF(name);
+#ifdef Py_TARGET_ABI3T
+        return PyModule_FromSlotsAndSpec(bundled[i].init(), spec);
+#else
         PyObject *def = bundled[i].init();
         if (!def) return NULL;
         if (PyObject_TypeCheck(def, &PyModuleDef_Type))
             return PyModule_FromDefAndSpec((PyModuleDef *)def, spec);
         return def; /* single-phase init: already a module */
+#endif
     }
     PyErr_Format(PyExc_ImportError, "%%U is not in the bundle", name);
     Py_DECREF(name);
@@ -276,12 +252,16 @@ static PyObject *bundle_create(PyObject *self, PyObject *spec) {
 
 /* exec(module): run the body of a module made by create(). */
 static PyObject *bundle_exec(PyObject *self, PyObject *module) {
+#ifdef Py_TARGET_ABI3T
+    if (PyModule_Exec(module) < 0) return NULL;
+#else
     PyModuleDef *def = PyModule_GetDef(module);
     if (!def) {
         if (PyErr_Occurred()) return NULL;
         Py_RETURN_NONE;
     }
     if (def->m_slots && PyModule_ExecDef(module, def) < 0) return NULL;
+#endif
     Py_RETURN_NONE;
 }
 
@@ -292,6 +272,20 @@ static PyMethodDef bundle_methods[] = {
     {NULL, NULL, 0, NULL},
 };
 
+#ifdef Py_TARGET_ABI3T
+PyABIInfo_VAR(bundle_abi);
+
+static PySlot bundle_slots[] = {
+    PySlot_STATIC_DATA(Py_mod_name, "%(name)s"),
+    PySlot_DATA(Py_mod_abi, &bundle_abi),
+    PySlot_STATIC_DATA(Py_mod_methods, bundle_methods),
+    PySlot_DATA(Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED),
+    PySlot_DATA(Py_mod_gil, Py_MOD_GIL_NOT_USED),
+    PySlot_END
+};
+
+PyMODEXPORT_FUNC PyModExport_%(leaf)s(void) { return bundle_slots; }
+#else
 static PyModuleDef_Slot bundle_slots[] = {
 #ifdef Py_mod_multiple_interpreters
     {Py_mod_multiple_interpreters, Py_MOD_MULTIPLE_INTERPRETERS_NOT_SUPPORTED},
@@ -307,19 +301,24 @@ static struct PyModuleDef bundle_module = {
 };
 
 PyMODINIT_FUNC PyInit_%(leaf)s(void) { return PyModuleDef_Init(&bundle_module); }
+#endif
 """
 
 
+INIT_PREFIX = "PyModExport_" if abi3t else "PyInit_"
+
+
 def init_symbol(mod_name):
-    return "PyInit_" + mod_name.replace(".", "_")
+    return INIT_PREFIX + mod_name.replace(".", "_")
 
 
 def make_bundle(modules):
-    """One extension holding every module in `modules` (cythonized Extensions)."""
+    """One extension holding every module in `modules` (Extensions of one C
+    source each)."""
     names = sorted(ext.name for ext in modules)
     source = BUNDLE_SOURCE % {
         "prototypes": "\n".join(
-            f"PyObject *{init_symbol(name)}(void);" for name in names
+            f"bundle_init {init_symbol(name)}(void);" for name in names
         ),
         "entries": "\n".join(
             f'    {{"{name}", {init_symbol(name)}}},' for name in names
@@ -335,23 +334,36 @@ def make_bundle(modules):
     bundle = make_extension(BUNDLE_NAME, [str(path)])
     # Only the bundle's own init function is exported: the modules' are called
     # from inside it.
-    bundle.define_macros = [*bundle.define_macros, ("CYTHON_NO_PYINIT_EXPORT", None)]
+    no_export = (
+        ("PyMODEXPORT_FUNC", "PySlot *") if abi3t else ("NIMEXT_NO_PYINIT_EXPORT", None)
+    )
     # Every module's init function is named after its last component alone
     # (`PyInit_frame` for av.frame, av.audio.frame and av.video.frame), so
     # each source is compiled with its own renamed to the full path.
-    bundle.init_renames = {}
+    # NIMEXT_BUNDLE says every module is in this one binary, so they call
+    # each other's C directly.
+    linked = ("NIMEXT_BUNDLE", None)
+    bundle.module_macros = {}
     for ext in modules:
         (source_path,) = ext.sources
         bundle.sources.append(source_path)
         leaf = ext.name.rpartition(".")[2]
-        bundle.init_renames[source_path] = ("PyInit_" + leaf, init_symbol(ext.name))
+        rename = (INIT_PREFIX + leaf, init_symbol(ext.name))
+        bundle.module_macros[source_path] = [no_export, rename, linked]
     return bundle
 
 
 class build_bundle(build_ext):
     """Compiles the bundle's sources one by one, each with its own macros,
     in parallel, and only those that changed. A release build (one without
-    --debug) is optimized for size."""
+    --debug) is optimized, with link-time optimization."""
+
+    def get_export_symbols(self, ext):
+        # setuptools exports PyInit_<name>, which an abi3t module doesn't
+        # have: it is found by its PyModExport_ function (PEP 793). MSVC
+        # fails to link a DLL that exports a function it lacks.
+        init = INIT_PREFIX + ext.name.rpartition(".")[2]
+        return [*(s for s in ext.export_symbols if s != init), init]
 
     def accepts(self, flags):
         """Whether the compiler and the linker both take `flags`."""
@@ -369,13 +381,10 @@ class build_bundle(build_ext):
                 return False
         return True
 
-    def size_flags(self):
-        """The (compiler, linker) arguments that make a release build small.
+    def release_flags(self):
+        """The (compiler, linker) arguments for a release build.
 
-        The code here is glue between Python and FFmpeg, which is where the
-        time goes, so it is built for size, with -Os: that costs no speed
-        that can be measured. -Oz is a third smaller still, but calls into
-        PyAV then take half as long again.
+        It is built with -O2 (/O2 with MSVC) and link-time optimization.
         An -O level in CFLAGS is left alone.
         """
         if self.debug:
@@ -383,10 +392,10 @@ class build_bundle(build_ext):
         chosen = re.search(r"(^|\s)[-/]O", os.environ.get("CFLAGS", ""))
         if self.compiler.compiler_type == "msvc":
             # setuptools already asks for link-time code generation.
-            return ([] if chosen else ["/O1"]) + ["/Gw"], []
+            return ([] if chosen else ["/O2"]) + ["/Gw"], []
 
         compile_args = ["-fvisibility=hidden"]
-        level = [] if chosen else ["-Os"]
+        level = [] if chosen else ["-O2"]
         compile_args += level
         # Without the names of the thousands of static functions, which are
         # about a quarter of the file.
@@ -399,16 +408,16 @@ class build_bundle(build_ext):
         return compile_args, link_args
 
     def build_extension(self, ext):
-        renames = getattr(ext, "init_renames", None)
-        if renames is None:
+        module_macros = getattr(ext, "module_macros", None)
+        if module_macros is None:
             return super().build_extension(ext)
 
         macros = ext.define_macros + [(undef,) for undef in ext.undef_macros]
-        size_compile_args, size_link_args = self.size_flags()
-        extra_args = (ext.extra_compile_args or []) + size_compile_args
+        release_compile_args, release_link_args = self.release_flags()
+        extra_args = (ext.extra_compile_args or []) + release_compile_args
 
         # Apart from objects a per-module build may have left behind: those
-        # were compiled without the renames.
+        # were compiled without the module macros.
         build_temp = os.path.join(self.build_temp, "bundle")
 
         def compile_one(source):
@@ -422,7 +431,7 @@ class build_bundle(build_ext):
             self.compiler.compile(
                 [source],
                 output_dir=build_temp,
-                macros=macros + ([renames[source]] if source in renames else []),
+                macros=macros + module_macros.get(source, []),
                 include_dirs=ext.include_dirs,
                 debug=self.debug,
                 extra_postargs=extra_args,
@@ -439,7 +448,7 @@ class build_bundle(build_ext):
             libraries=self.get_libraries(ext),
             library_dirs=ext.library_dirs,
             runtime_library_dirs=ext.runtime_library_dirs,
-            extra_postargs=(ext.extra_link_args or []) + size_link_args,
+            extra_postargs=(ext.extra_link_args or []) + release_link_args,
             export_symbols=self.get_export_symbols(ext),
             debug=self.debug,
             build_temp=self.build_temp,

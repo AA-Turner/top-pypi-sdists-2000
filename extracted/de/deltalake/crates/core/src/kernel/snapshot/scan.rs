@@ -490,12 +490,22 @@ impl Scan {
         builder.build()
     }
 
+    /// Replay the files of this scan from rows that are already in memory.
+    ///
+    /// With `seed_rows` the scan returns only the files of these log replay rows, which were
+    /// read at the given version. Without them it starts from the materialized files of the
+    /// snapshot, and reads the log when there are none.
     #[cfg(feature = "datafusion")]
     pub(crate) fn scan_metadata_seeded(
         &self,
         engine: Arc<dyn Engine>,
         materialized_files: Option<&Arc<MaterializedFiles>>,
+        seed_rows: Option<&(Version, RecordBatch)>,
     ) -> SendableScanMetadataStream {
+        if let Some((version, rows)) = seed_rows {
+            let rows = Box::new(std::iter::once(rows.clone()));
+            return self.scan_metadata_from(engine, *version, rows, None);
+        }
         match materialized_files.and_then(|materialized_files| materialized_files.full_table_seed())
         {
             Some(materialized_seed) => {

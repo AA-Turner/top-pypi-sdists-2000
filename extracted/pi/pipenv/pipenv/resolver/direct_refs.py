@@ -67,6 +67,10 @@ __all__ = [
     "prepare_direct_reference",
 ]
 
+# The checksums to check in a URL fragment, and the length of their hex digests.
+# Not md5 or sha1: pip installs a locked file that matches any of its checksums.
+_HASH_LENGTHS = {"sha256": 64, "sha384": 96, "sha512": 128}
+
 
 class DirectRefError(Exception):
     """A direct reference could not be parsed or prepared."""
@@ -373,6 +377,14 @@ def parse_direct_reference(line: str) -> DirectReference | None:
             )
 
     if _URL_SCHEME_RE.match(loc):
+        # Retain what the lock needs to install the same project, but not the egg name.
+        kept = [
+            part
+            for part in frag.split("&")
+            if is_hash_fragment(part) or part.partition("=")[0].lower() == "subdirectory"
+        ]
+        if kept:
+            loc += "#" + "&".join(kept)
         return DirectReference(
             raw=original,
             url=loc,
@@ -474,9 +486,20 @@ def _wheel_metadata(wheel_bytes: bytes) -> CoreMetadata:
     raise DirectRefError("wheel does not contain a .dist-info/METADATA file")
 
 
-def _archive_metadata(path: Path) -> CoreMetadata:
+def _archive_metadata(path: Path, subdirectory: str | None) -> CoreMetadata:
     with tempfile.TemporaryDirectory(prefix="pipenv-direct-src-") as src_dir:
         source_root = _extract_sdist(path, Path(src_dir))
+        if subdirectory:
+            archive_root = source_root.resolve()
+            source_root = source_root / subdirectory
+            if not source_root.resolve().is_relative_to(archive_root):
+                raise DirectRefError(
+                    f"subdirectory {subdirectory!r} is outside of {path.name!r}"
+                )
+            if not source_root.is_dir():
+                raise DirectRefError(
+                    f"subdirectory {subdirectory!r} does not exist in {path.name!r}"
+                )
         return _build_tree_metadata(source_root)
 
 
@@ -634,7 +657,7 @@ def _prepare_local(ref: DirectReference) -> PreparedDirectRef:
             is_wheel = True
             wheel_tags = _wheel_tags(filename)
         else:
-            metadata = _archive_metadata(loc)
+            metadata = _archive_metadata(loc, ref.subdirectory)
             is_wheel = False
             wheel_tags = None
     return _finalize(
@@ -650,12 +673,42 @@ def _prepare_local(ref: DirectReference) -> PreparedDirectRef:
     )
 
 
+def is_hash_fragment(part: str) -> bool:
+    """Whether a part of a URL fragment declares a checksum, as in ``sha512=...``."""
+    return part.partition("=")[0].lower() in _HASH_LENGTHS
+
+
+def _declared_hashes(url: str) -> dict[str, str]:
+    """Return the declared digests, rejecting malformed or ambiguous values."""
+    declared: dict[str, str] = {}
+    for part in urlsplit(url).fragment.split("&"):
+        if not is_hash_fragment(part):
+            continue
+        name, _, value = part.partition("=")
+        name = name.lower()
+        if name in declared or not re.fullmatch(
+            rf"[0-9a-fA-F]{{{_HASH_LENGTHS[name]}}}", value
+        ):
+            raise DirectRefError(f"invalid direct reference {name} checksum")
+        declared[name] = value.lower()
+    return declared
+
+
+def _check_hashes(data: bytes, declared: dict[str, str]) -> None:
+    for name, expected in declared.items():
+        if hashlib.new(name, data).hexdigest() != expected:
+            raise DirectRefError(f"direct reference {name} checksum mismatch")
+
+
 def _prepare_url(ref: DirectReference, *, session: Any) -> PreparedDirectRef:
     url = ref.url
+    declared = _declared_hashes(url)
     if urlsplit(url).scheme == "file":
         local = _file_url_to_path(url)
         if local is None:
             raise DirectRefError(f"could not parse file URL: {url!r}")
+        if declared:
+            _check_hashes(local.read_bytes(), declared)
         local_ref = DirectReference(
             raw=ref.raw,
             url=str(local),
@@ -703,6 +756,7 @@ def _prepare_url(ref: DirectReference, *, session: Any) -> PreparedDirectRef:
         raise DirectRefError(f"empty response downloading {url}")
     if isinstance(body, str):
         body = body.encode("utf-8")
+    _check_hashes(body, declared)
     digest = hashlib.sha256(body).hexdigest()
     filename = _filename_from_url(url)
     if filename.lower().endswith(".whl"):
@@ -721,7 +775,7 @@ def _prepare_url(ref: DirectReference, *, session: Any) -> PreparedDirectRef:
     with tempfile.TemporaryDirectory(prefix="pipenv-direct-dl-") as dl_dir:
         archive_path = Path(dl_dir) / filename
         archive_path.write_bytes(body)
-        metadata = _archive_metadata(archive_path)
+        metadata = _archive_metadata(archive_path, ref.subdirectory)
     return _finalize(
         ref,
         metadata=metadata,
@@ -766,10 +820,9 @@ def direct_reference_from_requirement(
             url, ref, subdirectory = _vcs_parts(url)
             break
     else:
-        if "#" in url and "subdirectory=" in url.split("#", 1)[1]:
-            base, frag = _split_fragment(url)
+        if "#" in url:
+            _, frag = _split_fragment(url)
             _, _, subdirectory = _parse_fragment(frag)
-            url = base
     return DirectReference(
         raw=str(req),
         url=url,

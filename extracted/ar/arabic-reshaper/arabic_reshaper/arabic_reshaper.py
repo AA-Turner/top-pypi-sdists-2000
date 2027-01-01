@@ -27,8 +27,8 @@ HARAKAT_RE = re.compile(
     '\u06d6-\u06dc'
     '\u06df-\u06e8'
     '\u06ea-\u06ed'
-    '\u08d4-\u08e1'
-    '\u08d4-\u08ed'
+    '\u0897-\u089f'
+    '\u08ca-\u08e1'
     '\u08e3-\u08ff'
     ']',
 
@@ -82,6 +82,9 @@ class ArabicReshaper:
             self._re_group_index_to_ligature_forms[index] = replacement[FORMS]
             patterns.append(f'({replacement[MATCH]})')
             index += 1
+        if not patterns:
+            # An empty pattern matches everywhere, use one that never matches
+            return re.compile('(?!)')
         return re.compile('|'.join(patterns), re.UNICODE)
 
     def _get_ligature_forms_from_re_group_index(self, group_index):
@@ -169,14 +172,14 @@ class ArabicReshaper:
             output.pop()
 
         if self.configuration.getboolean('support_ligatures'):
-            # Clean text from Harakat to be able to find ligatures
-            text = HARAKAT_RE.sub('', text)
+            # Search the letters kept in output, not the input text: match
+            # positions index into output, and the text still holds characters
+            # output dropped (harakat, ZWJ, tatweel if delete_tatweel), which
+            # shifted every match after the first of them.
+            text = ''.join(letter for letter, _ in output)
 
-            # Clean text from Tatweel to find ligatures if delete_tatweel
-            if delete_tatweel:
-                text = text.replace(TATWEEL, '')
-
-            for match in re.finditer(self._ligatures_re, text):
+            position = 0
+            while match := self._ligatures_re.search(text, position):
                 group_index = next((
                     i for i, group in enumerate(match.groups()) if group
                 ), -1)
@@ -208,8 +211,19 @@ class ArabicReshaper:
                     else:
                         ligature_form = MEDIAL
                 if not forms[ligature_form]:
+                    # Another ligature might start inside the skipped one
+                    position = a + 1
                     continue
+                position = b
                 output[a] = (forms[ligature_form], NOT_SUPPORTED)
+                if shift_harakat_position and positions_harakat:
+                    # Shifted marks precede their glyph. Collect them in
+                    # reverse order, leaving the next letter's marks at b-1.
+                    for i in range(a, b - 1):
+                        if i in positions_harakat:
+                            positions_harakat.setdefault(a - 1, [])[:0] = (
+                                positions_harakat.pop(i)
+                            )
                 # Pad the replaced positions with empty sentinels so that
                 # Harakat position indices remain aligned with the output list.
                 output[a+1:b] = repeat(('', NOT_SUPPORTED), b - 1 - a)

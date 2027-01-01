@@ -34,10 +34,13 @@ Mocks everything (no HTTP, no real resolvelib drive).
 
 from __future__ import annotations
 
+import tarfile
+from dataclasses import replace
 from unittest import mock
 
 import pytest
 
+from pipenv.patched.pip._vendor.packaging.tags import parse_tag
 from pipenv.resolver.candidate import Candidate, Hash
 from pipenv.resolver.schema import (
     SCHEMA_VERSION,
@@ -677,6 +680,35 @@ class TestQFPreCheckEdges:
         assert "configured index." in msg or "configured index " in msg
         assert "configured indexes" not in msg
 
+    def test_unpinned_package_does_not_fall_back_to_secondary_index(self):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        alt = "https://alt.example/simple"
+        fetcher = _FakeFetcher()
+        backend = PurePythonBackend(
+            cache=_FakeCache({(alt, "demo"): (_wheel_candidate("demo", "2.0"),)}),
+            fetcher=fetcher,
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+        )
+        request = ResolverRequest(
+            schema_version=SCHEMA_VERSION,
+            category="default",
+            packages=PackageSpecs(specs={"demo": "*"}),
+            options=ResolverOptions(),
+            sources=(
+                Source(name="pypi", url=_INDEX, verify_ssl=True),
+                Source(name="alt", url=alt, verify_ssl=True),
+            ),
+        )
+
+        with mock.patch("pipenv.resolver.backends.pure_python._drive_resolver") as drive:
+            response = backend.resolve(request)
+
+        assert fetcher.populate_calls == [[(_INDEX, "demo")]]
+        assert isinstance(response.result, ResolutionError)
+        drive.assert_not_called()
+
     def test_multi_index_uses_plural_spelling(self):
         """When more than one index is configured the error message
         uses the plural "indexes" form.  Pin this small grammatical
@@ -862,6 +894,23 @@ class TestResolutionImpossibleFormattingEdges:
         assert "OPAQUE-PARENT-SENTINEL" in response.result.pip_message
 
 
+def _write_in_tree_project(path, name):
+    """Write a project with its own build backend, so it builds offline."""
+    path.mkdir(parents=True)
+    (path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n'
+    )
+    (path / "backend.py").write_text(
+        "import os\n"
+        "def prepare_metadata_for_build_wheel(directory, config_settings=None):\n"
+        f"    info = '{name}-1.0.dist-info'\n"
+        "    os.makedirs(os.path.join(directory, info))\n"
+        "    with open(os.path.join(directory, info, 'METADATA'), 'w') as f:\n"
+        f"        f.write('Metadata-Version: 2.1\\nName: {name}\\nVersion: 1.0\\n')\n"
+        "    return info\n"
+    )
+
+
 class TestSpecValueTranslation:
     """:meth:`PurePythonBackend._spec_value_to_pipfile_entry` translates
     the wire-shape ``pip-install`` argument string into a value the
@@ -1031,6 +1080,47 @@ class TestSpecValueTranslation:
         assert locked.path == str(pkg)
         assert locked.editable is True
         assert fetcher.populate_calls == []
+
+    @pytest.mark.parametrize("fragment", ["", "egg=subpkg&"])
+    @pytest.mark.parametrize("scheme", ["https", "file"])
+    def test_archive_url_uses_its_subdirectory(self, tmp_path, scheme, fragment):
+        """The project comes from ``#subdirectory=``, not from the archive
+        root, and the locked URL keeps the fragment for ``sync``."""
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        for folder, name in (("mono", "rootpkg"), ("mono/py", "subpkg")):
+            _write_in_tree_project(tmp_path / folder, name)
+        archive = tmp_path / "mono.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(tmp_path / "mono", "mono")
+        session = mock.MagicMock()
+        session.request.return_value = mock.Mock(status=200, data=archive.read_bytes())
+        backend = PurePythonBackend(
+            cache=_FakeCache({}),
+            fetcher=_FakeFetcher(),
+            session=session,
+            metadata_cache=mock.MagicMock(),
+            target_env={"sys_platform": "linux"},
+        )
+        url = "https://example.org/mono.tar.gz" if scheme == "https" else archive.as_uri()
+        url = f"{url}#{fragment}subdirectory="
+
+        response = backend.resolve(_build_request({"subpkg": f"subpkg @ {url}py"}))
+        assert isinstance(response.result, ResolverSuccess), response.result
+        (locked,) = response.result.locked
+        assert (locked.name, locked.version) == ("subpkg", "==1.0")
+        assert locked.file == f"{url}py"
+
+        for folder, error in (
+            ("missing", "does not exist in"),
+            ("..", "is outside of"),
+            ((tmp_path / "mono/py").as_posix(), "is outside of"),
+        ):
+            response = backend.resolve(
+                _build_request({"subpkg": f"subpkg @ {url}{folder}"})
+            )
+            assert isinstance(response.result, ResolutionError)
+            assert f"{folder!r} {error} 'mono.tar.gz'" in response.result.pip_message
 
     def test_url_direct_reference_fails_cleanly(self):
         """An unreachable direct URL surfaces a ResolutionError with a
@@ -1502,6 +1592,42 @@ class TestTranslateMappingAllDistfileHashes:
         )
         assert locked.hashes == ("sha256:" + "a" * 64,)
         assert [file.name for file in locked.files] == [wheel.filename]
+
+    def test_preserves_platform_hashes_when_manifest_is_evicted(self):
+        from dataclasses import replace
+
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        wheel = self._wheel_with_hash("foo", "1.0", "a" * 64)
+        filename = "foo-1.0-py3-none-manylinux_2_17_x86_64.whl"
+        linux = replace(
+            wheel,
+            filename=filename,
+            url=f"{_INDEX}/foo/{filename}",
+            hashes=frozenset({Hash("sha256", "b" * 64)}),
+        )
+        cache = _FakeCache({(_INDEX, "foo"): (wheel, linux)})
+        backend = PurePythonBackend(
+            cache=cache,
+            fetcher=_FakeFetcher(),
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+        )
+
+        def resolve_then_evict(requirements, provider):
+            chosen = provider._collect_cached_candidates("foo")[0]
+            cache._mapping.clear()
+            return _FakeResult(mapping={("foo", frozenset()): chosen})
+
+        with mock.patch(
+            "pipenv.resolver.backends.pure_python._drive_resolver", resolve_then_evict
+        ):
+            response = backend.resolve(_build_request({"foo": "*"}))
+
+        assert isinstance(response.result, ResolverSuccess)
+        (entry,) = response.result.locked
+        assert entry.hashes == ("sha256:" + "a" * 64, "sha256:" + "b" * 64)
+        assert {file.name for file in entry.files} == {wheel.filename, linux.filename}
 
     def test_only_matching_version_siblings_contribute(self):
         """Cache holds candidates at v1.0 AND v2.0; resolved is v1.0.
@@ -2331,7 +2457,7 @@ class TestTranslateMappingT_M5Edges:
 
     def test_requires_python_not_equal_operator_emits_marker(self):
         """``requires_python="!=3.11"`` → marker emits
-        ``python_version != '3.11'``.  Pins the rare-but-real
+        ``python_full_version != '3.11'``.  Pins the rare-but-real
         ``!=`` operator path through ``_requires_python_to_marker``.
         """
         from pipenv.resolver.backends.pure_python import (
@@ -2340,7 +2466,7 @@ class TestTranslateMappingT_M5Edges:
 
         # Direct helper assertion — the translator just delegates to
         # this function for the Requires-Python contribution.
-        assert _requires_python_to_marker("!=3.11") == "python_version != '3.11'"
+        assert _requires_python_to_marker("!=3.11") == "python_full_version != '3.11'"
 
     def test_requires_python_compatible_release_operator_emits_marker(self):
         """``requires_python="~=3.10"`` (PEP 440 compatible-release)
@@ -2383,6 +2509,7 @@ class TestTranslateMappingT_M5Edges:
             ),
             ("!=3.9.1", "python_full_version != '3.9.1'"),
             ("==3.8.*", "python_version == '3.8'"),
+            ("!=3.8.*", "python_version != '3.8'"),
         ],
     )
     def test_requires_python_micro_version_uses_full_version(
@@ -2397,6 +2524,60 @@ class TestTranslateMappingT_M5Edges:
         )
 
         assert _requires_python_to_marker(requires_python) == expected
+
+    @pytest.mark.parametrize(
+        "requires_python, admits_zero, admits_later",
+        [
+            (">3.12", False, True),
+            ("!=3.12", False, True),
+            ("<=3.12", True, False),
+            ("==3.12", True, False),
+            ("==3.12.*", True, True),
+            ("!=3.12.*", False, False),
+        ],
+    )
+    def test_requires_python_minor_bound_marker_checks_the_micro(
+        self, requires_python, admits_zero, admits_later
+    ):
+        """Without a wildcard, 3.12.0 and 3.12.10 differ for these bounds.
+        ``python_version`` is the same on both, so ``sync`` would skip a
+        package that fits or install one that does not."""
+        from pipenv.patched.pip._vendor.packaging.markers import Marker
+        from pipenv.resolver.backends.pure_python import (
+            _requires_python_to_marker,
+        )
+
+        marker = Marker(_requires_python_to_marker(requires_python))
+
+        def admits(full_version):
+            return marker.evaluate(
+                {"python_version": "3.12", "python_full_version": full_version}
+            )
+
+        assert admits("3.12.0") is admits_zero
+        assert admits("3.12.10") is admits_later
+
+    @pytest.mark.parametrize(
+        "requires_python, accepted, rejected",
+        [
+            ("==3.*", ["3.0", "3.13"], ["2.7", "4.0"]),
+            ("== 3.*, >=3.8", ["3.8", "3.13"], ["3.7", "4.0"]),
+            ("!=3.*", ["2.7", "4.0"], ["3.0", "3.13"]),
+        ],
+    )
+    def test_requires_python_major_wildcard_covers_every_minor(
+        self, requires_python, accepted, rejected
+    ):
+        """``python_version`` is ``3.13``, so a bare ``3`` would never equal it."""
+        from pipenv.patched.pip._vendor.packaging.markers import Marker
+        from pipenv.resolver.backends.pure_python import (
+            _combine_markers,
+            _requires_python_to_marker,
+        )
+
+        marker = Marker(_combine_markers([_requires_python_to_marker(requires_python)]))
+        assert all(marker.evaluate({"python_version": v}) for v in accepted)
+        assert not any(marker.evaluate({"python_version": v}) for v in rejected)
 
     def test_multiple_candidates_with_same_requires_python_no_cross_pollination(
         self,
@@ -2645,3 +2826,20 @@ class TestBootstrapFromRequest:
         request = _build_request({"requests": "*"})
         resolved = PurePythonBackend._cache_dir_from_request(request)
         assert resolved == _Path.home() / ".cache" / "pipenv"
+
+
+def test_release_without_a_file_for_this_platform_is_not_locked():
+    """The backend must hand the running interpreter's tags to the provider."""
+    from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+    foreign = replace(
+        _wheel_candidate("alpha", "1.0"), wheel_tags=parse_tag("cp313-cp313-noplatform")
+    )
+    backend = PurePythonBackend(
+        cache=_FakeCache({(_INDEX, "alpha"): (foreign,)}),
+        fetcher=_FakeFetcher(),
+        session=mock.MagicMock(),
+        metadata_cache=mock.MagicMock(),
+    )
+    response = backend.resolve(_build_request({"alpha": "*"}))
+    assert isinstance(response.result, ResolutionError)

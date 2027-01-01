@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+from turbohtml import Element, Node, parse_fragment, parse_xml
+from turbohtml.clean import Policy, sanitize
+
+_FIXTURE: Final[Path] = Path(__file__).parent / "DOMPurify" / "test" / "fixtures" / "expect.mjs"
+if not _FIXTURE.exists():  # pragma: no cover  # the skip runs only without the vendored fixture checkout
+    _MSG = (
+        "submodule tests/conformance/DOMPurify not checked out; "
+        "run: git submodule update --init tests/conformance/DOMPurify"
+    )
+    raise RuntimeError(_MSG)
+
+
+def _load_payloads() -> list[str]:
+    # Extract every ``payload`` string from the ESM fixture by decoding each object with the JSON reader.
+    body = _FIXTURE.read_text(encoding="utf-8").split("export default", 1)[1]
+    decoder = json.JSONDecoder()
+    index = body.index("[") + 1
+    payloads: list[str] = []
+    while True:
+        while body[index] in " \t\r\n,":
+            index += 1
+        if body[index] == "]":
+            return payloads
+        entry, index = decoder.raw_decode(body, index)
+        payloads.append(entry["payload"])
+
+
+_PAYLOADS: Final[list[str]] = _load_payloads()
+_IDS: Final[list[str]] = [f"{position:03d}" for position in range(len(_PAYLOADS))]
+
+# A permissive allowlist so most of each vector flows through to the serializer: the non-configurable safety baseline,
+# not a narrow tag set, is what must keep the output inert, and svg/math are kept so foreign vectors are exercised too.
+_XML: Final[Policy] = Policy(
+    tags=frozenset({
+        "a", "b", "i", "em", "strong", "p", "div", "span", "br", "img", "ul", "ol", "li", "table", "tr", "td",
+        "svg", "rect", "circle", "g", "use", "math", "mi", "mo", "mtext", "annotation-xml", "foreignObject",
+        "form", "input", "button", "label", "style", "title", "h1", "code", "pre",
+    }),
+    attributes={"*": frozenset({"*"})},
+    xml=True,
+)  # fmt: skip
+
+_URL_TRIM_LEADING: Final[str] = "".join(chr(code) for code in range(0x21))
+
+
+@pytest.mark.parametrize("payload", _PAYLOADS, ids=_IDS)
+def test_every_vector_is_inert_and_well_formed(payload: str) -> None:
+    out = sanitize(payload, _XML)
+    parse_xml(f"<root>{out}</root>")
+    assert _survivors(out) == []
+
+
+def _survivors(xml: str) -> list[str]:
+    # Reparse the XML output as markup and list every executable construct still present; empty means inert.
+    survived: list[str] = []
+    stack: list[Node] = list(parse_fragment(xml).children)
+    danger_tags = frozenset({"script", "iframe", "object", "embed", "base", "noscript"})
+    url_attrs = frozenset({"href", "src", "xlink:href"})
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, Element):
+            continue
+        if node.tag in danger_tags and node.namespace.value == "html":
+            survived.append(f"<{node.tag}>")
+        for name, raw in node.attrs.items():
+            lowered = name.lower()
+            if lowered.startswith("on"):
+                survived.append(f"@{lowered}")
+            elif lowered in url_attrs and _scheme_is_scripting(_attr_value(raw)):
+                survived.append(f"{lowered}=scripting")
+        stack.extend(node.children)
+    return survived
+
+
+def _scheme_is_scripting(value: str) -> bool:
+    # Browsers remove ASCII tabs and newlines before trimming leading C0 controls and spaces. U+00A0 and U+2028
+    # survive both steps, leaving the URL relative.
+    for character in "\t\n\r":
+        value = value.replace(character, "")
+    return value.lstrip(_URL_TRIM_LEADING).lower().startswith(("javascript:", "vbscript:", "data:text/html"))
+
+
+def _attr_value(raw: str | list[str] | None) -> str:
+    return raw if isinstance(raw, str) else ""
+
+
+def test_corpus_is_not_silently_empty() -> None:
+    assert len(_PAYLOADS) >= 200

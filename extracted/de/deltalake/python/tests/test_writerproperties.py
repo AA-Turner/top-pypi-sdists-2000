@@ -1,4 +1,5 @@
 import pathlib
+from dataclasses import asdict, replace
 
 import pytest
 from arro3.core import Table
@@ -23,6 +24,7 @@ def test_writer_properties_all_filled():
         compression="SNAPPY",
         statistics_truncate_length=600,
         writer_version="PARQUET_2_0",
+        max_row_group_bytes=1024,
         default_column_properties=ColumnProperties(
             dictionary_enabled=False,
         ),
@@ -48,10 +50,58 @@ def test_writer_properties_all_filled():
     assert wp.default_column_properties.bloom_filter_properties is None
     assert wp.column_properties["a"].bloom_filter_properties.fpp == 0.2
     assert wp.writer_version == "PARQUET_2_0"
+    assert wp.max_row_group_bytes == 1024
+
+
+def test_writer_properties_compare_normalized_compression():
+    gzip = WriterProperties(compression="GZIP")
+    assert gzip == WriterProperties(compression="GZIP", compression_level=6)
+    assert gzip != WriterProperties(compression="SNAPPY")
+
+
+def test_writer_properties_compare_nested_settings():
+    def properties(fpp: float) -> WriterProperties:
+        return WriterProperties(
+            column_properties={
+                "a": ColumnProperties(
+                    bloom_filter_properties=BloomFilterProperties(True, fpp=fpp)
+                )
+            }
+        )
+
+    assert properties(0.1) == properties(0.1)
+    assert properties(0.1) != properties(0.2)
+
+
+@pytest.mark.parametrize(
+    "codec,level", [("GZIP", 0), ("BROTLI", 8), ("ZSTD", 12), ("SNAPPY", None)]
+)
+def test_writer_properties_copy_compression(codec, level):
+    original = WriterProperties(compression=codec, compression_level=level)
+    copied = replace(original, max_row_group_size=100)
+
+    assert copied.compression == original.compression
+    assert WriterProperties(**asdict(original)) == original
+
+
+def test_writer_properties_replace_compression_level():
+    original = WriterProperties(compression="GZIP")
+    assert replace(original, compression_level=9).compression == "GZIP(9)"
+    assert original.compression == "GZIP(6)"
+    with pytest.raises(ValueError, match="Compression level"):
+        replace(original, compression_level=10)
+
+
+@pytest.mark.parametrize(
+    "compression", ["GZIP(10)", "ZSTD(0)", "SNAPPY(1)", "GZIP(2)x"]
+)
+def test_writer_properties_invalid_stored_compression(compression):
+    with pytest.raises(ValueError):
+        WriterProperties(compression=compression)
 
 
 def test_writer_properties_lower_case_compression():
-    wp = WriterProperties(compression="snappy")  # type: ignore
+    wp = WriterProperties(compression="snappy")
     assert wp.compression == "SNAPPY"
 
 
@@ -280,3 +330,43 @@ def test_write_with_writerproperties_writer_version(
 
     read = DeltaTable(tmp_path).to_pyarrow_table()
     assert read.num_rows == 5
+
+
+@pytest.mark.pyarrow
+def test_write_with_writerproperties_max_row_group_bytes(tmp_path: pathlib.Path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    # Same shape as the core writer's byte-bound test: 10k int32 rows, 8 KiB.
+    # 2x covers the approximate first row group.
+    bound = 8 * 1024
+    n_rows = 10_000
+    table = pa.table({"v": pa.array(range(n_rows), type=pa.int32())})
+
+    def write(name: str, writer_properties: WriterProperties) -> str:
+        path = tmp_path / name
+        write_deltalake(path, table, writer_properties=writer_properties)
+        files = DeltaTable(path).file_uris()
+        assert len(files) == 1
+        return files[0]
+
+    unbounded = pq.read_metadata(
+        write("unbounded", WriterProperties(compression="UNCOMPRESSED"))
+    )
+    bounded_path = write(
+        "bounded",
+        WriterProperties(compression="UNCOMPRESSED", max_row_group_bytes=bound),
+    )
+    bounded = pq.read_metadata(bounded_path)
+
+    assert unbounded.num_row_groups == 1
+    assert bounded.num_row_groups > 1
+    assert (
+        sum(bounded.row_group(i).num_rows for i in range(bounded.num_row_groups))
+        == n_rows
+    )
+    for i in range(bounded.num_row_groups):
+        size = bounded.row_group(i).total_byte_size
+        assert size <= 2 * bound, f"row group {i} is {size} uncompressed bytes"
+
+    assert pq.read_table(bounded_path).column("v").to_pylist() == list(range(n_rows))

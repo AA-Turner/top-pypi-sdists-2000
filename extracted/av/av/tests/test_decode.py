@@ -140,6 +140,14 @@ class TestDecode(TestCase):
                 assert frame.pts is not None
                 assert frame.best_effort_timestamp == frame.pts
 
+    def test_flush_packets_have_stream_index(self) -> None:
+        with av.open(fate_suite("mpegts/pmtchange.ts")) as container:
+            flush = [packet for packet in container.demux() if packet.dts is None]
+            assert len(flush) == len(container.streams)
+            for packet in flush:
+                assert packet.stream is not None
+                assert packet.stream_index == packet.stream.index
+
     def test_flushed_frames_keep_time_base(self) -> None:
         # `decode()` with no packet has no packet to take the time base from;
         # it must fall back to the one the container set on the context.
@@ -527,6 +535,60 @@ def test_hardware_decode_download_preserves_frame_props(is_hw_owned: bool) -> No
     cpu_frame = cpu_frame.reformat(format="bgr24")
     hw_frame = hw_frame.reformat(format="bgr24")
     assert_video_frame_color_props_match(hw_frame, cpu_frame)
+
+
+@pytest.mark.parametrize(
+    "path, sw_format",
+    [
+        ("h264/extradata-reload-multi-stsd.mov", "nv12"),
+        ("hevc/hdr10_plus_h265_sample.hevc", "p010le"),
+    ],
+)
+def test_videotoolbox_planes_match_downloaded_frame(path: str, sw_format: str) -> None:
+    if hwaccel_device_type() != "videotoolbox":
+        pytest.skip("only VideoToolbox frames are mapped")
+
+    frame = decode_first_video_frame(
+        fate_suite(path),
+        av.codec.hwaccel.HWAccel("videotoolbox", is_hw_owned=True),
+    )
+    assert frame.sw_format is not None and frame.sw_format.name == sw_format
+    copied = frame.reformat(format=sw_format)
+    for mapped, plane in zip(frame.planes, copied.planes, strict=True):
+        assert memoryview(mapped).readonly
+        assert np.array_equal(np.from_dlpack(mapped), np.from_dlpack(plane))
+
+
+def test_hardware_frame_resize_without_format() -> None:
+    device_type = hwaccel_device_type()
+
+    hw_frame = decode_first_video_frame(
+        fate_suite("h264/extradata-reload-multi-stsd.mov"),
+        av.codec.hwaccel.HWAccel(
+            device_type=device_type,
+            is_hw_owned=True,
+            allow_software_fallback=False,
+        ),
+    )
+    assert hw_frame.sw_format is not None
+
+    # Without a format, the downloaded frame keeps its software format.
+    resized = hw_frame.reformat(width=128, height=64)
+    assert resized.format.name == hw_frame.sw_format.name
+    assert (resized.width, resized.height) == (128, 64)
+
+
+def test_videotoolbox_planes_stay_read_only_through_dlpack() -> None:
+    if hwaccel_device_type() != "videotoolbox":
+        pytest.skip("only VideoToolbox frames are mapped")
+
+    frame = decode_first_video_frame(
+        fate_suite("h264/extradata-reload-multi-stsd.mov"),
+        av.codec.hwaccel.HWAccel("videotoolbox", is_hw_owned=True),
+    )
+    imported = av.VideoFrame.from_dlpack(frame.planes, format="nv12")
+    for plane in imported.planes:
+        assert memoryview(plane).readonly
 
 
 def test_hardware_frame_reformat_matches_downloaded_frame() -> None:

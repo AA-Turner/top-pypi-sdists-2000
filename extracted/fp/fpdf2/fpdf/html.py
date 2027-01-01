@@ -11,11 +11,14 @@ Usage documentation at: <https://py-pdf.github.io/fpdf2/HTML.html>
 # pyright: reportPrivateUsage=false
 
 import logging
+import math
 import re
 import warnings
+from collections.abc import Container
 from dataclasses import replace
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
+from urllib.parse import unquote
 
 from .deprecation import get_stack_level
 from .drawing_primitives import (
@@ -30,7 +33,8 @@ from .enums import Align, CharVPos, TextEmphasis, XPos, YPos
 from .errors import FPDFException
 from .fonts import FontFace, TextStyle
 from .outline import OutlineSection
-from .table import Cell, Row, Table
+from .syntax import PDFString
+from .table import Cell, Row, Table, check_column_count
 from .util import (
     get_scale_factor,
     int2roman,
@@ -360,7 +364,12 @@ def parse_css_style(style_attr: str) -> dict[str, str]:
         pair = element.split(":")
         if len(pair) == 2 and pair[0] and pair[1]:
             attr, value = pair
-            style[attr.strip()] = value.strip()
+            attr = attr.strip()
+            # Like browsers, property names are case-insensitive: COLOR is color.
+            # Custom properties such as --Main are case-sensitive, so they are kept.
+            if not attr.startswith("--"):
+                attr = attr.lower()
+            style[attr] = value.strip()
     return style
 
 
@@ -377,10 +386,30 @@ def _parse_html_dimension(val: str | None, default_unit: str = "pt") -> float:
         return 0.0
 
 
+def _parse_html_percentage(val: str) -> float:
+    """Parse an HTML percentage such as "50%"; an invalid one is 0, like an invalid length."""
+    try:
+        percentage = float(val[:-1])
+    except ValueError:
+        return 0.0
+    return percentage if math.isfinite(percentage) else 0.0
+
+
 def _parse_html_span(val: str | None) -> int:
     """Parse a colspan / rowspan attribute like browsers do: an invalid value or one below 1 means 1."""
     match = re.match(r"\s*\+?(\d+)", val or "")
     return max(int(match.group(1)), 1) if match else 1
+
+
+def _parse_line_height(val: str | None) -> float | None:
+    """Parse a line-height; an invalid or non-finite one is None, so the default is used."""
+    if not val:
+        return None
+    try:
+        line_height = float(val)
+    except ValueError:
+        return None
+    return line_height if math.isfinite(line_height) else None
 
 
 def _fill_missing_widths(
@@ -410,6 +439,20 @@ def _fill_missing_widths(
     return [share if w is None else next(filled) for w in widths]
 
 
+class HTMLFragment(PDFString):
+    """A percent-encoded HTML target that may refer to a later anchor."""
+
+    def resolve(self, names: Container[str]) -> PDFString:
+        if self in names:
+            return self
+        decoded = unquote(self)
+        if decoded in names:
+            return PDFString(decoded, encrypt=True)
+        raise FPDFException(
+            f"Named destination '{self}' was referenced but never set with set_link(name=...)"
+        )
+
+
 class HTML2FPDF(HTMLParser):
     "Render basic HTML to FPDF"
 
@@ -430,6 +473,7 @@ class HTML2FPDF(HTMLParser):
         "meta",
         "source",
         "td",
+        "th",
         "tr",
         "track",
         "wbr",
@@ -510,9 +554,13 @@ class HTML2FPDF(HTMLParser):
         self.follows_heading = False  # We don't want extra space below a heading.
         self.align: Optional[float | Align] = None
         self.heading_level: Optional[int] = None
+        # outline section of the heading being parsed, None before its first text
+        self._heading_section: Optional[OutlineSection] = None
         self._tags_stack: list[str] = []
         self._column = self.pdf.text_columns(skip_leading_spaces=True)
         self._paragraph: Optional["Paragraph"] = self._column.paragraph()
+        # paragraph with the indentation and bullet of the last <li>
+        self._li_paragraph: Optional["Paragraph"] = None
         # <pre>-related properties:
         self._pre_formatted = False  # preserve whitespace while True.
         # nothing written yet to <pre>, remove one initial nl:
@@ -529,6 +577,10 @@ class HTML2FPDF(HTMLParser):
         # <title>-related properties:
         self.render_title_tag = render_title_tag
         self._in_title = False
+        # id / <a name> targets waiting for the next text to be rendered:
+        self._pending_anchors: list[str] = []
+        # those of a <table> or its cells, set once the table is rendered:
+        self._table_anchors: list[tuple[str, int]] = []
         self._in_style_or_script = False
         # <table>-related properties:
         self.table_line_separators = table_line_separators
@@ -546,7 +598,17 @@ class HTML2FPDF(HTMLParser):
         self.td_th: Optional[dict[str, Any]] = (
             None  # becomes a dict of attributes when processing <td>/<th> tags
         )
+        # whether the parser is inside the <thead> of the current table,
+        # and how many <tr> rows that <thead> has: they are the heading rows
+        self.in_thead = False
+        self.thead_rows = 0
         #                    "inserted" is a special attribute indicating that a cell has be inserted in self.table_row
+        # the text cell inserted for the current <td>/<th>, the open tags, link and style
+        # when it was inserted, and the number of <br> met since its last text:
+        self._td_th_cell: Optional[Cell] = None
+        self._td_th_cell_tags: tuple[str, ...] = ()
+        self._td_th_cell_format: Optional[tuple[object, ...]] = None
+        self._td_th_line_breaks = 0
 
         self.tag_styles = _scale_units(pdf, DEFAULT_TAG_STYLES)
         for tag, tag_style in (tag_styles or {}).items():
@@ -675,6 +737,7 @@ class HTML2FPDF(HTMLParser):
         indent: float | Align = 0,
         bullet: Optional[str] = None,
     ) -> None:
+        prev_paragraph = self._paragraph
         self._end_paragraph()
         self.align = align
         if isinstance(indent, Align):
@@ -711,6 +774,25 @@ class HTML2FPDF(HTMLParser):
             indent=indent,
             bullet_string=bullet or "",
         )
+        if bullet is not None:
+            self._li_paragraph = self._paragraph
+        elif (
+            prev_paragraph
+            and prev_paragraph is self._li_paragraph
+            and not prev_paragraph.rendered_flag
+        ):
+            # <li><p>...</p></li>: the text of the item starts in this new paragraph,
+            # so it takes over the indentation and the bullet, if there is one
+            self._paragraph.indent += prev_paragraph.indent
+            pending = prev_paragraph.bullet
+            if pending and pending.text_line:
+                pending.text_line = pending.text_line._replace(
+                    height=pending.fragments[0].font_size * self._paragraph.line_height
+                )
+                self._paragraph.bullet = pending
+            self._li_paragraph = self._paragraph
+        self._paragraph.anchors.extend(self._pending_anchors)
+        self._pending_anchors.clear()
         self.pdf.font_family = prev_family
         self.pdf.font_style = prev_style
         self.pdf.font_size_pt = prev_size
@@ -725,14 +807,34 @@ class HTML2FPDF(HTMLParser):
         self.align = None
         if not self._paragraph:
             return
+        paragraph = self._paragraph
         self._column.end_paragraph()
         self._column.render()
+        # anchors of text that rendered nothing (e.g. only spaces): current position
+        self._set_anchors(paragraph.unrendered_anchors)
+        self._set_anchors(paragraph.anchors)
         self._paragraph = None
         self.follows_trailing_space = True
         if self._page_break_after_paragraph:
             # pylint: disable=protected-access
             self.pdf._perform_page_break()  # pyright: ignore[reportPrivateUsage]
             self._page_break_after_paragraph = False
+
+    def _take_table_anchors(self) -> None:
+        "Keep the pending anchors of a table with the index of the row they are in."
+        assert self.table is not None
+        # the <table> itself, or a target between rows, belongs to the next row
+        row_index = len(self.table.rows) - (self.table_row is not None)
+        self._table_anchors.extend(
+            (anchor, row_index) for anchor in self._pending_anchors
+        )
+        self._pending_anchors.clear()
+
+    def _set_anchors(self, anchors: list[str]) -> None:
+        "Set the anchors that no rendered line has taken at the current position."
+        for anchor in anchors:
+            self.pdf.set_link(name=anchor, y=self.pdf.y)
+        anchors.clear()
 
     def _write_paragraph(self, text: str, link: Optional[int | str] = None) -> None:
         if not text:
@@ -756,6 +858,8 @@ class HTML2FPDF(HTMLParser):
         if self.font_color != self.pdf.text_color and self.font_color is not None:
             self.pdf.set_text_color(self.font_color)
         assert self._paragraph is not None
+        self._paragraph.anchors.extend(self._pending_anchors)
+        self._pending_anchors.clear()
         self._paragraph.write(text, link=link)
         self.pdf.page = prev_page
         self.pdf._pop_local_stack()  # pyright: ignore[reportPrivateUsage]
@@ -779,10 +883,47 @@ class HTML2FPDF(HTMLParser):
             if not self.render_title_tag:
                 return
         if self.td_th is not None:
+            raw_data = data
             data = data.strip()
+            if self.td_th.get("text_continues"):
+                # the text of the cell was only split by a comment (or a processing
+                # instruction or declaration), which is not displayed: like browsers,
+                # it goes on in the same cell, keeping the whitespace between the
+                # chunks of text, such as a line break: only the whole text is trimmed
+                assert self.table_row is not None
+                self.td_th["raw_text"] += raw_data
+                index: int = self.td_th["cell_index"]
+                cell = self.table_row.cells[index]
+                assert isinstance(cell, Cell)
+                self.table_row.cells[index] = replace(
+                    cell, text=self.td_th["raw_text"].strip()
+                )
+                return
             if not data:
                 return
             if "inserted" in self.td_th:
+                cell = self._td_th_cell
+                if (
+                    self._td_th_line_breaks
+                    and cell is not None
+                    and cell.img is None
+                    and self._open_tags() == self._td_th_cell_tags
+                    and self._td_th_format() == self._td_th_cell_format
+                ):
+                    # like browsers, a <br> starts a new line of the cell; the text
+                    # after it must have the same style and link, as the cell has
+                    # a single one of each
+                    assert self.table_row is not None
+                    index = next(
+                        i for i, c in enumerate(self.table_row.cells) if c is cell
+                    )
+                    cell = replace(
+                        cell, text=cell.text + "\n" * self._td_th_line_breaks + data
+                    )
+                    self.table_row.cells[index] = cell
+                    self._td_th_cell = cell
+                    self._td_th_line_breaks = 0
+                    return
                 td_th_tag = self.td_th["tag"]
                 raise NotImplementedError(
                     f"Unsupported nested HTML tags inside <{td_th_tag}> element: <{self._tags_stack[-1]}>"
@@ -803,10 +944,10 @@ class HTML2FPDF(HTMLParser):
                     # like browsers, and like <p>, ignore a value such as "middle",
                     # keeping the default: <th> cells are centered
                     align = Align.C if self.td_th.get("tag") == "th" else None
-            bgcolor_str = _without_transparent(self.td_th.get("bgcolor"))
-            if bgcolor_str is None and self.tr is not None:
-                bgcolor_str = _without_transparent(self.tr.get("bgcolor"))
-            bgcolor = color_as_decimal(bgcolor_str)
+            bgcolor = _css_color(_without_transparent(self.td_th.get("bgcolor")))
+            if bgcolor is None and self.tr is not None:
+                # like for a missing one, the color of the row is used
+                bgcolor = _css_color(_without_transparent(self.tr.get("bgcolor")))
             colspan = _parse_html_span(self.td_th.get("colspan"))
             rowspan = _parse_html_span(self.td_th.get("rowspan"))
             emphasis = 0
@@ -834,14 +975,24 @@ class HTML2FPDF(HTMLParser):
                     fill_color=bgcolor,
                 )
             assert self.table_row is not None
-            self.table_row.cell(
+            # <br> before the first text of the cell: empty lines at its top
+            data = "\n" * self._td_th_line_breaks + data
+            self._td_th_line_breaks = 0
+            new_cell = self.table_row.cell(
                 text=data,
                 align=align,
+                link=self.href or None,
                 style=font_style,
                 colspan=colspan,
                 rowspan=rowspan,
             )
+            self._td_th_cell = new_cell if isinstance(new_cell, Cell) else None
+            self._td_th_cell_tags = self._open_tags()
+            self._td_th_cell_format = self._td_th_format()
             self.td_th["inserted"] = True
+            self.td_th["cell_index"] = len(self.table_row.cells) - 1
+            self.td_th["text_continues"] = True
+            self.td_th["raw_text"] = raw_data
         elif self.table is not None:
             # ignore anything else than td inside a table
             pass
@@ -867,6 +1018,8 @@ class HTML2FPDF(HTMLParser):
 
     def _write_data(self, data: str) -> None:
         if self.href:
+            if self.heading_level and not self.pdf.section_title_styles:
+                self._add_to_heading_section(data)
             self.put_link(data)
         else:
             if self.heading_level:
@@ -875,15 +1028,39 @@ class HTML2FPDF(HTMLParser):
                         "Combining write_html() & section styles is currently not supported."
                         " You can open up an issue on github.com/py-pdf/fpdf2 if this is something you would like to see implemented."
                     )
-                self.pdf.start_section(data, self.heading_level - 1, strict=False)
+                self._add_to_heading_section(data)
             self._write_paragraph(data)
+
+    def _add_to_heading_section(self, data: str) -> None:
+        "A heading is a single outline section, even when its text comes in several parts"
+        if self._heading_section is None:
+            assert self.heading_level is not None
+            self.pdf.start_section(data, self.heading_level - 1, strict=False)
+            # pylint: disable=protected-access
+            self._heading_section = self.pdf._outline[-1]
+        else:
+            self._heading_section.name += data
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._pre_started = False
+        if self.td_th is not None:
+            self.td_th["text_continues"] = False
         attrs_dict: dict[str, str | None] = dict(attrs)
         del attrs
         css_style = parse_css_style(attrs_dict.get("style") or "")
         self._tags_stack.append(tag)
+        # like browsers, an id and the name of an <a> are targets for href="#..." links;
+        # the destination is set where the target is rendered (see _write_paragraph)
+        for anchor in (
+            attrs_dict.get("id"),
+            attrs_dict.get("name") if tag == "a" else None,
+        ):
+            if (
+                anchor
+                and anchor.strip()
+                and anchor.strip() not in self._pending_anchors
+            ):
+                self._pending_anchors.append(anchor.strip())
         if css_style.get("break-before") == "page":
             self._end_paragraph()
             # pylint: disable=protected-access
@@ -893,20 +1070,47 @@ class HTML2FPDF(HTMLParser):
         if tag == "a":
             # <a name="..."> and <a id="..."> are anchors, not links: no href means plain text
             self.href = attrs_dict.get("href") or ""
-            try:
-                page = int(self.href)
-                self.href = self.pdf.add_link(page=page)
-            except ValueError:
-                pass
+            if self.href == "#":
+                # An empty fragment is the top of the document, as in browsers.
+                # add_link() measures from the top of the current page, which may
+                # not have the height of the first one, e.g. in landscape
+                link = self.pdf.add_link(page=1)
+                self.pdf.links[link].top = self.pdf.pages[1].dimensions()[1]
+                self.href = link
+            elif self.href.startswith("#") and "%" in self.href:
+                self.href = HTMLFragment(self.href[1:], encrypt=True)
+            else:
+                name = self.href[1:]
+                destination = self.pdf.named_destinations.get(name)
+                if (
+                    self.href.startswith("#")
+                    and name.lower() == "top"
+                    # missing, or a placeholder left by FPDF.link() on page 0
+                    and (destination is None or not destination.page_number)
+                ):
+                    # Like browsers, "#top" is the top of the document, unless an
+                    # element has this id: its anchor then moves the destination
+                    link = self.pdf.add_link(page=1, name=name)
+                    self.pdf.links[link].top = self.pdf.pages[1].dimensions()[1]
+                try:
+                    page = int(self.href)
+                    self.href = self.pdf.add_link(page=page)
+                except ValueError:
+                    pass
         if tag == "br":
-            self._write_paragraph("\n")
+            if self.heading_level and self._heading_section is not None:
+                self._heading_section.name += " "
+            if self.td_th is not None:
+                self._td_th_line_breaks += 1
+            else:
+                self._write_paragraph("\n")
         if tag == "hr":
             self._end_paragraph()
             width_str = css_style.get("width", attrs_dict.get("width"))
             if width_str:
                 width_str = width_str.strip()
                 if width_str.endswith("%"):
-                    hr_width = self.pdf.epw * float(width_str[:-1]) / 100
+                    hr_width = self.pdf.epw * _parse_html_percentage(width_str) / 100
                 else:
                     hr_width = _parse_html_dimension(width_str) / self.pdf.k
             else:
@@ -942,13 +1146,8 @@ class HTML2FPDF(HTMLParser):
             # "line-height" attributes are not valid in HTML,
             # but we support it for backward compatibility,
             # because fpdf2 honors it since 2.6.1 and PR #629
-            line_height: Optional[float] = None
-            if line_height_str:
-                try:
-                    # YYY parse and convert non-float line_height values
-                    line_height = float(line_height_str)
-                except ValueError:
-                    line_height = None
+            # YYY parse and convert non-float line_height values
+            line_height = _parse_line_height(line_height_str)
             tag_style = self.tag_styles[tag]
             if tag_style.color is not None and tag_style.color != self.font_color:
                 self.font_color = tag_style.color
@@ -982,6 +1181,7 @@ class HTML2FPDF(HTMLParser):
                 )
             )
             self.heading_level = 0 if tag == "title" else int(tag[1:])
+            self._heading_section = None
             tag_style = self.tag_styles[tag]
             hsize = (tag_style.size_pt or self.font_size_pt) / self.pdf.k
             align = None
@@ -1005,12 +1205,15 @@ class HTML2FPDF(HTMLParser):
                 indent=l_margin,
             )
             css_color = _css_color(css_style.get("color"))
-            if css_color is not None:
-                self.font_color = css_color
-            elif _without_transparent(attrs_dict.get("color")) is not None:
+            attr_color = None
+            if css_color is None:
                 # "color" attributes are not valid in HTML,
                 # but we support it for backward compatibility:
-                self.font_color = color_as_decimal(attrs_dict["color"])
+                attr_color = _css_color(_without_transparent(attrs_dict.get("color")))
+            if css_color is not None:
+                self.font_color = css_color
+            elif attr_color is not None:
+                self.font_color = attr_color
             elif tag_style.color is not None and tag_style.color != self.font_color:
                 self.font_color = tag_style.color
             if tag_style.family is not None and tag_style.family != self.font_family:
@@ -1093,14 +1296,9 @@ class HTML2FPDF(HTMLParser):
             # "line-height" attributes are not valid in HTML,
             # but we support it for backward compatibility,
             # because fpdf2 honors it since 2.6.1 and PR #629
-            line_height = None
-            if line_height_str:
-                try:
-                    # YYY parse and convert non-float line_height values
-                    line_height = float(line_height_str)
-                except ValueError:
-                    # Invalid line-height: ignored, the default value is used
-                    pass
+            # YYY parse and convert non-float line_height values
+            # Invalid line-height: ignored, the default value is used
+            line_height = _parse_line_height(line_height_str)
             self.line_height_stack.append(line_height)
             if self.indent == 1:
                 tag_style = self.tag_styles[tag]
@@ -1140,14 +1338,9 @@ class HTML2FPDF(HTMLParser):
             # "line-height" attributes are not valid in HTML,
             # but we support it for backward compatibility,
             # because fpdf2 honors it since 2.6.1 and PR #629
-            line_height = None
-            if line_height_str:
-                try:
-                    # YYY parse and convert non-float line_height values
-                    line_height = float(line_height_str)
-                except ValueError:
-                    # Invalid line-height: ignored, the default value is used
-                    pass
+            # YYY parse and convert non-float line_height values
+            # Invalid line-height: ignored, the default value is used
+            line_height = _parse_line_height(line_height_str)
             self.line_height_stack.append(line_height)
             if self.indent == 1:
                 tag_style = self.tag_styles[tag]
@@ -1214,20 +1407,32 @@ class HTML2FPDF(HTMLParser):
                     color=self.font_color,
                 )
             )
-            if _without_transparent(attrs_dict.get("color")) is not None:
-                self.font_color = color_as_decimal(attrs_dict["color"])
+            font_color = _css_color(_without_transparent(attrs_dict.get("color")))
+            if font_color is not None:
+                self.font_color = font_color
             if "font-size" in css_style:
                 font_size_str = css_style.get("font-size") or ""
                 try:
                     # like browsers, a CSS length such as "14pt" or "12px";
                     # a number without a unit is still read as points
-                    self.font_size_pt = resolve_length(font_size_str)
+                    font_size = resolve_length(font_size_str)
+                    # like browsers, a negative or infinite font size is ignored
+                    if math.isfinite(font_size) and font_size >= 0:
+                        self.font_size_pt = font_size
                 except ValueError:
                     pass
             elif "size" in attrs_dict:
                 font_size_str = attrs_dict.get("size") or ""
                 try:
-                    self.font_size_pt = float(font_size_str)
+                    font_size = float(font_size_str)
+                    # "+2" is a step relative to the current size, not a size in
+                    # points: relative sizes are not supported, so it is ignored
+                    if (
+                        math.isfinite(font_size)
+                        and font_size >= 0
+                        and not font_size_str.strip().startswith("+")
+                    ):
+                        self.font_size_pt = font_size
                 except ValueError:
                     pass
             if "face" in attrs_dict:
@@ -1258,7 +1463,7 @@ class HTML2FPDF(HTMLParser):
             if width_str:
                 width_str = width_str.strip()
                 if width_str.endswith("%"):
-                    width = self.pdf.epw * float(width_str[:-1]) / 100
+                    width = self.pdf.epw * _parse_html_percentage(width_str) / 100
                 else:
                     width = _parse_html_dimension(width_str) / self.pdf.k
                 if width <= 0:  # like browsers, an invalid width is ignored
@@ -1288,7 +1493,14 @@ class HTML2FPDF(HTMLParser):
                         borders_layout = "NONE"
                 except ValueError:
                     borders_layout = "NONE"
-            align = Align.coerce(attrs_dict.get("align") or "CENTER")
+            try:
+                align = Align.coerce(
+                    (attrs_dict.get("align") or "").strip() or "CENTER"
+                )
+            except ValueError:  # like browsers, an invalid alignment is ignored
+                align = Align.C
+            if align not in (Align.L, Align.C, Align.R):  # e.g. "justify" or "X"
+                align = Align.C
             padding = None
             if "cellpadding" in attrs_dict:
                 pad_val = attrs_dict["cellpadding"]
@@ -1311,9 +1523,14 @@ class HTML2FPDF(HTMLParser):
                         spacing = 0.0
                 else:
                     spacing = _parse_html_dimension(sp_val) / self.pdf.k
+                if spacing < 0:
+                    # An invalid (negative) cellspacing is ignored, like browsers do
+                    spacing = 0.0
             else:
                 spacing = 0.0
             self.first_row_widths = []
+            self.in_thead = False
+            self.thead_rows = 0
             self.table = Table(
                 self.pdf,
                 align=align,
@@ -1325,22 +1542,39 @@ class HTML2FPDF(HTMLParser):
                 gutter_height=spacing,
             )
             self._ln()
+        if tag == "thead" and self.table is not None and not self.table.rows:
+            self.in_thead = True
+        if tag in ("tbody", "tfoot"):
+            # the </thead> end tag can be omitted before <tbody> or <tfoot>
+            self.in_thead = False
         if tag == "tr":
             if not self.table:
                 raise FPDFException("Invalid HTML: <tr> used outside any <table>")
+            self._end_table_cell()
             self.tr = {k.lower(): v for k, v in attrs_dict.items()}
             self.table_row = self.table.row()
+            if self.in_thead:
+                self.thead_rows += 1
         if tag in ("td", "th"):
             if not self.table or not self.table_row:
                 raise FPDFException(f"Invalid HTML: <{tag}> used outside any <tr>")
+            self._end_table_cell()
             self.td_th = {k.lower(): v for k, v in attrs_dict.items()}
             self.td_th["tag"] = tag
+            self._td_th_cell = None
+            self._td_th_cell_tags = ()
+            self._td_th_cell_format = None
+            self._td_th_line_breaks = 0
             if tag == "th":
                 if "align" not in self.td_th:
                     self.td_th["align"] = "CENTER"
                 self.td_th["b"] = True
-            elif len(self.table.rows) == 1 and not self.table_row.cells:
-                # => we are in the 1st <tr>, and the 1st cell is a <td>
+            elif (
+                len(self.table.rows) == 1
+                and not self.table_row.cells
+                and not self.in_thead
+            ):
+                # => we are in the 1st <tr>, outside any <thead>, and the 1st cell is a <td>
                 # => we do not treat the first row as a header
                 # pylint: disable=protected-access
                 self.table._first_row_as_headings = (
@@ -1358,7 +1592,7 @@ class HTML2FPDF(HTMLParser):
                 width_str = (attrs_dict["width"] or "0").strip()
                 if len(self.table.rows) == 1:  # => first table row
                     if width_str.endswith("%"):
-                        cell_width = (float(width_str[:-1]), True)
+                        cell_width = (_parse_html_percentage(width_str), True)
                     else:
                         cell_width = (_parse_html_dimension(width_str), False)
                 else:
@@ -1370,6 +1604,7 @@ class HTML2FPDF(HTMLParser):
             if len(self.table.rows) == 1:
                 # a cell that spans several columns gives each of them an equal part
                 span = _parse_html_span(attrs_dict.get("colspan"))
+                check_column_count(len(self.first_row_widths) + span)
                 if cell_width is None:
                     self.first_row_widths.extend([None] * span)
                 else:
@@ -1381,7 +1616,8 @@ class HTML2FPDF(HTMLParser):
                     self.table._col_widths = [
                         w[0] for w in self.first_row_widths if w is not None
                     ]
-        if tag == "img" and "src" in attrs_dict:
+        # like browsers, an <img> with an empty source draws nothing
+        if tag == "img" and (attrs_dict.get("src") or "").strip():
             width = _parse_html_dimension(attrs_dict.get("width")) / self.pdf.k
             height = _parse_html_dimension(attrs_dict.get("height")) / self.pdf.k
             if self.table_row:  # => <img> in a <table>
@@ -1391,20 +1627,36 @@ class HTML2FPDF(HTMLParser):
                     )
                 if self.align:
                     LOGGER.warning("Ignoring unsupported <img> alignment")
-                self.table_row.cell(img=attrs_dict["src"], img_fill_width=True)
+                self.table_row.cell(
+                    img=attrs_dict["src"],
+                    img_fill_width=True,
+                    link=self.href or None,
+                    alt_text=attrs_dict.get("alt"),
+                )
                 assert self.td_th is not None
                 self.td_th["inserted"] = True
+                self._take_table_anchors()
                 return
             x: float | Align = self.pdf.get_x()
             if self.align:
                 x = self.align
-            self.pdf.image(
+            width_str = (attrs_dict.get("width") or "").strip()
+            if width_str.endswith("%"):  # as for <hr> and <table>
+                # a negative width is invalid: the image keeps its natural size
+                percentage = max(_parse_html_percentage(width_str), 0)
+                width = self.pdf.epw * percentage / 100
+            info = self.pdf.image(
                 self.image_map(attrs_dict["src"] or ""),
                 x=x,
                 w=width,
                 h=height,
                 link=self.href,
+                alt_text=attrs_dict.get("alt"),
             )
+            # targets point to the top of the image, after any page break it caused
+            for anchor in self._pending_anchors:
+                self.pdf.set_link(name=anchor, y=self.pdf.y - info.rendered_height)
+            self._pending_anchors.clear()
         if tag == "toc":
             self._end_paragraph()
             self.pdf.set_font(
@@ -1417,6 +1669,9 @@ class HTML2FPDF(HTMLParser):
             self.pdf.insert_toc_placeholder(
                 self.render_toc, pages=int(attrs_dict.get("pages") or "1")
             )
+        if tag == "table" or self.table is not None:
+            # table cells are not rendered as paragraphs: the row position is used
+            self._take_table_anchors()
         if tag == "sup":
             self.pdf.char_vpos = CharVPos.SUP
         if tag == "sub":
@@ -1434,6 +1689,8 @@ class HTML2FPDF(HTMLParser):
                 self._page_break_after_paragraph = True
 
     def handle_endtag(self, tag: str) -> None:
+        if self.td_th is not None:
+            self.td_th["text_continues"] = False
         while (
             self._tags_stack
             and tag != self._tags_stack[-1]
@@ -1479,6 +1736,7 @@ class HTML2FPDF(HTMLParser):
             "blockquote",
             "center",
             "code",
+            "del",
             "em",
             "i",
             "dd",
@@ -1508,12 +1766,21 @@ class HTML2FPDF(HTMLParser):
             self.bullet.pop()
         if tag == "table":
             assert self.table is not None
+            self._end_table_cell()
             # like browsers, a rowspan that goes past the last row stops at the last row
             rows = self.table.rows
             for i, row in enumerate(rows):
                 for j, cell in enumerate(row.cells):
                     if isinstance(cell, Cell) and cell.rowspan > len(rows) - i:
                         row.cells[j] = replace(cell, rowspan=len(rows) - i)
+            # like browsers, the rows of an explicit <thead> are the heading rows,
+            # whatever their cells are, so that a <th rowspan> inside the <thead>
+            # stays within the heading; tables without one keep the first-cell rule
+            # pylint: disable=protected-access
+            if self.thead_rows:
+                self.table._first_row_as_headings = True
+                self.table._num_heading_rows = self.thead_rows
+            self.in_thead = False
             if None in self.first_row_widths and any(self.first_row_widths):
                 # some cells of the first row have no width: they share the rest
                 # pylint: disable=protected-access
@@ -1529,9 +1796,18 @@ class HTML2FPDF(HTMLParser):
                     usable_width * self.pdf.k,
                 )
             self.table.render()
+            # table targets: where their row was rendered, after any page break
+            positions = self.table.row_positions or [(self.pdf.page, self.pdf.y)]
+            for anchor, row_index in self._table_anchors:
+                page, y = positions[min(row_index, len(positions) - 1)]
+                self.pdf.set_link(name=anchor, y=y, page=page)
+            self._table_anchors.clear()
             self.table = None
             self._ln()
+        if tag == "thead":
+            self.in_thead = False
         if tag == "tr":
+            self._end_table_cell()
             self.tr = None
             self.table_row = None
         if tag in ("td", "th"):
@@ -1540,19 +1816,7 @@ class HTML2FPDF(HTMLParser):
                 and self.tr is not None
                 and self.table_row is not None
             )
-            if "inserted" not in self.td_th:
-                # handle_data() was not called => we call it to produce an empty cell:
-                bgcolor = color_as_decimal(
-                    _without_transparent(self.td_th.get("bgcolor"))
-                    or _without_transparent(self.tr.get("bgcolor", None))
-                )
-                style = FontFace(fill_color=bgcolor) if bgcolor else None
-                colspan = _parse_html_span(self.td_th.get("colspan"))
-                rowspan = _parse_html_span(self.td_th.get("rowspan"))
-                self.table_row.cell(
-                    text="", style=style, colspan=colspan, rowspan=rowspan
-                )
-            self.td_th = None
+            self._end_table_cell()
         if tag == "font":
             if self.style_stack:
                 font_face = self.style_stack.pop()
@@ -1569,11 +1833,54 @@ class HTML2FPDF(HTMLParser):
         if tag in ("style", "script"):
             self._in_style_or_script = False
 
+    def _td_th_format(self) -> tuple[object, ...]:
+        "What gives the text of a table cell its link and style"
+        assert self.td_th is not None
+        return (
+            self.href,
+            self.font_family,
+            self.font_size_pt,
+            self.font_color,
+            self.td_th.get("b"),
+            self.td_th.get("i"),
+            self.td_th.get("U"),
+        )
+
+    def _open_tags(self) -> tuple[str, ...]:
+        "The open tags, without the ones that are never closed, such as <br>"
+        return tuple(t for t in self._tags_stack if t not in self.HTML_UNCLOSED_TAGS)
+
+    def _end_table_cell(self) -> None:
+        """
+        End the current <td> or <th>, if any. Its end tag is optional: like in browsers,
+        a cell also ends at the start of the next cell or row, and at the end of its
+        row or table.
+        """
+        if self.td_th is None:
+            return
+        if (
+            "inserted" not in self.td_th
+            and self.tr is not None
+            and self.table_row is not None
+        ):
+            # handle_data() was not called => we call it to produce an empty cell:
+            bgcolor = _css_color(_without_transparent(self.td_th.get("bgcolor")))
+            if bgcolor is None:
+                bgcolor = _css_color(_without_transparent(self.tr.get("bgcolor")))
+            style = FontFace(fill_color=bgcolor) if bgcolor else None
+            colspan = _parse_html_span(self.td_th.get("colspan"))
+            rowspan = _parse_html_span(self.td_th.get("rowspan"))
+            self.table_row.cell(text="", style=style, colspan=colspan, rowspan=rowspan)
+        self.td_th = None
+
     def feed(self, data: str) -> None:
         super().feed(data)
+        # HTMLParser waits for more data after an "&" that may start an entity, as in "Q&A"
+        self.close()
         while self._tags_stack and self._tags_stack[-1] in self.HTML_UNCLOSED_TAGS:
             self._tags_stack.pop()
         self._end_paragraph()  # render the final chunk of text and clean up our local context.
+        self._set_anchors(self._pending_anchors)
         if self._tags_stack and self.warn_on_tags_not_matching:
             LOGGER.warning("Missing HTML end tag for <%s>", self._tags_stack[-1])
 
@@ -1635,7 +1942,12 @@ def _scale_units(
                     if isinstance(tag_style.l_margin, (int, float))
                     else tag_style.l_margin
                 ),
-                b_margin=tag_style.b_margin * conversion_factor,
+                # the b_margin of a heading is a multiple of its font size, not a length
+                b_margin=(
+                    tag_style.b_margin
+                    if tag_name in HEADING_TAGS
+                    else tag_style.b_margin * conversion_factor
+                ),
             )
         else:
             out_tag_styles[tag_name] = tag_style
@@ -1669,10 +1981,12 @@ def ol_prefix(ol_type: str, index: int) -> int | str:
             return index
         letters = int_to_letters(index - 1)
         return letters.lower() if ol_type == "a" else letters
-    if ol_type == "I":
-        return int2roman(index)
-    if ol_type == "i":
-        return int2roman(index).lower()
+    if ol_type in ("i", "I"):
+        # CSS Roman counters fall back to decimal outside this range.
+        if not 1 <= index <= 3999:
+            return index
+        roman = int2roman(index)
+        return roman.lower() if ol_type == "i" else roman
     raise NotImplementedError(f"Unsupported type: {ol_type}")
 
 

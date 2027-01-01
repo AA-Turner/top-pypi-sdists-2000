@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import abc
 import contextlib
-import copy
 import enum
-import inspect
 import itertools
 import linecache
 import sys
@@ -15,23 +13,26 @@ import unicodedata
 import weakref
 
 from collections.abc import Callable, Mapping
-from functools import cached_property
+from functools import cached_property, wraps
+from keyword import iskeyword
 from typing import Any, NamedTuple, TypeVar
 
 # We need to import _compat itself in addition to the _compat members to avoid
 # having the thread-local in the globals here.
 from . import _compat, _config, setters
 from ._compat import (
-    PY_3_10_PLUS,
     PY_3_11_PLUS,
     PY_3_13_PLUS,
     _AnnotationExtractor,
     _get_annotations,
+    _lazy_is_generator,
     get_generic_base,
+    sentinel,
 )
 from .exceptions import (
     DefaultAlreadySetError,
     FrozenInstanceError,
+    IllegalFieldNameError,
     NotAnAttrsClassError,
     UnannotatedAttributeError,
 )
@@ -54,7 +55,15 @@ _HASH_CACHE_FIELD = "_attrs_cached_hash"
 _EMPTY_METADATA_SINGLETON = types.MappingProxyType({})
 
 # Unique object for unequivocal getattr() defaults.
-_SENTINEL = object()
+_SENTINEL = sentinel("_SENTINEL")
+
+KW_ONLY = sentinel("KW_ONLY")
+_KW_ONLY_NAMES = (
+    "KW_ONLY",
+    "attr.KW_ONLY",
+    "attrs.KW_ONLY",
+    "dataclasses.KW_ONLY",
+)
 
 _DEFAULT_ON_SETATTR = setters.pipe(setters.convert, setters.validate)
 
@@ -83,7 +92,7 @@ NOTHING = _Nothing.NOTHING
 """
 Sentinel to indicate the lack of a value when `None` is ambiguous.
 
-When using in 3rd party code, use `attrs.NothingType` for type annotations.
+If using it in third-party code, use `attrs.NothingType` for type annotations.
 """
 
 
@@ -123,10 +132,16 @@ def attrib(
     """
     Create a new field / attribute on a class.
 
-    Identical to `attrs.field`, except it's not keyword-only.
+    Like `attrs.field`, with one extra option.
 
     Consider using `attrs.field` in new code (``attr.ib`` will *never* go away,
     though).
+
+    Args:
+        cmp (bool | ~typing.Callable | None):
+            Set *eq* and *order* together. A callable supplies the key
+            function for both equality and ordering. You cannot combine
+            *cmp* with *eq* or *order*.
 
     ..  warning::
 
@@ -160,6 +175,9 @@ def attrib(
     .. versionchanged:: 25.4.0
        *kw_only* can now be None, and its default is also changed from False to
        None.
+    .. versionchanged:: 26.2.0
+       *on_setattr* hooks can now be generator functions to run code before and
+       after an attribute is set.
     """
     eq, eq_key, order, order_key = _determine_attrib_eq_order(
         cmp, eq, order, True
@@ -299,6 +317,7 @@ def _is_class_var(annot):
     annotations which would put attrs-based classes at a performance
     disadvantage compared to plain old classes.
     """
+    annot = getattr(annot, "__forward_arg__", annot)
     annot = str(annot)
 
     # Annotation can be quoted.
@@ -306,6 +325,22 @@ def _is_class_var(annot):
         annot = annot[1:-1]
 
     return annot.startswith(_CLASSVAR_PREFIXES)
+
+
+def _is_kw_only(annot: object) -> bool:
+    """
+    Recognize the KW_ONLY marker without evaluating string annotations.
+    """
+    annot = getattr(annot, "__forward_arg__", annot)
+    if isinstance(annot, str):
+        return annot.strip("'\"") in _KW_ONLY_NAMES
+
+    # The typing spec allows dataclasses.KW_ONLY in all classes that use
+    # dataclass_transform so we begrudgingly do it too. Importing dataclasses
+    # is slow, but anyone who passes its marker has already done it.
+    return annot is KW_ONLY or annot is getattr(
+        sys.modules.get("dataclasses"), "KW_ONLY", KW_ONLY
+    )
 
 
 def _has_own_attribute(cls, attrib_name):
@@ -356,8 +391,8 @@ def _collect_base_attrs_broken(cls, taken_attr_names):
 
     Adhere to the old incorrect behavior.
 
-    Notably it collects from the front and considers inherited attributes which
-    leads to the buggy behavior reported in #428.
+    Notably, it collects from the front and considers inherited attributes,
+    which leads to the buggy behavior reported in #428.
     """
     base_attrs = []
     base_attr_map = {}  # A dictionary of base attrs to their classes.
@@ -376,6 +411,27 @@ def _collect_base_attrs_broken(cls, taken_attr_names):
     return base_attrs, base_attr_map
 
 
+def _invalid_name_reason(name: object) -> str | None:
+    """
+    Return the reason Python rejects *name*, or None for a valid name.
+    """
+    if not isinstance(name, str) or not name.isidentifier():
+        return "is not a valid Python identifier"
+    if iskeyword(name):
+        return "is a Python keyword"
+    if name == "__debug__":
+        return "is reserved by Python"
+
+    return None
+
+
+def _set_default_alias(a: Attribute) -> None:
+    # Evolve is very slow, so we hold our nose and do it dirty.
+    set_attr = _OBJ_SETATTR.__get__(a)
+    set_attr("alias", _default_init_alias_for(a.name))
+    set_attr("alias_is_default", True)
+
+
 def _transform_attrs(
     cls,
     these,
@@ -389,16 +445,17 @@ def _transform_attrs(
 
     If *these* is passed, use that and don't look for them on the class.
 
-    If *collect_by_mro* is True, collect them in the correct MRO order,
-    otherwise use the old -- incorrect -- order.  See #428.
+    If *collect_by_mro* is True, collect them in the correct MRO order;
+    otherwise, use the old -- incorrect -- order.  See #428.
 
     Return an `_Attributes`.
     """
     cd = cls.__dict__
     anns = _get_annotations(cls)
+    default_kw_only = kw_only is not ClassProps.KeywordOnly.NO
 
     if these is not None:
-        ca_list = list(these.items())
+        ca_list = [(name, ca, default_kw_only) for name, ca in these.items()]
     elif auto_attribs is True:
         ca_names = {
             name
@@ -407,15 +464,35 @@ def _transform_attrs(
         }
         ca_list = []
         annot_names = set()
+        kw_only_marker = None
         for attr_name, type in anns.items():
             if _is_class_var(type):
                 continue
             annot_names.add(attr_name)
+            if _is_kw_only(type):
+                if kw_only_marker is not None:
+                    msg = (
+                        f"Only one KW_ONLY annotation is allowed in "
+                        f"{cls.__name__!r}. Found {kw_only_marker!r} and "
+                        f"{attr_name!r}."
+                    )
+                    raise TypeError(msg)
+                if attr_name in ca_names:
+                    msg = (
+                        f"The KW_ONLY annotation {attr_name!r} in "
+                        f"{cls.__name__!r} is not a field and can't have a "
+                        "field() assigned."
+                    )
+                    raise TypeError(msg)
+                kw_only_marker = attr_name
+                default_kw_only = True
+                continue
+
             a = cd.get(attr_name, NOTHING)
 
             if a.__class__ is not _CountingAttr:
                 a = attrib(a)
-            ca_list.append((attr_name, a))
+            ca_list.append((attr_name, a, default_kw_only))
 
         unannotated = ca_names - annot_names
         if unannotated:
@@ -426,10 +503,19 @@ def _transform_attrs(
                 )
                 + "."
             )
+
+        if (
+            not PY_3_11_PLUS
+            and kw_only_marker is not None
+            and anns[kw_only_marker] is not KW_ONLY
+        ):
+            # Python 3.10's get_type_hints() rejects forward references
+            # that resolve to a sentinel. Resolve just the marker here.
+            cls.__annotations__ = {**anns, kw_only_marker: KW_ONLY}
     else:
         ca_list = sorted(
             (
-                (name, attr)
+                (name, attr, default_kw_only)
                 for name, attr in cd.items()
                 if attr.__class__ is _CountingAttr
             ),
@@ -437,15 +523,9 @@ def _transform_attrs(
         )
 
     fca = Attribute.from_counting_attr
-    no = ClassProps.KeywordOnly.NO
     own_attrs = [
-        fca(
-            attr_name,
-            ca,
-            kw_only is not no,
-            anns.get(attr_name),
-        )
-        for attr_name, ca in ca_list
+        fca(name, ca, is_kw_only, anns.get(name))
+        for name, ca, is_kw_only in ca_list
     ]
 
     if collect_by_mro:
@@ -463,17 +543,38 @@ def _transform_attrs(
 
     attrs = base_attrs + own_attrs
 
-    # Resolve default field alias before executing field_transformer, so that
-    # the transformer receives fully populated Attribute objects with usable
-    # alias values.
-    for a in attrs:
-        if not a.alias:
-            # Evolve is very slow, so we hold our nose and do it dirty.
-            _OBJ_SETATTR.__get__(a)("alias", _default_init_alias_for(a.name))
-            _OBJ_SETATTR.__get__(a)("alias_is_default", True)
-
     if field_transformer is not None:
+        # Transformers need the default aliases and can change them.
+        for a in attrs:
+            if a.alias is None and isinstance(a.name, str):
+                _set_default_alias(a)
+
         attrs = tuple(field_transformer(cls, attrs))
+
+    # Only the final field names and aliases appear in generated code.
+    for a in attrs:
+        if reason := _invalid_name_reason(a.name):
+            msg = f"The field name {a.name!r} in {cls.__name__!r} {reason}."
+            raise IllegalFieldNameError(msg)
+
+        if a.alias is None:
+            _set_default_alias(a)
+
+        if (
+            a.init
+            and a.alias != a.name
+            and (reason := _invalid_name_reason(a.alias))
+        ):
+            msg = (
+                f"The alias {a.alias!r} for field {a.name!r} "
+                f"in {cls.__name__!r} {reason}."
+            )
+            if a.alias_is_default:
+                msg += (
+                    f" Use field(alias={a.name!r}) to keep the leading "
+                    "underscores."
+                )
+            raise IllegalFieldNameError(msg)
 
     # Check attr order after executing the field_transformer.
     # Mandatory vs non-mandatory attr order only matters when they are part of
@@ -488,13 +589,6 @@ def _transform_attrs(
 
         if had_default is False and a.default is not NOTHING:
             had_default = True
-
-    # Resolve default field alias for any new attributes that the
-    # field_transformer may have added without setting an alias.
-    for a in attrs:
-        if not a.alias:
-            _OBJ_SETATTR.__get__(a)("alias", _default_init_alias_for(a.name))
-            _OBJ_SETATTR.__get__(a)("alias_is_default", True)
 
     # Create AttrsClass *after* applying the field_transformer since it may
     # add or remove attributes!
@@ -705,6 +799,8 @@ class _ClassBuilder:
         if self._has_pre_init:
             # Check if the pre init method has more arguments than just `self`
             # We want to pass arguments if pre init expects arguments
+            import inspect
+
             pre_init_func = cls.__attrs_pre_init__
             pre_init_signature = inspect.signature(pre_init_func)
             self._pre_init_has_args = len(pre_init_signature.parameters) > 1
@@ -804,9 +900,7 @@ class _ClassBuilder:
             cls = self._create_slots_class()
             self._cls.__attrs_base_of_slotted__ = weakref.ref(cls)
         else:
-            cls = self._patch_original_class()
-            if PY_3_10_PLUS:
-                cls = abc.update_abstractmethods(cls)
+            cls = abc.update_abstractmethods(self._patch_original_class())
 
         # The method gets only called if it's not inherited from a base class.
         # _has_own_attribute does NOT work properly for classmethods.
@@ -920,6 +1014,8 @@ class _ClassBuilder:
         # To know to update them.
         additional_closure_functions_to_update = []
         if cached_properties:
+            import inspect
+
             class_annotations = _get_annotations(self._cls)
             for name, func in cached_properties.items():
                 # Add cached properties to names for slotting.
@@ -1001,7 +1097,9 @@ class _ClassBuilder:
         script, globs = _make_repr_script(self._attrs, ns)
 
         def _attach_repr(cls_dict, globs):
-            cls_dict["__repr__"] = self._add_method_dunders(globs["__repr__"])
+            cls_dict["__repr__"] = self._add_method_dunders(
+                _guard_repr(globs["__repr__"])
+            )
 
         self._script_snippets.append((script, globs, _attach_repr))
         self._repr_added = True
@@ -1043,7 +1141,7 @@ class _ClassBuilder:
             if isinstance(state, tuple):
                 # Backward compatibility with attrs instances pickled with
                 # attrs versions before v22.2.0 which stored tuples.
-                for name, value in zip(state_attr_names, state):
+                for name, value in zip(state_attr_names, state, strict=False):
                     __bound_setattr(name, value)
             else:
                 for name in state_attr_names:
@@ -1104,7 +1202,11 @@ class _ClassBuilder:
         return self
 
     def add_replace(self):
-        self._cls_dict["__replace__"] = self._add_method_dunders(evolve)
+        # We create a local `evolve` proxy because it gets modified in place.
+        def __replace__(*args, **changes):
+            return evolve(*args, **changes)
+
+        self._cls_dict["__replace__"] = self._add_method_dunders(__replace__)
         return self
 
     def add_match_args(self):
@@ -1168,7 +1270,11 @@ class _ClassBuilder:
         for a in self._attrs:
             on_setattr = a.on_setattr or self._on_setattr
             if on_setattr and on_setattr is not setters.NO_OP:
-                sa_attrs[a.name] = a, on_setattr
+                sa_attrs[a.name] = (
+                    a,
+                    on_setattr,
+                    _lazy_is_generator(on_setattr),
+                )
 
         if not sa_attrs:
             return self
@@ -1181,13 +1287,29 @@ class _ClassBuilder:
         # docstring comes from _add_method_dunders
         def __setattr__(self, name, val):
             try:
-                a, hook = sa_attrs[name]
+                a, hook, is_gen = sa_attrs[name]
             except KeyError:
-                nval = val
-            else:
-                nval = hook(self, a, val)
+                _OBJ_SETATTR(self, name, val)
 
+                return
+
+            if is_gen():
+                gen = hook(self, a, val)
+                nval = next(gen)
+                _OBJ_SETATTR(self, name, nval)
+                try:
+                    next(gen)
+                except StopIteration:
+                    return
+
+                gen.close()
+                msg = "Generator on_setattr hook yielded more than once."
+                raise RuntimeError(msg)
+
+            nval = hook(self, a, val)
             _OBJ_SETATTR(self, name, nval)
+
+            return
 
         self._cls_dict["__attrs_own_setattr__"] = True
         self._cls_dict["__setattr__"] = self._add_method_dunders(__setattr__)
@@ -1302,11 +1424,12 @@ def _determine_whether_to_implement(
     """
     Check whether we should implement a set of methods for *cls*.
 
-    *flag* is the argument passed into @attr.s like 'init', *auto_detect* the
-    same as passed into @attr.s and *dunders* is a tuple of attribute names
-    whose presence signal that the user has implemented it themselves.
+    *flag* is the argument passed into @attr.s like 'init'; *auto_detect* is
+    the same as the value passed into @attr.s, and *dunders* is a tuple of
+    attribute names whose presence signals that the user has implemented
+    the methods themselves.
 
-    Return *default* if no reason for either for or against is found.
+    Return *default* if no reason either for or against is found.
     """
     if flag is True or flag is False:
         return flag
@@ -1356,25 +1479,54 @@ def attrs(
     Consider using `attrs.define` / `attrs.frozen` in new code (``attr.s`` will
     *never* go away, though).
 
-    Args:
-        repr_ns (str):
-            When using nested classes, there was no way in Python 2 to
-            automatically detect that.  This argument allows to set a custom
-            name for a more meaningful ``repr`` output.  This argument is
-            pointless in Python 3 and is therefore deprecated.
+    See `attrs.define` for the shared parameters.
 
     .. caution::
-        Refer to `attrs.define` for the rest of the parameters, but note that they
-        can have different defaults.
 
-        Notably, leaving *on_setattr* as `None` will **not** add any hooks.
+        The two decorators use different defaults.
+
+        ===============  =====================  ==================
+        Parameter        `attr.s`               `attrs.define`
+        ===============  =====================  ==================
+        *auto_attribs*   `False`                `None` (automatic)
+        *auto_detect*    `False`                `True`
+        *auto_exc*       `False`                `True`
+        *force_kw_only*  `True`                 `False`
+        *order*          `None` (follows *eq*)  `False`
+        *slots*          `False`                `True`
+        ===============  =====================  ==================
+
+        With ``on_setattr=None``, `attr.s` adds no class-wide hooks. On
+        mutable classes, `attrs.define` runs converters and validators on
+        assignment.
+
+    Args:
+        cmp (bool | None):
+            Set *eq* and *order* together. You cannot combine *cmp* with
+            *eq* or *order*.
+
+        collect_by_mro (bool):
+            If True, *attrs* collects attributes from base classes correctly
+            according to the `method resolution order
+            <https://docs.python.org/3/howto/mro.html>`_. If False, *attrs*
+            will mimic the (wrong) behavior of `dataclasses` and :pep:`681`.
+            `attrs.define` always follows the method resolution order.
+
+            See also `issue #428
+            <https://github.com/python-attrs/attrs/issues/428>`_.
+
+        repr_ns (str):
+            When using nested classes, there was no way in Python 2 to
+            automatically detect that.  This argument allows you to set a
+            custom name for a more meaningful ``repr`` output.  This argument
+            is pointless in Python 3 and is therefore deprecated.
 
     .. versionadded:: 16.0.0 *slots*
     .. versionadded:: 16.1.0 *frozen*
     .. versionadded:: 16.3.0 *str*
     .. versionadded:: 16.3.0 Support for ``__attrs_post_init__``.
     .. versionchanged:: 17.1.0
-       *hash* supports `None` as value which is also the default now.
+       *hash* supports `None` as a value, which is also the default now.
     .. versionadded:: 17.3.0 *auto_attribs*
     .. versionchanged:: 18.1.0
        If *these* is passed, no attributes are deleted from the class body.
@@ -1383,7 +1535,7 @@ def attrs(
     .. deprecated:: 18.2.0
        ``__lt__``, ``__le__``, ``__gt__``, and ``__ge__`` now raise a
        `DeprecationWarning` if the classes compared are subclasses of
-       each other. ``__eq`` and ``__ne__`` never tried to compared subclasses
+       each other. ``__eq__`` and ``__ne__`` never tried to compare subclasses
        to each other.
     .. versionchanged:: 19.2.0
        ``__lt__``, ``__le__``, ``__gt__``, and ``__ge__`` now do not consider
@@ -1566,11 +1718,7 @@ def attrs(
         if PY_3_13_PLUS and not _has_own_attribute(cls, "__replace__"):
             builder.add_replace()
 
-        if (
-            PY_3_10_PLUS
-            and match_args
-            and not _has_own_attribute(cls, "__match_args__")
-        ):
+        if match_args and not _has_own_attribute(cls, "__match_args__"):
             builder.add_match_args()
 
         return builder.build_class()
@@ -1816,6 +1964,42 @@ def _add_eq(cls, attrs=None):
     return cls
 
 
+def _guard_repr(render):
+    """
+    Share the recursion guard so each class only compiles its own formatter.
+    """
+
+    @wraps(render)
+    def __repr__(self):
+        try:
+            active = _compat.repr_context.already_repring
+        except AttributeError:
+            active = _compat.repr_context.already_repring = set()
+
+        self_id = id(self)
+        # None marks that the recursion limit was hit. From then on, all nested
+        # instances are cut short. Otherwise, every sibling could run into the
+        # limit again, which takes exponential time.
+        if self_id in active or None in active:
+            return "..."
+
+        outermost = not active
+        active.add(self_id)
+        try:
+            return render(self)
+        except RecursionError:
+            active.add(None)
+            return "..."
+        finally:
+            # On PyPy, even a nested remove() can hit the recursion limit.
+            if outermost:
+                active.clear()
+            else:
+                active.remove(self_id)
+
+    return __repr__
+
+
 def _make_repr_script(attrs, ns) -> tuple[str, dict]:
     """
     Create the source and globs for a __repr__ and return it.
@@ -1831,8 +2015,6 @@ def _make_repr_script(attrs, ns) -> tuple[str, dict]:
     globs = {
         name + "_repr": r for name, r, _ in attr_names_with_reprs if r != repr
     }
-    globs["_compat"] = _compat
-    globs["AttributeError"] = AttributeError
     globs["NOTHING"] = NOTHING
     attribute_fragments = []
     for name, r, i in attr_names_with_reprs:
@@ -1852,25 +2034,11 @@ def _make_repr_script(attrs, ns) -> tuple[str, dict]:
     else:
         cls_name_fragment = ns + ".{self.__class__.__name__}"
 
-    lines = [
-        "def __repr__(self):",
-        "  try:",
-        "    already_repring = _compat.repr_context.already_repring",
-        "  except AttributeError:",
-        "    already_repring = {id(self),}",
-        "    _compat.repr_context.already_repring = already_repring",
-        "  else:",
-        "    if id(self) in already_repring:",
-        "      return '...'",
-        "    else:",
-        "      already_repring.add(id(self))",
-        "  try:",
-        f"    return f'{cls_name_fragment}({repr_fragment})'",
-        "  finally:",
-        "    already_repring.remove(id(self))",
-    ]
-
-    return "\n".join(lines), globs
+    script = (
+        "def __repr__(self):\n"
+        f"    return f'{cls_name_fragment}({repr_fragment})'"
+    )
+    return script, globs
 
 
 def _add_repr(cls, ns=None, attrs=None):
@@ -1884,7 +2052,7 @@ def _add_repr(cls, ns=None, attrs=None):
     _compile_and_eval(
         script, globs, filename=_generate_unique_filename(cls, "__repr__")
     )
-    cls.__repr__ = globs["__repr__"]
+    cls.__repr__ = _guard_repr(globs["__repr__"])
     return cls
 
 
@@ -1972,7 +2140,7 @@ def validate(inst):
     """
     Validate all attributes on *inst* that have a validator.
 
-    Leaves all exceptions through.
+    Lets all exceptions through.
 
     Args:
         inst: Instance of a class with *attrs* attributes.
@@ -2053,7 +2221,7 @@ def _make_init_script(
         # This makes typing.get_type_hints(CLS.__init__) resolve string types.
         globs.update(sys.modules[cls.__module__].__dict__)
 
-    globs.update({"NOTHING": NOTHING, "attr_dict": attr_dict})
+    globs.update({"NOTHING": NOTHING, "__attrs_attr_dict": attr_dict})
 
     if needs_cached_setattr:
         # Save the lookup overhead in __init__ if we need to circumvent
@@ -2065,7 +2233,7 @@ def _make_init_script(
 
 def _setattr(attr_name: str, value_var: str, has_on_setattr: bool) -> str:
     """
-    Use the cached object.setattr to set *attr_name* to *value_var*.
+    Use the cached object.__setattr__ to set *attr_name* to *value_var*.
     """
     return f"_setattr('{attr_name}', {value_var})"
 
@@ -2074,8 +2242,8 @@ def _setattr_with_converter(
     attr_name: str, value_var: str, has_on_setattr: bool, converter: Converter
 ) -> str:
     """
-    Use the cached object.setattr to set *attr_name* to *value_var*, but run
-    its converter first.
+    Use the cached object.__setattr__ to set *attr_name* to *value_var*,
+    but run its converter first.
     """
     return f"_setattr('{attr_name}', {converter._fmt_converter_call(attr_name, value_var)})"
 
@@ -2244,7 +2412,7 @@ def _attrs_to_init_script(
                 lines.append(
                     fmt_setter_with_converter(
                         attr_name,
-                        f"attr_dict['{attr_name}'].default",
+                        f"__attrs_attr_dict['{attr_name}'].default",
                         has_on_setattr,
                         converter,
                     )
@@ -2256,12 +2424,12 @@ def _attrs_to_init_script(
                 lines.append(
                     fmt_setter(
                         attr_name,
-                        f"attr_dict['{attr_name}'].default",
+                        f"__attrs_attr_dict['{attr_name}'].default",
                         has_on_setattr,
                     )
                 )
         elif a.default is not NOTHING and not has_factory:
-            arg = f"{arg_name}=attr_dict['{attr_name}'].default"
+            arg = f"{arg_name}=__attrs_attr_dict['{attr_name}'].default"
             if a.kw_only:
                 kw_only_args.append(arg)
             else:
@@ -2419,7 +2587,7 @@ def _default_init_alias_for(name: str) -> str:
     """
     The default __init__ parameter name for a field.
 
-    This performs private-name adjustment via leading-unscore stripping,
+    This performs private-name adjustment via leading-underscore stripping,
     and is the default value of Attribute.alias if not provided.
     """
 
@@ -2434,8 +2602,10 @@ class Attribute:
 
        You should never instantiate this class yourself.
 
-    The class has *all* arguments of `attr.ib` (except for ``factory`` which is
-    only syntactic sugar for ``default=Factory(...)`` plus the following:
+    Each `attrs.field` argument has a corresponding property except *factory*.
+    If you pass a factory, ``default`` holds an `attrs.Factory` instance.
+
+    The following properties describe the field after class creation.
 
     - ``name`` (`str`): The name of the attribute.
     - ``alias`` (`str`): The __init__ parameter name of the attribute, after
@@ -2444,22 +2614,18 @@ class Attribute:
       generated (``True``) or explicitly provided by the user (``False``).
     - ``inherited`` (`bool`): Whether or not that attribute has been inherited
       from a base class.
-    - ``eq_key`` and ``order_key`` (`typing.Callable` or `None`): The
-      callables that are used for comparing and ordering objects by this
-      attribute, respectively. These are set by passing a callable to
-      `attr.ib`'s ``eq``, ``order``, or ``cmp`` arguments. See also
+    - ``on_setattr``: The hook for this field. `None` uses the class setting
+      and `attrs.setters.NO_OP` disables all hooks for this field. If you pass
+      a list of hooks to `attrs.field`, `attrs.setters.pipe` combines them
+      into one callable.
+    - ``eq_key`` and ``order_key`` (`typing.Callable` or `None`): The key
+      functions for equality and ordering. To set them, pass callables to
+      the *eq* and *order* arguments of `attrs.field`. See also
       :ref:`comparison customization <custom-comparison>`.
 
-    Instances of this class are frequently used for introspection purposes
-    like:
-
-    - `fields` returns a tuple of them.
-    - Validators get them passed as the first argument.
-    - The :ref:`field transformer <transform-fields>` hook receives a list of
-      them.
-    - The ``alias`` property exposes the __init__ parameter name of the field,
-      with any overrides and default private-attribute handling applied.
-
+    `attrs.fields` returns a tuple of these objects. Validators receive the
+    corresponding `attrs.Attribute` as their second argument. The
+    :ref:`field transformer <transform-fields>` hook receives a list of them.
 
     .. versionadded:: 20.1.0 *inherited*
     .. versionadded:: 20.1.0 *on_setattr*
@@ -2468,8 +2634,6 @@ class Attribute:
     .. versionadded:: 21.1.0 *eq_key* and *order_key*
     .. versionadded:: 22.2.0 *alias*
     .. versionadded:: 26.1.0 *alias_is_default*
-
-    For the full version history of the fields, see `attr.ib`.
     """
 
     # These slots must NOT be reordered because we use them later for
@@ -2562,8 +2726,8 @@ class Attribute:
     def from_counting_attr(
         cls, name: str, ca: _CountingAttr, kw_only: bool, type=None
     ):
-        # The 'kw_only' argument is the class-level setting, and is used if the
-        # attribute itself does not explicitly set 'kw_only'.
+        # An explicit field setting overrides the default from the class or
+        # a KW_ONLY marker.
         # type holds the annotated value. deal with conflicts:
         if type is None:
             type = ca.type
@@ -2581,7 +2745,7 @@ class Attribute:
             False,
             ca.metadata,
             type,
-            ca.converter,
+            ca._converter,
             kw_only if ca.kw_only is None else ca.kw_only,
             ca.eq,
             ca.eq_key,
@@ -2604,6 +2768,8 @@ class Attribute:
 
         .. versionadded:: 20.3.0
         """
+        import copy
+
         new = copy.copy(self)
 
         new._setattrs(changes.items())
@@ -2614,7 +2780,7 @@ class Attribute:
         elif (
             "name" in changes
             and "alias" not in changes
-            # Don't auto-generate alias if the user picked picked the old one.
+            # Don't auto-generate alias if the user picked the old one.
             and self.alias_is_default
         ):
             # Name changed, alias was auto-generated -- update it.
@@ -2641,7 +2807,7 @@ class Attribute:
         if len(state) < len(self.__slots__):
             # Pre-26.1.0 pickle without alias_is_default -- infer it
             # heuristically.
-            state_dict = dict(zip(self.__slots__, state))
+            state_dict = dict(zip(self.__slots__, state, strict=False))
             alias_is_default = state_dict.get(
                 "alias"
             ) is None or state_dict.get("alias") == _default_init_alias_for(
@@ -2649,7 +2815,7 @@ class Attribute:
             )
             state = (*state, alias_is_default)
 
-        self._setattrs(zip(self.__slots__, state))
+        self._setattrs(zip(self.__slots__, state, strict=True))
 
     def _setattrs(self, name_values_pairs):
         bound_setattr = _OBJ_SETATTR.__get__(self)
@@ -2698,15 +2864,15 @@ class _CountingAttr:
     Intermediate representation of attributes that uses a counter to preserve
     the order in which the attributes have been defined.
 
-    *Internal* data structure of the attrs library.  Running into is most
+    *Internal* data structure of the attrs library.  Running into it is most
     likely the result of a bug like a forgotten `@attr.s` decorator.
     """
 
     __slots__ = (
+        "_converter",
         "_default",
         "_validator",
         "alias",
-        "converter",
         "counter",
         "eq",
         "eq_key",
@@ -2794,7 +2960,7 @@ class _CountingAttr:
         self.counter = _CountingAttr.cls_counter
         self._default = default
         self._validator = validator
-        self.converter = converter
+        self._converter = converter
         self.repr = repr
         self.eq = eq
         self.eq_key = eq_key
@@ -2824,12 +2990,12 @@ class _CountingAttr:
 
     def default(self, meth):
         """
-        Decorator that allows to set the default for an attribute.
+        Decorator that allows you to set the default for an attribute.
 
         Returns *meth* unchanged.
 
         Raises:
-            DefaultAlreadySetError: If default has been set before.
+            DefaultAlreadySetError: If the default has been set before.
 
         .. versionadded:: 17.1.0
         """
@@ -2837,6 +3003,26 @@ class _CountingAttr:
             raise DefaultAlreadySetError
 
         self._default = Factory(meth, takes_self=True)
+
+        return meth
+
+    def converter(self, meth):
+        """
+        Decorator that appends *meth* to the list of converters.
+
+        Returns *meth* unchanged.
+
+        .. versionadded:: 26.2.0
+        """
+        decorated_converter = Converter(
+            lambda value, _self, field: meth(_self, field, value),
+            takes_self=True,
+            takes_field=True,
+        )
+        if self._converter is None:
+            self._converter = decorated_converter
+        else:
+            self._converter = pipe(self._converter, decorated_converter)
 
         return meth
 
@@ -2939,7 +3125,9 @@ class ClassProps:
         NO = "no"
         """Attributes are not keyword-only."""
         YES = "yes"
-        """Attributes in current class without kw_only=False are keyword-only."""
+        """
+        Attributes in the current class without kw_only=False are keyword-only.
+        """
         FORCE = "force"
         """All attributes are keyword-only."""
 
@@ -3035,8 +3223,8 @@ class Factory:
 
     Args:
         factory (typing.Callable):
-            A callable that takes either none or exactly one mandatory
-            positional argument depending on *takes_self*.
+            A callable that takes either zero or one mandatory positional
+            argument depending on *takes_self*.
 
         takes_self (bool):
             Pass the partially initialized instance that is being initialized
@@ -3061,7 +3249,7 @@ class Factory:
         """
         Play nice with pickle.
         """
-        for name, value in zip(self.__slots__, state):
+        for name, value in zip(self.__slots__, state, strict=True):
             setattr(self, name, value)
 
 
@@ -3150,19 +3338,19 @@ class Converter:
     def _fmt_converter_call(self, attr_name: str, value_var: str) -> str:
         """
         Return a string that calls the converter for an attribute name
-        *attr_name* and the value in variable named *value_var* according to
-        `self.takes_self` and `self.takes_field`.
+        *attr_name* and the value in the variable named *value_var* according
+        to `self.takes_self` and `self.takes_field`.
         """
         if not (self.takes_self or self.takes_field):
             return f"{self._get_global_name(attr_name)}({value_var})"
 
         if self.takes_self and self.takes_field:
-            return f"{self._get_global_name(attr_name)}({value_var}, self, attr_dict['{attr_name}'])"
+            return f"{self._get_global_name(attr_name)}({value_var}, self, __attrs_attr_dict['{attr_name}'])"
 
         if self.takes_self:
             return f"{self._get_global_name(attr_name)}({value_var}, self)"
 
-        return f"{self._get_global_name(attr_name)}({value_var}, attr_dict['{attr_name}'])"
+        return f"{self._get_global_name(attr_name)}({value_var}, __attrs_attr_dict['{attr_name}'])"
 
     def __getstate__(self):
         """
@@ -3211,44 +3399,44 @@ def make_class(
 
     .. note::
 
-        ``make_class()`` is a thin wrapper around `attr.s`, not `attrs.define`
-        which means that it doesn't come with some of the improved defaults.
-
-        For example, if you want the same ``on_setattr`` behavior as in
-        `attrs.define`, you have to pass the hooks yourself: ``make_class(...,
-        on_setattr=setters.pipe(setters.convert, setters.validate)``
+        This function wraps `attr.s` and uses its defaults. To run converters
+        and validators on assignment as `attrs.define` does, pass
+        ``on_setattr=[attrs.setters.convert, attrs.setters.validate]``.
 
     .. warning::
 
-        It is *your* duty to ensure that the class name and the attribute names
-        are valid identifiers. ``make_class()`` will *not* validate them for
-        you.
+        Choose a valid Python identifier for the class name.
+        ``make_class()`` does not validate the class name.
 
     Args:
         name (str): The name for the new class.
 
         attrs (list | dict):
-            A list of names or a dictionary of mappings of names to `attr.ib`\
-            s / `attrs.field`\ s.
-
-            The order is deduced from the order of the names or attributes
-            inside *attrs*.  Otherwise the order of the definition of the
-            attributes is used.
+            A list of field names or a dictionary that maps names to the
+            return values of `attrs.field`. The order of the names determines
+            the order of the fields.
 
         bases (tuple[type, ...]): Classes that the new class will subclass.
 
         class_body (dict):
             An optional dictionary of class attributes for the new class.
 
-        attributes_arguments: Passed unmodified to `attr.s`.
+        attributes_arguments: Additional keyword arguments for `attr.s`.
 
     Returns:
         type: A new class with *attrs*.
+
+    Raises:
+        attrs.exceptions.IllegalFieldNameError:
+            If a field name or initializer parameter name is invalid.
 
     .. versionadded:: 17.1.0 *bases*
     .. versionchanged:: 18.1.0 If *attrs* is ordered, the order is retained.
     .. versionchanged:: 23.2.0 *class_body*
     .. versionchanged:: 25.2.0 Class names can now be unicode.
+    .. versionchanged:: 26.2.0
+       Invalid field names and initializer parameter names raise
+       `attrs.exceptions.IllegalFieldNameError`.
     """
     # Class identifiers are converted into the normal form NFKC while parsing
     name = unicodedata.normalize("NFKC", name)
@@ -3353,9 +3541,10 @@ def pipe(*converters):
     When called on a value, it runs all wrapped converters, returning the
     *last* value.
 
-    Type annotations will be inferred from the wrapped converters', if they
+    Type annotations will be inferred from the wrapped converters, if they
     have any.
 
+    Args:
         converters (~collections.abc.Iterable[typing.Callable]):
             Arbitrary number of converters.
 
@@ -3393,7 +3582,7 @@ def pipe(*converters):
             pipe_converter.__annotations__["val"] = t
 
         last = converters[-1]
-        if not PY_3_11_PLUS and isinstance(last, Converter):
+        if isinstance(last, Converter):
             last = last.__call__
 
         # Get return type from last converter.

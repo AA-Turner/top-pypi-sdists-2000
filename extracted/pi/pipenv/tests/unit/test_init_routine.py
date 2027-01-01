@@ -8,6 +8,7 @@ from unittest import mock
 
 import pytest
 
+from pipenv.exceptions import RequirementsConflictError
 from pipenv.routines.context import RoutineContext
 from pipenv.routines.init import do_project_init, parse_package_list
 from pipenv.utils.virtualenv import virtualenv_scripts_dir
@@ -80,6 +81,21 @@ def test_yes_writes_defaults_and_imports_requirements(project, tmp_path):
     do_install.assert_not_called()
 
 
+def test_conflicting_requirements_leave_no_manifest(project, tmp_path):
+    (tmp_path / "limits.txt").write_text(
+        "delta @ https://files.example/delta-1.0-py3-none-any.whl\n"
+    )
+    (tmp_path / "requirements.txt").write_text("delta>=2\n-c limits.txt\n")
+
+    with pytest.raises(RequirementsConflictError):
+        do_project_init(project(), _ctx(), yes=True)
+
+    assert {path.name for path in tmp_path.iterdir()} == {
+        "limits.txt",
+        "requirements.txt",
+    }
+
+
 def test_uses_own_interpreter_without_python_on_path(project, tmp_path, monkeypatch):
     monkeypatch.delenv("PIPENV_DEFAULT_PYTHON_VERSION")
     monkeypatch.delenv("VIRTUAL_ENV", raising=False)
@@ -88,7 +104,7 @@ def test_uses_own_interpreter_without_python_on_path(project, tmp_path, monkeypa
     do_project_init(project(), _ctx(), yes=True)
 
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
-    assert f'python_version = "{version}"' in (tmp_path / "Pipfile").read_text()
+    assert f'python_version = "{version}"' in (tmp_path / "pyproject.toml").read_text()
 
 
 def test_uses_active_environment_without_python_on_path(project, tmp_path, monkeypatch):
@@ -138,7 +154,7 @@ def test_parent_pipfile_does_not_block(project, tmp_path, monkeypatch):
     monkeypatch.chdir(sub)
     proj = project()
     do_project_init(proj, _ctx(), yes=True, install=False)
-    assert (sub / "Pipfile").is_file()
+    assert (sub / "pyproject.toml").is_file()
     assert (tmp_path / "Pipfile").read_text() == "[packages]\n"
 
 
@@ -176,7 +192,7 @@ def test_failed_install_removes_new_pipfile(project, tmp_path, failure):
         pytest.raises(type(failure)),
     ):
         do_project_init(proj, _ctx(), yes=True, install=True)
-    assert not (tmp_path / "Pipfile").exists()
+    assert not (tmp_path / "pyproject.toml").exists()
 
 
 def test_successful_install_keeps_pipfile(project, tmp_path):
@@ -186,7 +202,7 @@ def test_successful_install_keeps_pipfile(project, tmp_path):
         pytest.raises(SystemExit),
     ):
         do_project_init(proj, _ctx(), yes=True, install=True)
-    assert (tmp_path / "Pipfile").is_file()
+    assert (tmp_path / "pyproject.toml").is_file()
 
 
 def test_interactive_uppercase_index_url_is_secure(project, monkeypatch):

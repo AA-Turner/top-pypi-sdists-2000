@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: parsedatetime
-Version: 2.8
+Version: 2.8.1
 Summary: Parse human-readable date/time text.
 Author-email: Mike Taylor <bear@bear.im>
 License-Expression: Apache-2.0

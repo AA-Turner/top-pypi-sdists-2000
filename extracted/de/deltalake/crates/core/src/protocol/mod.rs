@@ -399,6 +399,13 @@ pub enum DeltaOperation {
         /// The name of the column whose `NOT NULL` constraint was dropped
         column: StructField,
     },
+    /// Drop one or more columns from the table schema
+    #[serde(rename_all = "camelCase")]
+    DropColumns {
+        /// The names of the columns, or the paths of the nested fields, that were removed from
+        /// the schema
+        columns: Vec<String>,
+    },
 }
 
 impl DeltaOperation {
@@ -430,6 +437,7 @@ impl DeltaOperation {
             DeltaOperation::UpdateFieldMetadata { .. } => "UPDATE FIELD METADATA",
             DeltaOperation::UpdateTableMetadata { .. } => "UPDATE TABLE METADATA",
             DeltaOperation::DropColumnNotNull { .. } => "CHANGE COLUMN",
+            DeltaOperation::DropColumns { .. } => "DROP COLUMNS",
         }
     }
 
@@ -458,6 +466,7 @@ impl DeltaOperation {
             | Self::UpdateFieldMetadata { .. }
             | Self::UpdateTableMetadata { .. }
             | Self::DropColumnNotNull { .. }
+            | Self::DropColumns { .. }
             | Self::SetTableProperties { .. }
             | Self::AddColumn { .. }
             | Self::AddFeature { .. }
@@ -507,6 +516,23 @@ impl DeltaOperation {
             Self::Merge { predicate, .. } if predicate.is_none() => true,
             // Validates every existing row against the new constraint
             Self::AddConstraint { .. } => true,
+            // Removes every file of the table it read, so a file added concurrently must conflict
+            Self::Write {
+                mode: SaveMode::Overwrite,
+                predicate: None,
+                ..
+            }
+            | Self::Create {
+                mode: SaveMode::Overwrite,
+                ..
+            } => true,
+            // A DELETE or UPDATE without a predicate reads the whole table, so it must
+            // conflict with any concurrent data change (matching delta-spark's behavior).
+            Self::Delete { predicate, .. } | Self::Update { predicate, .. }
+                if predicate.is_none() =>
+            {
+                true
+            }
             _ => false,
         }
     }
@@ -785,7 +811,12 @@ mod tests {
             let table_uri =
                 Url::from_directory_path(std::fs::canonicalize(Path::new(path)).unwrap()).unwrap();
             let table = crate::open_table(table_uri).await.unwrap();
-            let actions = table.snapshot().unwrap().add_actions_table(true).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(true)
+                .unwrap();
 
             let expected_columns: Vec<(&str, ArrayRef)> = vec![
                 (
@@ -825,7 +856,7 @@ mod tests {
 
             assert_eq!(expected, actions);
 
-            // let actions = table.snapshot().unwrap().add_actions_table(false).unwrap();
+            // let actions = table.eager_snapshot().await.unwrap().add_actions_table(false).unwrap();
             // let actions = sort_batch_by(&actions, "path").unwrap();
 
             // expected_columns[4] = (
@@ -860,7 +891,12 @@ mod tests {
             let table_uri = Url::from_directory_path(std::fs::canonicalize(path).unwrap()).unwrap();
             let table = crate::open_table(table_uri).await.unwrap();
 
-            let actions = table.snapshot().unwrap().add_actions_table(true).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(true)
+                .unwrap();
             let actions = sort_batch_by(&actions, "path").unwrap();
 
             let expected_columns: Vec<(&str, ArrayRef)> = vec![
@@ -936,7 +972,12 @@ mod tests {
             let table_uri =
                 Url::from_directory_path(std::fs::canonicalize(Path::new(path)).unwrap()).unwrap();
             let table = crate::open_table(table_uri).await.unwrap();
-            let actions = table.snapshot().unwrap().add_actions_table(true).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(true)
+                .unwrap();
             let actions = sort_batch_by(&actions, "path").unwrap();
 
             let expected_columns: Vec<(&str, ArrayRef)> = vec![
@@ -978,7 +1019,12 @@ mod tests {
                 Url::from_directory_path(std::fs::canonicalize(Path::new(path)).unwrap()).unwrap();
             let mut table = crate::open_table(table_uri).await.unwrap();
             table.load().await.unwrap();
-            let actions = table.snapshot().unwrap().add_actions_table(true).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(true)
+                .unwrap();
             let actions = sort_batch_by(&actions, "path").unwrap();
             // get column-0 path, and column-4 num_records, and column_5 null_count.integer
             let expected_path: ArrayRef = Arc::new(array::StringArray::from(vec![
@@ -1007,7 +1053,7 @@ mod tests {
             let mut table = crate::open_table(table_uri).await.unwrap();
             table.load().await.unwrap();
 
-            let snapshot = table.snapshot().unwrap().snapshot();
+            let snapshot = table.state().unwrap().snapshot();
             let files: Vec<_> = snapshot
                 .file_views(&table.log_store, None)
                 .try_collect()
@@ -1026,7 +1072,12 @@ mod tests {
             let mut table = crate::open_table(table_uri).await.unwrap();
             table.load_version(1).await.unwrap();
 
-            let actions = table.snapshot().unwrap().add_actions_table(true).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(true)
+                .unwrap();
 
             let expected_columns: Vec<(&str, ArrayRef)> = vec![
                 (
@@ -1211,7 +1262,12 @@ mod tests {
             );
             assert_eq!(expected, actions);
 
-            let actions = table.snapshot().unwrap().add_actions_table(false).unwrap();
+            let actions = table
+                .eager_snapshot()
+                .await
+                .unwrap()
+                .add_actions_table(false)
+                .unwrap();
             // For brevity, just checking a few nested columns in stats
 
             assert_eq!(

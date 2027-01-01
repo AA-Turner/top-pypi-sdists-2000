@@ -4,7 +4,7 @@
 Commonly useful converters.
 """
 
-import typing
+from typing import Optional
 
 from ._compat import _AnnotationExtractor
 from ._make import NOTHING, Converter, Factory, pipe
@@ -23,7 +23,7 @@ def optional(converter):
     A converter that allows an attribute to be optional. An optional attribute
     is one which can be set to `None`.
 
-    Type annotations will be inferred from the wrapped converter's, if it has
+    Type annotations will be inferred from the wrapped converter, if it has
     any.
 
     Args:
@@ -49,13 +49,14 @@ def optional(converter):
 
     xtr = _AnnotationExtractor(converter)
 
+    # Annotations can be strings and those don't support `| None`.
     t = xtr.get_first_param_type()
     if t:
-        optional_converter.__annotations__["val"] = typing.Optional[t]
+        optional_converter.__annotations__["val"] = Optional[t]  # noqa: UP045
 
     rt = xtr.get_return_type()
     if rt:
-        optional_converter.__annotations__["return"] = typing.Optional[rt]
+        optional_converter.__annotations__["return"] = Optional[rt]  # noqa: UP045
 
     if isinstance(converter, Converter):
         return Converter(optional_converter, takes_self=True, takes_field=True)
@@ -65,21 +66,21 @@ def optional(converter):
 
 def default_if_none(default=NOTHING, factory=None):
     """
-    A converter that allows to replace `None` values by *default* or the result
-    of *factory*.
+    A converter that allows you to replace `None` values with *default* or
+    the result of *factory*.
 
     Args:
         default:
             Value to be used if `None` is passed. Passing an instance of
-            `attrs.Factory` is supported, however the ``takes_self`` option is
-            *not*.
+            `attrs.Factory` is supported; however, the ``takes_self`` option
+            is *not*.
 
         factory (typing.Callable):
             A callable that takes no parameters whose result is used if `None`
             is passed.
 
     Raises:
-        TypeError: If **neither** *default* or *factory* is passed.
+        TypeError: If **neither** *default* nor *factory* is passed.
 
         TypeError: If **both** *default* and *factory* are passed.
 

@@ -8,7 +8,15 @@ from typing import TYPE_CHECKING
 from urllib.request import urlopen
 
 import pytest
-from arro3.core import Array, ChunkedArray, DataType, RecordBatchReader, Table
+from arro3.core import (
+    Array,
+    ChunkedArray,
+    DataType,
+    RecordBatchReader,
+    Table,
+    list_array,
+    struct_array,
+)
 from arro3.core import Field as ArrowField
 from arro3.core import Schema as ArrowSchema
 
@@ -16,12 +24,16 @@ from deltalake import (
     CommitProperties,
     DeltaTable,
     Transaction,
+    _disable_float16,
     _disable_nanosecond_timestamps,
+    _float16_enabled,
     _nanosecond_timestamps_enabled,
+    enable_float16,
     enable_nanosecond_timestamps,
     write_deltalake,
 )
 from deltalake._internal import (
+    _FLOAT16_IN_DEV,
     _NANOSECOND_TIMESTAMPS,
     CommitFailedError,
     Field,
@@ -31,6 +43,7 @@ from deltalake._internal import (
 )
 from deltalake.exceptions import (
     DeltaError,
+    DeltaProtocolError,
     SchemaMismatchError,
 )
 from deltalake.query import QueryBuilder
@@ -133,6 +146,180 @@ def test_nanosecond_timestamps_cast_to_microsecond_by_default(tmp_path: pathlib.
         assert_roundtrips(tmp_path / "ns_enabled", table)
     finally:
         _disable_nanosecond_timestamps()
+
+
+def _float16_array(values: list[float | None]) -> Array:
+    # Arro3 doesn't support direct creation of float16 arrays, so cast from float32
+    return Array(values, DataType.float32()).cast(
+        ArrowField("", DataType.float16(), nullable=True)
+    )
+
+
+def test_float16_disabled_by_default_and_enabled_at_runtime(tmp_path: pathlib.Path):
+    """
+    Unless ``enable_float16()`` is called, creating, writing, and reading
+    float16 tables is rejected.
+    """
+    table = Table(
+        {
+            "id": Array(
+                [0, 1, 2, 3], ArrowField("id", DataType.int32(), nullable=True)
+            ),
+            "x": _float16_array([0.0, 1.5, -2.25, None]),
+        }
+    )
+
+    assert not _float16_enabled()
+    disabled_path = tmp_path / "f16_disabled"
+    with pytest.raises(DeltaError):
+        write_deltalake(disabled_path, table)
+
+    if not _FLOAT16_IN_DEV:
+        with pytest.raises(RuntimeError, match="float16-in-dev"):
+            enable_float16()
+        return
+
+    enabled_path = tmp_path / "f16_enabled"
+    enable_float16()
+    try:
+        assert _float16_enabled()
+        write_deltalake(enabled_path, table)
+
+        dt = DeltaTable(enabled_path)
+        protocol = dt.protocol()
+        assert protocol.min_reader_version == 3
+        assert protocol.min_writer_version == 7
+        assert protocol.reader_features == ["float16-dev"]
+        assert protocol.writer_features == ["float16-dev"]
+
+        result = (
+            QueryBuilder()
+            .register("tbl", dt)
+            .execute("SELECT * FROM tbl ORDER BY id")
+            .read_all()
+        )
+        assert result == table
+        assert dt.scan().read_all() == table
+
+        add_actions = dt.get_add_actions(flatten=True)
+        assert add_actions["min.x"].to_pylist() == [-2.25]
+        assert add_actions["max.x"].to_pylist() == [1.5]
+        assert add_actions["null_count.x"].to_pylist() == [1]
+    finally:
+        _disable_float16()
+
+    # Once disabled again, reading and writing the existing float16-dev table fail.
+    assert not _float16_enabled()
+    dt = DeltaTable(enabled_path)
+    with pytest.raises(DeltaError, match="Float16Dev"):
+        dt.scan().read_all()
+    with pytest.raises(DeltaError, match="Float16Dev"):
+        write_deltalake(enabled_path, table, mode="append")
+
+
+@pytest.mark.usefixtures("float16_enabled")
+def test_float16_partitioned_roundtrip(tmp_path: pathlib.Path):
+    table = Table(
+        {
+            "id": Array([0, 1, 2], ArrowField("id", DataType.int32(), nullable=True)),
+            "p": _float16_array([-2.25, 0.0, 1.5]),
+        }
+    )
+    write_deltalake(tmp_path, table, partition_by=["p"])
+
+    dt = DeltaTable(tmp_path)
+    result = (
+        QueryBuilder()
+        .register("tbl", dt)
+        .execute("SELECT * FROM tbl ORDER BY id")
+        .read_all()
+    )
+    assert result == table
+
+
+@pytest.mark.pyarrow
+def test_float16_pyarrow_dataset(tmp_path: pathlib.Path):
+    """Verify pyarrow dataset protocol gating and float16 partition scalar conversion."""
+    import pyarrow as pa
+
+    if not _FLOAT16_IN_DEV:
+        pytest.skip("Rust library built without float16-in-dev support")
+
+    table = pa.table(
+        {
+            "id": pa.array([0, 1, 2], pa.int32()),
+            "p": pa.array([-2.25, 0.0, 1.5], pa.float16()),
+        }
+    )
+    enable_float16()
+    try:
+        write_deltalake(tmp_path, table, partition_by=["p"])
+        dt = DeltaTable(tmp_path)
+        assert dt.to_pyarrow_dataset().to_table().sort_by("id") == table
+    finally:
+        _disable_float16()
+
+    dt = DeltaTable(tmp_path)
+    with pytest.raises(DeltaProtocolError, match="float16-dev"):
+        dt.to_pyarrow_dataset()
+
+
+def _assert_write_float16_nested(tmp_path: pathlib.Path, table, expected):
+    write_deltalake(tmp_path, table)
+
+    dt = DeltaTable(tmp_path)
+    protocol = dt.protocol()
+    assert protocol.min_reader_version == 3
+    assert protocol.min_writer_version == 7
+    assert protocol.reader_features == ["float16-dev"]
+    assert protocol.writer_features == ["float16-dev"]
+    result = dt.scan().read_all()
+    assert result["x"].to_pylist() == expected
+
+
+@pytest.mark.usefixtures("float16_enabled")
+@pytest.mark.parametrize(
+    "table,expected",
+    [
+        pytest.param(
+            Table(
+                {
+                    "x": list_array(
+                        Array([0, 2], DataType.int32()),
+                        _float16_array([1.5, -2.25]),
+                    )
+                }
+            ),
+            [[1.5, -2.25]],
+            id="list",
+        ),
+        pytest.param(
+            Table(
+                {
+                    "x": struct_array(
+                        [_float16_array([1.5])],
+                        fields=[ArrowField("foo", DataType.float16())],
+                    )
+                }
+            ),
+            [{"foo": 1.5}],
+            id="struct",
+        ),
+    ],
+)
+def test_write_float16_nested(tmp_path: pathlib.Path, table: Table, expected):
+    _assert_write_float16_nested(tmp_path, table, expected)
+
+
+@pytest.mark.pyarrow
+@pytest.mark.usefixtures("float16_enabled")
+def test_write_float16_map(tmp_path: pathlib.Path):
+    import pyarrow as pa
+
+    table = pa.table(
+        {"x": pa.array([[("k", 1.5)]], pa.map_(pa.string(), pa.float16()))}
+    )
+    _assert_write_float16_nested(tmp_path, table, [[("k", 1.5)]])
 
 
 @pytest.mark.parametrize("mode", ["append", "overwrite"])
@@ -1070,7 +1257,7 @@ def test_writer_stats(existing_table: DeltaTable, sample_data_pyarrow: "pa.Table
         "float64": -0.0,
         "bool": False,
         "timestamp": "2022-01-01T00:00:00Z",
-        "timestamp_ntz": "2022-01-01 00:00:00",
+        "timestamp_ntz": "2022-01-01T00:00:00",
         "struct": {
             "x": 0,
             "y": "0",
@@ -1081,7 +1268,7 @@ def test_writer_stats(existing_table: DeltaTable, sample_data_pyarrow: "pa.Table
     expected_mins["date32"] = "2022-01-01"
     if _nanosecond_timestamps_enabled():
         expected_mins["timestamp_ns"] = "1970-01-01T00:00:00Z"
-        expected_mins["timestamp_ns_ntz"] = "1970-01-01 00:00:00"
+        expected_mins["timestamp_ns_ntz"] = "1970-01-01T00:00:00"
 
     assert stats["minValues"] == expected_mins
 
@@ -1095,7 +1282,7 @@ def test_writer_stats(existing_table: DeltaTable, sample_data_pyarrow: "pa.Table
         "float64": 4.0,
         "bool": True,
         "timestamp": "2022-01-01T04:00:00Z",
-        "timestamp_ntz": "2022-01-01 04:00:00",
+        "timestamp_ntz": "2022-01-01T04:00:00",
         "struct": {"x": 4, "y": "4"},
     }
     # PyArrow added support for decimal and date32 in 8.0.0
@@ -1105,7 +1292,7 @@ def test_writer_stats(existing_table: DeltaTable, sample_data_pyarrow: "pa.Table
         # Nanosecond timestamps are truncated to millisecond precision
         # in the add action statistics.
         expected_maxs["timestamp_ns"] = "1970-01-01T00:00:00.000Z"
-        expected_maxs["timestamp_ns_ntz"] = "1970-01-01 00:00:00.000"
+        expected_maxs["timestamp_ns_ntz"] = "1970-01-01T00:00:00.000"
 
     assert stats["maxValues"] == expected_maxs
 
@@ -3630,6 +3817,60 @@ def test_create_write_transaction_rejects_unknown_action_type(tmp_path: pathlib.
         )
 
 
+def _append_partition(tmp_path: pathlib.Path, id: int, part: str, year: int) -> None:
+    """Append a single row to a table partitioned by a string and an int column."""
+    data = Table.from_pydict(
+        {
+            "id": Array([id], DataType.int64()),
+            "Part": Array([part], DataType.string()),
+            "year": Array([year], DataType.int32()),
+        }
+    )
+    write_deltalake(tmp_path, data, mode="append", partition_by=["Part", "year"])
+
+
+@pytest.mark.parametrize(
+    ("concurrent_part", "concurrent_year", "conflicts"),
+    [("b", 2024, False), ("it's", 2025, False), ("it's", 2024, True)],
+)
+def test_create_write_transaction_partition_overwrite_with_concurrent_append(
+    tmp_path: pathlib.Path, concurrent_part: str, concurrent_year: int, conflicts: bool
+):
+    from arro3.io import write_parquet
+
+    _append_partition(tmp_path, 0, "it's", 2024)
+    stale = DeltaTable(tmp_path)
+    _append_partition(tmp_path, 1, concurrent_part, concurrent_year)
+
+    path = "replacement.parquet"
+    write_parquet(
+        Table.from_pydict({"id": Array([2], DataType.int64())}), tmp_path / path
+    )
+    add = AddAction(
+        path,
+        (tmp_path / path).stat().st_size,
+        {"Part": "it's", "year": "2024"},
+        _now_ms(),
+        True,
+        "{}",
+    )
+
+    with (
+        pytest.raises(CommitFailedError, match="concurrent transactions added new data")
+        if conflicts
+        else contextlib.nullcontext()
+    ):
+        stale.create_write_transaction(
+            [add],
+            mode="overwrite",
+            schema=stale.schema(),
+            partition_by=["Part", "year"],
+            partition_filters=[("Part", "=", "it's"), ("year", "=", "2024")],
+        )
+
+    assert _read_ids(DeltaTable(tmp_path)) == ([0, 1] if conflicts else [1, 2])
+
+
 def test_remove_action_constructor():
     minimal = RemoveAction("part-a.parquet", False, 123)
     assert minimal.path == "part-a.parquet"
@@ -3649,3 +3890,30 @@ def test_remove_action_constructor():
         repr(full)
         == "RemoveAction(path=part-b.parquet, data_change=True, deletion_timestamp=456, size=10, partition_values={'ds': '2026-01-01'})"
     )
+
+
+@pytest.mark.pyarrow
+def test_issue_5050_checkpoint_compression(tmp_path: pathlib.Path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from deltalake import DeltaTable, write_deltalake
+
+    write_deltalake(tmp_path, pa.table({"id": [1, 2, 3]}))
+
+    table = DeltaTable(tmp_path)
+    table.create_checkpoint()
+
+    log = tmp_path / "_delta_log"
+    checkpoint = json.loads((log / "_last_checkpoint").read_text())
+    checkpoint_path = log / f"{checkpoint['version']:020d}.checkpoint.parquet"
+    metadata = pq.ParquetFile(checkpoint_path).metadata
+
+    codecs = sorted(
+        {
+            metadata.row_group(i).column(j).compression
+            for i in range(metadata.num_row_groups)
+            for j in range(metadata.row_group(i).num_columns)
+        }
+    )
+    assert "SNAPPY" in codecs

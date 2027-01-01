@@ -70,6 +70,7 @@ def test_do_install_dependencies_shows_category_in_brackets(capsys):
     project = mock.MagicMock()
     project.s.is_quiet.return_value = False
     project.lockfile.pylock_exists = False
+    project.lockfile.uses_pylock = False
     lockfile = mock.MagicMock()
     lockfile.__getitem__.side_effect = {
         "_meta": {"hash": {"sha256": "0123456789abcdef"}},
@@ -685,7 +686,7 @@ def test_resolution_error_shows_no_markup(capsys, in_process, from_exception):
                     schema_version=schema.SCHEMA_VERSION,
                     category="default",
                     packages=schema.PackageSpecs(specs={}),
-                    options=schema.ResolverOptions(),
+                    options=schema.ResolverOptions(backend="pip"),
                     sources=(),
                 )
             )

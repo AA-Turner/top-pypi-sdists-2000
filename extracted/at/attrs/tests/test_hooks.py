@@ -11,7 +11,7 @@ import attr
 
 class TestTransformHook:
     """
-    Tests for `attrs(tranform_value_serializer=func)`
+    Tests for `attr.s(field_transformer=func)`.
     """
 
     def test_hook_applied(self):
@@ -105,7 +105,7 @@ class TestTransformHook:
 
     def test_hook_override_alias(self):
         """
-        It is possible to set field alias via hook
+        It is possible to set a field alias via the hook.
         """
 
         def use_dataclass_names(cls, attribs):
@@ -172,13 +172,15 @@ class TestTransformHook:
                 y: int = attr.ib(metadata={"field_order": 0}, default=0)
 
         assert (
-            "No mandatory attributes allowed after an attribute with a "
-            "default value or factory.  Attribute in question: Attribute"
-            "(name='x', default=NOTHING, validator=None, repr=True, "
-            "eq=True, eq_key=None, order=True, order_key=None, "
-            "hash=None, init=True, "
-            "metadata=mappingproxy({'field_order': 1}), type='int', converter=None, "
-            "kw_only=False, inherited=False, on_setattr=None, alias='x')",
+            (
+                "No mandatory attributes allowed after an attribute with a "
+                "default value or factory.  Attribute in question: Attribute"
+                "(name='x', default=NOTHING, validator=None, repr=True, "
+                "eq=True, eq_key=None, order=True, order_key=None, "
+                "hash=None, init=True, "
+                "metadata=mappingproxy({'field_order': 1}), type='int', converter=None, "
+                "kw_only=False, inherited=False, on_setattr=None, alias='x')"
+            ),
         ) == e.value.args
 
     def test_hook_with_inheritance(self):
@@ -219,7 +221,7 @@ class TestTransformHook:
 
     def test_hook_generator(self):
         """
-        field_transfromers can be a generators.
+        A field_transformer can be a generator.
 
         Regression test for #1416.
         """
@@ -381,7 +383,7 @@ class TestTransformHook:
 class TestAsDictHook:
     def test_asdict(self):
         """
-        asdict() calls the hooks in attrs classes and in other datastructures
+        asdict() calls the hooks in attrs classes and in other data structures
         like lists or dicts.
         """
 

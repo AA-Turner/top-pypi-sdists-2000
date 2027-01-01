@@ -42,6 +42,10 @@ _logger = logging.getLogger(__name__)
 # pyarrow.parquet.core._SPARK_DISALLOWED_CHARS, which is private.
 _SPARK_DISALLOWED_CHARS = re.compile("[ ,;{}()\n\t=]")
 
+# The longest query string that Athena accepts, in bytes of UTF-8.
+# https://docs.aws.amazon.com/athena/latest/ug/service-limits.html
+_MAX_QUERY_BYTES = 262_144
+
 
 def get_chunks(df: DataFrame, chunksize: int | None = None) -> Iterator[DataFrame]:
     """Split a DataFrame into chunks of specified size.
@@ -244,6 +248,9 @@ def to_sql(
     with the default codes also retries the S3 error codes of
     :attr:`~pyathena.filesystem.s3_core.S3Core.RETRY_ERROR_CODES`. The deletion
     is retried as a whole: a retry lists the objects that remain and deletes them.
+    With ``if_exists="replace"``, an error after the table is dropped and before
+    the new one is created, such as one of the Parquet conversion or the uploads,
+    leaves it dropped.
 
     The SQL statements run on a ``pyathena.cursor.Cursor``, whatever the connection's
     cursor class is, with the connection's query settings, such as ``work_group``,
@@ -257,7 +264,8 @@ def to_sql(
         conn: PyAthena connection object.
         location: S3 location for the table data (e.g., "s3://bucket/path/").
         schema: Database schema name. Defaults to "default".
-        index: If True, include the DataFrame index as a column.
+        index: If True, include the DataFrame index as a column. The index is reset
+            on a copy, so ``df`` keeps its index and columns.
         index_label: Name for the index column if index=True.
         partitions: List of column names to use as partition keys.
         chunksize: Number of rows per Parquet file. None for single file.
@@ -269,14 +277,20 @@ def to_sql(
         executor_class: Executor class for parallel uploads.
         max_workers: Maximum number of parallel upload workers.
         repair_table: If True, run ALTER TABLE ADD PARTITION for partitioned tables.
+            Each statement adds as many partitions as Athena's limit on the length
+            of a query, 262,144 bytes, allows.
             Each partition value is the text of the partition's group key in pandas as
             an f-string writes it, which is also its part of the S3 prefix, such as
             ``dt=2020-01-01``, and is written by
             :func:`~pyathena.formatter.hive_partition_value`.
 
     Raises:
-        ValueError: If if_exists is invalid, compression is unsupported,
-            or partition keys contain None values.
+        ValueError: If if_exists is invalid, compression is unsupported, chunksize
+            is zero or negative and ``df`` has rows, partition keys contain None
+            values, the name of an index column that ``index=True`` adds is also a
+            column name, or ``type_mappings`` does not support the type of a
+            column. It is raised before any request is sent, as is any other
+            exception from ``type_mappings``.
         ProgrammingError: If ``repair_table`` is True and a partition value cannot
             be written in ALTER TABLE ADD PARTITION (see
             :func:`~pyathena.formatter.hive_partition_value`). It is raised before
@@ -292,6 +306,10 @@ def to_sql(
         raise ValueError(f"`{if_exists}` is not valid for if_exists")
     if compression is not None and not AthenaCompression.is_valid(compression):
         raise ValueError(f"`{compression}` is not valid for compression")
+    # get_chunks() checks it only when there are rows, so an empty DataFrame
+    # still accepts any chunksize.
+    if len(df) and chunksize is not None and chunksize <= 0:
+        raise ValueError("Chunk size argument must be greater than zero")
     if partitions is None:
         partitions = []
     if not location.endswith("/"):
@@ -308,17 +326,19 @@ def to_sql(
             )
 
     table_name = f"{hive_quoted_identifier(schema)}.{hive_quoted_identifier(name)}"
-    # The S3 prefix of each partition and, with repair_table, its ALTER TABLE
-    # statement, made before any request, so that a value that ALTER TABLE
-    # cannot hold leaves the table and the data as they are. Only the keys of
-    # the groups are read here; the groups of rows are made for the upload,
-    # which groups the same columns and so yields the groups in the same order.
+    # The S3 prefix of each partition and, with repair_table, the ALTER TABLE
+    # statements that add the partitions, made before any request, so that a
+    # value that ALTER TABLE cannot hold leaves the table and the data as they
+    # are. Only the keys of the groups are read here; the groups of rows are made
+    # for the upload, which groups the same columns and so yields the groups in
+    # the same order.
     # The order, not key equality, pairs them, since -0.0 equals 0.0 and NaN
     # equals nothing. Both group by the columns themselves, so an index level
     # of the same name does not make a key ambiguous.
     partition_prefixes: list[str] = []
     add_partitions: list[str] = []
     if partitions:
+        partition_clauses: list[str] = []
         quoted_keys = [hive_quoted_identifier(key) for key in partitions]
         for keys in df.groupby(by=[df[key] for key in partitions], observed=True).size().index:
             keys = keys if len(partitions) > 1 else (keys,)
@@ -335,10 +355,42 @@ def to_sql(
                     for quoted_key, text in zip(quoted_keys, texts, strict=True)
                 )
                 partition_location = hive_string_literal(f"{location}{partition_prefix}/")
-                add_partitions.append(
-                    f"ALTER TABLE {table_name}\n"
-                    f"ADD IF NOT EXISTS PARTITION ({partition_spec}) LOCATION {partition_location}"
+                partition_clauses.append(
+                    f"PARTITION ({partition_spec}) LOCATION {partition_location}"
                 )
+        # Each statement adds as many partitions as the query length limit allows.
+        add_header = f"ALTER TABLE {table_name}\nADD IF NOT EXISTS "
+        batches: list[list[str]] = []
+        batch_bytes = 0
+        for clause in partition_clauses:
+            clause_bytes = len(clause.encode())
+            # The 1 is the newline between two clauses.
+            if batches and batch_bytes + 1 + clause_bytes <= _MAX_QUERY_BYTES:
+                batches[-1].append(clause)
+                batch_bytes += 1 + clause_bytes
+            else:
+                batches.append([clause])
+                batch_bytes = len(add_header.encode()) + clause_bytes
+        add_partitions = [add_header + "\n".join(batch) for batch in batches]
+
+    if index:
+        # reset_index() renames the index and inserts columns in place, so it runs
+        # on a DataFrame with its own index object to leave the caller's as it is.
+        df = df.set_axis(df.index.copy(), axis="index")
+        reset_index(df, index_label)
+    # Built before any request too, so that a DataFrame that the table cannot
+    # declare leaves the table and the data as they are. The statement itself
+    # runs after the uploads.
+    ddl = generate_ddl(
+        df=df,
+        name=name,
+        location=location,
+        schema=schema,
+        partitions=partitions,
+        compression=compression,
+        type_mappings=type_mappings,
+        flavor=flavor,
+    )
 
     bucket_name, key_prefix = parse_output_location(location)
     bucket = conn.session.resource(
@@ -380,8 +432,6 @@ def to_sql(
                         f"Failed to delete objects under {location}: {', '.join(errors)}"
                     )
 
-    if index:
-        reset_index(df, index_label)
     with executor_class(max_workers=max_workers) as e:
         futures: list[concurrent.futures.Future[Any]] = []
         # The workers build their own sessions from these arguments, which
@@ -445,21 +495,16 @@ def to_sql(
             result = future.result()
             _logger.info(f"to_parquet: {result}")
 
-    ddl = generate_ddl(
-        df=df,
-        name=name,
-        location=location,
-        schema=schema,
-        partitions=partitions,
-        compression=compression,
-        type_mappings=type_mappings,
-        flavor=flavor,
-    )
     _logger.info(ddl)
     with conn._internal_cursor(Cursor) as cursor:
         cursor.execute(ddl)
+        if add_partitions:
+            # Not the statements themselves, which can be 256 KiB each.
+            _logger.info(
+                f"Adding {len(partition_prefixes)} partitions to {table_name} "
+                f"with {len(add_partitions)} ALTER TABLE statements"
+            )
         for add_partition in add_partitions:
-            _logger.info(add_partition)
             cursor.execute(add_partition)
 
 

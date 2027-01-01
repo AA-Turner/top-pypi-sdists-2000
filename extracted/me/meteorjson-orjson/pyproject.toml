@@ -1,0 +1,18 @@
+[project]
+name = "meteorjson-orjson"
+version = "0.1.0"
+description = "Opt-in orjson import compatibility for meteorjson"
+requires-python = ">=3.10"
+license = "MPL-2.0"
+dependencies = ["meteorjson>=3.12,<4"]
+
+[build-system]
+build-backend = "uv_build"
+requires = ["uv_build>=0.13.13,<0.14"]
+
+[tool.uv.build-backend]
+module-name = "_meteorjson_orjson"
+module-root = ""
+
+[tool.uv.build-backend.data]
+purelib = "startup"

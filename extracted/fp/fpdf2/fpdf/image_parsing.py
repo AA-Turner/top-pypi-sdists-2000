@@ -12,6 +12,7 @@ import zlib
 from dataclasses import dataclass
 from io import BytesIO
 from math import ceil
+from os import name as os_name
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -23,7 +24,7 @@ from typing import (
     TypeGuard,
     no_type_check,
 )
-from urllib.parse import urlsplit
+from urllib.parse import unquote_to_bytes, urlsplit
 from urllib.request import (
     HTTPHandler,
     HTTPRedirectHandler,
@@ -45,6 +46,7 @@ from .svg import SVGLimits, SVGObject
 from .util import ImageType
 
 try:
+    import PIL
     from PIL import (
         Image,
         ImageChops,
@@ -53,6 +55,7 @@ try:
         features as PIL_features,
     )
 except ImportError:
+    PIL = None  # type: ignore[assignment]
     Image = None  # type: ignore[assignment]
     ImageChops = None  # type: ignore[assignment]
     ImageCms = None  # type: ignore[assignment]
@@ -84,6 +87,8 @@ class ImageSettings:
     compression_level: int = -1
     # Applied to remote HTTP(S) image fetches. Set to None to use the Python default.
     network_timeout: float | None = 10.0
+    # Maximum bytes per HTTP(S) response. None disables the size limit.
+    max_download_bytes: int | None = 32 * 1024 * 1024
 
 
 LOGGER = logging.getLogger(__name__)
@@ -91,9 +96,26 @@ SUPPORTED_IMAGE_FILTERS = ("AUTO", "FlateDecode", "DCTDecode", "JPXDecode", "LZW
 SETTINGS = ImageSettings()
 
 
+_IPV4_COMPATIBLE = ipaddress.IPv6Network("::/96")
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+_NAT64_LOCAL = ipaddress.IPv6Network("64:ff9b:1::/48")
+
+
 def _resource_scope_for_ip(
     address: ipaddress.IPv4Address | ipaddress.IPv6Address,
 ) -> tuple[ResourceAccessPolicy, str]:
+    if isinstance(address, ipaddress.IPv6Address):
+        # Classify mapped addresses consistently across Python versions.
+        mapped = address.ipv4_mapped
+        if mapped is not None:
+            address = mapped
+        elif address in _NAT64_LOCAL:
+            # RFC 8215 reserves the whole prefix for local translation.
+            return ResourceAccessPolicy.REMOTE_PRIVATE, "private"
+        elif address in _IPV4_COMPATIBLE or address in _NAT64_WELL_KNOWN:
+            # Both /96 formats carry the IPv4 destination in the last 32 bits.
+            if not ipaddress.IPv4Address(address.packed[-4:]).is_global:
+                return ResourceAccessPolicy.REMOTE_PRIVATE, "private"
     if address.is_global:
         return ResourceAccessPolicy.REMOTE_PUBLIC, "public"
     return ResourceAccessPolicy.REMOTE_PRIVATE, "private"
@@ -158,20 +180,19 @@ def _validate_resource_access(
     filename: Any,
     resource_access_policy: ResourceAccessPolicy,
 ) -> None:
-    if isinstance(filename, Path):
-        if ResourceAccessPolicy.LOCAL_FILES not in resource_access_policy:
-            raise FPDFResourceAccessError(
-                "Local file access is disabled by resource_access_policy: "
-                f"{filename!r}"
-            )
+    if not isinstance(filename, (str, Path)):
         return
-    if not isinstance(filename, str):
-        return
-    if filename.startswith("data:"):
-        return
-    if filename.startswith(("http://", "https://")):
-        _validate_remote_url_access(filename, resource_access_policy)
-        return
+    if os_name == "nt" and str(filename).replace("/", "\\").startswith("\\\\"):
+        # Windows can resolve UNC and device paths through the OS file APIs.
+        raise FPDFResourceAccessError(
+            f"Windows UNC and device paths are unsupported: {filename!r}"
+        )
+    if isinstance(filename, str):
+        if filename.startswith("data:"):
+            return
+        if filename.startswith(("http://", "https://")):
+            _validate_remote_url_access(filename, resource_access_policy)
+            return
     if ResourceAccessPolicy.LOCAL_FILES not in resource_access_policy:
         raise FPDFResourceAccessError(
             f"Local file access is disabled by resource_access_policy: {filename!r}"
@@ -199,10 +220,16 @@ class _ResourceAccessPolicyRedirectHandler(HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> Optional[Request]:
-        self.pinned_addresses_by_url[newurl] = _validate_remote_url_access(
-            newurl, self.resource_access_policy
-        )
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        try:
+            self.pinned_addresses_by_url[newurl] = _validate_remote_url_access(
+                newurl, self.resource_access_policy
+            )
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+        finally:
+            # urllib otherwise reads the entire redirect body before following it.
+            # A closed HTTPResponse returns empty bytes on subsequent reads.
+            if fp is not None:
+                fp.close()
 
 
 class _PinnedRemoteHTTPConnection(http.client.HTTPConnection):
@@ -381,22 +408,17 @@ def preload_image(
     Returns: A tuple, consisting of 3 values: the name, the image data,
         and an instance of a subclass of `ImageInfo`.
     """
+    _validate_resource_access(name, resource_access_policy)
     if isinstance(name, Path):
-        if ResourceAccessPolicy.LOCAL_FILES not in resource_access_policy:
-            raise FPDFResourceAccessError(
-                "Local file access is disabled by resource_access_policy: " f"{name!r}"
-            )
         name = str(name)
         if not name.endswith(".svg"):
             info = image_cache.images.get(name)
             if info is not None:
                 info["usages"] = info["usages"] + 1  # type: ignore[operator]
                 return name, None, info
-    else:
-        _validate_resource_access(name, resource_access_policy)
 
     # Identify and load SVG data:
-    if isinstance(name, str) and name.endswith(".svg"):
+    if isinstance(name, str) and (name.endswith(".svg") or _is_svg_data_uri(name)):
         try:
             return get_svg_info(
                 name,
@@ -434,8 +456,20 @@ def preload_image(
     if isinstance(name, str):
         raster_name, img = name, None
     elif _is_pil_image(name):
+        _reject_eps_image(name)
+        # Before tobytes(), that loads the image
+        has_color_key = _has_color_key(name)
         bytes_ = name.tobytes()
         img_hash = hashlib.new("md5", usedforsecurity=False)  # nosec B324
+        # Pillow's raw samples do not describe the shape or how to interpret them.
+        img_hash.update(
+            repr(
+                (name.mode, name.size, name.info.get("transparency"), has_color_key)
+            ).encode()
+        )
+        if name.palette is not None:
+            img_hash.update(name.palette.mode.encode())
+            img_hash.update(bytes(name.palette.palette))
         img_hash.update(bytes_)
         raster_name, img = img_hash.hexdigest(), name
     elif isinstance(name, (bytes, io.BytesIO)):
@@ -494,6 +528,31 @@ def _is_binary_stream(obj: Any) -> TypeGuard[BinaryIO]:
     return hasattr(obj, "read") and not isinstance(obj, (str, Path))
 
 
+def _read_remote_image(response: http.client.HTTPResponse) -> BytesIO:
+    """Bound the response before decoding, even without a Content-Length."""
+    limit = SETTINGS.max_download_bytes
+    if limit is None:
+        return BytesIO(response.read())
+    if limit < 0:
+        raise ValueError("max_download_bytes must be non-negative or None")
+    error = f"Remote image exceeds max_download_bytes limit ({limit} bytes)"
+    # HTTPResponse parses Content-Length and ignores it for chunked responses.
+    length = getattr(response, "length", None)
+    if length is not None and length > limit:
+        raise FPDFResourceAccessError(error)
+    data = BytesIO()
+    remaining = limit
+    while chunk := response.read(min(64 * 1024, remaining + 1)):
+        remaining -= len(chunk)
+        if remaining < 0:
+            raise FPDFResourceAccessError(error)
+        data.write(chunk)
+    if length is not None and data.tell() < length:
+        raise http.client.IncompleteRead(data.getvalue(), length - data.tell())
+    data.seek(0)
+    return data
+
+
 def load_image(
     filename: str | Path | BinaryIO,
     resource_access_policy: ResourceAccessPolicy = ResourceAccessPolicy.DEFAULT,
@@ -524,27 +583,34 @@ def load_image(
         with opener.open(
             filename, timeout=SETTINGS.network_timeout
         ) as url_file:  # nosec B310
-            return BytesIO(url_file.read())
+            return _read_remote_image(url_file)
     elif filename.startswith("data:"):
-        return _decode_base64_image(filename)
+        return _decode_data_uri(filename)
     _validate_resource_access(filename, resource_access_policy)
     with open(filename, "rb") as local_file:
         return BytesIO(local_file.read())
 
 
-def _decode_base64_image(base64Image: str) -> BytesIO:
-    "Decode the base 64 image string into an io byte stream."
-    frags = base64Image.split("base64,")
-    if len(frags) != 2:
-        raise NotImplementedError("Unsupported non-base64 image data")
-    imageData = frags[1]
-    decodedData = base64.b64decode(imageData)
-    return BytesIO(decodedData)
+def _decode_data_uri(data_uri: str) -> BytesIO:
+    "Decode the data of a data: URI, in base 64 or percent-encoded (RFC 2397), into an io byte stream."
+    media_type, comma, data = data_uri[len("data:") :].partition(",")
+    if not comma:
+        raise NotImplementedError("Unsupported data URI without a comma")
+    if media_type.lower().endswith(";base64"):
+        # the base 64 data can be percent-encoded too, as %3D for "=" or %2B for "+"
+        return BytesIO(base64.b64decode(unquote_to_bytes(data)))
+    return BytesIO(unquote_to_bytes(data))
+
+
+def _is_svg_data_uri(name: str) -> bool:
+    "Whether a data: URI holds an SVG image, such as data:image/svg+xml;base64,..."
+    media_type = name[len("data:") :].partition(",")[0].partition(";")[0]
+    return name.startswith("data:") and media_type.strip().lower() == "image/svg+xml"
 
 
 @no_type_check
-def is_iccp_valid(iccp: bytes, filename: str | Path) -> bool:
-    "Checks the validity of an ICC profile"
+def is_iccp_valid(iccp: bytes, filename: str | Path, image_mode: str) -> bool:
+    "Checks the validity of an ICC profile for an image in the given Pillow mode"
     try:
         profile: "ImageCmsProfile" = ImageCms.getOpenProfile(BytesIO(iccp))
     except ImageCms.PyCMSError:
@@ -556,6 +622,21 @@ def is_iccp_valid(iccp: bytes, filename: str | Path) -> bool:
             "Unsupported color space %s in ICC Profile of file %s - cf. issue #711",
             color_space,
             filename,
+        )
+        return False
+    # Pillow keeps the profile of an image that it converts to another mode:
+    if image_mode == "CMYK":
+        image_color_space = "CMYK"
+    elif image_mode in ("1", "L", "LA"):
+        image_color_space = "GRAY"
+    else:
+        image_color_space = "RGB"
+    if color_space != image_color_space:
+        LOGGER.info(
+            "Ignoring the %s ICC Profile of file %s, as its image is in mode %s",
+            color_space,
+            filename,
+            image_mode,
         )
         return False
     return True
@@ -606,6 +687,43 @@ def _from_16_bit_grayscale(img: "PILImage") -> "PILImage":
     return Image.merge("LA", (gray, ImageChops.lighter(above, below)))
 
 
+def _is_16_bit_rgb_png(img: "PILImage") -> bool:
+    """
+    Pillow opens 16-bit RGB PNG files in mode "RGB". The raw mode of the tile tells them
+    apart, but only until the pixels are loaded: this is remembered on the image,
+    so that inserting it again gives the same result.
+    """
+    tile = getattr(img, "tile", None)
+    if tile and "16" in str(tile[0][3]):
+        setattr(img, "_fpdf2_is_16_bit", True)
+    return getattr(img, "_fpdf2_is_16_bit", False)
+
+
+def _has_color_key(img: "PILImage") -> bool:
+    """
+    Whether this is a PNG image without alpha channel, but with a color key:
+    a tRNS chunk that makes all the pixels of one color transparent.
+    """
+    # Pillow also sets "transparency" on the result of convert("RGB"), that has no format
+    if img.format != "PNG" or img.mode not in ("1", "L", "RGB"):
+        return False
+    key: int | tuple[int, ...] | None = img.info.get("transparency")
+    if key is None:
+        return False
+    # The key of a 16-bit RGB image cannot be compared with the 8-bit pixels of Pillow.
+    # A key above 255 reveals such an image if it was already loaded.
+    return (
+        not _is_16_bit_rgb_png(img)
+        and (key if isinstance(key, int) else max(key)) <= 255
+    )
+
+
+def _reject_eps_image(img: "PILImage") -> None:
+    if img.format == "EPS":
+        assert PIL is not None
+        raise PIL.UnidentifiedImageError("EPS images are not supported")
+
+
 def get_img_info(
     filename: str | BinaryIO | Path,
     img: "PILImage | bytes | BinaryIO | Path | str | None" = None,
@@ -632,7 +750,6 @@ def get_img_info(
         img_raw_data = load_image(
             filename, resource_access_policy=resource_access_policy
         )
-        img = Image.open(img_raw_data)
         is_pil_img = False
     elif not _is_pil_image(img):
         keep_bytes_io_open = isinstance(img, BytesIO)
@@ -640,10 +757,16 @@ def get_img_info(
             img_raw_data = BytesIO(img)
         else:
             img_raw_data = img  # type: ignore[assignment]
-        assert img_raw_data is not None
-        img = Image.open(img_raw_data)
         is_pil_img = False
+    if not is_pil_img:
+        assert img_raw_data is not None
+        # Pillow's EPS decoder can launch Ghostscript. Preserve other registered
+        # decoders and leave Pillow's global registry intact.
+        Image.init()
+        formats = [format_id for format_id in Image.ID if format_id != "EPS"]
+        img = Image.open(img_raw_data, formats=formats)
     assert _is_pil_image(img)
+    _reject_eps_image(img)
     # Pillow opens 16-bit grayscale PNG files in mode "I;16", or "I" before 10.3.0
     is_16_bit_grayscale = img.mode in ("I;16", "I;16B", "I;16L") or (
         img.mode == "I" and img.format == "PNG"
@@ -653,6 +776,9 @@ def get_img_info(
     # Before resizing, so that the tRNS color key is compared with the original values
     if is_16_bit_grayscale:
         img = _from_16_bit_grayscale(img)
+        img_altered = True
+    elif image_filter in ("AUTO", "FlateDecode") and _has_color_key(img):
+        img = img.convert("RGBA" if img.mode == "RGB" else "LA")
         img_altered = True
     if dims:
         img = img.resize(dims, resample=RESAMPLE)  # type: ignore[arg-type]
@@ -671,6 +797,9 @@ def get_img_info(
 
     if img.mode in ("P", "PA") and image_filter != "FlateDecode":
         img = img.convert("RGBA")
+    elif img.mode == "1" and image_filter in ("DCTDecode", "JPXDecode"):
+        # JPEG samples have 8 bits, and Pillow cannot save a 1-bit image as JPEG 2000
+        img = img.convert("L")
 
     if img.mode not in ("1", "L", "LA", "RGB", "RGBA", "P", "PA", "CMYK"):
         img = img.convert("RGBA")
@@ -686,7 +815,7 @@ def get_img_info(
 
     iccp = None
     if "icc_profile" in img.info:
-        if is_iccp_valid(img.info["icc_profile"], filename):
+        if is_iccp_valid(img.info["icc_profile"], filename, img.mode):
             iccp = img.info["icc_profile"]
 
     if img_raw_data is not None and not img_altered:
@@ -787,10 +916,16 @@ def get_img_info(
     elif img.mode == "P":
         dpn, bpc, colspace = 1, 8, "Indexed"
         info["data"] = _to_data(img, image_filter)
-        info["pal"] = img.palette.palette if img.palette is not None else None
+        info["pal"] = _rgb_palette(img)
 
-        # check if the P image has transparency
-        if img.info.get("transparency", None) is not None and image_filter not in (
+        # check if the P image has transparency, from a tRNS chunk or from the
+        # alpha of an RGBA palette, as Image.quantize() gives to an RGBA image
+        has_transparency = img.info.get("transparency", None) is not None or (
+            img.palette is not None
+            and img.palette.mode == "RGBA"
+            and _has_alpha(img.convert("RGBA"))
+        )
+        if has_transparency and image_filter not in (
             "DCTDecode",
             "JPXDecode",
         ):
@@ -800,7 +935,7 @@ def get_img_info(
             )
     elif img.mode == "PA":
         dpn, bpc, colspace = 1, 8, "Indexed"
-        info["pal"] = img.palette.palette if img.palette is not None else None
+        info["pal"] = _rgb_palette(img)
         alpha_channel = slice(1, None, 2)
         info["data"] = _to_data(img, image_filter, remove_slice=alpha_channel)
         if _has_alpha(img) and image_filter not in (
@@ -811,6 +946,8 @@ def get_img_info(
     elif img.mode == "CMYK":
         dpn, bpc, colspace = 4, 8, "DeviceCMYK"
         info["data"] = _to_data(img, image_filter)
+        # Pillow inverts the values of a CMYK image when saving it as a JPEG:
+        jpeg_inverted = image_filter == "DCTDecode"
     elif img.mode == "RGB":
         dpn, bpc, colspace = 3, 8, "DeviceRGB"
         info["data"] = _to_data(img, image_filter)
@@ -826,7 +963,7 @@ def get_img_info(
 
     dp = f"/Predictor 15 /Colors {dpn} /Columns {w}"
 
-    if img.mode == "1":
+    if image_filter == "CCITTFaxDecode":
         dp = f"/BlackIs1 true /Columns {w} /K -1 /Rows {h}"
 
     if not is_pil_img:
@@ -1131,6 +1268,17 @@ def _to_zdata(
         data_with_padding.extend(data[i : i + row_size])
 
     return zlib.compress(data_with_padding, level=SETTINGS.compression_level)
+
+
+def _rgb_palette(img: "PILImage") -> Optional[bytes]:
+    """
+    Return the palette of a P or PA image as RGB triplets, as the /Indexed /DeviceRGB
+    color space expects them: the palette of an image can be in another mode, such as
+    the RGBA palette that `Image.quantize()` gives to an RGBA image, and it is only
+    read from some files, such as TIFF files, when the image is loaded.
+    """
+    palette = img.getpalette()
+    return bytes(palette) if palette is not None else None
 
 
 def _has_alpha(img: "PILImage") -> bool:

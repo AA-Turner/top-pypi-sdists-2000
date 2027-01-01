@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from pipenv.exceptions import ResolutionFailure
+from pipenv.patched.pip._vendor.packaging import tags
 from pipenv.patched.pip._vendor.packaging.requirements import InvalidRequirement
 from pipenv.patched.pip._vendor.packaging.requirements import (
     Requirement as PackagingRequirement,
@@ -184,6 +185,10 @@ class PurePythonBackend:
         # to the backend's configured default.
         request_index_urls = tuple(s.url for s in request.sources) or self._index_urls
 
+        # Match pip's restricted index search. Only an explicit package pin
+        # may select another source, including for transitive dependencies.
+        default_indexes = request_index_urls[:1]
+
         # T_M4 (Initiative G Phase 3b): URL→name map for the lockfile
         # ``index`` field.  Pip writes ``index=<source-name>`` (e.g.
         # ``"pypi"``) per the Pipfile ``[[source]]`` block, NOT the raw
@@ -308,7 +313,7 @@ class PurePythonBackend:
         targets = [
             (idx, name)
             for name in top_level_names
-            for idx in restricted.get(canonicalize_name(name), request_index_urls)
+            for idx in restricted.get(canonicalize_name(name), default_indexes)
         ]
         # Skip the pre-fetch entirely when every top-level requirement is
         # a direct reference — there is nothing to populate from the
@@ -349,7 +354,7 @@ class PurePythonBackend:
         def quarantine_details(names):
             details = []
             for name in sorted(set(names)):
-                indexes = restricted.get(canonicalize_name(name), request_index_urls)
+                indexes = restricted.get(canonicalize_name(name), default_indexes)
                 manifests = [self._cache.get(url, name) for url in indexes]
                 if any(getattr(m, "candidates", ()) for m in manifests):
                     continue
@@ -365,7 +370,7 @@ class PurePythonBackend:
         problem_details = []
         for name in top_level_names:
             saw_any = False
-            for idx in restricted.get(canonicalize_name(name), request_index_urls):
+            for idx in restricted.get(canonicalize_name(name), default_indexes):
                 manifest = self._cache.get(idx, name)
                 if manifest is None:
                     continue
@@ -426,7 +431,9 @@ class PurePythonBackend:
             fetcher=self._fetcher,
             metadata_fetcher=_metadata_fetcher,
             target_env=self._resolved_target_env(),
-            index_urls=request_index_urls,
+            # The project's Python runs the resolver, so its tags apply.
+            supported_tags=frozenset(tags.sys_tags()),
+            index_urls=default_indexes,
             restricted_indexes=restricted,
             allow_prereleases=bool(request.options.pre),
             constraints=self._default_constraints(request),
@@ -494,8 +501,11 @@ class PurePythonBackend:
                 url_to_name,
                 direct_refs=direct_prepared,
                 index_provenance=provider._provenance,
+                indexed_names={canonicalize_name(n) for n in top_level_names}
+                | set(restricted),
                 project_statuses=project_statuses,
                 cool_down_cutoff=cool_down_cutoff,
+                manifests=provider._manifests,
             )
         except ResolutionFailure as exc:
             return ResolverResponse(
@@ -828,6 +838,8 @@ class PurePythonBackend:
         index_provenance: dict[Any, str] | None = None,
         project_statuses: dict[str, str] | None = None,
         cool_down_cutoff: datetime | None = None,
+        manifests: dict[tuple[str, str], Any] | None = None,
+        indexed_names: set[str] | None = None,
     ) -> tuple[LockedRequirement, ...]:
         """Translate the resolvelib ``Result`` into typed
         :class:`LockedRequirement` entries.
@@ -857,7 +869,8 @@ class PurePythonBackend:
           :func:`_introducing_marker_for` for the per-source rules.
         * ``hashes`` and ``files`` cover every artifact for the selected
           version on the selected index, including other platforms.
-        * ``index`` is the source name, falling back to the URL if unmapped.
+        * ``index`` records the source for direct requirements and explicit
+          pins. Unpinned transitive dependencies omit it, as in pip.
 
         Backward-compat: callers that hand us a bare ``.mapping`` dict
         (older test fixtures pre-T_M3 used ``_FakeResult(mapping=...)``
@@ -974,7 +987,11 @@ class PurePythonBackend:
             source_url = (index_provenance or {}).get(candidate, default_index)
             hashes_iter: set[str] = set()
             files: list[DistributionFile] = []
-            manifest = self._cache.get(source_url, cand_name) if source_url else None
+            manifest = None
+            if source_url:
+                manifest = (manifests or {}).get((source_url, cand_name))
+                if manifest is None:
+                    manifest = self._cache.get(source_url, cand_name)
             if source_url and manifest is not None:
                 status = getattr(manifest, "project_status", None)
                 if (
@@ -1000,7 +1017,11 @@ class PurePythonBackend:
                 hashes_iter.update(_artifact_hashes(candidate))
             hashes_tuple = tuple(sorted(hashes_iter))
 
-            index_value = url_to_name.get(source_url, source_url) if source_url else None
+            index_value = None
+            if source_url and (
+                indexed_names is None or canonicalize_name(cand_name) in indexed_names
+            ):
+                index_value = url_to_name.get(source_url, source_url)
 
             locked.append(
                 LockedRequirement(
@@ -1161,13 +1182,20 @@ def _requires_python_to_marker(requires_python: str | None) -> str | None:
         ">=3.10"     → "python_version >= '3.10'"
         ">=3.8,<4"   → "python_version >= '3.8' and python_version < '4'"
         ">=3.8.1"    → "python_full_version >= '3.8.1'"
+        ">3.8"       → "python_full_version > '3.8'"
+        "<=3.8"      → "python_full_version <= '3.8'"
+        "==3.*"      → "python_version >= '3.0' and python_version < '4.0'"
         None / ""    → None
         unparseable  → None  (defensive)
 
     The emitted clause order follows the source string (pip's
     behaviour), and trailing ``.*`` wildcards on ``==``/``!=`` are
-    dropped, matching how pip stringifies these markers.
+    dropped, matching how pip stringifies these markers.  A major-only
+    wildcard keeps its meaning: ``python_version`` is ``3.12``, so it is
+    never equal to ``3``.
     """
+    from pipenv.utils.markers import _expand_major_wildcard
+
     if not requires_python:
         return None
     try:
@@ -1175,20 +1203,28 @@ def _requires_python_to_marker(requires_python: str | None) -> str | None:
     except (InvalidSpecifier, ValueError):
         return None
     parts: list[str] = []
-    for raw in requires_python.split(","):
-        chunk = raw.strip()
+    chunks = [
+        chunk
+        for raw in requires_python.split(",")
+        for chunk in _expand_major_wildcard(raw.strip())
+    ]
+    for chunk in chunks:
         m = _SPEC_PART_RE.match(chunk)
         if not m:
             continue
         op, ver = m.groups()
         ver = ver.strip().strip("'").strip('"')
-        if op in ("==", "!=") and ver.endswith(".*"):
+        # Without a wildcard, these operators treat 3.8.0 and 3.8.1 differently
+        # for ``3.8``, while ``python_version`` is ``3.8`` on both.
+        splits_minor = op in (">", "!=", "<=", "==") and not ver.endswith(".*")
+        if op in ("==", "!=") and ver.endswith(".*") and ver.count(".") > 1:
             ver = ver[:-2]
         # ``python_version`` is only ``X.Y``, so a bound that names a micro
         # version must compare against ``python_full_version`` (as the pip
         # backend's ``format_pyversion`` does): ``python_version >= '3.8.1'``
         # is false on every 3.8.x.
-        key = "python_full_version" if ver.count(".") >= 2 else "python_version"
+        full = splits_minor or ver.count(".") >= 2
+        key = "python_full_version" if full else "python_version"
         parts.append(f"{key} {op} '{ver}'")
     if not parts:
         return None

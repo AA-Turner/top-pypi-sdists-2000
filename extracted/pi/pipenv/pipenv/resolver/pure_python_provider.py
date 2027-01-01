@@ -50,6 +50,7 @@ from pipenv.patched.pip._vendor.packaging.requirements import (
     Requirement as PackagingRequirement,
 )
 from pipenv.patched.pip._vendor.packaging.specifiers import InvalidSpecifier, SpecifierSet
+from pipenv.patched.pip._vendor.packaging.tags import Tag
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
 from pipenv.patched.pip._vendor.packaging.version import InvalidVersion, Version
 from pipenv.patched.pip._vendor.resolvelib.providers import AbstractProvider
@@ -246,6 +247,8 @@ class PurePythonProvider(AbstractProvider):
         restricted_indexes: Mapping[str, tuple[str, ...]] | None = None,
         allow_prereleases: bool = False,
         cool_down_cutoff: datetime | None = None,
+        # Wheel tags the target interpreter can install; ``None`` skips the check.
+        supported_tags: frozenset[Tag] | None = None,
         constraints: Mapping[str, Requirement] | None = None,
         direct_refs: dict[Identifier, PreparedDirectRef] | None = None,
         # Called with ``(parsed_requirement, parent_name)`` for each
@@ -279,6 +282,7 @@ class PurePythonProvider(AbstractProvider):
         # as pip's ``--pre``.
         self._allow_prereleases: bool = bool(allow_prereleases)
         self._cool_down_cutoff = cool_down_cutoff
+        self._supported_tags = supported_tags
         # T_PARITY_REAL extras-work follow-up (2026-05-13): track
         # conflict-promotion state across :meth:`narrow_requirement_selection`
         # calls.  Mirrors pip's ``_conflict_counts`` /
@@ -318,6 +322,9 @@ class PurePythonProvider(AbstractProvider):
         # ``_collect_cached_candidates``; first index wins when the same
         # artefact is served by several indexes).
         self._provenance: dict[Any, str] = {}
+        # Keep the exact index listings used by this resolve. Another process
+        # can clear or replace the disk cache before the lock is written.
+        self._manifests: dict[tuple[str, str], Any] = {}
         # Per-resolve snapshot of parsed manifest candidates, keyed by
         # project name.  ``find_matches`` runs for the same identifier on
         # every backtracking round; re-reading and re-parsing the on-disk
@@ -405,7 +412,7 @@ class PurePythonProvider(AbstractProvider):
         constraints carried in ``requirements`` (specifier intersection)
         and the rejected-set in ``incompatibilities``, applies the
         candidate's own ``requires_python`` gate against
-        ``self._target_env["python_version"]``, and returns the
+        :meth:`_target_python`, and returns the
         filtered list sorted by :class:`packaging.version.Version`
         descending.
 
@@ -431,7 +438,7 @@ class PurePythonProvider(AbstractProvider):
              holds across all ``reqs``;
            * the candidate's identity tuple is not in ``rejected``;
            * the candidate's ``requires_python`` (if non-empty) admits
-             ``target_env["python_version"]``.
+             :meth:`_target_python`.
         8. Sort by :class:`packaging.version.Version` descending.
 
         sdist / wheel handling
@@ -500,6 +507,8 @@ class PurePythonProvider(AbstractProvider):
             seen.add(key)
             unique.append(cand)
 
+        unique = self._drop_unusable_wheels(unique, reqs)
+
         # Step 5b: per-version sdist suppression.  When a release has a
         # wheel anywhere in the cache (even if that wheel later gets
         # rejected by ``rejected`` / requires_python / yanked filters),
@@ -526,9 +535,7 @@ class PurePythonProvider(AbstractProvider):
         # admitted.  See :meth:`_candidate_satisfies_requirements` for
         # the per-spec ``prereleases`` handling and the rationale for
         # not using the broken ``prereleases=None`` per-item shape.
-        target_python = None
-        if isinstance(self._target_env, Mapping):
-            target_python = self._target_env.get("python_version")
+        target_python = self._target_python()
 
         def _filter_pass(strict_prereleases: bool) -> list[Any]:
             out: list[Any] = []
@@ -636,6 +643,41 @@ class PurePythonProvider(AbstractProvider):
         spec_key = frozenset(req.match_key for req in reqs)
         return (identifier, spec_key, rejected)
 
+    def _drop_unusable_wheels(
+        self, candidates: list[Any], reqs: Sequence[Requirement]
+    ) -> list[Any]:
+        """Drop wheels built for another platform or interpreter.
+
+        A release with nothing else to install must not be locked, and the
+        dependencies must come from a wheel that ``sync`` can install.
+
+        If the release also has an sdist that can be installed, it stays
+        installable.  Its wheels are kept as the metadata source then, so
+        locking does not start a build.
+        """
+        supported = self._supported_tags
+        if supported is None:
+            return candidates
+        target_python = self._target_python()
+
+        def fits(cand: Any) -> bool:
+            return cand.wheel_tags is None or not supported.isdisjoint(cand.wheel_tags)
+
+        def eligible(cand: Any) -> bool:
+            return self._candidate_requires_python_ok(
+                cand, target_python
+            ) and not self._candidate_is_skippable_yanked(cand, reqs)
+
+        installable = [c for c in candidates if fits(c) and eligible(c)]
+        with_wheel = {c.version for c in installable if c.is_wheel}
+        with_sdist = {c.version for c in installable if not c.is_wheel}
+        metadata_only = with_sdist - with_wheel
+        return [
+            c
+            for c in candidates
+            if fits(c) or (c.version in metadata_only and eligible(c))
+        ]
+
     def _indexes_for(self, name):
         return self._restricted_indexes.get(name, self._index_urls)
 
@@ -650,9 +692,10 @@ class PurePythonProvider(AbstractProvider):
             manifest = self._cache.get(index_url, name)
             if manifest is None:
                 continue
-            # With one source the lock translator already defaults to
-            # that index. Avoid hashing every artifact just to repeat it.
-            if len(self._index_urls) > 1:
+            self._manifests[index_url, name] = manifest
+            # The translator defaults to the first index. A package pin
+            # can select a different source even with one default URL.
+            if self._index_urls != (index_url,):
                 for cand in manifest.candidates:
                     self._provenance.setdefault(cand, index_url)
             # ``manifest.candidates`` is a tuple per
@@ -728,6 +771,25 @@ class PurePythonProvider(AbstractProvider):
             if not spec.contains(version_obj, prereleases=prereleases):
                 return False
         return True
+
+    def _target_python(self) -> str | None:
+        """Return the Python release that ``requires_python`` is checked
+        against, or ``None`` when the target environment names none.
+
+        ``python_version`` is only ``X.Y``, which a specifier reads as
+        ``X.Y.0``, so ``python_full_version`` is preferred.  Like pip, drop
+        a prerelease suffix: Python ``3.16.0a3`` satisfies ``>=3.16``.
+        """
+        if not isinstance(self._target_env, Mapping):
+            return None
+        full_version = self._target_env.get("python_full_version")
+        if full_version:
+            try:
+                # A CPython source build reports e.g. ``3.16.0a3+``.
+                return _parsed_version(full_version.removesuffix("+")).base_version
+            except InvalidVersion:
+                pass
+        return self._target_env.get("python_version")
 
     def _candidate_requires_python_ok(
         self,
@@ -832,9 +894,7 @@ class PurePythonProvider(AbstractProvider):
         }
         if (candidate.name, candidate.version, candidate.filename) in rejected:
             return []
-        target_python = None
-        if isinstance(self._target_env, Mapping):
-            target_python = self._target_env.get("python_version")
+        target_python = self._target_python()
         if not self._candidate_requires_python_ok(candidate, target_python):
             return []
         return [candidate]

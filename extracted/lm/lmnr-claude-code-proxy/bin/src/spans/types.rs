@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use super::matching::BackgroundTasks;
+
 /// Common span hierarchy information shared across different span types
 #[derive(Debug, Clone)]
 pub struct SpanHierarchy {
@@ -86,6 +88,8 @@ pub struct PendingSpawningTool {
     pub prompt: String, // The prompt/query used to match nested calls
     pub hierarchy: SpanHierarchy,
     pub start_time_unix_nano: u64,
+    /// Span of the agent whose conversation called this tool; None for the top level
+    pub(super) owner_agent_span_id_bytes: Option<Vec<u8>>,
 }
 
 impl PendingSpawningTool {
@@ -95,6 +99,7 @@ impl PendingSpawningTool {
             parent_tool_use_id: self.tool_use_id.clone(),
             parent_tool_type: self.tool_type.clone(),
             prompt: self.prompt.clone(),
+            owner_agent_span_id_bytes: self.owner_agent_span_id_bytes.clone(),
             hierarchy: SpanHierarchy {
                 trace_id_bytes: self.hierarchy.trace_id_bytes.clone(),
                 span_id_bytes: self.hierarchy.span_id_bytes.clone(),
@@ -113,9 +118,21 @@ pub struct NestedContext {
     pub parent_tool_type: SpawningToolType,
     pub prompt: String,
     pub hierarchy: SpanHierarchy,
+    /// Span of the agent whose conversation called the spawning tool; None for the top level
+    pub(super) owner_agent_span_id_bytes: Option<Vec<u8>>,
 }
 
 impl NestedContext {
+    /// The agent whose conversation makes the requests in this context: the spawning
+    /// tool itself for a Task, otherwise the agent that called the tool.
+    pub(super) fn conversation_agent_span_id_bytes(&self) -> Option<&Vec<u8>> {
+        if self.parent_tool_type == SpawningToolType::Task {
+            Some(&self.hierarchy.span_id_bytes)
+        } else {
+            self.owner_agent_span_id_bytes.as_ref()
+        }
+    }
+
     /// Get the parent tool span ID bytes (the spawning tool's span ID)
     pub fn parent_tool_span_id_bytes(&self) -> &Vec<u8> {
         &self.hierarchy.span_id_bytes
@@ -146,6 +163,25 @@ pub struct PendingToolSpan {
     pub preset_span_id_bytes: Option<Vec<u8>>,
     pub spawning_tool_use_id: Option<String>,
     pub spawning_span_id_bytes: Option<Vec<u8>>,
+    /// Spawning tools: latest end time among the nested spans, used as the span's end
+    pub(super) latest_child_end_time_unix_nano: Option<u64>,
+    /// Agent/Task tools only
+    pub(super) agent: Option<AgentState>,
+}
+
+/// What the proxy learns about an agent while its Agent/Task span is pending
+#[derive(Debug, Clone, Default)]
+pub(super) struct AgentState {
+    /// Claude Code acked the launch with "Async agent launched": the agent runs in the
+    /// background, and its span completes on its final task notification.
+    pub(super) background: bool,
+    /// Claude Code's agentId from the ack; task notifications use it as task-id
+    pub(super) agent_id: Option<String>,
+    /// Text of the agent's latest final (no tool calls) response. The output of a
+    /// background agent, whose tool_result is only the ack.
+    pub(super) output: Option<String>,
+    /// Background tasks the agent started, accumulated over its requests
+    pub(super) background_tasks: BackgroundTasks,
 }
 
 /// Completed tool span ready to be sent

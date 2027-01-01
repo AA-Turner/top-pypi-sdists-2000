@@ -7,17 +7,11 @@ from typing import (
     Sequence,
     overload,
     TypeVar,
+    Generator,
 )
 
 # Because we need to type our own stuff, we have to make everything from
 # attr explicitly public too.
-from attr import __author__ as __author__
-from attr import __copyright__ as __copyright__
-from attr import __description__ as __description__
-from attr import __email__ as __email__
-from attr import __license__ as __license__
-from attr import __title__ as __title__
-from attr import __url__ as __url__
 from attr import __version__ as __version__
 from attr import __version_info__ as __version_info__
 from attr import assoc as assoc
@@ -33,6 +27,7 @@ from attr import fields as fields
 from attr import fields_dict as fields_dict
 from attr import filters as filters
 from attr import has as has
+from attr import KW_ONLY as KW_ONLY
 from attr import make_class as make_class
 from attr import NOTHING as NOTHING
 from attr import resolve_types as resolve_types
@@ -56,7 +51,10 @@ _CallableConverterType = Callable[[Any], Any]
 _ConverterType = _CallableConverterType | Converter[Any, Any]
 _ReprType = Callable[[Any], str]
 _ReprArgType = bool | _ReprType
-_OnSetAttrType = Callable[[Any, "Attribute[Any]", Any], Any]
+_OnSetAttrType = (
+    Callable[[Any, "Attribute[Any]", Any], Any]
+    | Callable[[Any, "Attribute[Any]", Any], Generator[Any]]
+)
 _OnSetAttrArgType = _OnSetAttrType | list[_OnSetAttrType] | setters._NoOpType
 _FieldTransformer = Callable[
     [type, list["Attribute[Any]"]], list["Attribute[Any]"]
@@ -155,7 +153,10 @@ def field(
     type: type | None = ...,
 ) -> Any: ...
 @overload
-@dataclass_transform(field_specifiers=(attrib, field))
+@dataclass_transform(  # type: ignore[misc]
+    field_specifiers=(attrib, field),
+    slots_default=True,  # only supported by ty
+)
 def define(
     maybe_cls: _C,
     *,
@@ -181,7 +182,10 @@ def define(
     match_args: bool = ...,
 ) -> _C: ...
 @overload
-@dataclass_transform(field_specifiers=(attrib, field))
+@dataclass_transform(  # type: ignore[misc]
+    field_specifiers=(attrib, field),
+    slots_default=True,  # only supported by ty
+)
 def define(
     maybe_cls: None = ...,
     *,
@@ -210,7 +214,11 @@ def define(
 mutable = define
 
 @overload
-@dataclass_transform(frozen_default=True, field_specifiers=(attrib, field))
+@dataclass_transform(  # type: ignore[misc]
+    frozen_default=True,
+    field_specifiers=(attrib, field),
+    slots_default=True,  # only supported by ty
+)
 def frozen(
     maybe_cls: _C,
     *,
@@ -236,7 +244,11 @@ def frozen(
     match_args: bool = ...,
 ) -> _C: ...
 @overload
-@dataclass_transform(frozen_default=True, field_specifiers=(attrib, field))
+@dataclass_transform(  # type: ignore[misc]
+    frozen_default=True,
+    field_specifiers=(attrib, field),
+    slots_default=True,  # only supported by ty
+)
 def frozen(
     maybe_cls: None = ...,
     *,

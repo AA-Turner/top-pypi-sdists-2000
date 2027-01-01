@@ -26,8 +26,8 @@ import attr
 import attrs
 
 from attr import _config
-from attr._compat import PY_3_10_PLUS
 from attr._make import (
+    _SENTINEL,
     Attribute,
     ClassProps,
     Factory,
@@ -77,6 +77,17 @@ def _with_and_without_validation(request):
         attr.validators.set_disabled(False)
 
 
+def test_sentinel():
+    """
+    The sentinel shows its name and keeps its identity across copies and
+    pickle round trips.
+    """
+    assert "_SENTINEL" == repr(_SENTINEL)
+    assert _SENTINEL is copy.copy(_SENTINEL)
+    assert _SENTINEL is copy.deepcopy(_SENTINEL)
+    assert _SENTINEL is pickle.loads(pickle.dumps(_SENTINEL))
+
+
 class TestCountingAttr:
     """
     Tests for `attr`.
@@ -118,7 +129,11 @@ class TestCountingAttr:
 
         assert v == a._validator
 
-    @pytest.mark.parametrize("wrap", [lambda v: v, lambda v: [v], and_])
+    @pytest.mark.parametrize(
+        "wrap",
+        [lambda v: v, lambda v: [v], and_],
+        ids=["single", "list", "and"],
+    )
     def test_validator_decorator(self, wrap):
         """
         If _CountingAttr.validator is used as a decorator and there is already
@@ -136,6 +151,45 @@ class TestCountingAttr:
 
         assert _AndValidator((v, v2)) == a._validator
 
+    def test_converter_decorator_single(self):
+        """
+        If _CountingAttr.converter is used as a decorator and there is no
+        decorator set, the decorated method is used as the converter.
+        """
+        a = attr.ib()
+
+        @a.converter
+        def v(self, value, field):
+            pass
+
+        assert isinstance(a._converter, attr.Converter)
+        assert a._converter.takes_self
+        assert a._converter.takes_field
+
+    @pytest.mark.parametrize(
+        "wrap",
+        [lambda v: v, lambda v: [v], attr.converters.pipe],
+        ids=["single", "list", "pipe"],
+    )
+    def test_converter_decorator(self, wrap):
+        """
+        If _CountingAttr.converter is used as a decorator and there is already
+        a decorator set, the decorators are composed using `pipe`.
+        """
+
+        def v(_):
+            pass
+
+        a = attr.ib(converter=wrap(v))
+
+        @a.converter
+        def v2(self, value, field):
+            pass
+
+        assert isinstance(a._converter, attr.Converter)
+        assert a._converter.takes_self
+        assert a._converter.takes_field
+
     def test_default_decorator_already_set(self):
         """
         Raise DefaultAlreadySetError if the decorator is used after a default
@@ -151,7 +205,7 @@ class TestCountingAttr:
 
     def test_default_decorator_sets(self):
         """
-        Decorator wraps the method in a Factory with pass_self=True and sets
+        Decorator wraps the method in a Factory with takes_self=True and sets
         the default.
         """
         a = attr.ib()
@@ -239,13 +293,15 @@ class TestTransformAttrs:
                 C, None, False, ClassProps.KeywordOnly.NO, True, None
             )
         assert (
-            "No mandatory attributes allowed after an attribute with a "
-            "default value or factory.  Attribute in question: Attribute"
-            "(name='y', default=NOTHING, validator=None, repr=True, "
-            "eq=True, eq_key=None, order=True, order_key=None, "
-            "hash=None, init=True, "
-            "metadata=mappingproxy({}), type=None, converter=None, "
-            "kw_only=False, inherited=False, on_setattr=None, alias='y')",
+            (
+                "No mandatory attributes allowed after an attribute with a "
+                "default value or factory.  Attribute in question: Attribute"
+                "(name='y', default=NOTHING, validator=None, repr=True, "
+                "eq=True, eq_key=None, order=True, order_key=None, "
+                "hash=None, init=True, "
+                "metadata=mappingproxy({}), type=None, converter=None, "
+                "kw_only=False, inherited=False, on_setattr=None, alias='y')"
+            ),
         ) == e.value.args
 
     def test_kw_only(self):
@@ -328,8 +384,8 @@ class TestTransformAttrs:
 
     def test_these_ordered(self):
         """
-        If these is passed ordered attrs, their order respect instead of the
-        counter.
+        If these is passed ordered attrs, their order is respected instead of
+        the counter.
         """
         b = attr.ib(default=2)
         a = attr.ib(default=1)
@@ -379,7 +435,7 @@ class TestTransformAttrs:
 
     def test_overwrite_proper_mro(self):
         """
-        The proper MRO path works single overwrites too.
+        The proper MRO path works for single overwrites too.
         """
 
         @attr.s(collect_by_mro=True)
@@ -464,7 +520,7 @@ class TestTransformAttrs:
 
     def test_inherited(self):
         """
-        Inherited Attributes have `.inherited` True, otherwise False.
+        Inherited attributes have `.inherited` True, otherwise False.
         """
 
         @attr.s
@@ -793,7 +849,7 @@ class TestAttributes:
     @pytest.mark.usefixtures("with_and_without_validation")
     def test_pre_init_kw_only_work_with_defaults(self):
         """
-        Default values together with kw_only don't break __attrs__pre_init__.
+        Default values together with kw_only don't break __attrs_pre_init__.
         """
         val = None
 
@@ -892,7 +948,7 @@ class TestAttributes:
 
     def test_types(self):
         """
-        Sets the `Attribute.type` attr from type argument.
+        Sets the `Attribute.type` attr from the type argument.
         """
 
         @attr.s
@@ -976,6 +1032,96 @@ class TestKeywordOnlyAttributes:
     Tests for keyword-only attributes.
     """
 
+    def test_kw_only_marker(self, slots):
+        """
+        KW_ONLY makes subsequent fields keyword-only without adding a field.
+        """
+
+        @attrs.define(slots=slots)
+        class C:
+            x: int = 1
+            _: attrs.KW_ONLY
+            y: int
+            z: int = attrs.field(default=3)
+
+        assert {"x": 1, "y": 2, "z": 3} == attrs.asdict(C(y=2))
+        assert ("x",) == C.__match_args__
+        assert ("x", "y", "z") == tuple(attrs.fields_dict(C))
+        assert ["x", "y", "z"] == list(inspect.signature(C).parameters)
+        with pytest.raises(TypeError):
+            C(1, 2)
+
+    def test_kw_only_marker_inheritance(self):
+        """
+        Each class has its own marker. An explicit kw_only=False overrides
+        the marker for one field.
+        """
+
+        @attr.s(auto_attribs=True)
+        class Base:
+            x: int = 15
+            separator: attr.KW_ONLY
+            y: int = 0
+
+        @attrs.define
+        class Child(Base):
+            z: int = 10
+            _: attrs.KW_ONLY
+            t: int = attrs.field(kw_only=False, default=0)
+            w: int
+
+        c = Child(1, 2, 3, y=4, w=5)
+
+        assert (1, 4, 2, 3, 5) == attrs.astuple(c)
+        assert ("x", "z", "t") == Child.__match_args__
+        assert ["x", "z", "t", "y", "w"] == list(
+            inspect.signature(Child).parameters
+        )
+
+    def test_duplicate_kw_only_marker(self):
+        """
+        A second KW_ONLY annotation in the same class raises TypeError.
+        """
+        with pytest.raises(TypeError, match="KW_ONLY"):
+
+            @attrs.define
+            class C:
+                first: attrs.KW_ONLY
+                x: int
+                second: attrs.KW_ONLY
+
+    def test_kw_only_marker_with_field(self):
+        """
+        Assigning a field to a KW_ONLY marker raises TypeError because the
+        marker is not a field.
+        """
+        with pytest.raises(
+            TypeError, match="KW_ONLY annotation '_' in 'C' is not a field"
+        ):
+
+            @attrs.define
+            class C:
+                _: attrs.KW_ONLY = attrs.field(default=3)
+                x: int
+
+    def test_kw_only_marker_in_transformer(self):
+        """
+        A field transformer sees the final keyword-only defaults and can
+        override them.
+        """
+
+        def transform(cls, fields):
+            (x,) = fields
+            assert x.kw_only
+            return [x.evolve(kw_only=False)]
+
+        @attrs.frozen(field_transformer=transform)
+        class C:
+            _: attrs.KW_ONLY
+            x: int
+
+        assert 1 == C(1).x
+
     def test_adds_keyword_only_arguments(self):
         """
         Attributes can be added as keyword-only.
@@ -1029,7 +1175,7 @@ class TestKeywordOnlyAttributes:
 
     def test_keyword_only_attributes_unexpected(self):
         """
-        Raises `TypeError` when unexpected keyword argument passed.
+        Raises `TypeError` when an unexpected keyword argument is passed.
         """
 
         @attr.s
@@ -1074,7 +1220,7 @@ class TestKeywordOnlyAttributes:
 
     def test_keyword_only_attributes_allow_subclassing(self):
         """
-        Subclass can define keyword-only attributed without defaults,
+        A subclass can define keyword-only attributes without defaults
         when the base class has attributes with defaults.
         """
 
@@ -1238,7 +1384,7 @@ class TestKeywordOnlyAttributes:
 
     def test_kw_only_inheritance(self):
         """
-        Comprehensive test about how `kw_only` works when there's multiple
+        Comprehensive test about how `kw_only` works when there are multiple
         levels of inheritance with different `kw_only` settings.
         """
 
@@ -1387,6 +1533,37 @@ class TestMakeClass:
 
         assert repr(C(1)).startswith("<tests.test_make.C object at 0x")
 
+    @pytest.mark.parametrize(
+        ("name", "reason"),
+        [
+            (42, "is not a valid Python identifier"),
+            ("1st", "is not a valid Python identifier"),
+            ("first-name", "is not a valid Python identifier"),
+            ("class", "is a Python keyword"),
+            ("__debug__", "is reserved by Python"),
+        ],
+    )
+    def test_invalid_field_name(self, name, reason):
+        """
+        make_class() identifies the invalid field and explains why it fails.
+        """
+        with pytest.raises(attrs.exceptions.IllegalFieldNameError) as exc:
+            attrs.make_class("C", [name])
+
+        assert isinstance(exc.value, ValueError)
+        assert f"The field name {name!r} in 'C' {reason}." == str(exc.value)
+
+    def test_invalid_field_name_with_alias(self):
+        """
+        A valid alias cannot fix an invalid field name.
+        """
+        with pytest.raises(attr.exceptions.IllegalFieldNameError) as exc:
+            attrs.make_class("C", {"from": attrs.field(alias="source")})
+
+        assert "The field name 'from' in 'C' is a Python keyword." == str(
+            exc.value
+        )
+
     def test_normalized_unicode_attr_args(self):
         """
         Unicode identifiers are valid in Python.
@@ -1440,7 +1617,8 @@ class TestMakeClass:
 
     def test_bases(self):
         """
-        Parameter bases default to (object,) and subclasses correctly
+        The bases parameter defaults to (object,) and make_class subclasses
+        the specified bases correctly.
         """
 
         class D:
@@ -1457,7 +1635,7 @@ class TestMakeClass:
 
     def test_additional_class_body(self):
         """
-        Additional class_body is added to newly created class.
+        Additional class_body is added to the newly created class.
         """
 
         def echo_func(cls, *args):
@@ -1594,7 +1772,7 @@ class TestFields:
     @given(simple_classes())
     def test_fields(self, C):
         """
-        Returns a list of `Attribute`a.
+        Returns a tuple of `Attribute`s.
         """
         assert all(isinstance(a, Attribute) for a in fields(C))
 
@@ -1683,7 +1861,7 @@ class TestConverter:
     def test_converter_wrapped_takes_self(self):
         """
         When wrapped and passed `takes_self`, the converter receives the
-        instance that's being initializes -- and the return value is used as
+        instance that's being initialized -- and the return value is used as
         the field's value.
         """
 
@@ -1719,6 +1897,23 @@ class TestConverter:
             )
 
         assert 84 == C(2).x
+
+    def test_converter_decorated(self):
+        """
+        Same as Converter with both `takes_field` and `takes_self`
+        """
+
+        @attr.define
+        class C:
+            factor: int = 5
+            x: int = attr.field(default=0, metadata={"offset": 200})
+
+            @x.converter
+            def _convert_x(self, field, value):
+                assert isinstance(field, attr.Attribute)
+                return int(value) * self.factor + field.metadata["offset"]
+
+        assert 410 == C(x="42").x
 
     @given(integers(), booleans())
     def test_convert_property(self, val, init):
@@ -1894,9 +2089,11 @@ class TestMetadata:
         """
         Assert dictionaries are copied and present.
         """
-        C = make_class("C", dict(zip(gen_attr_names(), list_of_attrs)))
+        C = make_class(
+            "C", dict(zip(gen_attr_names(), list_of_attrs, strict=False))
+        )
 
-        for hyp_attr, class_attr in zip(list_of_attrs, fields(C)):
+        for hyp_attr, class_attr in zip(list_of_attrs, fields(C), strict=True):
             if hyp_attr.metadata is None:
                 # The default is a singleton empty dict.
                 assert class_attr.metadata is not None
@@ -1941,7 +2138,9 @@ class TestMetadata:
         """
         All empty metadata attributes share the same empty metadata dict.
         """
-        C = make_class("C", dict(zip(gen_attr_names(), list_of_attrs)))
+        C = make_class(
+            "C", dict(zip(gen_attr_names(), list_of_attrs, strict=False))
+        )
         for a in fields(C)[1:]:
             assert a.metadata is fields(C)[0].metadata
 
@@ -1958,11 +2157,13 @@ class TestMetadata:
         """
         Non-empty metadata attributes exist as fields after ``@attr.s``.
         """
-        C = make_class("C", dict(zip(gen_attr_names(), list_of_attrs)))
+        C = make_class(
+            "C", dict(zip(gen_attr_names(), list_of_attrs, strict=False))
+        )
 
         assert len(fields(C)) > 0
 
-        for cls_a, raw_a in zip(fields(C), list_of_attrs):
+        for cls_a, raw_a in zip(fields(C), list_of_attrs, strict=True):
             assert cls_a.metadata != {}
             assert cls_a.metadata == raw_a.metadata
 
@@ -2180,7 +2381,7 @@ class TestClassBuilder:
 
     def test_weakref_setstate(self):
         """
-        __weakref__ is not set on in setstate because it's not writable in
+        __weakref__ is not set in setstate because it's not writable in
         slotted classes.
         """
 
@@ -2213,7 +2414,7 @@ class TestClassBuilder:
 
     def test_no_references_to_original_when_using_cached_property(self):
         """
-        When subclassing a slotted class and using cached property, there are
+        When subclassing a slotted class and using a cached property, there are
         no stray references to the original class.
         """
 
@@ -2243,7 +2444,7 @@ class TestClassBuilder:
 
         out_kwargs = []
         for args in itertools.product([True, False], repeat=len(options)):
-            kwargs = dict(zip(options, args))
+            kwargs = dict(zip(options, args, strict=True))
 
             kwargs["unsafe_hash"] = kwargs["unsafe_hash"] or None
 
@@ -2298,6 +2499,97 @@ class TestInitAlias:
     """
     Tests for Attribute alias handling.
     """
+
+    @pytest.mark.parametrize(
+        ("alias", "reason"),
+        [
+            (42, "is not a valid Python identifier"),
+            ("", "is not a valid Python identifier"),
+            ("x,y", "is not a valid Python identifier"),
+            ("1st", "is not a valid Python identifier"),
+            ("for", "is a Python keyword"),
+        ],
+    )
+    def test_invalid_explicit_alias(self, alias, reason):
+        """
+        An invalid explicit alias raises an error that identifies the field.
+        """
+        with pytest.raises(attrs.exceptions.IllegalFieldNameError) as exc:
+
+            @attrs.define
+            class C:
+                x: int = attrs.field(alias=alias, kw_only=True)
+
+        assert f"The alias {alias!r} for field 'x' in 'C' {reason}." == str(
+            exc.value
+        )
+
+    @pytest.mark.parametrize(
+        ("name", "alias", "reason"),
+        [
+            ("_1", "1", "is not a valid Python identifier"),
+            ("_class", "class", "is a Python keyword"),
+            ("___", "", "is not a valid Python identifier"),
+        ],
+    )
+    def test_invalid_default_alias(self, name, alias, reason):
+        """
+        If stripping underscores produces an invalid alias, the error shows
+        how to keep the original name.
+        """
+        with pytest.raises(attrs.exceptions.IllegalFieldNameError) as exc:
+            attrs.make_class("C", [name])
+
+        assert (
+            f"The alias {alias!r} for field {name!r} in 'C' {reason}. "
+            f"Use field(alias={name!r}) to keep the leading underscores."
+        ) == str(exc.value)
+
+    def test_attr_dict_alias(self):
+        """
+        An argument called attr_dict doesn't shadow the fields that __init__
+        uses to look up defaults and to pass to converters.
+        """
+
+        @attrs.define
+        class C:
+            x: dict = attrs.field(alias="attr_dict")
+            y: int = attrs.field(init=False, default=1)
+            z: str = attrs.field(
+                default="z",
+                converter=attrs.Converter(
+                    lambda v, field: v + field.name, takes_field=True
+                ),
+            )
+
+        i = C(attr_dict={})
+
+        assert ({}, 1, "zz") == (i.x, i.y, i.z)
+
+    def test_unused_alias(self):
+        """
+        Fields excluded from the initializer do not need a valid alias.
+        """
+
+        @attrs.define
+        class C:
+            _class: int = attrs.field(init=False, default=42)
+
+        assert 42 == C()._class
+
+    def test_transformer_fixes_alias(self):
+        """
+        A field transformer can replace an invalid alias with a soft keyword.
+        """
+
+        def fix_alias(cls, fields):
+            return [a.evolve(alias="match") for a in fields]
+
+        @attrs.define(field_transformer=fix_alias)
+        class C:
+            _1: int
+
+        assert 42 == C(match=42)._1
 
     def test_default_and_specify(self):
         """
@@ -2586,7 +2878,7 @@ class TestDetermineAttribEqOrder:
 
     def test_eq_callable_order_boolean(self):
         """
-        eq=callable or order=callable need to transformed into eq/eq_key
+        eq=callable or order=callable needs to be transformed into eq/eq_key
         or order/order_key.
         """
         assert (True, str.lower, False, None) == _determine_attrib_eq_order(
@@ -2595,7 +2887,7 @@ class TestDetermineAttribEqOrder:
 
     def test_eq_callable_order_callable(self):
         """
-        eq=callable or order=callable need to transformed into eq/eq_key
+        eq=callable or order=callable needs to be transformed into eq/eq_key
         or order/order_key.
         """
         assert (True, str.lower, True, abs) == _determine_attrib_eq_order(
@@ -2604,7 +2896,7 @@ class TestDetermineAttribEqOrder:
 
     def test_eq_boolean_order_callable(self):
         """
-        eq=callable or order=callable need to transformed into eq/eq_key
+        eq=callable or order=callable needs to be transformed into eq/eq_key
         or order/order_key.
         """
         assert (True, None, True, str.lower) == _determine_attrib_eq_order(
@@ -2783,7 +3075,8 @@ class TestAutoDetect:
 
     def test_detect_auto_eq(self, slots, frozen):
         """
-        If auto_detect=True and an __eq__ or an __ne__, exist, don't write one.
+        If auto_detect=True and either __eq__ or __ne__ exists,
+        don't write one.
         """
 
         @attr.s(auto_detect=True, slots=slots, frozen=frozen)
@@ -2808,8 +3101,8 @@ class TestAutoDetect:
 
     def test_detect_auto_order(self, slots, frozen):
         """
-        If auto_detect=True and an __ge__, __gt__, __le__, or and __lt__ exist,
-        don't write one.
+        If auto_detect=True and any of __ge__, __gt__, __le__, or __lt__
+        exists, don't write one.
 
         It's surprisingly difficult to test this programmatically, so we do it
         by hand.
@@ -3026,22 +3319,7 @@ class TestAutoDetect:
             C, "__getstate__", None
         )
 
-    @pytest.mark.skipif(PY_3_10_PLUS, reason="Pre-3.10 only.")
-    def test_match_args_pre_310(self):
-        """
-        __match_args__ is not created on Python versions older than 3.10.
-        """
 
-        @attr.s
-        class C:
-            a = attr.ib()
-
-        assert None is getattr(C, "__match_args__", None)
-
-
-@pytest.mark.skipif(
-    not PY_3_10_PLUS, reason="Structural pattern matching is 3.10+"
-)
 class TestMatchArgs:
     """
     Tests for match_args and __match_args__ generation.

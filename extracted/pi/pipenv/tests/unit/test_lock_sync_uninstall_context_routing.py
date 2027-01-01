@@ -99,6 +99,7 @@ def lock_project_stub():
     proj.pipfile.get_package_categories.return_value = ["default"]
     proj.pipfile.exists = True
     proj.pipfile.parsed = {"packages": {"requests": "*"}}
+    proj.pipfile.get_section.side_effect = lambda name: proj.pipfile.parsed.get(name, {})
     # T_D.5: Lockfile subsystem. ``project.lockfile`` is now the
     # subsystem instance; ``project.lockfile.as_dict(...)`` returns the
     # data dict (was ``project.lockfile(...)``); ``project.lockfile.meta``
@@ -115,18 +116,58 @@ def patch_lock_pipeline(monkeypatch):
     """Replace the heavy helpers do_lock calls."""
     install_build = mock.MagicMock()
     venv_resolve = mock.MagicMock(return_value=None)
+    prefetch = mock.MagicMock()
     monkeypatch.setattr(
         "pipenv.routines.install.install_build_system_packages", install_build
     )
     monkeypatch.setattr("pipenv.utils.resolver.venv_resolve_deps", venv_resolve)
+    monkeypatch.setattr(
+        "pipenv.routines.lock._prefetch_index_manifests_if_enabled", prefetch
+    )
     return {
         "install_build_system_packages": install_build,
         "venv_resolve_deps": venv_resolve,
+        "prefetch": prefetch,
     }
 
 
 class TestDoLockFlagRouting:
     """Each ctx field routes to the expected helper kwarg."""
+
+    @pytest.mark.parametrize(
+        ("cli_backend", "env_backend", "pipfile_backend", "expected"),
+        [
+            (None, None, None, "pure-python"),
+            (None, "pure-python", "pip", "pure-python"),
+            (None, "pip", "pure-python", "pip"),
+            ("pip", "pure-python", None, "pip"),
+        ],
+    )
+    def test_prefetch_and_resolution_use_the_same_backend(
+        self,
+        lock_project_stub,
+        patch_lock_pipeline,
+        monkeypatch,
+        cli_backend,
+        env_backend,
+        pipfile_backend,
+        expected,
+    ):
+        from pipenv.routines.lock import do_lock
+
+        monkeypatch.delenv("PIPENV_RESOLVER", raising=False)
+        if env_backend is not None:
+            monkeypatch.setenv("PIPENV_RESOLVER", env_backend)
+        lock_project_stub.settings.get.side_effect = {
+            "resolver_backend": pipfile_backend
+        }.get
+
+        do_lock(lock_project_stub, RoutineContext.from_cli(resolver=cli_backend))
+
+        prefetch_kwargs = patch_lock_pipeline["prefetch"].call_args.kwargs
+        assert prefetch_kwargs["default_enabled"] == (expected == "pure-python")
+        resolver_kwargs = patch_lock_pipeline["venv_resolve_deps"].call_args.kwargs
+        assert resolver_kwargs["resolver_backend"] == expected
 
     def test_target_env_routes_to_resolver_and_build_system(
         self, lock_project_stub, patch_lock_pipeline
@@ -189,9 +230,6 @@ class TestDoLockFlagRouting:
         ctx = RoutineContext.from_cli(categories=("dev-packages",))
         do_lock(lock_project_stub, ctx)
 
-        # When categories supplied, get_package_categories is NOT used to
-        # pick the lockfile categories.
-        assert not lock_project_stub.pipfile.get_package_categories.called
         # ``lockfile.as_dict(categories=...)`` is invoked with the
         # canonical lockfile-section name (``develop``).
         lockfile_call = lock_project_stub.lockfile.as_dict.call_args
@@ -418,6 +456,125 @@ class TestDoSyncFlagRouting:
         assert tuple(did_ctx.execution_options.extra_pip_args) == (
             "--no-build-isolation",
         )
+
+    def test_conflicting_pins_use_target_markers(
+        self, sync_project_stub, patch_sync_pipeline, monkeypatch
+    ):
+        from pipenv import exceptions
+        from pipenv.routines.sync import do_sync
+
+        project = sync_project_stub
+        project.lockfile.uses_pylock = False
+        project.lockfile.load.return_value = {
+            "docs": {
+                "shared_lib": {"version": "==1", "markers": "python_version < '3.12'"}
+            },
+            "web": {
+                "shared-lib": {"version": "==2", "markers": "python_version >= '3.12'"}
+            },
+        }
+        monkeypatch.setattr(
+            "pipenv.routines.install._python_version_for_path", lambda _: "3.11.9"
+        )
+        ctx = RoutineContext.from_cli(categories=["docs", "web"])
+        do_sync(project, ctx)
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
+
+        # Both pins now apply on the target, regardless of the host Python.
+        project.lockfile.load.return_value["web"]["shared-lib"]["markers"] = (
+            "python_version >= '3.11'"
+        )
+        with pytest.raises(exceptions.PipenvException, match="shared-lib"):
+            do_sync(project, ctx)
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"version": "==1.0.0", "extras": ["socks"], "hashes": ["sha256:abc"]},
+            {"path": "./demo", "editable": True},
+            {"git": "https://example.org/demo.git"},
+            {"version": "==2", "os_markers": "python_version < '2'"},
+        ],
+    )
+    def test_compatible_or_unpinned_entries(
+        self, sync_project_stub, patch_sync_pipeline, entry
+    ):
+        from pipenv.routines.sync import do_sync
+
+        project = sync_project_stub
+        project.lockfile.uses_pylock = False
+        project.lockfile.load.return_value = {
+            "default": {"demo": {"version": "==1.0"}},
+            "develop": {"demo": entry},
+            "unused": {"demo": {"version": "==3"}},
+        }
+        do_sync(project, RoutineContext.from_cli(dev=True))
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
+
+    @pytest.mark.parametrize("pin", ["1.0", "==1.0"])
+    def test_legacy_string_pin_conflict(
+        self, sync_project_stub, patch_sync_pipeline, pin
+    ):
+        from pipenv import exceptions
+        from pipenv.routines.sync import do_sync
+
+        project = sync_project_stub
+        project.lockfile.uses_pylock = False
+        project.lockfile.load.return_value = {
+            "default": {"demo": pin},
+            "develop": {"demo": {"version": "==2.0"}},
+        }
+        with pytest.raises(exceptions.PipenvException) as exc:
+            do_sync(project, RoutineContext.from_cli(dev=True))
+        assert (
+            "Conflicting pins for demo: "
+            "[packages] requires ==1.0, [dev-packages] requires ==2.0."
+        ) in str(exc.value)
+        patch_sync_pipeline["do_install_dependencies"].assert_not_called()
+
+        # The same version in both sections is not a conflict.
+        project.lockfile.load.return_value["develop"]["demo"]["version"] = "==1.0"
+        do_sync(project, RoutineContext.from_cli(dev=True))
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"path": "./demo", "version": "==1.0"},
+            {"file": "https://example.org/demo-1.0.tar.gz", "version": "==1.0"},
+            {"git": "https://example.org/demo.git", "ref": "abc123", "version": "==1.0"},
+        ],
+        ids=["path", "file", "git"],
+    )
+    def test_versioned_direct_references_are_left_to_the_installer(
+        self, sync_project_stub, patch_sync_pipeline, entry
+    ):
+        from pipenv.routines.sync import do_sync
+
+        project = sync_project_stub
+        project.lockfile.uses_pylock = False
+        project.lockfile.load.return_value = {
+            "default": {"demo": entry},
+            "develop": {"demo": {"version": "==2.0"}},
+        }
+        do_sync(project, RoutineContext.from_cli(dev=True))
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
+
+    def test_malformed_pin_is_left_to_the_installer(
+        self, sync_project_stub, patch_sync_pipeline
+    ):
+        """The precheck lets the installer report an invalid name."""
+        from pipenv.routines.sync import do_sync
+
+        project = sync_project_stub
+        project.lockfile.uses_pylock = False
+        project.lockfile.load.return_value = {
+            "default": {"demo package": {"version": "==1.0"}},
+            "develop": {"demo package": {"version": "==2.0"}},
+        }
+        do_sync(project, RoutineContext.from_cli(dev=True))
+        patch_sync_pipeline["do_install_dependencies"].assert_called_once()
 
     def test_missing_lockfile_raises(self, sync_project_stub, patch_sync_pipeline):
         from pipenv import exceptions

@@ -62,10 +62,10 @@ in non-backward-compatible ways.
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false
 
+import math
 import re
 import zlib
 from abc import ABC
-from binascii import hexlify
 from codecs import BOM_UTF16_BE
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -340,6 +340,17 @@ def camel_case(snake_case: str) -> str:
     return "".join(x for x in snake_case.title() if x != "_")
 
 
+def encode_text_string(text: str) -> bytes:
+    """
+    Encode a "text string", as defined in the PDF spec: ASCII if possible,
+    or else UTF-16BE with a BOM. Latin-1 must not be used, as readers decode
+    the strings without a BOM as PDFDocEncoding, which differs from it.
+    """
+    if text.isascii():
+        return text.encode("ascii")
+    return BOM_UTF16_BE + text.encode("utf-16-be")
+
+
 class PDFString(str):
     USE_HEX_ENCODING = True
     encrypt: bool = False
@@ -366,17 +377,13 @@ class PDFString(str):
         if _security_handler and self.encrypt:
             assert _obj_id is not None
             return _security_handler.encrypt_string(self, _obj_id)
-        try:
-            self.encode("ascii")
-            # => this string only contains ASCII characters
+        if self.isascii():
             return f"({escape_parens(self)})"
-        except UnicodeEncodeError:
-            pass
+        data = encode_text_string(self)
         if self.USE_HEX_ENCODING:
             # Using the "Hexadecimal String" format defined in the PDF spec:
-            hex_str = hexlify(BOM_UTF16_BE + self.encode("utf-16-be")).decode("latin-1")
-            return f"<{hex_str}>"
-        return f'({self.encode("UTF-16").decode("latin-1")})'
+            return f"<{data.hex()}>"
+        return f"({escape_parens(data).decode('latin-1')})"
 
 
 class PDFDate:
@@ -389,7 +396,8 @@ class PDFDate:
             with_tz (bool): should the timezone be encoded in included in the date?
             encrypt (bool): if document encryption is enabled, should this string be encrypted?
         """
-        self.date = date
+        # like set_creation_date(), a date without a timezone is in local time
+        self.date = date.astimezone() if with_tz and not date.tzinfo else date
         self.with_tz = with_tz
         self.encrypt = encrypt
 
@@ -481,6 +489,55 @@ class DestinationXYZ(Destination):
         self.zoom = zoom
         self.page_ref: Optional[str] = None
 
+    @property
+    def top(self) -> Optional[float]:
+        return self._top
+
+    @top.setter
+    def top(self, value: Optional[float]) -> None:
+        self._top = self._validate_coordinate("top", value, allow_none=True)
+
+    @property
+    def left(self) -> float:
+        return self._left
+
+    @left.setter
+    def left(self, value: float) -> None:
+        validated = self._validate_coordinate("left", value, allow_none=False)
+        assert validated is not None  # allow_none=False never returns None
+        self._left = validated
+
+    @staticmethod
+    def _validate_coordinate(
+        name: str, value: Optional[float], *, allow_none: bool
+    ) -> Optional[float]:
+        # Store only built-in values so serialization cannot use a custom __str__.
+        if value is None and allow_none:
+            return None
+        if isinstance(value, int) and not isinstance(value, bool):
+            return int.__int__(value)
+        if isinstance(value, float) and math.isfinite(value):
+            return float.__float__(value)
+        if allow_none:
+            raise ValueError(f"{name} must be a finite number or None")
+        raise ValueError(f"{name} must be a finite number")
+
+    @property
+    def zoom(self) -> str | float:
+        return self._zoom
+
+    @zoom.setter
+    def zoom(self, value: str | float) -> None:
+        # Store only built-in values so serialization cannot use a custom __str__.
+        if isinstance(value, str) and str.__eq__(value, "null"):
+            self._zoom: str | float = "null"
+        elif isinstance(value, int) and not isinstance(value, bool):
+            self._zoom = int.__int__(value)
+        elif isinstance(value, float) and math.isfinite(value):
+            self._zoom = float.__float__(value)
+        else:
+            raise ValueError('zoom must be a finite number or "null"')
+
     def __eq__(self, dest: object) -> bool:
         if not isinstance(dest, DestinationXYZ):
             return False
@@ -507,7 +564,7 @@ class DestinationXYZ(Destination):
         assert self.page_ref
         return (
             f"[{self.page_ref} /XYZ {_format_pdf_number(left)} "
-            f"{_format_pdf_number(top)} "
+            f"{'null' if top is None else _format_pdf_number(top)} "
             f"{_format_pdf_number(self.zoom)}]"
         )
 

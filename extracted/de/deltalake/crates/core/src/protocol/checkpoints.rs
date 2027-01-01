@@ -1,5 +1,6 @@
 //! Implementation for writing delta checkpoints.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use delta_kernel::last_checkpoint_hint::LastCheckpointHint;
@@ -14,11 +15,18 @@ use tracing::{debug, error, warn};
 use crate::kernel::{Version, spawn_blocking_with_span};
 use crate::logstore::{DELTA_LOG_REGEX, LogStore, with_operation};
 use crate::table::config::{TablePropertiesExt as _, TableProperty};
+use crate::table::state::DeltaTableState;
 use crate::{DeltaResult, DeltaTableError};
 use crate::{DeltaTable, open_table_with_version};
 
 static CHECKPOINT_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"_delta_log/(\d{20})\.(checkpoint).*$").unwrap());
+
+/// Matches multi-part checkpoint part files:
+/// `<version>.checkpoint.<part (1-indexed, 10 digits)>.<num parts (10 digits)>.parquet`
+static MULTI_PART_CHECKPOINT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"_delta_log/(\d{20})\.checkpoint\.(\d{10})\.(\d{10})\.parquet$").unwrap()
+});
 
 /// Creates checkpoint for a given table version, table state and object store
 ///
@@ -68,7 +76,7 @@ pub(crate) async fn create_checkpoint_for(
 /// The checkpoint is written inside its own operation scope, so on an isolating backend such as
 /// LakeFS it lands on a transaction branch that is merged when the checkpoint is complete.
 pub async fn create_checkpoint(table: &DeltaTable) -> DeltaResult<()> {
-    let version = table.snapshot()?.version();
+    let version = table.state()?.version();
     with_operation(&table.log_store(), |log_store| async move {
         create_checkpoint_for(version, log_store.as_ref()).await
     })
@@ -79,15 +87,23 @@ pub async fn create_checkpoint(table: &DeltaTable) -> DeltaResult<()> {
 /// the `logRetentionDuration` property of the Delta Table, 30 days by default.
 ///
 /// The cleanup runs inside its own operation scope, see [`create_checkpoint`].
-pub async fn cleanup_metadata(table: &DeltaTable) -> DeltaResult<usize> {
-    let snapshot = table.snapshot()?;
+///
+/// The table state is reloaded at its version when log files were deleted, so that it does not
+/// refer to them anymore.
+pub async fn cleanup_metadata(table: &mut DeltaTable) -> DeltaResult<usize> {
+    let snapshot = table.state()?;
     let version = snapshot.version();
     let log_retention_timestamp = Utc::now().timestamp_millis()
         - snapshot.table_config().log_retention_duration().as_millis() as i64;
-    with_operation(&table.log_store(), |log_store| async move {
+    let log_store = table.log_store();
+    let deleted = with_operation(&log_store, |log_store| async move {
         cleanup_expired_logs_for(version, log_store.as_ref(), log_retention_timestamp).await
     })
-    .await
+    .await?;
+    if deleted > 0 {
+        table.state = Some(DeltaTableState::try_new(log_store.as_ref(), Some(version)).await?);
+    }
+    Ok(deleted)
 }
 
 /// Loads table from given table [Url] at given `version` and creates checkpoint for it.
@@ -99,7 +115,7 @@ pub async fn create_checkpoint_from_table_url_and_cleanup(
     cleanup: Option<bool>,
 ) -> DeltaResult<()> {
     let table = open_table_with_version(table_url, version).await?;
-    let snapshot = table.snapshot()?;
+    let snapshot = table.state()?;
 
     let catalog_managed = table.log_store().is_catalog_managed();
     if catalog_managed && cleanup == Some(true) {
@@ -197,19 +213,46 @@ pub async fn cleanup_expired_logs_for(
     // every version inside the retention period is kept.
     keep_version = keep_version.min(min_retention_version);
 
-    // Step 3: Find safe checkpoint with checkpoint_version <= keep_version (no ts restriction)
-    let safe_checkpoint_version_opt = log_entries
+    // Step 3: Find safe checkpoint with checkpoint_version <= keep_version (no ts restriction).
+    // Only complete checkpoints qualify: PROTOCOL.md requires readers to ignore multi-part
+    // checkpoints with missing parts, so a checkpoint whose parts are not all present cannot
+    // reconstruct the table and must not be used as the boundary for deleting commits.
+    let mut complete_checkpoint_versions: HashSet<Version> = HashSet::new();
+    let mut multi_part_checkpoints: HashMap<(Version, usize), HashSet<usize>> = HashMap::new();
+    for meta in log_entries.iter().filter_map(|m| m.as_ref().ok()) {
+        let path = meta.location.as_ref();
+        if let Some(caps) = MULTI_PART_CHECKPOINT_REGEX.captures(path) {
+            let (Some(version), Some(part), Some(num_parts)) = (
+                caps.get(1).and_then(|v| v.as_str().parse::<Version>().ok()),
+                caps.get(2).and_then(|v| v.as_str().parse::<usize>().ok()),
+                caps.get(3).and_then(|v| v.as_str().parse::<usize>().ok()),
+            ) else {
+                continue;
+            };
+            if part == 0 || part > num_parts {
+                continue;
+            }
+            multi_part_checkpoints
+                .entry((version, num_parts))
+                .or_default()
+                .insert(part);
+        } else if let Some(caps) = CHECKPOINT_REGEX.captures(path) {
+            if let Some(version) = caps.get(1).and_then(|v| v.as_str().parse::<Version>().ok()) {
+                complete_checkpoint_versions.insert(version);
+            }
+        }
+    }
+    for ((version, num_parts), parts) in multi_part_checkpoints {
+        if parts.len() == num_parts {
+            complete_checkpoint_versions.insert(version);
+        }
+    }
+
+    let safe_checkpoint_version_opt = complete_checkpoint_versions
         .iter()
-        .filter_map(|m| m.as_ref().ok())
-        .filter_map(|m| {
-            let path = m.location.as_ref();
-            CHECKPOINT_REGEX
-                .captures(path)
-                .and_then(|caps| caps.get(1))
-                .and_then(|v| v.as_str().parse::<Version>().ok())
-        })
-        .filter(|ver| *ver <= keep_version)
-        .max();
+        .filter(|ver| **ver <= keep_version)
+        .max()
+        .copied();
 
     // Exit if no safe_checkpoint file was found.
     let Some(safe_checkpoint_version) = safe_checkpoint_version_opt else {
@@ -340,7 +383,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(table.version(), Some(0));
-        assert_eq!(table.snapshot().unwrap().schema().as_ref(), &table_schema);
+        assert_eq!(table.state().unwrap().schema().as_ref(), &table_schema);
         let res = create_checkpoint_for(0, table.log_store.as_ref()).await;
         assert!(res.is_ok());
 
@@ -404,7 +447,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(table.version(), Some(0));
-        assert_eq!(table.snapshot().unwrap().schema().as_ref(), &table_schema);
+        assert_eq!(table.state().unwrap().schema().as_ref(), &table_schema);
         match create_checkpoint_for(1, table.log_store.as_ref()).await {
             Ok(_) => {
                 /*
@@ -479,7 +522,7 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(table.version(), Some(0));
-            assert_eq!(table.snapshot().unwrap().schema().as_ref(), &table_schema);
+            assert_eq!(table.state().unwrap().schema().as_ref(), &table_schema);
 
             let part_cols: Vec<String> = vec![];
             let metadata =
@@ -561,7 +604,7 @@ mod tests {
             let log_retention_timestamp = (Utc::now().timestamp_millis()
                 + Duration::days(31).num_milliseconds())
                 - table
-                    .snapshot()
+                    .state()
                     .unwrap()
                     .table_config()
                     .log_retention_duration()
@@ -589,7 +632,7 @@ mod tests {
             let log_retention_timestamp = (Utc::now().timestamp_millis()
                 + Duration::days(32).num_milliseconds())
                 - table
-                    .snapshot()
+                    .state()
                     .unwrap()
                     .table_config()
                     .log_retention_duration()
@@ -625,6 +668,27 @@ mod tests {
                 .join("00000000000000000001.json");
             let res = table.log_store().object_store().get(&path).await;
             assert!(res.is_ok());
+        }
+
+        /// The state of the table was loaded before the checkpoint, so it lists the commit
+        /// that the cleanup deletes.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn test_cleanup_metadata_reloads_the_table_state() {
+            let table = setup_table().await;
+            let mut table = table
+                .set_tbl_properties()
+                .with_properties(HashMap::from([(
+                    "delta.logRetentionDuration".to_string(),
+                    "interval 0 seconds".to_string(),
+                )]))
+                .await
+                .unwrap();
+            create_checkpoint(&table).await.unwrap();
+
+            let deleted = cleanup_metadata(&mut table).await.unwrap();
+            assert!(deleted > 0);
+            let files = table.eager_snapshot().await.unwrap();
+            assert_eq!(files.log_data().num_files(), 1);
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -711,7 +775,7 @@ mod tests {
                 "Expected {count} transactions"
             );
             let pre_checkpoint_actions: Vec<_> = table
-                .snapshot()?
+                .state()?
                 .snapshot()
                 .file_views(&table.log_store, None)
                 .try_collect()
@@ -732,7 +796,7 @@ mod tests {
             );
 
             let post_checkpoint_actions: Vec<_> = table
-                .snapshot()?
+                .state()?
                 .snapshot()
                 .file_views(&table.log_store, None)
                 .try_collect()
@@ -1257,8 +1321,8 @@ mod table_rule_tests {
     async fn metadata_cleanup_is_refused_on_catalog_managed_tables() {
         let dir = tempfile::tempdir().unwrap();
         write_table(dir.path());
-        let (table, _) = open(dir.path(), true).await;
-        let err = cleanup_metadata(&table).await.unwrap_err();
+        let (mut table, _) = open(dir.path(), true).await;
+        let err = cleanup_metadata(&mut table).await.unwrap_err();
         assert!(err.to_string().contains("catalog-managed"), "{err}");
         assert!(
             dir.path()

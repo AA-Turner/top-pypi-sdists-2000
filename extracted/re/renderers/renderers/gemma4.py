@@ -1,0 +1,983 @@
+"""Gemma 4 renderer with deterministic text, tool, thinking, and image support.
+
+The implementation mirrors Google's canonical 2026-07-09 chat template and
+``Gemma4Processor`` image expansion.  A template ``<|image|>`` marker becomes
+``<|image>`` + N x ``<|image|>`` + ``<image|>``, where N is the dynamic soft
+token count returned by ``Gemma4ImageProcessor`` for that image's aspect ratio.
+
+Gemma 4 uses a continuation-style tool loop: the model ends a tool call by
+sampling ``<|tool_response>``; the runtime appends one or more response blocks,
+and generation resumes in the same model turn.  The bridge implementation
+preserves that boundary without re-rendering sampled history.
+
+The 26B/31B disabled-thinking template revision prefills an empty thought
+channel in every generation prompt. Historical assistant turns without
+reasoning re-emit that exact wrapper so a grown full render preserves the byte
+prefix under which each completion was sampled. This is a deliberate stability
+deviation from ``apply_chat_template``; E2B/E4B remain template-faithful because
+their revision has no such prefill.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from itertools import pairwise
+from typing import Any
+
+from renderers.reasoning import prompt_ends_in_reasoning
+
+from renderers.base import (
+    Message,
+    ParsedResponse,
+    ParsedToolCall,
+    RenderedTokens,
+    Tokenizer,
+    ToolCallParseStatus,
+    ToolSpec,
+    load_json,
+    message_reasoning,
+    resolve_thinking_retention,
+    should_rerender_for_thinking_retention,
+    trim_to_turn_close,
+    unmark_prefill,
+    name_and_arguments,
+)
+
+from renderers.configs import Gemma4RendererConfig
+from renderers.media import is_image_part, text_of
+from renderers.stream import BufferedTokenStream, TokenRenderer
+
+_ESCAPE = '<|"|>'
+_EMPTY_THOUGHT_PREFILL_MODELS = {
+    "google/gemma-4-26B-A4B-it",
+    "google/gemma-4-31B-it",
+}
+
+
+def _dictsort(value: Mapping[str, Any]):
+    """Match Jinja's default case-insensitive ``dictsort`` ordering."""
+    return sorted(value.items(), key=lambda item: str(item[0]).lower())
+
+
+def _format_argument(argument: Any, *, escape_keys: bool = True) -> str:
+    """Mirror Gemma 4's JSON-like argument serializer."""
+    if argument is None:
+        return "null"
+    if isinstance(argument, str):
+        return f"{_ESCAPE}{argument}{_ESCAPE}"
+    if isinstance(argument, bool):
+        return "true" if argument else "false"
+    if isinstance(argument, Mapping):
+        fields = []
+        for key, value in _dictsort(argument):
+            rendered_key = f"{_ESCAPE}{key}{_ESCAPE}" if escape_keys else str(key)
+            fields.append(
+                f"{rendered_key}:{_format_argument(value, escape_keys=escape_keys)}"
+            )
+        return "{" + ",".join(fields) + "}"
+    if isinstance(argument, Sequence) and not isinstance(
+        argument, (str, bytes, bytearray)
+    ):
+        return (
+            "["
+            + ",".join(
+                _format_argument(item, escape_keys=escape_keys) for item in argument
+            )
+            + "]"
+        )
+    return str(argument)
+
+
+def _format_parameters(
+    properties: Mapping[str, Any],
+    required: Sequence[str] | None,
+    *,
+    filter_keys: bool = False,
+) -> str:
+    standard_keys = {"description", "type", "properties", "required", "nullable"}
+    rendered: list[str] = []
+    for key, raw_value in _dictsort(properties):
+        if filter_keys and key in standard_keys:
+            continue
+        value = raw_value if isinstance(raw_value, Mapping) else {}
+        fields: list[str] = []
+        description = value.get("description")
+        if description:
+            fields.append(f"description:{_ESCAPE}{description}{_ESCAPE}")
+        value_type = str(value.get("type") or "").upper()
+        if value_type == "STRING" and value.get("enum"):
+            fields.append(f"enum:{_format_argument(value['enum'])}")
+        elif value_type == "ARRAY":
+            items = value.get("items")
+            if isinstance(items, Mapping) and items:
+                item_fields: list[str] = []
+                for item_key, item_value in _dictsort(items):
+                    if item_value is None:
+                        continue
+                    if item_key == "properties":
+                        nested = (
+                            _format_parameters(
+                                item_value,
+                                items.get("required") or [],
+                            )
+                            if isinstance(item_value, Mapping)
+                            else ""
+                        )
+                        item_fields.append(f"properties:{{{nested}}}")
+                    elif item_key == "required":
+                        vals = ",".join(f"{_ESCAPE}{v}{_ESCAPE}" for v in item_value)
+                        item_fields.append(f"required:[{vals}]")
+                    elif item_key == "type":
+                        upper = (
+                            item_value.upper()
+                            if isinstance(item_value, str)
+                            else [str(v).upper() for v in item_value]
+                        )
+                        item_fields.append(f"type:{_format_argument(upper)}")
+                    else:
+                        item_fields.append(f"{item_key}:{_format_argument(item_value)}")
+                fields.append("items:{" + ",".join(item_fields) + "}")
+        if value.get("nullable"):
+            fields.append("nullable:true")
+        if value_type == "OBJECT":
+            nested_properties = value.get("properties")
+            if isinstance(nested_properties, Mapping):
+                nested = _format_parameters(
+                    nested_properties,
+                    value.get("required") or [],
+                )
+                fields.append(f"properties:{{{nested}}}")
+            elif isinstance(value, Mapping):
+                nested = _format_parameters(
+                    value,
+                    value.get("required") or [],
+                    filter_keys=True,
+                )
+                fields.append(f"properties:{{{nested}}}")
+            if value.get("required"):
+                vals = ",".join(
+                    f"{_ESCAPE}{item}{_ESCAPE}" for item in value["required"]
+                )
+                fields.append(f"required:[{vals}]")
+        fields.append(f"type:{_ESCAPE}{value_type}{_ESCAPE}")
+        rendered.append(f"{key}:{{{','.join(fields)}}}")
+    return ",".join(rendered)
+
+
+def _unwrap_tool(tool: ToolSpec) -> Mapping[str, Any]:
+    function = tool.get("function") if isinstance(tool, Mapping) else None
+    if isinstance(function, Mapping):
+        return function
+    return tool
+
+
+def _format_block(fields: list[str], block_type: str) -> str:
+    """The template closes a block together with its type, so one without a type stays open."""
+    out = "{" + "".join(f"{field}," for field in fields)
+    return out + f"type:{_ESCAPE}{block_type}{_ESCAPE}}}" if block_type else out
+
+
+def _format_function_declaration(tool: ToolSpec) -> str:
+    function = _unwrap_tool(tool)
+    name = function.get("name") or ""
+    description = function.get("description", "")
+    out = f"declaration:{name}{{description:{_ESCAPE}{description}{_ESCAPE}"
+    params = function.get("parameters")
+    if isinstance(params, Mapping) and params:
+        fields: list[str] = []
+        required = params.get("required") or []
+        properties = params.get("properties")
+        if isinstance(properties, Mapping) and properties:
+            fields.append(f"properties:{{{_format_parameters(properties, required)}}}")
+        if required:
+            names = ",".join(f"{_ESCAPE}{item}{_ESCAPE}" for item in required)
+            fields.append(f"required:[{names}]")
+        params_type = str(params.get("type") or "").upper()
+        out += ",parameters:" + _format_block(fields, params_type)
+    if "response" in function:
+        response = function["response"]
+        response = response if isinstance(response, Mapping) else {}
+        fields = []
+        if response.get("description"):
+            fields.append(f"description:{_ESCAPE}{response['description']}{_ESCAPE}")
+        response_type = str(response.get("type") or "").upper()
+        out += ",response:" + _format_block(
+            fields, response_type if response_type == "OBJECT" else ""
+        )
+    return out + "}"
+
+
+def _strip_thinking(text: str) -> str:
+    result = ""
+    for part in text.split("<channel|>"):
+        if "<|channel>" in part:
+            result += part.split("<|channel>", 1)[0]
+        else:
+            result += part
+    return result.strip()
+
+
+class _ArgumentParser:
+    """Recursive parser for Gemma 4's unquoted-key argument syntax."""
+
+    def __init__(self, text: str):
+        self.text = text
+        self.i = 0
+
+    def parse(self) -> Any:
+        value = self._value()
+        self._ws()
+        if self.i != len(self.text):
+            raise ValueError(f"unexpected trailing input at {self.i}")
+        return value
+
+    def _ws(self) -> None:
+        while self.i < len(self.text) and self.text[self.i].isspace():
+            self.i += 1
+
+    def _value(self) -> Any:
+        self._ws()
+        if self.text.startswith(_ESCAPE, self.i):
+            return self._string()
+        if self.i >= len(self.text):
+            raise ValueError("missing value")
+        char = self.text[self.i]
+        if char == "{":
+            return self._object()
+        if char == "[":
+            return self._array()
+        return self._literal()
+
+    def _string(self) -> str:
+        self.i += len(_ESCAPE)
+        end = self.text.find(_ESCAPE, self.i)
+        if end == -1:
+            raise ValueError("unclosed string delimiter")
+        value = self.text[self.i : end]
+        self.i = end + len(_ESCAPE)
+        return value
+
+    def _key(self) -> str:
+        self._ws()
+        if self.text.startswith(_ESCAPE, self.i):
+            return self._string()
+        start = self.i
+        while self.i < len(self.text) and self.text[self.i] not in ":,{}[]":
+            self.i += 1
+        key = self.text[start : self.i].strip()
+        if not key:
+            raise ValueError("missing object key")
+        return key
+
+    def _object(self) -> dict[str, Any]:
+        self.i += 1
+        result: dict[str, Any] = {}
+        self._ws()
+        if self.i < len(self.text) and self.text[self.i] == "}":
+            self.i += 1
+            return result
+        while True:
+            key = self._key()
+            self._ws()
+            if self.i >= len(self.text) or self.text[self.i] != ":":
+                raise ValueError("missing ':' after object key")
+            self.i += 1
+            result[key] = self._value()
+            self._ws()
+            if self.i >= len(self.text):
+                raise ValueError("unclosed object")
+            char = self.text[self.i]
+            self.i += 1
+            if char == "}":
+                return result
+            if char != ",":
+                raise ValueError("expected ',' or '}'")
+
+    def _array(self) -> list[Any]:
+        self.i += 1
+        result: list[Any] = []
+        self._ws()
+        if self.i < len(self.text) and self.text[self.i] == "]":
+            self.i += 1
+            return result
+        while True:
+            result.append(self._value())
+            self._ws()
+            if self.i >= len(self.text):
+                raise ValueError("unclosed array")
+            char = self.text[self.i]
+            self.i += 1
+            if char == "]":
+                return result
+            if char != ",":
+                raise ValueError("expected ',' or ']'")
+
+    def _literal(self) -> Any:
+        start = self.i
+        while self.i < len(self.text) and self.text[self.i] not in ",}]":
+            self.i += 1
+        raw = self.text[start : self.i].strip()
+        if raw == "true":
+            return True
+        if raw == "false":
+            return False
+        if raw == "null":
+            return None
+        try:
+            return load_json(raw)
+        except ValueError:
+            if raw:
+                return raw
+            raise ValueError("missing literal") from None
+
+
+class Gemma4Renderer(TokenRenderer):
+    """Deterministic renderer for the canonical Gemma 4 instruction models."""
+
+    supports_previous_tool_call_ids = True
+    names_tool_results = True
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether full renders preserve completed conversation prefixes."""
+        # preserve_thinking only retains tool-call reasoning, not final answers.
+        return False
+
+    _config_cls = Gemma4RendererConfig
+
+    def __init__(
+        self,
+        tokenizer: Tokenizer,
+        config: Gemma4RendererConfig | None = None,
+    ):
+        self._tokenizer = tokenizer
+        self.config = config or Gemma4RendererConfig()
+        model_name = getattr(tokenizer, "name_or_path", "")
+        chat_template = getattr(tokenizer, "chat_template", "") or ""
+        # The dense/MoE server checkpoints use the July template revision,
+        # which pre-closes an empty thought channel when thinking is off.
+        # E2B/E4B use the otherwise-identical earlier revision without that
+        # prefill. The model-name set is the stable signal. The raw-template
+        # probe is only a compatibility fallback for renamed checkpoints and
+        # is intentionally narrow; template whitespace/reformatting may defeat it.
+        self._prefill_empty_thought = (
+            model_name in _EMPTY_THOUGHT_PREFILL_MODELS
+            or "<|channel>thought\\n<channel|>" in chat_template
+        )
+        if self.config.preserve_thinking:
+            default_retention = "all"
+        elif not self.config.enable_thinking:
+            default_retention = "all"
+        else:
+            default_retention = "tool_cycle"
+        self.effective_thinking_retention = resolve_thinking_retention(
+            self.config, default_retention
+        )
+
+        self._bos = self._required_id("<bos>")
+        self._eos = self._required_id("<eos>")
+        self._turn_start = self._required_id("<|turn>")
+        self._turn_end = self._required_id("<turn|>")
+        self._channel_start = self._required_id("<|channel>")
+        self._channel_end = self._required_id("<channel|>")
+        self._think = self._required_id("<|think|>")
+        self._tool_start = self._required_id("<|tool>")
+        self._tool_end = self._required_id("<tool|>")
+        self._tool_call_start = self._required_id("<|tool_call>")
+        self._tool_call_end = self._required_id("<tool_call|>")
+        self._tool_response_start = self._required_id("<|tool_response>")
+        self._tool_response_end = self._required_id("<tool_response|>")
+        self._boi = self._required_id("<|image>")
+        self._image = self._required_id("<|image|>")
+        self._eoi = self._required_id("<image|>")
+        self._model_prefix = self._encode("model\n")
+
+    def _required_id(self, token: str) -> int:
+        token_id = self._tokenizer.convert_tokens_to_ids(token)
+        assert isinstance(token_id, int) and token_id != self._tokenizer.unk_token_id, (
+            f"Special token {token!r} not found in Gemma 4 tokenizer vocabulary"
+        )
+        return token_id
+
+    media_kinds = ("image",)
+    media_roles = ("user", "assistant", "tool")
+
+    @property
+    def mm_token_type_id_map(self) -> dict[int, int]:
+        return {self._image: 1}
+
+    @classmethod
+    def _is_user_query_message(cls, msg: Message) -> bool:
+        return msg.get("role") == "user"
+
+    def _emit_image(
+        self,
+        em: BufferedTokenStream,
+        part: dict[str, Any],
+        *,
+        assistant_body: bool,
+    ) -> None:
+        # The engine puts the begin and end tokens around the image. The model
+        # never samples media, in any role.
+        em.special(self._image, is_content=not assistant_body)
+        em.add_media("image", part)
+
+    def _emit_content(
+        self,
+        em: BufferedTokenStream,
+        content: Any,
+        role: str,
+    ) -> bool:
+        is_assistant = role == "assistant"
+        if not isinstance(content, list):
+            content = [{"type": "text", "text": text_of(content)}]
+        has_content = False
+        for part in content:
+            if is_image_part(part):
+                self._emit_image(em, part, assistant_body=is_assistant)
+                has_content = True
+            else:
+                text = part["text"]
+                text = _strip_thinking(text) if is_assistant else text.strip()
+                em.text(text, is_sampled=is_assistant, is_content=True)
+                has_content = has_content or bool(text.strip())
+        return has_content
+
+    def _emit_tool_response_body(
+        self,
+        em: BufferedTokenStream,
+        name: str,
+        response: Any,
+        source_idx: int,
+        *,
+        emit_start: bool,
+        assistant_body: bool = False,
+    ) -> None:
+        em.set_msg_idx(source_idx)
+        if emit_start:
+            em.special(
+                self._tool_response_start,
+                is_sampled=assistant_body,
+                is_content=assistant_body,
+            )
+
+        media: list[Any] = []
+        if isinstance(response, list):
+            # Those in an assistant message haven't been read yet.
+            response, _ = self._read_parts("tool", response)
+            media = [part for part in response if is_image_part(part)]
+            response = text_of(response)
+
+        if isinstance(response, Mapping):
+            em.text(
+                f"response:{name}",
+                is_sampled=assistant_body,
+                is_content=assistant_body,
+            )
+            em.text(
+                _format_argument(response, escape_keys=False),
+                is_sampled=assistant_body,
+                is_content=True,
+            )
+        else:
+            quote = _ESCAPE if isinstance(response, str) else ""
+            value = response if quote else _format_argument(response, escape_keys=False)
+            em.text(
+                f"response:{name}{{value:{quote}",
+                is_sampled=assistant_body,
+                is_content=assistant_body,
+            )
+            em.text(value, is_sampled=assistant_body, is_content=True)
+            em.text(
+                f"{quote}}}",
+                is_sampled=assistant_body,
+                is_content=assistant_body,
+            )
+        em.special(
+            self._tool_response_end,
+            is_sampled=assistant_body,
+            is_content=assistant_body,
+        )
+        for part in media:
+            self._emit_image(
+                em,
+                part,
+                assistant_body=assistant_body,
+            )
+
+    def render_order(self, messages: list[Message]) -> list[int] | None:
+        """See :func:`renderers.render_order`."""
+        # Tool results come between the calls and the rest of a message: its text,
+        # and the end of the turn unless the next assistant message continues it.
+        for i, (message, following) in enumerate(pairwise(messages)):
+            if message.get("tool_calls") and following.get("role") == "tool":
+                later = (m.get("role") for m in messages[i + 1 :])
+                next_role = next(
+                    (role for role in later if role != "tool"), "assistant"
+                )
+                if message.get("content") or next_role != "assistant":
+                    return None
+        return list(range(len(messages)))
+
+    def _render_messages(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        em = BufferedTokenStream(self._tokenizer)
+
+        em.set_msg_idx(-1)
+        em.special(self._bos)
+
+        first_role = messages[0].get("role")
+        first_is_system = first_role in ("system", "developer")
+        loop_start = 1 if first_is_system else 0
+        previous_message_type: str | None = None
+
+        if self.config.enable_thinking or tools or first_is_system:
+            system_idx = 0 if first_is_system else -1
+            em.set_msg_idx(system_idx)
+            em.special(self._turn_start)
+            em.text("system\n")
+            if self.config.enable_thinking:
+                em.special(self._think)
+                em.text("\n")
+                previous_message_type = "think"
+            if first_is_system:
+                content = messages[0]["content"]
+                if isinstance(content, str):
+                    em.text(content.strip(), is_sampled=False, is_content=True)
+                else:
+                    for part in content:
+                        text = part["text"].strip() + " "
+                        em.text(text, is_sampled=False, is_content=True)
+            if tools:
+                for tool in tools:
+                    if tool.get("type") not in (None, "function"):
+                        continue
+                    em.special(self._tool_start)
+                    em.text(_format_function_declaration(tool))
+                    em.special(self._tool_end)
+                previous_message_type = "tool"
+            em.special(self._turn_end)
+            em.text("\n")
+
+        loop_indices = list(range(loop_start, len(messages)))
+        last_user_pos = -1
+        for pos, msg_idx in enumerate(loop_indices):
+            if messages[msg_idx].get("role") == "user":
+                last_user_pos = pos
+
+        previous_non_tool_role: str | None = None
+        consumed_tool_indices: set[int] = set()
+        for pos, msg_idx in enumerate(loop_indices):
+            msg = messages[msg_idx]
+            role = msg.get("role") or ""
+            if role == "tool":
+                if msg_idx not in consumed_tool_indices:
+                    raise ValueError(
+                        f"Unconsumed tool message at index {msg_idx}; Gemma 4 tool "
+                        "messages must immediately follow an assistant message with "
+                        "matching tool_calls."
+                    )
+                continue
+
+            after_tool_response = previous_message_type == "tool_response"
+            previous_message_type = None
+            wire_role = "model" if role == "assistant" else role
+            continues_same_model_turn = (
+                wire_role == "model" and previous_non_tool_role == "assistant"
+            )
+            em.set_msg_idx(msg_idx)
+            start = em.cursor()
+            if not continues_same_model_turn:
+                em.special(self._turn_start)
+                em.text(f"{wire_role}\n")
+
+            is_assistant = role == "assistant"
+            thinking = msg.get("reasoning") or message_reasoning(msg)
+            thinking_gate = pos > last_user_pos or (
+                self.config.preserve_thinking and bool(msg.get("tool_calls"))
+            )
+            reemit_disabled_thinking_prefill = (
+                is_assistant
+                and not continues_same_model_turn
+                and not self.config.enable_thinking
+                and self._prefill_empty_thought
+                and not thinking
+            )
+            if reemit_disabled_thinking_prefill:
+                # The 26B/31B generation prompt already contains this empty
+                # thought channel. It is part of the byte prefix under which
+                # the completion was sampled, so preserve it in later renders.
+                em.special(self._channel_start)
+                em.text("thought\n")
+                em.special(self._channel_end)
+            elif thinking and thinking_gate:
+                em.special(
+                    self._channel_start,
+                    is_sampled=is_assistant,
+                    is_content=is_assistant,
+                )
+                em.text(
+                    f"thought\n{thinking}\n",
+                    is_sampled=is_assistant,
+                    is_content=True,
+                )
+                em.special(
+                    self._channel_end,
+                    is_sampled=is_assistant,
+                    is_content=is_assistant,
+                )
+
+            tool_calls = msg.get("tool_calls") or []
+            if tool_calls:
+                for tool_call in tool_calls:
+                    name, arguments = name_and_arguments(tool_call)
+                    body = (
+                        "call:" + name + _format_argument(arguments, escape_keys=False)
+                    )
+                    em.special(
+                        self._tool_call_start,
+                        is_sampled=is_assistant,
+                        is_content=is_assistant,
+                    )
+                    em.text(
+                        body,
+                        is_sampled=is_assistant,
+                        is_content=is_assistant,
+                    )
+                    em.special(
+                        self._tool_call_end,
+                        is_sampled=is_assistant,
+                        is_content=is_assistant,
+                    )
+                previous_message_type = "tool_call"
+
+            rendered_tool_response = False
+            legacy_responses = msg.get("tool_responses") or []
+            if legacy_responses:
+                for response in legacy_responses:
+                    self._emit_tool_response_body(
+                        em,
+                        str(response.get("name") or "unknown"),
+                        response.get("response"),
+                        msg_idx,
+                        emit_start=True,
+                        assistant_body=is_assistant,
+                    )
+                    rendered_tool_response = True
+                    previous_message_type = "tool_response"
+            elif tool_calls:
+                scan = msg_idx + 1
+                first_response = True
+                while scan < len(messages) and messages[scan].get("role") == "tool":
+                    response_msg = messages[scan]
+                    consumed_tool_indices.add(scan)
+                    name = str(response_msg.get("name") or "unknown")
+                    for tool_call in tool_calls:
+                        if tool_call.get("id") == response_msg.get("tool_call_id"):
+                            function = tool_call.get("function") or tool_call
+                            name = str(function.get("name") or "unknown")
+
+                    if first_response:
+                        em.set_msg_idx(msg_idx)
+                        em.special(
+                            self._tool_response_start,
+                            is_sampled=is_assistant,
+                            is_content=is_assistant,
+                        )
+                    self._emit_tool_response_body(
+                        em,
+                        name,
+                        response_msg.get("content"),
+                        scan,
+                        emit_start=not first_response,
+                    )
+                    first_response = False
+                    rendered_tool_response = True
+                    previous_message_type = "tool_response"
+                    scan += 1
+
+            em.set_msg_idx(msg_idx)
+            has_content = self._emit_content(
+                em,
+                msg.get("content"),
+                role,
+            )
+
+            next_non_tool_role = None
+            for next_idx in loop_indices[pos + 1 :]:
+                candidate_role = messages[next_idx].get("role")
+                if candidate_role != "tool":
+                    next_non_tool_role = candidate_role
+                    break
+            continues_into_next = (
+                wire_role == "model"
+                and next_non_tool_role == "assistant"
+                and (not tool_calls or rendered_tool_response)
+            )
+
+            if previous_message_type == "tool_call" and not rendered_tool_response:
+                em.special(
+                    self._tool_response_start,
+                    is_sampled=is_assistant,
+                    is_content=is_assistant,
+                )
+            elif continues_into_next:
+                pass
+            elif not (
+                rendered_tool_response
+                and not has_content
+                and next_non_tool_role is None
+            ):
+                em.special(
+                    self._turn_end,
+                    is_sampled=is_assistant,
+                    is_content=is_assistant,
+                )
+                em.text("\n")
+
+            previous_non_tool_role = role
+            if is_assistant:
+                em.cursor()
+                unmark_prefill(
+                    self._tokenizer,
+                    self._generation_prompt_ids(after_tool=after_tool_response),
+                    em.token_ids,
+                    start,
+                    em.sampled_mask,
+                    em.is_content,
+                )
+
+        if add_generation_prompt:
+            em.set_msg_idx(-1)
+            if previous_message_type != "tool_call":
+                after_tool = previous_message_type == "tool_response"
+                for token_id in self._generation_prompt_ids(after_tool=after_tool):
+                    em.special(token_id)
+
+        em.finalize()
+        return em.rendered(messages)
+
+    def _generation_prompt_ids(self, *, after_tool: bool) -> list[int]:
+        """The prompt for a new turn, or for the turn a tool response continues."""
+        thought = [self._channel_start, *self._encode("thought\n")]
+        if after_tool:
+            return thought if self.config.enable_thinking else []
+        prompt = [self._turn_start, *self._model_prefix]
+        if not self.config.enable_thinking and self._prefill_empty_thought:
+            prompt += [*thought, self._channel_end]
+        return prompt
+
+    def _decode(self, token_ids: list[int]) -> str:
+        if not token_ids:
+            return ""
+        return self._tokenizer.decode(token_ids, skip_special_tokens=False)
+
+    def _parse_tool_call(
+        self,
+        raw: str,
+        span: tuple[int, int],
+        tools: list[ToolSpec] | None,
+    ) -> ParsedToolCall:
+        if not raw.startswith("call:") or "{" not in raw or not raw.endswith("}"):
+            return ParsedToolCall(
+                raw=raw,
+                token_span=span,
+                status=ToolCallParseStatus.MALFORMED_STRUCTURE,
+            )
+        head, _, argument_body = raw[5:].partition("{")
+        name = head.strip()
+        try:
+            arguments = _ArgumentParser("{" + argument_body).parse()
+        except (ValueError, RecursionError):
+            return ParsedToolCall(
+                raw=raw,
+                name=name or None,
+                token_span=span,
+                status=ToolCallParseStatus.INVALID_JSON,
+            )
+        if not name:
+            return ParsedToolCall(
+                raw=raw,
+                arguments=arguments,
+                token_span=span,
+                status=ToolCallParseStatus.MISSING_NAME,
+            )
+        declared = None
+        if tools:
+            declared = {
+                str(_unwrap_tool(tool).get("name"))
+                for tool in tools
+                if _unwrap_tool(tool).get("name")
+            }
+        status = (
+            ToolCallParseStatus.UNKNOWN_TOOL
+            if declared is not None and name not in declared
+            else ToolCallParseStatus.OK
+        )
+        return ParsedToolCall(
+            raw=raw,
+            name=name,
+            arguments=arguments,
+            token_span=span,
+            status=status,
+        )
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        """Split a completion into its thoughts, tool calls and content.
+
+        Without ``prompt_ids``, a thought that the prompt has opened, like after
+        a tool response, is taken for content.
+        """
+        stop_ids = set(self.get_stop_token_ids())
+        end = next((i for i, t in enumerate(token_ids) if t in stop_ids), None)
+        ids = list(token_ids[:end])
+
+        prefix = [self._turn_start, *self._model_prefix]
+        base_offset = 0
+        if ids[: len(prefix)] == prefix:
+            ids = ids[len(prefix) :]
+            base_offset = len(prefix)
+
+        thinking = continues_thought = prompt_ends_in_reasoning(
+            self._tokenizer,
+            prompt_ids,
+            open_marker="<|channel>thought",
+            close_marker="<channel|>",
+            stop_ids=stop_ids,
+            initial_only=False,
+        )
+        thoughts: list[list[int]] = [[]] if continues_thought else []
+        content_ids: list[int] = []
+        tool_calls: list[ParsedToolCall] = []
+        cursor = 0
+        while cursor < len(ids):
+            token, start = ids[cursor], cursor
+            cursor += 1
+            if token == self._channel_start:
+                thinking = True
+                thoughts.append([])
+            elif token == self._channel_end:
+                thinking = False
+            elif token == self._tool_call_start and not (
+                # A thought that is closed later has only quoted this call.
+                thinking and self._channel_end in ids[cursor:]
+            ):
+                thinking = False
+                closed = self._tool_call_end in ids[cursor:]
+                call_end = ids.index(self._tool_call_end, cursor) if closed else None
+                raw = self._decode(ids[cursor:call_end]).strip()
+                cursor = len(ids) if call_end is None else call_end + 1
+                span = (base_offset + start, base_offset + cursor)
+                tool_calls.append(
+                    self._parse_tool_call(raw, span, tools)
+                    if closed
+                    else ParsedToolCall(
+                        raw=raw,
+                        token_span=span,
+                        status=ToolCallParseStatus.UNCLOSED_BLOCK,
+                    )
+                )
+            else:
+                (thoughts[-1] if thinking else content_ids).append(token)
+
+        texts = [self._decode(thought) for thought in thoughts]
+        # The label of a thought that the prompt has opened is in the prompt.
+        for i in range(int(continues_thought), len(texts)):
+            texts[i] = (
+                "" if texts[i] == "thought" else texts[i].removeprefix("thought\n")
+            )
+        return ParsedResponse(
+            content=self._decode(content_ids).strip(),
+            reasoning_content="".join(texts).strip() if thoughts else None,
+            tool_calls=tool_calls,
+            reasoning_complete=not thinking,
+        )
+
+    def get_stop_token_ids(self) -> list[int]:
+        return [self._turn_end, self._tool_response_start, self._eos]
+
+    def _bridge(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> RenderedTokens | None:
+        parsed = self.parse_response(
+            previous_completion_ids, tools=tools, prompt_ids=previous_prompt_ids
+        )
+        if not parsed.reasoning_complete:
+            if any(t in self.get_stop_token_ids() for t in previous_completion_ids):
+                return None
+            previous_completion_ids = [*previous_completion_ids, self._channel_end]
+
+        if should_rerender_for_thinking_retention(
+            self.effective_thinking_retention,
+            new_messages,
+            is_user_query=self._is_user_query_message,
+        ):
+            return None
+
+        previous_ids = trim_to_turn_close(
+            previous_prompt_ids,
+            previous_completion_ids,
+            {self._turn_end, self._tool_response_start, self._eos},
+            synthesize_close=self._turn_end,
+        )
+        if previous_ids is None or previous_ids[-1] == self._eos:
+            return None
+
+        em = BufferedTokenStream(self._tokenizer, previous_ids)
+
+        if previous_ids[-1] == self._tool_response_start:
+            if any(message.get("role") != "tool" for message in new_messages):
+                return None
+            for i, message in enumerate(new_messages):
+                self._emit_tool_response_body(
+                    em,
+                    str(message["name"]),
+                    message.get("content"),
+                    i,
+                    emit_start=i > 0,
+                )
+            em.set_msg_idx(-1)
+            for token_id in self._generation_prompt_ids(after_tool=True):
+                em.special(token_id)
+        else:
+            em.set_msg_idx(-1)
+            em.text("\n")
+            for i, message in enumerate(new_messages):
+                role = message.get("role") or ""
+                if role not in ("user", "system", "developer"):
+                    return None
+                em.set_msg_idx(i)
+                em.special(self._turn_start)
+                em.text(f"{role}\n")
+                self._emit_content(
+                    em,
+                    message.get("content"),
+                    role,
+                )
+                em.special(self._turn_end)
+                em.text("\n")
+            em.set_msg_idx(-1)
+            for token_id in self._generation_prompt_ids(after_tool=False):
+                em.special(token_id)
+
+        em.finalize()
+        return em.rendered(new_messages)
+
+
+__all__ = ["Gemma4Renderer"]

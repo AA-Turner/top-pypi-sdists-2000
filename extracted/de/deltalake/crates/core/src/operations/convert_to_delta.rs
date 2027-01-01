@@ -382,9 +382,8 @@ impl ConvertToDeltaBuilder {
 
             actions.push(
                 Add {
-                    path: percent_decode_str(file.location.as_ref())
-                        .decode_utf8()?
-                        .to_string(),
+                    // The key of the file as is. The log encodes it when the action is serialized
+                    path: file.location.to_string(),
                     size: i64::try_from(file.size)?,
                     partition_values: partition_values
                         .into_iter()
@@ -411,7 +410,7 @@ impl ConvertToDeltaBuilder {
 
             // Arrow schema of Parquet files may have conflicting metadata
             // Since Arrow schema metadata is not used to generate Delta table schema, we set the metadata field to an empty HashMap
-            arrow_schema.metadata = HashMap::new();
+            arrow_schema.metadata = HashMap::new().into();
             arrow_schemas.push(arrow_schema);
         }
 
@@ -533,6 +532,7 @@ mod tests {
     use delta_kernel::expressions::Scalar;
     use futures::StreamExt;
     use itertools::Itertools;
+    use object_store::ObjectStoreExt as _;
     use parquet::arrow::ArrowWriter;
     use pretty_assertions::assert_eq;
     use std::fs::File;
@@ -670,7 +670,7 @@ mod tests {
         );
 
         // Execute the future, blocking the current thread until completion
-        let mut files = file_paths_from(table.snapshot().unwrap(), &table.log_store())
+        let mut files = file_paths_from(table.state().unwrap(), &table.log_store())
             .await
             .unwrap();
 
@@ -681,7 +681,7 @@ mod tests {
         );
 
         let mut schema_fields = table
-            .snapshot()
+            .state()
             .expect("Failed to get snapshot")
             .schema()
             .fields()
@@ -694,7 +694,8 @@ mod tests {
         );
 
         let mut partition_values = table
-            .snapshot()
+            .eager_snapshot()
+            .await
             .unwrap()
             .log_data()
             .iter()
@@ -703,7 +704,6 @@ mod tests {
                     return Vec::new();
                 };
                 vals.fields()
-                    .iter()
                     .zip(vals.values().iter())
                     .map(|(k, v)| (k.name().to_string(), v.clone()))
                     .collect::<Vec<_>>()
@@ -801,9 +801,9 @@ mod tests {
             path,
             0,
             vec![
-                "x=A/A/part-00007-b350e235-2832-45df-9918-6cab4f7578f7.c000.snappy.parquet"
+                "x=A%2FA/part-00007-b350e235-2832-45df-9918-6cab4f7578f7.c000.snappy.parquet"
                     .to_string(),
-                "x=B B/part-00015-e9abbc6f-85e9-457b-be8e-e9f5b8a22890.c000.snappy.parquet"
+                "x=B%20B/part-00015-e9abbc6f-85e9-457b-be8e-e9f5b8a22890.c000.snappy.parquet"
                     .to_string(),
             ],
             vec![
@@ -1124,7 +1124,7 @@ mod tests {
 
         // The converted file carries no statistics
         let files: Vec<_> = table
-            .snapshot()
+            .state()
             .expect("The table should hold a snapshot")
             .snapshot()
             .file_views(&table.log_store(), None)
@@ -1155,7 +1155,7 @@ mod tests {
 
         // The partition columns keep the order of the directories
         assert_eq!(
-            table.snapshot().unwrap().metadata().partition_columns(),
+            table.state().unwrap().metadata().partition_columns(),
             &["year".to_string(), "month".to_string()]
         );
         assert_delta_table(
@@ -1286,7 +1286,7 @@ mod tests {
             .with_location(temp_dir.path().to_str().unwrap())
             .await
             .expect("Failed to convert to Delta table");
-        let state = table.snapshot().unwrap();
+        let state = table.state().unwrap();
 
         assert_eq!(state.version(), 0);
 
@@ -1328,7 +1328,136 @@ mod tests {
         );
 
         // Verify can get file metadata
-        let state = table.snapshot().unwrap();
-        assert_eq!(state.log_data().num_files(), 1);
+        assert_eq!(
+            table.eager_snapshot().await.unwrap().log_data().num_files(),
+            1
+        );
+    }
+
+    async fn convert_wide_parquet_and_read_stats(
+        num_cols: usize,
+        indexed_cols_cfg: Option<&str>,
+    ) -> serde_json::Value {
+        use arrow::array::{ArrayRef, Int64Array};
+
+        let temp_dir = tempdir().expect("Failed to create temp directory");
+        let parquet_path = temp_dir.path().join("wide.parquet");
+
+        let col_names: Vec<String> = (0..num_cols).map(|i| format!("c{i:02}")).collect();
+        let schema = Arc::new(ArrowSchema::new(
+            col_names
+                .iter()
+                .map(|name| ArrowField::new(name, ArrowDataType::Int64, true))
+                .collect::<Vec<_>>(),
+        ));
+        let columns: Vec<ArrayRef> = (0..num_cols)
+            .map(|i| Arc::new(Int64Array::from(vec![Some(i as i64)])) as ArrayRef)
+            .collect();
+        let batch = RecordBatch::try_new(schema.clone(), columns).unwrap();
+
+        let file = File::create(&parquet_path).unwrap();
+        let mut writer = ArrowWriter::try_new(file, schema, None).unwrap();
+        writer.write(&batch).unwrap();
+        writer.close().unwrap();
+
+        let mut builder =
+            ConvertToDeltaBuilder::new().with_location(temp_dir.path().to_str().unwrap());
+        if let Some(val) = indexed_cols_cfg {
+            builder = builder.with_configuration([(
+                "delta.dataSkippingNumIndexedCols".to_string(),
+                Some(val.to_string()),
+            )]);
+        }
+        let table = builder.await.expect("Failed to convert to Delta table");
+
+        let files: Vec<_> = table
+            .state()
+            .unwrap()
+            .snapshot()
+            .file_views(&table.log_store(), None)
+            .try_collect()
+            .await
+            .unwrap();
+        assert_eq!(files.len(), 1);
+        serde_json::from_str(&files[0].stats().unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_convert_to_delta_keeps_encoded_paths() {
+        let paths = [
+            "p=United States/part-0.parquet",
+            "p=United%20States/part-1.parquet",
+            "p=a%252Fb/part-2.parquet",
+        ];
+        let root = tempdir().expect("Failed to create a temp directory");
+        write_parquet_files(root.path(), &paths);
+
+        let table = ConvertToDeltaBuilder::new()
+            .with_log_store(log_store(root.path().to_str().unwrap()))
+            .with_partition_schema(vec![schema_field("p", PrimitiveType::String, true)])
+            .await
+            .expect("Failed to convert to Delta table");
+
+        let files: Vec<_> = table
+            .state()
+            .unwrap()
+            .snapshot()
+            .file_views(&table.log_store(), None)
+            .try_collect()
+            .await
+            .unwrap();
+        let object_store = table.log_store().object_store();
+        let mut found = Vec::new();
+        for file in &files {
+            let location = file.object_store_path();
+            object_store
+                .head(&location)
+                .await
+                .expect("The logged path should exist");
+            let Some(Scalar::Struct(values)) = file.partition_values().map(Scalar::Struct) else {
+                panic!("Missing partition values");
+            };
+            found.push((location.to_string(), values.values()[0].clone()));
+        }
+        found.sort_by(|(a, _), (b, _)| a.cmp(b));
+        assert_eq!(
+            found,
+            [
+                (paths[0].to_string(), Scalar::String("United States".into())),
+                (paths[1].to_string(), Scalar::String("United States".into())),
+                (paths[2].to_string(), Scalar::String("a%2Fb".into())),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_convert_to_delta_num_indexed_cols_all_columns() {
+        let stats = convert_wide_parquet_and_read_stats(40, Some("-1")).await;
+        for stat_key in ["minValues", "maxValues", "nullCount"] {
+            let len = stats[stat_key].as_object().unwrap().len();
+            assert_eq!(
+                len, 40,
+                "expected 40 columns in {stat_key} for -1, got {len}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_convert_to_delta_num_indexed_cols_explicit_default_and_malformed() {
+        for (cfg, expected) in [
+            (Some("40"), 40),
+            (None, 32),
+            (Some("-2"), 32),
+            (Some("not-an-int"), 32),
+        ] {
+            let stats = convert_wide_parquet_and_read_stats(40, cfg).await;
+            for stat_key in ["minValues", "maxValues", "nullCount"] {
+                let len = stats[stat_key].as_object().unwrap().len();
+                assert_eq!(
+                    len, expected,
+                    "cfg={cfg:?}: expected {expected} columns in {stat_key}, got {len}"
+                );
+            }
+        }
     }
 }

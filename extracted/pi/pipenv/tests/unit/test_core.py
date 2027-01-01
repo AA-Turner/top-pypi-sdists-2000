@@ -162,6 +162,44 @@ def test_load_dot_env_suppresses_message_when_pipenv_active(monkeypatch, capsys,
 
 
 @pytest.mark.core
+@pytest.mark.parametrize(
+    "flags, shell_env, dotenv, expected",
+    [
+        (["--verbose"], {}, "SOME_KEY=1", 1),
+        (["--quiet"], {}, "SOME_KEY=1", -1),
+        (["--verbose"], {}, "PIPENV_VERBOSITY=-1", 1),
+        (["--quiet"], {}, "PIPENV_VERBOSE=1", -1),
+        # Without a flag, .env still overrides the variables of the shell.
+        ([], {}, "PIPENV_VERBOSE=1", 1),
+        ([], {"PIPENV_VERBOSE": "1"}, "PIPENV_VERBOSE=0", 0),
+        ([], {"PIPENV_VERBOSE": "1"}, "PIPENV_VERBOSITY=-1", -1),
+    ],
+)
+def test_verbosity_flags_survive_dot_env(
+    monkeypatch, tmp_path, flags, shell_env, dotenv, expected
+):
+    from pipenv.cli import command
+
+    (tmp_path / "Pipfile").write_text("[packages]\n")
+    (tmp_path / ".env").write_text(f"{dotenv}\n")
+    seen = []
+    monkeypatch.setitem(
+        command._DISPATCH,
+        "scripts",
+        lambda args, state: seen.append(state.project.s.PIPENV_VERBOSITY),
+    )
+    monkeypatch.setattr("sys.argv", ["pipenv", "scripts", *flags])
+    monkeypatch.chdir(tmp_path)
+    with temp_environ():
+        for name in ("PIPENV_VERBOSE", "PIPENV_QUIET", "PIPENV_VERBOSITY"):
+            os.environ.pop(name, None)
+        os.environ["PIPENV_PIPFILE"] = str(tmp_path / "Pipfile")
+        os.environ.update(shell_env)
+        command.cli()
+    assert seen == [expected]
+
+
+@pytest.mark.core
 def test_do_run_posix_expands_project_dir_from_child_env():
     script = Script("python", ["-c", "print('ok')", "$PIPENV_PROJECT_DIR/marker.txt"])
     env = {"PATH": "/usr/bin", "PIPENV_PROJECT_DIR": "/tmp/project-root"}
@@ -558,6 +596,28 @@ def test_get_activate_script_escapes_quotes_for_posix_shells():
     )
     assert _get_activate_script("bash", venv).strip() == expected
     assert _get_activate_script("fish", venv).strip() == expected + ".fish"
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(
+    "shell, command",
+    [
+        ("/bin/sh", "."),
+        ("dash", "."),
+        ("ash", "."),
+        ("ksh", "."),
+        ("bash", "source"),
+        ("zsh", "source"),
+    ],
+)
+def test_get_activate_script_uses_dot_for_plain_posix_shells(shell, command):
+    """``source`` is not in POSIX, and dash has no such command.
+
+    See: https://github.com/pypa/pipenv/issues/1371
+    """
+    bin_dir = "Scripts" if os.name == "nt" else "bin"
+    script = _get_activate_script(shell, "/venvs/proj-abc").strip()
+    assert script == f"{command} /venvs/proj-abc/{bin_dir}/activate"
 
 
 @pytest.mark.core
@@ -995,7 +1055,7 @@ def test_extras_option(tmp_path, monkeypatch, has_pylock, command, options, expe
 
 
 @pytest.mark.core
-@pytest.mark.parametrize("command", ["install", "sync", "uninstall"])
+@pytest.mark.parametrize("command", ["install", "sync", "uninstall", "update"])
 @pytest.mark.parametrize("options, expected", [([], []), (["--categories=ci"], ["ci"])])
 @pytest.mark.parametrize("manifest", ["pylock.toml", "pyproject.toml"])
 def test_extras_are_not_categories_without_pipfile(
@@ -1013,6 +1073,35 @@ def test_extras_are_not_categories_without_pipfile(
     apply_extra_categories(args, state)
     assert state.installstate.extras == "cli"
     assert state.installstate.categories == expected
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(
+    "command, options, expected",
+    [
+        ("sync", [], ["packages", "docs", "web"]),
+        ("update", [], ["packages", "docs", "web"]),
+        ("sync", ["--dev"], ["packages", "dev-packages", "web"]),
+        ("update", ["--dev"], ["packages", "dev-packages", "web"]),
+        ("sync", ["--categories", "ci"], ["packages", "ci", "web"]),
+        ("update", ["--categories", "ci"], ["packages", "ci", "web"]),
+        ("update", ["six"], ["docs"]),
+        ("update", ["-e", "./demo"], ["docs"]),
+    ],
+)
+def test_extras_with_default_categories(
+    tmp_path, monkeypatch, command, options, expected
+):
+    from pipenv.cli.command import _DISPATCH
+    from pipenv.cli.options import build_parser, build_state
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PIPENV_DEFAULT_CATEGORIES", "docs")
+    (tmp_path / "Pipfile").write_text("[packages]\n[docs]\n[web]\n")
+    args = build_parser().parse_args([command, "--extras", "web", *options])
+    with patch(f"pipenv.routines.{command}.do_{command}") as routine:
+        _DISPATCH[command](args, build_state(args))
+    assert list(routine.call_args.args[1].package_selection.categories) == expected
 
 
 # --- Tests for shell detection (GH-5478) ---
@@ -1270,6 +1359,26 @@ def test_run_passes_dash_h_through_to_command():
     assert args.help is False
     passthrough = list(getattr(args, "run_args", []) or []) + list(remaining)
     assert passthrough == ["-h", "localhost"]
+
+
+@pytest.mark.core
+@pytest.mark.parametrize(
+    ("argv", "command", "forwarded"),
+    [
+        (["webtest", "--", "--coverage"], "webtest", ["--", "--coverage"]),
+        (["--system", "tool", "--"], "tool", ["--"]),
+        (["tool", "--", "--", "-h"], "tool", ["--", "--", "-h"]),
+        (["--", "-tool", "--", "--system"], "-tool", ["--", "--system"]),
+        (["npm", "test", "--", "-v"], "npm", ["test", "--", "-v"]),
+        (["--"], None, []),
+    ],
+)
+def test_run_preserves_separators_after_command(argv, command, forwarded):
+    from pipenv.cli.options import build_parser
+
+    args = build_parser().parse_args(["run", *argv])
+    assert args.run_command == command
+    assert args.run_args == forwarded
 
 
 @pytest.mark.core

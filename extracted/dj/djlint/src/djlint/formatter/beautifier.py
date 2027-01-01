@@ -11,6 +11,7 @@ from djlint.formatter.mako import holds_mako
 from djlint.helpers import (
     RE_FLAGS_IS,
     child_of_unformatted_block,
+    inside_verbatim_trans_block,
     mask_raw_text_bodies,
     mask_template_tags,
     restore_template_tags,
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 
 def raw_text_block_pattern(tag: str) -> re.Pattern[str]:
-    """Match a tag's leading indent, its opening tag and its contents.
+    """Match an opening tag and its contents.
 
     A template tag in the opening tag is read whole, so a ">" in one, as in
     data-x="{{ "a > b" }}", is not taken for the start of the contents. A
@@ -34,7 +35,7 @@ def raw_text_block_pattern(tag: str) -> re.Pattern[str]:
     from each.
     """
     return compile_pattern(
-        rf"([ ]*?)(<{tag}\b{TAG_ATTRIBUTES}>)(?:(.*?)(?=</{tag}>)|.*+(*SKIP)(*FAIL))", RE_FLAGS_IS
+        rf"(<{tag}\b{TAG_ATTRIBUTES}>)(?:(.*?)(?=</{tag}>)|.*+(*SKIP)(*FAIL))", RE_FLAGS_IS
     )
 
 
@@ -92,6 +93,15 @@ def beautify_indented(
     )
 
 
+def _takes_delimiter_apart(source: str, beautified: str) -> bool:
+    """Whether the beautifier read an HTML comment or a CDATA delimiter as operators.
+
+    Without a section, a "]]>" is code, as in `a[b[0]]>1`.
+    """
+    delimiters = ("<!--", "<![CDATA[", "]]>") if "<![CDATA[" in source else ("<!--",)
+    return any(source.count(delimiter) != beautified.count(delimiter) for delimiter in delimiters)
+
+
 def format_blocks(
     html: str,
     config: Config,
@@ -115,20 +125,21 @@ def format_blocks(
 
     def format_block(match: re.Match[str]) -> str:
         nonlocal spread
-        leading, opening_tag, source = (html[slice(*match.span(group))] for group in (1, 2, 3))
+        opening_tag, source = (html[slice(*match.span(group))] for group in (1, 2))
 
         if (
             not source.strip()
             or holds_mako(config.profile, source)
             or not holds_code(opening_tag, source)
             or child_of_unformatted_block(config, html, match)
+            or inside_verbatim_trans_block(config, html, match)
         ):
             return html[match.start() : match.end()]
 
         # The contents go below the line the tag is on, also when the tag
         # follows other markup there, as in `<span>a</span><script>`.
-        line_start = html.rfind("\n", 0, match.start(2)) + 1
-        before_tag = html[line_start : match.start(2)]
+        line_start = html.rfind("\n", 0, match.start()) + 1
+        before_tag = html[line_start : match.start()]
         indent = " " * (len(before_tag) - len(before_tag.lstrip(" ")))
         if not spread and "\n" not in source:
             closing_tag_end = html.index(">", match.end()) + 1
@@ -137,7 +148,11 @@ def format_blocks(
         masked, replacements = mask_template_tags(config, source)
         beautified = beautify_indented(masked, beautify, beautifier_config, indent, level=1)
         # In `1{{ zeros }}` the marker is taken apart as the end of a number.
-        if beautified is None or any(marker not in beautified for marker, _ in replacements):
+        if (
+            beautified is None
+            or any(marker not in beautified for marker, _ in replacements)
+            or _takes_delimiter_apart(masked, beautified)
+        ):
             return html[match.start() : match.end()]
         beautified = f"\n{beautified}"
 
@@ -147,11 +162,7 @@ def format_blocks(
                     rf"\n[ \t]*\n([ \t]*{re.escape(marker)}[ \t]*(?=\n|$))", r"\n\1", beautified
                 )
 
-        return (
-            f"{leading}{opening_tag}"
-            f"{restore_template_tags(beautified, replacements).rstrip()}"
-            f"\n{indent}"
-        )
+        return f"{opening_tag}{restore_template_tags(beautified, replacements).rstrip()}\n{indent}"
 
     output: list[str] = []
     previous_end = 0

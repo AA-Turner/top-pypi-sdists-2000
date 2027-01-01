@@ -520,6 +520,16 @@ fn primitive_partition_values_to_array(
                 _ => None,
             },
         )?)) as ArrayRef,
+        #[cfg(feature = "float16-in-dev")]
+        PrimitiveType::Float16 => Arc::new(Float16Array::from_iter(typed_partition_values(
+            field_name,
+            expected_data_type,
+            values,
+            |value| match value {
+                Scalar::Float16(value) => Some(*value),
+                _ => None,
+            },
+        )?)) as ArrayRef,
         PrimitiveType::Float => Arc::new(Float32Array::from_iter(typed_partition_values(
             field_name,
             expected_data_type,
@@ -626,24 +636,28 @@ fn primitive_partition_values_to_array(
             .with_precision_and_scale(decimal.precision(), decimal.scale() as i8)?,
         ) as ArrayRef,
         // Kernel reads intervals as arrow integers: months, and microseconds.
-        PrimitiveType::IntervalYearMonth => Arc::new(Int32Array::from_iter(typed_partition_values(
-            field_name,
-            expected_data_type,
-            values,
-            |value| match value {
-                Scalar::IntervalYearMonth(value) => Some(*value),
-                _ => None,
-            },
-        )?)) as ArrayRef,
-        PrimitiveType::IntervalDayTime => Arc::new(Int64Array::from_iter(typed_partition_values(
-            field_name,
-            expected_data_type,
-            values,
-            |value| match value {
-                Scalar::IntervalDayTime(value) => Some(*value),
-                _ => None,
-            },
-        )?)) as ArrayRef,
+        PrimitiveType::IntervalYearMonth(_) => {
+            Arc::new(Int32Array::from_iter(typed_partition_values(
+                field_name,
+                expected_data_type,
+                values,
+                |value| match value {
+                    Scalar::IntervalYearMonth(value) => Some(value.months()),
+                    _ => None,
+                },
+            )?)) as ArrayRef
+        }
+        PrimitiveType::IntervalDayTime(_) => {
+            Arc::new(Int64Array::from_iter(typed_partition_values(
+                field_name,
+                expected_data_type,
+                values,
+                |value| match value {
+                    Scalar::IntervalDayTime(value) => Some(value.micros()),
+                    _ => None,
+                },
+            )?)) as ArrayRef
+        }
         others => {
             return Err(DeltaTableError::SchemaMismatch {
                 msg: format!("Partition field {field_name} has unsupported type {others}."),
@@ -690,6 +704,8 @@ fn scalar_type_name(value: &Scalar) -> &'static str {
         Scalar::Short(_) => "Short",
         Scalar::Integer(_) => "Integer",
         Scalar::Long(_) => "Long",
+        #[cfg(feature = "float16-in-dev")]
+        Scalar::Float16(_) => "Float16",
         Scalar::Float(_) => "Float",
         Scalar::Double(_) => "Double",
         Scalar::String(_) => "String",
@@ -924,13 +940,14 @@ mod tests {
     #[test]
     fn primitive_partition_values_to_array_reads_intervals() -> DeltaResult<()> {
         use arrow::datatypes::{Int32Type, Int64Type};
+        use delta_kernel::schema::{IntervalDayToSecondType, IntervalYearToMonthType};
 
         let months = primitive_partition_values_to_array(
             "part",
-            &PrimitiveType::IntervalYearMonth,
+            &PrimitiveType::IntervalYearMonth(IntervalYearToMonthType::IntervalMonth),
             &DataType::INTERVAL_YEAR_MONTH,
             &[
-                Scalar::IntervalYearMonth(14),
+                Scalar::interval_year_month(14, IntervalYearToMonthType::IntervalMonth).unwrap(),
                 Scalar::Null(DataType::INTERVAL_YEAR_MONTH),
             ],
         )?;
@@ -941,9 +958,12 @@ mod tests {
 
         let micros = primitive_partition_values_to_array(
             "part",
-            &PrimitiveType::IntervalDayTime,
+            &PrimitiveType::IntervalDayTime(IntervalDayToSecondType::IntervalSecond),
             &DataType::INTERVAL_DAY_TIME,
-            &[Scalar::IntervalDayTime(90_000_000)],
+            &[
+                Scalar::interval_day_time(90_000_000, IntervalDayToSecondType::IntervalSecond)
+                    .unwrap(),
+            ],
         )?;
         assert_eq!(
             micros.as_primitive::<Int64Type>(),
@@ -977,6 +997,7 @@ mod tests {
                 StructField::nullable("partitionValues", partition_values),
                 StructField::nullable("baseRowId", DataType::LONG),
                 StructField::nullable("clusteringProvider", DataType::STRING),
+                StructField::nullable("dataChange", DataType::BOOLEAN),
             ])
             .expect("Failed to create SchemaRef for file_constant_values"),
         );
@@ -1058,6 +1079,10 @@ mod tests {
                     true,
                 )),
                 Arc::new(StringArray::from(vec![Option::<String>::None])) as ArrayRef,
+            ),
+            (
+                Arc::new(ArrowField::new("dataChange", ArrowDataType::Boolean, true)),
+                Arc::new(BooleanArray::from(vec![Option::<bool>::None])) as ArrayRef,
             ),
         ]);
 

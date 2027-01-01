@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: MIT
 
+"""
+Currently only used by test_pyright.py.
+"""
+
 import attr
 import attrs
 
@@ -11,6 +15,17 @@ class Define:
 
 
 reveal_type(Define.__init__)  # noqa: F821
+
+
+@attrs.define
+class WithKeywordOnly:
+    x: int = 0
+    _: attrs.KW_ONLY
+    y: str
+
+
+WithKeywordOnly(y="a")
+reveal_type(WithKeywordOnly.__init__)  # noqa: F821
 
 
 @attr.define()

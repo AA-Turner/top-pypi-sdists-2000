@@ -6,6 +6,8 @@ Tests for `attr.converters`.
 
 import pickle
 
+from typing import get_type_hints
+
 import pytest
 
 import attr
@@ -37,7 +39,7 @@ class TestConverter:
             ((False, False), "__attr_converter_le_name(le_value)"),
             (
                 (True, True),
-                "__attr_converter_le_name(le_value, self, attr_dict['le_name'])",
+                "__attr_converter_le_name(le_value, self, __attrs_attr_dict['le_name'])",
             ),
             (
                 (True, False),
@@ -45,7 +47,7 @@ class TestConverter:
             ),
             (
                 (False, True),
-                "__attr_converter_le_name(le_value, attr_dict['le_name'])",
+                "__attr_converter_le_name(le_value, __attrs_attr_dict['le_name'])",
             ),
         ],
     )
@@ -139,7 +141,7 @@ class TestOptional:
 
     def test_success_with_type(self):
         """
-        Wrapped converter is used as usual if value is not None.
+        Wrapped converter is used as usual if the value is not None.
         """
         c = optional(int)
 
@@ -170,11 +172,25 @@ class TestOptional:
 
         assert True is c("yes", None, None)
 
+    def test_string_annotations(self):
+        """
+        String annotations of the wrapped converter are made optional, too.
+        """
+
+        def conv(x: "str") -> "int":
+            return int(x)
+
+        c = optional(conv)
+
+        assert 42 == c("42")
+        assert None is c(None)
+        assert {"val": str | None, "return": int | None} == get_type_hints(c)
+
 
 class TestDefaultIfNone:
     def test_missing_default(self):
         """
-        Raises TypeError if neither default nor factory have been passed.
+        Raises TypeError if neither default nor factory has been passed.
         """
         with pytest.raises(TypeError, match="Must pass either"):
             default_if_none()
@@ -188,7 +204,7 @@ class TestDefaultIfNone:
 
     def test_factory_takes_self(self):
         """
-        Raises ValueError if passed Factory has takes_self=True.
+        Raises ValueError if the passed Factory has takes_self=True.
         """
         with pytest.raises(ValueError, match="takes_self"):
             default_if_none(Factory(list, takes_self=True))
@@ -269,7 +285,7 @@ class TestPipe:
 
     def test_empty(self):
         """
-        Empty pipe returns same value.
+        An empty pipe returns the same value.
         """
         o = object()
 
@@ -310,7 +326,7 @@ class TestOptionalPipe:
 
     def test_pipe(self):
         """
-        A value is given, run it through all wrapped converters.
+        A value is given; run it through all wrapped converters.
         """
         c = optional(pipe(str, Converter(to_bool), bool))
 
@@ -344,7 +360,7 @@ class TestOptionalPipe:
 class TestToBool:
     def test_unhashable(self):
         """
-        Fails if value is unhashable.
+        Fails if the value is unhashable.
         """
         with pytest.raises(ValueError, match="Cannot convert value to bool"):
             to_bool([])

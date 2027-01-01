@@ -1,0 +1,540 @@
+from __future__ import annotations
+
+import inspect
+import sys
+from collections.abc import (
+    Callable,
+    Iterable,
+)
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+from types import NoneType
+from typing import (
+    Any,
+    cast,
+)
+
+import pytest
+from hypothesis import (
+    HealthCheck,
+    given,
+    settings,
+)
+from lxml.etree import (
+    XPathResultError,
+    _Element,
+    _ElementTree,
+    tostring,
+)
+from lxml.html import (
+    Element,
+    HtmlElement,
+    find_class,
+    find_rel_links,
+    iterlinks,
+    make_links_absolute,
+    parse,
+    resolve_base_href,
+    rewrite_links,
+)
+
+from .._testutils import strategy as _st
+from .._testutils.common import attr_value_types
+from .._testutils.errors import (
+    raise_invalid_utf8_type,
+    raise_non_callable,
+    raise_non_integer,
+    raise_unexpected_kwarg,
+    raise_wrong_pos_arg_count,
+)
+from .._testutils.marker import byte_bug_marker
+
+if sys.version_info >= (3, 11):
+    from typing import reveal_type
+else:
+    from typing_extensions import reveal_type
+
+
+_BASE_HREF = "http://dummy.base"
+
+# Can't casually test html link function signatures as they are wrapped within
+# _MethodFunc, which mangles corresponding HtmlMixin methods with a generic
+# signature.
+
+
+def _get_elementtree_from_file(filepath: Path) -> _ElementTree[HtmlElement]:
+    with filepath.open("rb") as fp:
+        return parse(fp)
+
+
+class TestInputOutputType:
+    def test_bad_input_arg(
+        self,
+        html2_filepath: Path,
+        generate_input_file_arguments: Callable[..., Iterable[Any]],
+    ) -> None:
+        for bad_input in generate_input_file_arguments(
+            html2_filepath,
+            include=(_get_elementtree_from_file,),
+            # lxml permits str and bytes *as input data*, but we can't
+            # distinguish data from file name in terms of typing
+            exclude_type=(str, bytes),
+        ):
+            with pytest.raises(AttributeError):
+                _ = find_rel_links(bad_input, "nofollow")
+            with pytest.raises(AttributeError):
+                _ = find_class(bad_input, "single")
+            with pytest.raises(AttributeError):
+                _ = iterlinks(bad_input)
+            # _MethodFunc performs deepcopy on input for following functions,
+            # which raises TypeError on non-pickerable objects
+            # pyrefly: ignore[no-matching-overload]
+            with pytest.raises((
+                AttributeError,
+                TypeError,
+            )):
+                _ = make_links_absolute(bad_input, _BASE_HREF)
+            # pyrefly: ignore[no-matching-overload]
+            with pytest.raises((
+                AttributeError,
+                TypeError,
+            )):
+                _ = resolve_base_href(bad_input)
+            # pyrefly: ignore[no-matching-overload]
+            with pytest.raises((
+                AttributeError,
+                TypeError,
+            )):
+                _ = rewrite_links(bad_input, lambda _: None)
+
+    @byte_bug_marker
+    def test_find_rel_links(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        for data in (html2_bytes, html2_str, bightml_root):
+            result = find_rel_links(data, "nofollow noopener noreferrer")
+            reveal_type(result)
+
+    @byte_bug_marker
+    def test_find_class(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        for data in (html2_bytes, html2_str, bightml_root):
+            result = find_class(data, "single")
+            reveal_type(result)
+
+    @byte_bug_marker
+    def test_iterlinks(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        for data in (html2_bytes, html2_str, bightml_root):
+            itr = iterlinks(data)
+            reveal_type(itr)
+            for link in itr:
+                reveal_type(link)
+            del itr
+
+    # Unroll loops for remaining test functions, as union of input types
+    # is considered incompatible to TypeVars
+
+    @byte_bug_marker
+    def test_make_links_absolute(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        # Already beyond the scope of typing. Let it stay nonetheless,
+        # in case some idea pops up on how to improve this.
+        with pytest.raises(
+            TypeError, match="No base_url given, and the document has no base_url"
+        ):
+            _ = make_links_absolute(html2_bytes)
+        reveal_type(make_links_absolute(html2_str, _BASE_HREF))
+        reveal_type(make_links_absolute(html2_bytes, _BASE_HREF))
+        reveal_type(make_links_absolute(bightml_root, _BASE_HREF))
+
+    @byte_bug_marker
+    def test_resolve_base_href(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        reveal_type(resolve_base_href(html2_str))
+        reveal_type(resolve_base_href(html2_bytes))
+        reveal_type(resolve_base_href(bightml_root))
+
+    @byte_bug_marker
+    def test_rewrite_links(
+        self,
+        html2_str: str,
+        html2_bytes: bytes,
+        bightml_root: HtmlElement,
+    ) -> None:
+        reveal_type(rewrite_links(html2_str, lambda _: _BASE_HREF))
+        reveal_type(rewrite_links(html2_bytes, lambda _: _BASE_HREF))
+        reveal_type(rewrite_links(bightml_root, lambda _: _BASE_HREF))
+
+
+class TestFindRelLinksArg:
+    # XPath selection result always generate str, never match other
+    # string-like types. So bytes and bytearray are banned in stub
+    # despite the fact that they don't raise exception
+    def test_wrong_type_no_raise(self, bightml_root: HtmlElement) -> None:
+        attributes = "nofollow noopener noreferrer"
+        links = find_rel_links(bightml_root, attributes)
+        assert len(links) > 0
+        del links
+        b = attributes.encode("utf-8")
+        links = find_rel_links(bightml_root, cast(Any, b))
+        assert len(links) == 0
+        links = find_rel_links(bightml_root, cast(Any, bytearray(b)))
+        assert len(links) == 0
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(t=_st.all_instances_except_of_type(str, bytes, bytearray))
+    @pytest.mark.slow
+    def test_wrong_type_raises(
+        self, disposable_html_element: HtmlElement, t: Any
+    ) -> None:
+        # Besides instances of str, bytes and bytearray, the aforementioned
+        # types themselves also has 'lower' attribute, so using them as
+        # input raises TypeError instead (unbound method needs argument)
+        # pyrefly: ignore[no-matching-overload]
+        with pytest.raises((
+            AttributeError,
+            TypeError,
+        )):
+            _ = find_rel_links(disposable_html_element, t)
+
+
+class TestFindClassArg:
+    def test_valid_type(self, bightml_str: str) -> None:
+        elems1 = find_class(bightml_str, "single")
+        reveal_type(elems1)
+        assert len(elems1) > 0
+        elems2 = find_class(bightml_str, b"single")
+        assert len(elems1) == len(elems2)
+
+    @staticmethod
+    def _non_xpathobject_filter(x: Any) -> bool:
+        if inspect.isclass(x):
+            return True
+        if not hasattr(x, "__len__"):
+            return True
+        # range objects are moody, ranging from no exception
+        # to XPathResultError then to OverflowError
+        if not isinstance(x, range):
+            return len(x) > 0
+        return (x.stop - x.start) / x.step > 0
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(
+        t=_st.all_instances_except_of_type(
+            str,
+            bytes,
+            bytearray,
+            NoneType,
+            bool,
+            int,
+            float,
+            Fraction,
+            _Element,
+            Decimal,
+        ).filter(_non_xpathobject_filter)
+    )
+    @pytest.mark.slow
+    def test_wrong_type_raises(
+        self, disposable_html_element: HtmlElement, t: Any
+    ) -> None:
+        # _wrapXPathObject can produce different exceptions
+        # pyrefly: ignore[no-matching-overload]
+        with pytest.raises((
+            XPathResultError,
+            TypeError,
+        )):
+            _ = find_class(disposable_html_element, t)
+
+    # Several basic types are acceptable as XPathObject and thus stringified,
+    # yet they will never ever match class names
+    def test_wrong_type_no_raise(self, disposable_html_element: HtmlElement) -> None:
+        arg: Any
+        for arg in (  # pyright: ignore[reportUnknownVariableType]
+            None,
+            tuple(),
+            True,
+            3,
+            2.0,
+            Element("foo"),
+            Fraction(1, 2),
+            range(1, 1),  # degenerates to nothing
+            Decimal(1),
+        ):
+            elems = find_class(disposable_html_element, cast(Any, arg))  # pyright: ignore[reportUnnecessaryCast]
+            assert len(elems) == 0
+
+
+class TestResolveBaseHrefArg:
+    def test_handle_failures_arg_ok(
+        self, disposable_html_with_base_href: HtmlElement
+    ) -> None:
+        old_links: list[str] = disposable_html_with_base_href.xpath("//a/@href")
+        for arg in ("discard", "ignore", None):
+            new_root = resolve_base_href(
+                disposable_html_with_base_href,
+                arg,
+            )
+            new_links: list[str] = new_root.xpath("//a/@href")
+            for old, new in zip(old_links, new_links):
+                if old.startswith("http"):
+                    assert old == new
+                else:
+                    assert old != new
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(
+        thing=_st.all_instances_except_of_type(NoneType).filter(
+            lambda x: x not in ("ignore", "discard")
+        )
+    )
+    @pytest.mark.slow
+    def test_handle_failures_arg_bad_1(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        # collection raises TypeError instead
+        # because of error in constructing exception
+        # pyrefly: ignore[no-matching-overload]
+        with pytest.raises((
+            ValueError,
+            TypeError,
+        )):
+            _ = resolve_base_href(disposable_html_with_base_href, handle_failures=thing)
+
+    @settings(max_examples=5)
+    @given(iterable_of=_st.fixed_item_iterables())
+    def test_handle_failures_arg_bad_2(
+        self,
+        disposable_html_with_base_href: HtmlElement,
+        iterable_of: Any,
+    ) -> None:
+        with pytest.raises(ValueError, match=r"unexpected value for handle_failure"):
+            _ = resolve_base_href(
+                disposable_html_with_base_href,
+                handle_failures=iterable_of("ignore"),
+            )
+
+
+class TestMakeLinksAbsoluteArg:
+    def test_handle_failures_valid_type(
+        self, disposable_html_with_base_href: HtmlElement
+    ) -> None:
+        old_links: list[str] = disposable_html_with_base_href.xpath("//a/@href")
+        for arg in ("discard", "ignore", None):
+            new_root = make_links_absolute(
+                disposable_html_with_base_href,
+                _BASE_HREF,
+                handle_failures=arg,
+            )
+            new_links: list[str] = new_root.xpath("//a/@href")
+            for old, new in zip(old_links, new_links):
+                if old.startswith("http"):
+                    assert old == new
+                else:
+                    assert old != new
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(
+        thing=_st.all_instances_except_of_type(NoneType).filter(
+            lambda x: x not in ("ignore", "discard")
+        )
+    )
+    @pytest.mark.slow
+    def test_handle_failures_wrong_type(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        # pyrefly: ignore[no-matching-overload]
+        with pytest.raises((
+            ValueError,
+            TypeError,
+        )):
+            _ = make_links_absolute(
+                disposable_html_with_base_href, _BASE_HREF, handle_failures=thing
+            )
+
+    # Not testing resolve_base_href type, as it is a truthy/falsy argument
+    # that can be anything
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    # Falsy values short circuited by urljoin() and never raises
+    @given(
+        thing=_st.all_instances_except_of_type(str, NoneType).filter(
+            lambda x: x is not NotImplemented and bool(x)
+        )
+    )
+    @pytest.mark.slow
+    def test_base_href(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        with pytest.raises(TypeError, match="Cannot mix str and non-str arguments"):
+            _ = make_links_absolute(disposable_html_with_base_href, base_url=thing)
+
+
+# Need HTML fixtures that really contains link, otherwise
+# iterlinks() is a no-op and most tests won't fail
+class TestRewriteLinksArg:
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(thing=_st.all_instances_except_of_type().filter(lambda x: not callable(x)))
+    @pytest.mark.slow
+    def test_link_repl_func_is_callable(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        with raise_non_callable:
+            _ = rewrite_links(disposable_html_with_base_href, thing)
+
+    # QName has the unintended consequence of doing tag name check while
+    # replaced link is an attribute value, thus raising ValueError instead
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    @given(thing=_st.all_instances_except_of_type(
+        *attr_value_types.allow, *attr_value_types.skip, NoneType,
+    ))  # fmt: skip
+    @pytest.mark.slow
+    def test_link_repl_func_bad_output(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        with raise_invalid_utf8_type:
+            _ = rewrite_links(disposable_html_with_base_href, lambda _: thing)
+
+    @settings(max_examples=5)
+    @given(iterable_of=_st.fixed_item_iterables())
+    def test_link_repl_func_bad_output_2(
+        self,
+        disposable_html_with_base_href: HtmlElement,
+        iterable_of: Any,
+    ) -> None:
+        with raise_invalid_utf8_type:
+            _ = rewrite_links(
+                disposable_html_with_base_href, lambda _: iterable_of(_BASE_HREF)
+            )
+
+    def test_link_repl_func_bad_input(
+        self, disposable_html_with_base_href: HtmlElement
+    ) -> None:
+        with raise_wrong_pos_arg_count:
+            _ = rewrite_links(
+                disposable_html_with_base_href, cast(Any, lambda: _BASE_HREF)
+            )
+        # Induce it into revealing feeded data type by supplying wrong function
+        with raise_non_integer:
+            _ = rewrite_links(disposable_html_with_base_href, cast(Any, range))
+
+    # Not testing resolve_base_href type, as it is a truthy/falsy argument
+    # that can be anything
+
+    @settings(suppress_health_check=[HealthCheck.too_slow], max_examples=300)
+    # Falsy values got short circuited by urljoin() and never raises
+    @given(
+        thing=_st.all_instances_except_of_type(str, NoneType).filter(
+            lambda x: x is not NotImplemented and bool(x)
+        )
+    )
+    @pytest.mark.slow
+    def test_base_href(
+        self, disposable_html_with_base_href: HtmlElement, thing: Any
+    ) -> None:
+        with pytest.raises(TypeError, match="Cannot mix str and non-str arguments"):
+            _ = rewrite_links(disposable_html_with_base_href, str, base_href=thing)
+
+
+# non-Element input + keyword args = Exception
+# See comment on module level functions in html/_funcs.pyi
+# Not just for pytest, we want to make sure they show
+# warnings in IDE too.
+@byte_bug_marker
+class TestMethodFuncBug:
+    def test_find_rel_links(self, disposable_html_with_base_href: HtmlElement) -> None:
+        for encoding in ("utf-8", str):
+            content = tostring(disposable_html_with_base_href, encoding=encoding)
+            with raise_unexpected_kwarg:
+                _ = find_rel_links(content, rel="nofollow")
+        _ = find_rel_links(disposable_html_with_base_href, rel="nofollow")
+
+    def test_find_class(self, disposable_html_with_base_href: HtmlElement) -> None:
+        for encoding in ("utf-8", str):
+            content = tostring(disposable_html_with_base_href, encoding=encoding)
+            with raise_unexpected_kwarg:
+                _ = find_class(content, class_name="single")
+        _ = find_class(disposable_html_with_base_href, class_name="single")
+
+    def test_make_links_absolute(
+        self, disposable_html_with_base_href: HtmlElement
+    ) -> None:
+        str_content = tostring(disposable_html_with_base_href, encoding=str)
+        bytes_content = tostring(disposable_html_with_base_href, encoding="utf-8")
+
+        _ = make_links_absolute(str_content, base_url=_BASE_HREF)
+        _ = make_links_absolute(bytes_content, base_url=_BASE_HREF)
+
+        for input in (str_content, bytes_content):
+            with raise_unexpected_kwarg:
+                _ = make_links_absolute(  # type: ignore[var-annotated]
+                    input, _BASE_HREF, resolve_base_href=True
+                )
+        _ = make_links_absolute(
+            disposable_html_with_base_href, _BASE_HREF, resolve_base_href=True
+        )
+
+        for input in (str_content, bytes_content):
+            with raise_unexpected_kwarg:
+                _ = make_links_absolute(  # type: ignore[var-annotated]
+                    input, _BASE_HREF, handle_failures=None
+                )
+        _ = make_links_absolute(
+            disposable_html_with_base_href, _BASE_HREF, handle_failures=None
+        )
+
+    def test_resolve_base_href(
+        self,
+        disposable_html_with_base_href: HtmlElement,
+    ) -> None:
+        for encoding in ("utf-8", str):
+            content = tostring(disposable_html_with_base_href, encoding=encoding)
+            with raise_unexpected_kwarg:
+                _ = resolve_base_href(content, handle_failures=None)
+        _ = resolve_base_href(disposable_html_with_base_href, handle_failures=None)
+
+    def test_rewrite_links(
+        self,
+        disposable_html_with_base_href: HtmlElement,
+    ) -> None:
+        str_content = tostring(disposable_html_with_base_href, encoding=str)
+        byte_content = tostring(disposable_html_with_base_href, encoding="utf-8")
+
+        for input in (str_content, byte_content):
+            with raise_unexpected_kwarg:
+                _ = rewrite_links(input, link_repl_func=str)
+        _ = rewrite_links(disposable_html_with_base_href, link_repl_func=str)
+
+        for input in (str_content, byte_content):
+            with raise_unexpected_kwarg:
+                _ = rewrite_links(  # type: ignore[var-annotated]
+                    input, str, resolve_base_href=False
+                )
+        _ = rewrite_links(disposable_html_with_base_href, str, resolve_base_href=False)
+
+        for input in (str_content, byte_content):
+            with raise_unexpected_kwarg:
+                _ = rewrite_links(  # type: ignore[var-annotated]
+                    input, str, base_href=_BASE_HREF
+                )
+        _ = rewrite_links(disposable_html_with_base_href, str, base_href=_BASE_HREF)

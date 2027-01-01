@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use arrow_array::RecordBatch;
-use delta_kernel::actions::{Metadata, Protocol};
 use delta_kernel::engine::arrow_conversion::TryIntoKernel;
 use delta_kernel::expressions::{Scalar, StructData};
 use delta_kernel::table_configuration::TableConfiguration;
-use delta_kernel::table_properties::TableProperties;
 use indexmap::IndexMap;
 
 use super::super::scalars::ScalarExt;
@@ -33,13 +31,10 @@ impl PartitionsExt for StructData {
     fn hive_partition_path(&self) -> String {
         let sep = String::from('/');
         itertools::Itertools::intersperse(
-            self.fields()
-                .iter()
-                .zip(self.values().iter())
-                .map(|(k, v)| {
-                    let encoded = v.serialize_encoded();
-                    format!("{}={encoded}", k.name())
-                }),
+            self.fields().zip(self.values().iter()).map(|(k, v)| {
+                let encoded = v.serialize_encoded();
+                format!("{}={encoded}", k.name())
+            }),
             sep,
         )
         .collect()
@@ -67,20 +62,8 @@ impl<'a> LogDataHandler<'a> {
         Self { data, config }
     }
 
-    pub(crate) fn table_configuration(&self) -> &TableConfiguration {
+    pub(crate) fn table_configuration(&self) -> &'a TableConfiguration {
         self.config
-    }
-
-    pub(crate) fn table_properties(&self) -> &TableProperties {
-        self.config.table_properties()
-    }
-
-    pub(crate) fn protocol(&self) -> &Protocol {
-        self.config.protocol()
-    }
-
-    pub(crate) fn metadata(&self) -> &Metadata {
-        self.config.metadata()
     }
 
     /// The number of files in the log data.
@@ -446,23 +429,29 @@ mod tests {
     use delta_kernel::schema::DataType;
     use delta_kernel::schema::PrimitiveType;
     use delta_kernel::schema::StructField;
+    use delta_kernel::schema::StructType;
     use pretty_assertions::assert_eq;
 
     #[test]
     fn test_partitionsext_structdata() {
         let partitions = StructData::try_new(
-            vec![
-                StructField::new("year", DataType::LONG, false),
-                StructField::new("month", DataType::LONG, false),
-                StructField::new("day", DataType::LONG, false),
-            ],
+            Arc::new(
+                StructType::try_new([
+                    StructField::new("year", DataType::LONG, false),
+                    StructField::new("month", DataType::LONG, false),
+                    StructField::new("day", DataType::LONG, false),
+                ])
+                .unwrap(),
+            ),
             vec![Scalar::Long(2025), Scalar::Long(1), Scalar::Long(1)],
         )
         .expect("Failed to make StructData");
         assert_eq!("year=2025/month=1/day=1", partitions.hive_partition_path());
 
         let partitions = StructData::try_new(
-            vec![StructField::new("year", DataType::LONG, true)],
+            Arc::new(
+                StructType::try_new([StructField::new("year", DataType::LONG, true)]).unwrap(),
+            ),
             vec![Scalar::Null(DataType::Primitive(PrimitiveType::Long))],
         )
         .expect("Failed to make StructData");
@@ -506,7 +495,8 @@ mod df_tests {
         let table = crate::open_table(url::Url::from_directory_path(path).unwrap())
             .await
             .unwrap();
-        let log_data = table.snapshot().unwrap().log_data();
+        let eager = table.eager_snapshot().await.unwrap();
+        let log_data = eager.log_data();
         files_matching_predicate(log_data, &[predicate])
             .unwrap()
             .map(|add| add.path)
@@ -576,7 +566,7 @@ mod df_tests {
         let log_store = table_from_struct_stats.log_store();
 
         let json_adds: Vec<_> = table_from_json_stats
-            .snapshot()
+            .state()
             .unwrap()
             .snapshot()
             .file_views(&log_store, None)
@@ -593,7 +583,7 @@ mod df_tests {
             .unwrap();
 
         let struct_adds: Vec<_> = table_from_struct_stats
-            .snapshot()
+            .state()
             .unwrap()
             .snapshot()
             .file_views(&log_store, None)
@@ -622,5 +612,30 @@ mod df_tests {
         //     json_action.min_values().unwrap(),
         //     struct_action.min_values().unwrap()
         // );
+    }
+
+    #[tokio::test]
+    async fn test_open_column_mapping_table() -> crate::DeltaResult<()> {
+        let table_path = std::path::Path::new("../test/tests/data/table_with_column_mapping");
+        let table_uri =
+            url::Url::from_directory_path(std::fs::canonicalize(table_path).unwrap()).unwrap();
+        let table = crate::open_table(table_uri).await?;
+        let eager = table.eager_snapshot().await?;
+        let file_stats = eager.log_data();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn df_stats_delta_1_2_1_struct_stats_table() {
+        let table_path = std::path::Path::new("../test/tests/data/delta-1.2.1-only-struct-stats");
+        let table_uri =
+            url::Url::from_directory_path(std::fs::canonicalize(table_path).unwrap()).unwrap();
+        let table_from_struct_stats = crate::open_table(table_uri).await.unwrap();
+
+        let eager = table_from_struct_stats.eager_snapshot().await.unwrap();
+        let file_stats = eager.log_data();
+
+        let col_stats: Vec<_> = file_stats.iter().filter_map(|f| f.stats()).collect();
+        println!("{col_stats:?}");
     }
 }

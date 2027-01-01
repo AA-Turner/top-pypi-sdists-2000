@@ -1,0 +1,1972 @@
+import json
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Literal,
+    Protocol,
+    Required,
+    TypedDict,
+    cast,
+    runtime_checkable,
+)
+from weakref import WeakKeyDictionary
+
+from renderers.tokenizer import load_tokenizer as load_tokenizer
+
+if TYPE_CHECKING:
+    from renderers.configs import (
+        AutoRendererConfig,
+        RendererConfig,
+        ResolvedThinkingRetention,
+    )
+
+logger = logging.getLogger("renderers.base")
+
+
+# ---------------------------------------------------------------------------
+# Message types — strong typing for the conversation data model
+# ---------------------------------------------------------------------------
+
+
+class TextPart(TypedDict):
+    """A chunk of text content in a message."""
+
+    type: Literal["text"]
+    text: str
+
+
+class ThinkingPart(TypedDict):
+    """Model's internal reasoning (chain-of-thought) as a content part."""
+
+    type: Literal["thinking"]
+    thinking: str
+
+
+class ImagePart(TypedDict, total=False):
+    """An image attached to a message.
+
+    Renderers don't open it, so any source works for them: a PIL image, a
+    path, a URL, or OpenAI's ``image_url`` part. vLLM needs a URL, which can
+    be a ``data:`` URL.
+    """
+
+    type: Literal["image", "image_url"]
+    image: Any
+    url: str
+    path: str
+    image_url: dict[str, Any]
+
+
+class VideoPart(TypedDict, total=False):
+    """A video attached to a message, like :class:`ImagePart`."""
+
+    type: Literal["video", "video_url"]
+    video: Any
+    url: str
+    path: str
+    video_url: dict[str, Any]
+
+
+ContentPart = TextPart | ThinkingPart | ImagePart | VideoPart
+
+# Content is either a plain string or a list of structured parts.
+Content = str | list[ContentPart]
+
+
+class ToolCallFunction(TypedDict):
+    """Function body within a tool call."""
+
+    name: str
+    arguments: dict[str, Any] | str
+
+
+class ToolCall(TypedDict, total=False):
+    """Structured tool invocation following OpenAI function-calling format."""
+
+    type: str  # "function"
+    id: str
+    function: ToolCallFunction
+
+
+class ToolSpec(TypedDict):
+    """Tool specification (OpenAI function-calling format)."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+class Message(TypedDict, total=False):
+    """A single turn in a multi-turn conversation.
+
+    Required keys: role, content.
+    Optional keys mirror the OpenAI chat format for tool calling.
+    """
+
+    role: Required[str]
+    content: Required[Content]
+    tool_calls: list[ToolCall]
+    tool_call_id: str
+    name: str
+    reasoning: str
+    reasoning_content: str
+
+
+def load_json(text: str) -> Any:
+    """Decode JSON that a model wrote. Bad input only raises ``ValueError``.
+
+    ``json.loads`` raises ``RecursionError`` for deep nesting, which a model that
+    repeats itself does sample.
+    """
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("JSON is nested too deeply") from None
+
+
+def name_and_arguments(tool_call: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The function name and the arguments of a message's tool call.
+
+    OpenAI has the arguments as a JSON string. Like in vLLM, a call whose
+    arguments aren't a JSON object has none, so that it doesn't make every later
+    turn of its conversation fail.
+    """
+    function = tool_call.get("function") or tool_call
+    arguments = function.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = load_json(arguments)
+        except ValueError:
+            arguments = None
+    if not isinstance(arguments, Mapping):
+        if function.get("arguments"):
+            logger.warning("A tool call has arguments that are not a JSON object.")
+        arguments = {}
+    return function.get("name") or "", dict(arguments)
+
+
+def message_reasoning(message: Mapping[str, Any]) -> str | None:
+    """Return a message's reasoning, whichever accepted key carries it.
+
+    ``apply_chat_template`` fills ``reasoning_content`` from its older names
+    before a template sees the message, in this order of precedence.
+    """
+    for key in ("reasoning_content", "thinking", "reasoning"):
+        if message.get(key) is not None:
+            return message[key]
+    return None
+
+
+def extract_message_tool_names(messages: list[Message]) -> list[str | None]:
+    """Per-message tool function names parallel to ``message_roles``.
+
+    Returns one entry per message: the function name for ``role="tool"``
+    messages, ``None`` for every other message. Length matches the
+    input list.
+
+    For tool messages the name is taken from ``msg["name"]`` when set
+    (caller-provided), otherwise recovered by joining
+    ``msg["tool_call_id"]`` against the closest earlier assistant's
+    ``tool_calls[i].function.name`` in the same list: some callers restart
+    their call IDs on every turn. Tool messages
+    whose issuing assistant lives outside the provided list (e.g. on
+    a :meth:`Renderer.bridge_to_next_turn` call where ``new_messages``
+    covers only the new turn) resolve to ``None``.
+
+    This never mutates the caller's messages. Renderers whose format names the
+    function in a tool result, such as gpt-oss and Inkling, use it as well.
+
+    Trainers join this list with :attr:`RenderedTokens.message_indices`
+    to recover per-token tool attribution — the canonical use case is
+    SFT on tool response bodies while RL acts only on assistant tokens
+    (tool body tokens get a constant positive advantage so the model
+    learns to anticipate tool outputs without learning to emit
+    ``<|tool_response>`` itself).
+
+    Per-message rather than per-token because the data is naturally
+    per-message — storing it per-token would duplicate the same
+    string across every body token of the same tool message.
+    """
+    names: dict[str, str] = {}
+    out: list[str | None] = []
+    for m in messages:
+        m = m if isinstance(m, Mapping) else {}
+        name = None
+        if m.get("role") == "tool":
+            name = m.get("name")
+            if not (isinstance(name, str) and name):
+                call_id = m.get("tool_call_id")
+                name = names.get(call_id) if isinstance(call_id, str) else None
+        elif m.get("role") == "assistant":
+            for call in m.get("tool_calls") or []:
+                if not isinstance(call, Mapping):
+                    continue
+                # A call may come without the "function" wrapper.
+                function = call.get("function")
+                if not isinstance(function, Mapping):
+                    function = call
+                call_id, call_name = call.get("id"), function.get("name")
+                if isinstance(call_id, str) and isinstance(call_name, str):
+                    names[call_id] = call_name
+        out.append(name or None)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Renderer data types
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MediaPlaceholder:
+    """An image, audio clip or video in a render.
+
+    ``offset`` is the index of the one token that stands for it. The inference
+    engine replaces that token with as many as the media needs. ``part`` is the
+    content part from the message.
+    """
+
+    kind: str
+    offset: int
+    part: Mapping[str, Any]
+
+
+@dataclass
+class RenderedTokens:
+    """Result of rendering messages to tokens.
+
+    Each token carries its owning message's index into the original message
+    list so callers can build per-token loss masks without re-rendering.
+    Sampled closing tokens belong to the assistant that generated them, even
+    when emitted while rendering the next message's role marker. User/tool
+    bodies retain their own message indices. Tokens from structural
+    scaffolding the renderer adds outside any single message (e.g. the
+    trailing generation prompt) carry index ``-1``.
+
+    ``sampled_mask`` is a separate per-token signal: ``True`` if the model
+    would have produced this token at inference time (i.e. it appears in
+    the sampled completion), ``False`` if it is template-injected
+    scaffolding the model never emits (``<|im_start|>role\\n`` openers,
+    inter-turn ``\\n`` separators, system / user / tool content from
+    conversation history, etc.). This is distinct from
+    ``message_indices``: a token can belong to an assistant message
+    (``message_indices[k] >= 0``) and still be scaffolding the template
+    adds around the model's actual completion. SFT loss masks should AND
+    both: train on tokens whose role is trainable AND that the model
+    would actually sample.
+
+    Empty ``sampled_mask`` (``[]``) means the renderer doesn't provide
+    this signal — consumers should fall back to attribution-only
+    masking. A renderer whose sampled/scaffold boundary depends on
+    character attribution may leave it empty if the tokenizer doesn't allow it.
+
+    ``is_content`` is a per-token signal generalizing the "scaffold vs
+    body" distinction across all roles: ``True`` iff the token was
+    produced from message-body bytes (caller-provided ``content`` /
+    ``tool_calls`` / ``reasoning_content``, or the model's sampled
+    emission for the assistant role), ``False`` iff it is template
+    scaffolding the renderer added around message bodies — role-tag
+    openers, closers when not model-sampled, inter-turn separators,
+    tool-response wraps, the tools-header block, the generation prompt.
+    Generalises ``sampled_mask``: where ``sampled_mask`` answers "would
+    the model emit this?" (useful for assistant tokens; uniformly
+    ``False`` elsewhere), ``is_content`` answers "is this from caller
+    or model data?" (meaningful on every role). By construction
+    ``is_content[k] == sampled_mask[k]`` over every token attributed to
+    an assistant message; on other roles ``is_content`` carries new
+    information that ``sampled_mask`` does not.
+
+    The use case: SFT on tool response bodies while applying RL only to
+    assistant tokens. The trainer wants the model to anticipate tool
+    outputs but never to emit ``<|tool_response>`` itself (that would
+    interrupt the rollout), so the SFT loss mask is
+    ``message_role == "tool" AND is_content``.
+
+    Empty ``is_content`` (``[]``) — like ``sampled_mask`` — means the
+    renderer doesn't provide the signal. Renderers leave it empty when
+    the tokenizer neither reports character offsets nor decodes its tokens to
+    the text they came from.
+
+    ``message_tool_names`` is the per-message tool function name list,
+    parallel to ``message_roles`` (same length). For tool-role
+    messages it carries the function name — either taken from
+    ``msg["name"]`` (caller-provided) or recovered by joining
+    ``msg["tool_call_id"]`` against a prior assistant's
+    ``tool_calls[i].function.name`` in the rendered slice. Every
+    other message is ``None``, as are tool messages whose issuing
+    assistant lives outside the rendered slice (e.g. on a
+    :meth:`Renderer.bridge_to_next_turn` call where ``new_messages``
+    covers only the new turn).
+
+    This is pure metadata, computed by :func:`extract_message_tool_names`
+    independently of the render path: populating it never touches the
+    rendered token stream, so HF chat-template byte parity is
+    preserved for tool messages carrying no ``name``. Callers who
+    *also* want the function name to appear in the rendered scaffold
+    (e.g. GPT-OSS Harmony's ``functions.{name}`` prefix) must attach
+    ``name`` to their tool messages before calling
+    :meth:`Renderer.render` themselves.
+
+    Trainers join this with ``message_indices`` to build per-tool
+    selective loss masks (SFT on tool response bodies of a specific
+    tool while RL acts on assistant tokens). Empty
+    ``message_tool_names`` (``[]``) means the renderer doesn't
+    provide the signal.
+
+    ``media`` lists the images, audio clips and videos in prompt order. After a
+    bridge it has only those of the new messages.
+    """
+
+    token_ids: list[int] = field(default_factory=list)
+    message_indices: list[int] = field(default_factory=list)
+    sampled_mask: list[bool] = field(default_factory=list)
+    is_content: list[bool] = field(default_factory=list)
+    message_roles: list[str] = field(default_factory=list)
+    message_tool_names: list[str | None] = field(default_factory=list)
+    media: list[MediaPlaceholder] = field(default_factory=list)
+
+    def tokens_per_message(
+        self, n_messages: int | None = None, *, sampled_only: bool = False
+    ) -> list[int]:
+        """Count rendered tokens attributed to each caller-relative message.
+
+        ``out[i]`` is the number of tokens with ``message_indices[k] == i``,
+        i.e. tokens the renderer attributed to ``messages[i]``. This
+        includes template scaffolding the renderer wraps around the
+        message — the ``<|im_start|>role\\n`` opener, the closing
+        ``<|im_end|>\\n``, etc. — because those are the renderer's own
+        attribution decision and are preserved verbatim here. Tokens with
+        ``message_indices[k] == -1`` (scaffolding outside any single
+        message, e.g. the trailing generation prompt) are not counted.
+
+        With ``sampled_only=True``, counts only tokens the model would
+        have emitted at inference (``sampled_mask[k] is True``). For
+        example, length-penalty signals in RL: the template wraps each
+        assistant turn in scaffolding tokens (e.g. ``<|im_start|>assistant\\n``,
+        ``<|im_end|>\\n``) that are constant-size and not chosen by the
+        model, so they shouldn't enter the penalty. For roles the model
+        never samples (``user``, ``tool``, ``system``), the
+        ``sampled_only`` count is zero by construction. Renderers that
+        don't populate ``sampled_mask`` return all zeros under
+        ``sampled_only=True``.
+
+        ``n_messages`` defaults to ``len(self.message_roles)``, which
+        every Renderer populates with the caller-relative message list
+        (caller's ``messages`` for ``render()``; ``new_messages`` for
+        ``bridge_to_next_turn()``). Pass it explicitly only to truncate
+        — indices outside ``[0, n_messages)`` are ignored, so passing a
+        smaller value won't raise; it just drops the tail. Values larger
+        than ``len(self.message_roles)`` are clamped, so the returned
+        list never claims more messages than the renderer attributed.
+
+        Works on results from both :meth:`Renderer.render` and
+        :meth:`Renderer.bridge_to_next_turn`. For a bridge result the
+        indices are relative to the new messages the bridge added, not
+        the full conversation history; the prior portion is uniformly
+        ``-1`` (and ``sampled_mask`` uniformly ``False``), so it
+        contributes nothing to either count.
+        """
+        if n_messages is None:
+            n_messages = len(self.message_roles)
+        else:
+            n_messages = min(n_messages, len(self.message_roles))
+        out = [0] * n_messages
+        if sampled_only:
+            if len(self.sampled_mask) != len(self.token_ids):
+                return out
+            for idx, sampled in zip(self.message_indices, self.sampled_mask):
+                if sampled and 0 <= idx < n_messages:
+                    out[idx] += 1
+        else:
+            for idx in self.message_indices:
+                if 0 <= idx < n_messages:
+                    out[idx] += 1
+        return out
+
+    def message_token_spans(self) -> list[tuple[int, int] | None]:
+        """Per-message ``(start, end)`` slices into :attr:`token_ids`.
+
+        ``out[i]`` is the half-open span ``[start, end)`` such that
+        ``token_ids[start:end]`` are the tokens attributed to
+        ``messages[i]`` (or ``new_messages[i]`` for a bridge result).
+        Messages that contributed no tokens get ``None``. Renderer
+        scaffolding outside any message (``message_indices[k] == -1``)
+        is not represented.
+
+        Hand-coded renderers emit each message's tokens contiguously,
+        so the span is well-defined. Spans follow input-message indices,
+        not necessarily token order: templates can reorder tool results.
+        Empty messages whose role marker closes the preceding assistant
+        may have no tokens of their own. The implementation tolerates
+        non-contiguous attribution by returning the outer span
+        ``(first_k, last_k + 1)``; if you suspect interleaving, slice
+        ``message_indices`` yourself to verify.
+
+        Returns ``len(self.message_roles)`` entries when ``message_roles``
+        is populated. Otherwise infers the count from
+        ``max(message_indices) + 1`` — useful for manually-constructed
+        ``RenderedTokens`` in tests but only correct when the last
+        message contributed at least one token.
+
+        Cheap to call: single pass over ``message_indices``. Re-call
+        rather than caching the result if you mutate the dataclass.
+        """
+        if self.message_roles:
+            n_messages = len(self.message_roles)
+        else:
+            max_idx = -1
+            for idx in self.message_indices:
+                if idx > max_idx:
+                    max_idx = idx
+            n_messages = max_idx + 1
+
+        firsts: list[int] = [-1] * n_messages
+        lasts: list[int] = [-1] * n_messages
+        for k, idx in enumerate(self.message_indices):
+            if 0 <= idx < n_messages:
+                if firsts[idx] == -1:
+                    firsts[idx] = k
+                lasts[idx] = k
+
+        out: list[tuple[int, int] | None] = []
+        for i in range(n_messages):
+            if firsts[i] == -1:
+                out.append(None)
+            else:
+                out.append((firsts[i], lasts[i] + 1))
+        return out
+
+    def role_token_spans(self) -> dict[str, list[tuple[int, int]]]:
+        """:meth:`message_token_spans` regrouped by ``message_roles``.
+
+        Maps each role appearing in :attr:`message_roles` to a list of
+        ``(start, end)`` spans — one per occurrence of that role, in
+        message order. Messages with no contributed tokens are skipped.
+        Returns an empty dict if :attr:`message_roles` is empty.
+
+        Intended for per-role statistics that operate on per-token
+        signals — e.g. ``logprobs[start:end]`` for each assistant span
+        to compute per-turn perplexity, or
+        ``attention[start:end]`` for tool-response attention analysis.
+        """
+        spans = self.message_token_spans()
+        out: dict[str, list[tuple[int, int]]] = {}
+        for role, span in zip(self.message_roles, spans):
+            if span is None:
+                out.setdefault(role, [])
+                continue
+            out.setdefault(role, []).append(span)
+        return out
+
+    def tokens_by_role(self, *, sampled_only: bool = False) -> dict[str, int]:
+        """Sum :meth:`tokens_per_message` grouped by ``message_roles``.
+
+        Convenience for length-penalty bookkeeping in RL trainers:
+        ``rendered.tokens_by_role(sampled_only=True)["assistant"]`` is
+        the count of tokens the model actually emitted across all
+        assistant turns — template scaffolding excluded.
+        ``rendered.tokens_by_role()["tool"]`` is the raw count of
+        tool-response tokens (``sampled_only`` is zero for ``tool`` by
+        construction since the model never samples those).
+
+        Roles present in :attr:`message_roles` always appear in the
+        returned dict, even with post-filter count ``0``, so callers
+        can index directly without ``KeyError`` on conversations that
+        happen to lack a role. Returns an empty dict if
+        :attr:`message_roles` is empty.
+        """
+        counts = self.tokens_per_message(sampled_only=sampled_only)
+        out: dict[str, int] = {}
+        for role, n in zip(self.message_roles, counts):
+            out[role] = out.get(role, 0) + n
+        return out
+
+    def content_token_spans_by_role(self) -> dict[str, list[tuple[int, int]]]:
+        """Per-role spans of contiguous body-only tokens (``is_content=True``).
+
+        Maps each role appearing in :attr:`message_roles` to a list of
+        half-open ``[start, end)`` slices into :attr:`token_ids` over
+        which every token satisfies ``is_content=True`` AND belongs to
+        a message of that role. Spans never cross message boundaries:
+        a tool message contributes its own runs; an immediately
+        adjacent assistant message contributes separate runs even when
+        the bodies abut on the token axis.
+
+        Returns an empty dict when :attr:`is_content` or
+        :attr:`message_roles` is empty: the renderer didn't provide the
+        signal.
+
+        Intended for selective loss masking: SFT on tool response
+        bodies while RL acts only on assistant turns is the canonical
+        case::
+
+            spans = rendered.content_token_spans_by_role()
+            tool_sft_mask = [False] * len(rendered.token_ids)
+            for s, e in spans.get("tool", []):
+                for k in range(s, e):
+                    tool_sft_mask[k] = True
+
+        See also :meth:`content_mask_for_roles` for the same
+        computation returned as a per-token bool list.
+        """
+        out: dict[str, list[tuple[int, int]]] = {}
+        if not self.is_content or not self.message_roles:
+            return out
+        n = len(self.token_ids)
+        if len(self.is_content) != n or len(self.message_indices) != n:
+            return out
+
+        msg_spans = self.message_token_spans()
+        for role, span in zip(self.message_roles, msg_spans):
+            bucket = out.setdefault(role, [])
+            if span is None:
+                continue
+            start, end = span
+            run_start: int | None = None
+            for k in range(start, end):
+                if self.is_content[k]:
+                    if run_start is None:
+                        run_start = k
+                else:
+                    if run_start is not None:
+                        bucket.append((run_start, k))
+                        run_start = None
+            if run_start is not None:
+                bucket.append((run_start, end))
+        return out
+
+    def content_mask_for_roles(self, roles: "set[str] | frozenset[str]") -> list[bool]:
+        """Per-token bool list: ``True`` iff the token is body of a
+        message whose role is in ``roles``.
+
+        Length matches :attr:`token_ids`. Returns an all-``False``
+        list of that length when :attr:`is_content` or
+        :attr:`message_roles` is empty — consumers can AND this with
+        their own attribution masks without length checks.
+
+        ``role_to_mask`` style helpers in :func:`build_training_sample`
+        cover the trainable-role question; this one covers the
+        complementary "body-only" question. The two compose: SFT mask
+        on tool body is
+        ``rendered.content_mask_for_roles({"tool"})``; RL mask on
+        assistant tokens stays
+        ``[s and (mi >= 0 and rendered.message_roles[mi] == "assistant")
+        for s, mi in zip(rendered.sampled_mask, rendered.message_indices)]``.
+        """
+        n = len(self.token_ids)
+        mask = [False] * n
+        if not self.is_content or not self.message_roles:
+            return mask
+        if len(self.is_content) != n or len(self.message_indices) != n:
+            return mask
+
+        for k, msg_idx in enumerate(self.message_indices):
+            if msg_idx < 0:
+                continue
+            if msg_idx >= len(self.message_roles):
+                continue
+            if self.message_roles[msg_idx] in roles and self.is_content[k]:
+                mask[k] = True
+        return mask
+
+
+class ToolCallParseStatus(StrEnum):
+    """Per-attempt outcome of parsing a single ``<tool_call>`` block.
+
+    The renderer parser's job is JSON-syntax → ``dict`` (the parser-level
+    contract). Schema validation — required fields, argument types — is
+    the *tool*'s job and is intentionally not done here. Tool-*name*
+    lookup is the one exception, and only where the reference inference
+    parser does it: vLLM's parsers for GLM and MiniMax set
+    ``validate_tool_names=True`` and silently drop any call whose
+    name isn't in the request's tool list. Our parsers mirror that as
+    ``UNKNOWN_TOOL`` (when ``tools`` is passed) so train-side parsing
+    agrees with what an eval client sees from the engine — but keeps the
+    attempt visible instead of swallowing it.
+    See ``ParsedToolCall.status`` for what each value means.
+
+    Diverges from vLLM/SGLang on purpose. Both engines collapse parse
+    failures into either a single ``tools_called: bool`` (vLLM) or silent
+    drops (SGLang), with no way to express "the model emitted three
+    parallel tool calls and the second was malformed." Renderers expose
+    that information because verifier / RL-loss code needs it for
+    schema-adherence rubrics and selective token masking — use cases the
+    inference engines don't serve.
+    """
+
+    OK = "ok"
+    INVALID_JSON = "invalid_json"  # body wasn't valid JSON
+    UNCLOSED_BLOCK = "unclosed_block"  # opening delim hit EOS / stop
+    MISSING_NAME = "missing_name"  # parsed structurally, but no function name
+    MALFORMED_STRUCTURE = "malformed_structure"  # format-specific shape error
+    UNKNOWN_TOOL = "unknown_tool"  # name not in the provided tools list
+
+
+@dataclass
+class ParsedToolCall:
+    """A single ``<tool_call>`` block as the renderer parsed it.
+
+    One record per *attempt* — successful and malformed calls both land
+    here, distinguished by ``status``. Ordering is preserved across the
+    response, so ``[OK, INVALID_JSON, OK]`` is a faithful record of "the
+    model emitted three parallel calls; the second was broken."
+
+    ``token_span`` is a half-open ``[start, end)`` slice into the
+    completion's stripped token id stream (i.e. ``token_ids`` after
+    ``_strip_stop_tokens``); some text-based parsers can't cheaply
+    recover token offsets and leave it ``None``. Useful for trainer-side
+    selective loss masking: zero the mask over the spans of non-OK
+    entries to avoid reinforcing malformed structures.
+
+    ``raw`` is the decoded text of the block as the model emitted it
+    (before any JSON normalization). Always populated — for failed
+    attempts it's the only way to see what actually went wrong.
+    """
+
+    raw: str
+    name: str | None = None
+    arguments: dict[str, Any] | str | None = None
+    token_span: tuple[int, int] | None = None
+    status: ToolCallParseStatus = ToolCallParseStatus.OK
+    id: str | None = None  # native tool-call id when the format carries one (Kimi K2)
+
+
+@dataclass
+class ParsedResponse:
+    """Result of parsing completion tokens back into a structured message.
+
+    ``tool_calls`` is a list of every parse attempt — successful and
+    malformed alike. Filter with ``[tc for tc in r.tool_calls if
+    tc.status == ToolCallParseStatus.OK]`` to get only the calls that
+    came out clean. Empty list = the model didn't emit any tool calls
+    (different from "tried and failed entirely", which produces a list
+    with non-OK entries).
+    """
+
+    content: str
+    reasoning_content: str | None = None
+    tool_calls: list[ParsedToolCall] = field(default_factory=list)
+    reasoning_complete: bool | None = True
+    """Whether the reasoning channel is closed at the end of the completion.
+
+    False means generation ended inside reasoning; this is unrelated to the
+    engine finish reason, tool-call validity, or whether final text is useful.
+    None means the parser cannot determine the state for its reasoning format.
+    """
+
+
+@dataclass
+class RenderedConversation:
+    """Exact token state for a rendered conversation."""
+
+    prompt_ids: list[int]
+    completion_ids: list[int] = field(default_factory=list)
+    completion_logprobs: list[float] = field(default_factory=list)
+    messages: list[Message] = field(default_factory=list)
+    parsed_completion: ParsedResponse | None = None
+
+    @property
+    def token_ids(self) -> list[int]:
+        return self.prompt_ids + self.completion_ids
+
+    def with_completion(
+        self,
+        completion_ids: list[int],
+        *,
+        completion_logprobs: list[float] | None = None,
+        parsed_completion: ParsedResponse | None = None,
+    ) -> "RenderedConversation":
+        return RenderedConversation(
+            prompt_ids=list(self.prompt_ids),
+            completion_ids=list(completion_ids),
+            completion_logprobs=list(completion_logprobs or []),
+            messages=list(self.messages),
+            parsed_completion=parsed_completion,
+        )
+
+
+@runtime_checkable
+class Tokenizer(Protocol):
+    """What a renderer needs from a tokenizer.
+
+    :func:`load_tokenizer` returns one. The tokenizers of Transformers fit too, and
+    so can a small class of your own. Character offsets are optional; see
+    :class:`OffsetTokenizer`.
+    """
+
+    name_or_path: str
+    unk_token_id: int | None
+    eos_token_id: int | None
+
+    def encode(self, text: str, *args: Any, **kwargs: Any) -> list[int]: ...
+
+    def decode(self, token_ids: Any, *args: Any, **kwargs: Any) -> str: ...
+
+    def convert_tokens_to_ids(self, tokens: Any) -> Any: ...
+
+
+@runtime_checkable
+class OffsetTokenizer(Tokenizer, Protocol):
+    """Tokenizer that can return character offsets alongside token IDs.
+
+    Renderers need the offsets to tell message content from the template text
+    next to it (``is_content``). For a basic :class:`Tokenizer` they are worked
+    out by decoding its tokens; see :func:`encode_with_offsets`.
+    """
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
+@runtime_checkable
+class Renderer(Protocol):
+    """Owns message ↔ token conversion for a specific model family."""
+
+    @property
+    def is_prefix_stable(self) -> bool:
+        """Whether extending a conversation preserves its rendered token prefix.
+
+        For valid conversations ending in an assistant message, ``True`` means
+        that appending user/tool/assistant messages leaves the existing token
+        IDs unchanged when both renders use ``add_generation_prompt=False``.
+        The system/developer preamble, tools, and renderer configuration must
+        stay fixed. This describes full renders, not sampled completions or
+        the ability to bridge them; keep using ``bridge_to_next_turn`` for that.
+
+        The declaration is conservative over message contents (including
+        supplied reasoning even when thinking generation is disabled) and
+        tools. ``False`` means stability is not guaranteed, including opaque
+        templates. It does not mean every conversation changes. Conversely,
+        ``True`` does not promise to emit fields the template always ignores.
+        Custom renderers should declare this property from their emit rules.
+        """
+        ...
+
+    def render(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> RenderedTokens:
+        """Render messages to token IDs with per-token message attribution.
+
+        Behaviour around historical ``reasoning_content`` is owned by the
+        renderer instance — the ``thinking_retention`` level is resolved at
+        construction, not passed per call. To render with a different
+        configuration, build a different renderer. When ``thinking_retention``
+        is left unset, full renders follow the model's chat template and bridge
+        policy is derived from that template's own history-retention knobs.
+        """
+        ...
+
+    def render_ids(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        add_generation_prompt: bool = False,
+    ) -> list[int]:
+        """Render messages to token IDs (without attribution metadata)."""
+        ...
+
+    def parse_response(
+        self,
+        token_ids: list[int],
+        *,
+        tools: list[ToolSpec] | None = None,
+        prompt_ids: list[int] | None = None,
+    ) -> ParsedResponse:
+        """Parse completion tokens back into a structured message.
+
+        Pass the exact ``prompt_ids`` used for sampling whenever available.
+        This identifies reasoning prefilled by the prompt, including Gemma's
+        post-tool thought channel and partial assistant prefixes. Omitting it,
+        passing None, and passing [] are equivalent: the format's completion
+        grammar applies without prompt context. GLM and DeepSeek V4 also use
+        the configured generation mode to determine the initial channel.
+
+        ``tools`` is the same list passed to ``render`` for this turn.
+        XML-style formats (Qwen3.5, GLM, MiniMax, Laguna) render argument
+        values verbatim inside ``<arg_value>`` tags with no quoting, so
+        a value like ``true`` is ambiguous between bool and the string
+        ``"true"``. When ``tools`` is supplied, the parser consults each
+        parameter's declared JSON-schema type to preserve string args
+        verbatim. Without ``tools``, parsers fall back to the historical
+        ``json.loads``-with-text-fallback behavior.
+        """
+        ...
+
+    def get_stop_token_ids(self) -> list[int]:
+        """Return token IDs that signal generation should stop."""
+        ...
+
+    def bridge_to_next_turn(
+        self,
+        previous_prompt_ids: list[int],
+        previous_completion_ids: list[int],
+        new_messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+    ) -> "RenderedTokens | None":
+        """Extend ``prev_prompt_ids + prev_completion_ids`` with the tokens
+        the next turn adds, without re-rendering the sampled tokens.
+
+        Contract: if the return value's ``token_ids`` sequence ``B`` is
+        not None, then
+        ``B[: len(prev_prompt) + len(prev_completion)] == prev_prompt + prev_completion``
+        and ``B`` ends at the position where the next assistant turn
+        begins generating (i.e. equivalent to rendering the full message
+        list so far with ``add_generation_prompt=True`` — except prev
+        sampled tokens are kept verbatim rather than re-rendered).
+
+        Attribution on the returned ``RenderedTokens``:
+
+        - ``message_indices`` is ``-1`` over the entire prior portion
+          (length ``len(previous_ids)`` after :func:`trim_to_turn_close`)
+          because the bridge gets the prior as raw token lists with no
+          attribution. Over the bridge-added portion, indices are
+          relative to ``new_messages``: a token rendered as part of
+          ``new_messages[i]`` carries ``i``, and inter-turn separators /
+          the trailing generation prompt carry ``-1``. So
+          ``bridge.tokens_per_message(len(new_messages))`` gives the
+          per-new-message token count for length-penalty bookkeeping.
+        - ``sampled_mask`` is uniformly ``False`` across the entire
+          returned sequence. The bridge output is consumed as the next
+          turn's prompt; nothing it emits was model-sampled, and the
+          bridge has no way to recover which prior tokens were. If the
+          caller needs that distinction for the prior portion, they
+          have it directly: every token in ``prev_completion_ids`` was
+          sampled; every token in ``prev_prompt_ids`` was not.
+        - ``is_content`` mirrors ``sampled_mask``'s scheme for the
+          prior portion (uniformly ``False`` — body-vs-wrap
+          attribution can't be recovered from raw token ids), and on
+          the bridge-added portion the renderer populates it the same
+          way as in :meth:`render`: ``True`` over the body bytes of
+          each new message, ``False`` over the surrounding scaffold.
+          Consumers walk the trajectory and read each step's own
+          ``is_content`` for full-conversation body masks; the bridge
+          output covers only the *new* tokens this turn adds.
+
+        Return ``None`` whenever the renderer can't prove that contract
+        holds — the caller falls back to a full re-render. In particular,
+        bridges refuse assistant messages in ``new_messages`` (those would
+        re-tokenize model-sampled content). They also follow the renderer's
+        resolved thinking-retention bridge policy: ``"template"`` always
+        re-renders, ``"tool_cycle"`` re-renders at a new user-query boundary,
+        and ``"all"`` allows extension when the rest of the structural bridge
+        checks pass. Most renderers synthesise their canonical close on
+        truncated priors.
+        """
+        ...
+
+
+@runtime_checkable
+class MultimodalRenderer(Renderer, Protocol):
+    """A :class:`Renderer` for a model that takes images.
+
+    Renders one token per image, audio clip or video and lists them in
+    :attr:`RenderedTokens.media`. The inference engine or the trainer processes
+    the media and puts as many tokens there as the model needs.
+    """
+
+    @property
+    def mm_token_type_id_map(self) -> dict[int, int]:
+        """The tokens that stand for media: 1 for an image, 2 for a video.
+
+        Contains the tokens that the engine adds, too. prime-rl passes these
+        types to the model as ``mm_token_type_ids``.
+        """
+        ...
+
+
+# Per-type cache for ``is_multimodal``. The ``runtime_checkable`` Protocol
+# isinstance check walks every protocol member via ``hasattr`` on each
+# call; per-type caching collapses that to a single dict lookup on the
+# hot path (e.g. per-bridge dispatch).
+def render_order(renderer: object, messages: list[Message]) -> list[int] | None:
+    """Return the message indices in the order ``renderer`` emits their tokens.
+
+    Some templates do not render messages in the order given. GLM-5.3 and
+    DeepSeek-V4, for example, put the tool results after an assistant turn in
+    the order of its tool calls. Rendering ``[messages[i] for i in order]``
+    gives the same tokens as rendering ``messages``, and each message's tokens
+    then follow the previous message's tokens. Callers that attribute token
+    spans to messages in sequence need that order.
+
+    Returns ``None`` when no message order reproduces the render, for example
+    when the template splits one message's tokens around another's. A
+    renderer declares its order with a ``render_order(messages)`` method;
+    renderers without one render messages in the order given.
+    """
+    method = getattr(renderer, "render_order", None)
+    if method is None:
+        return list(range(len(messages)))
+    return method(messages)
+
+
+def system_messages_first(messages: list[Message]) -> list[int]:
+    """The order of templates that put all system messages at the front."""
+    return sorted(
+        range(len(messages)), key=lambda i: messages[i].get("role") != "system"
+    )
+
+
+_IS_MULTIMODAL_BY_TYPE: dict[type, bool] = {}
+
+
+def is_multimodal(r: object) -> bool:
+    """True iff ``r`` satisfies the :class:`MultimodalRenderer` protocol.
+
+    Equivalent to ``isinstance(r, MultimodalRenderer)`` but cached. Use
+    this on hot paths (per-rollout, per-bridge dispatch) instead of
+    re-running the runtime_checkable Protocol walk on every call.
+    """
+    direct = getattr(r, "is_multimodal", None)
+    if isinstance(direct, bool):
+        return direct
+    cls = type(r)
+    cached = _IS_MULTIMODAL_BY_TYPE.get(cls)
+    if cached is None:
+        cached = isinstance(r, MultimodalRenderer)
+        _IS_MULTIMODAL_BY_TYPE[cls] = cached
+    return cached
+
+
+RENDERER_REGISTRY: dict[str, type] = {}
+
+# Exact canonical HF model names → renderer. We do NOT use prefix
+# matching because models with the same architecture may ship different
+# chat templates (base vs instruct, tuned vs pretrained) — matching on
+# prefix silently routes them to a renderer that doesn't produce
+# template-parity output. Fine-tunes and renamed checkpoints MUST pass a
+# renderer config explicitly; the auto path raises for them.
+MODEL_RENDERER_MAP: dict[str, str] = {
+    # Qwen3, the original hybrid-thinking release.
+    "Qwen/Qwen3-0.6B": "qwen3",
+    "Qwen/Qwen3-1.7B": "qwen3",
+    "Qwen/Qwen3-4B": "qwen3",
+    "Qwen/Qwen3-8B": "qwen3",
+    "Qwen/Qwen3-14B": "qwen3",
+    "Qwen/Qwen3-32B": "qwen3",
+    "Qwen/Qwen3-30B-A3B": "qwen3",
+    "Qwen/Qwen3-235B-A22B": "qwen3",
+    # The 2507 releases split it in two, each with its own template.
+    "Qwen/Qwen3-4B-Instruct-2507": "qwen3-instruct-2507",
+    "Qwen/Qwen3-30B-A3B-Instruct-2507": "qwen3-instruct-2507",
+    "Qwen/Qwen3-235B-A22B-Instruct-2507": "qwen3-instruct-2507",
+    "Qwen/Qwen3-Next-80B-A3B-Instruct": "qwen3-instruct-2507",
+    "Qwen/Qwen3-4B-Thinking-2507": "qwen3-thinking-2507",
+    "Qwen/Qwen3-30B-A3B-Thinking-2507": "qwen3-thinking-2507",
+    "Qwen/Qwen3-235B-A22B-Thinking-2507": "qwen3-thinking-2507",
+    "Qwen/Qwen3-Next-80B-A3B-Thinking": "qwen3-thinking-2507",
+    # PrimeIntellect Qwen3 — both sizes share the same Qwen3-Coder-style
+    # template with XML tool definitions and calls.
+    "PrimeIntellect/Qwen3-0.6B": "prime-qwen3",
+    "PrimeIntellect/Qwen3-1.7B": "prime-qwen3",
+    "PrimeIntellect/INTELLECT-3": "intellect-3",
+    "PrimeIntellect/INTELLECT-3-FP8": "intellect-3",
+    "PrimeIntellect/INTELLECT-3.1": "intellect-3",
+    # Qwen3.5. All seven sizes share the same renderer. The 4B / 9B /
+    # 35B-A3B / 122B-A10B / 397B-A17B chat template defaults
+    # ``enable_thinking=true`` (open ``<think>\n`` at the gen prompt);
+    # the smaller 0.8B / 2B variants flip the polarity (default
+    # ``enable_thinking=false``, empty ``<think>\n\n</think>\n\n``).
+    # ``Qwen35Renderer`` hard-codes this polarity per model
+    # (``_ENABLE_THINKING_DEFAULTS``), so all seven sizes are
+    # token-for-token parity-tested against their own
+    # ``apply_chat_template`` — including with
+    # ``add_generation_prompt=True``.
+    "Qwen/Qwen3.5-0.8B": "qwen3.5",
+    "Qwen/Qwen3.5-2B": "qwen3.5",
+    "Qwen/Qwen3.5-4B": "qwen3.5",
+    "Qwen/Qwen3.5-9B": "qwen3.5",
+    "Qwen/Qwen3.5-35B-A3B": "qwen3.5",
+    "Qwen/Qwen3.5-122B-A10B": "qwen3.5",
+    "Qwen/Qwen3.5-397B-A17B": "qwen3.5",
+    # Qwen3.6.
+    "Qwen/Qwen3.6-35B-A3B": "qwen3.6",
+    # Qwen3.8.
+    "Qwen/Qwen3.8-27B": "qwen3.8",
+    "Qwen/Qwen3.8-Flash-Next": "qwen3.8",
+    # Qwen4.
+    "Qwen/Qwen4-35B-A3B": "qwen4",
+    "Qwen/Qwen4-35B-A3B-FP8": "qwen4",
+    # Qwen3-VL.
+    "Qwen/Qwen3-VL-4B-Instruct": "qwen3-vl",
+    "Qwen/Qwen3-VL-8B-Instruct": "qwen3-vl",
+    "Qwen/Qwen3-VL-30B-A3B-Instruct": "qwen3-vl",
+    # Gemma 4 instruction checkpoints share Google's canonical turn/tool
+    # grammar and dynamic Gemma4Processor image expansion. E2B/E4B omit the
+    # disabled-thinking empty-channel prefill used by the 26B/31B revision;
+    # Gemma4Renderer detects that small template variant per tokenizer.
+    "google/gemma-4-E2B-it": "gemma4",
+    "google/gemma-4-E4B-it": "gemma4",
+    "google/gemma-4-26B-A4B-it": "gemma4",
+    "google/gemma-4-31B-it": "gemma4",
+    # GLM-5 family (GLM-4.7 reuses the GLM-5 template).
+    "zai-org/GLM-5": "glm-5",
+    "zai-org/GLM-5-FP8": "glm-5",
+    "zai-org/GLM-4.7-Flash": "glm-5",
+    "zai-org/GLM-5.1": "glm-5.1",
+    "zai-org/GLM-5.3": "glm-5.3",
+    "zai-org/GLM-5.3-BF16": "glm-5.3",
+    "zai-org/GLM-5.3-Flash": "glm-5.3-flash",
+    "zai-org/GLM-5.3-Flash-BF16": "glm-5.3-flash",
+    # GLM-4.5.
+    "THUDM/GLM-4.5-Air": "glm-4.5",
+    "zai-org/GLM-4.5-Air": "glm-4.5",
+    # MiniMax.
+    "MiniMaxAI/MiniMax-M2": "minimax-m2",
+    "MiniMaxAI/MiniMax-M2.1": "minimax-m2",
+    "MiniMaxAI/MiniMax-M2.5": "minimax-m2",
+    # DeepSeek V3 (non-reasoning).
+    "deepseek-ai/DeepSeek-V3": "deepseek-v3",
+    "deepseek-ai/DeepSeek-V3-Base": "deepseek-v3",
+    # DeepSeek R1 (reasoning).
+    "deepseek-ai/DeepSeek-R1": "deepseek-r1",
+    "deepseek-ai/DeepSeek-R1-0528": "deepseek-r1-0528",
+    # DeepSeek V4 Flash 0731 uses the repository's Python DSML encoder (the
+    # tokenizer intentionally ships no Jinja chat_template).
+    "deepseek-ai/DeepSeek-V4-Flash-0731": "deepseek-v4",
+    # INTELLECT-4 ships no chat template: its tokenizer only adds the format's
+    # tags as special tokens.
+    "PrimeIntellect/INTELLECT-4": "intellect-4",
+    # Kimi K2 (K2.5 and K2.6 share the K2.5 template, distinct from K2).
+    "moonshotai/Kimi-K2-Instruct": "kimi-k2",
+    "moonshotai/Kimi-K2.5": "kimi-k2.5",
+    "moonshotai/Kimi-K2.6": "kimi-k2.5",
+    # Nemotron 3. Nano / Super share one chat-template variant (``nemotron-3``);
+    # the Ultra checkpoints use the Ultra variant (``nemotron-3-ultra``, distinct
+    # ``</think>`` glue). Both route to the same Nemotron3Renderer, which selects
+    # the variant from the resolved config's ``name``. BF16 and FP8 share the
+    # same tokenizer and template.
+    "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16": "nemotron-3",
+    "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16": "nemotron-3",
+    "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16": "nemotron-3-ultra",
+    "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-FP8": "nemotron-3-ultra",
+    # Nemotron 3.5 (Lightning). Its template is the Ultra variant's minus the
+    # effort kwarg (``nemotron-3.5``).
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": "nemotron-3.5",
+    "nvidia/NVIDIA-Nemotron-3.5-Super-EA-09112026": "nemotron-3.5",
+    # Llama 3.2 (Instruct). Tested against the gated meta-llama repos and
+    # the unrestricted unsloth/... mirror, which ships a byte-identical
+    # chat template. ``Llama3Renderer`` defaults ``date_string`` to
+    # "26 Jul 2024" — matching the chat template's strftime fallback —
+    # so the renderer is reproducible. Pass ``date_string=...`` at
+    # construction to pin a different date.
+    "meta-llama/Llama-3.2-1B-Instruct": "llama-3",
+    "meta-llama/Llama-3.2-3B-Instruct": "llama-3",
+    # Poolside Laguna. These checkpoints ship distinct chat templates, each
+    # mirrored by its own renderer class/config discriminator.
+    "poolside/Laguna-XS.2": "laguna-xs.2",
+    "poolside/Laguna-M.1": "laguna-m.1",
+    "poolside/Laguna-XS-2.1": "laguna-xs-2.1",
+    "poolside/Laguna-S-2.1": "laguna-s-2.1",
+    # GPT-OSS.
+    "openai/gpt-oss-20b": "gpt-oss",
+    "openai/gpt-oss-120b": "gpt-oss",
+    # Muse Glimmer (ATEM channel format; images as one <|patch|> each).
+    "meta-models/Muse-Glimmer-30B": "muse-glimmer",
+    # Thinking Machines Inkling checkpoints share byte-identical tokenizer and
+    # chat-template assets.
+    "thinkingmachines/Inkling": "inkling",
+    "thinkingmachines/Inkling-Small": "inkling",
+    "thinkingmachines/Inkling-2-Small": "inkling-2",
+    "thinkingmachines/Inkling-2-Small-MXFP8": "inkling-2",
+    "thinkingmachines/Inkling-2-Small-bf16": "inkling-2",
+    "thinkingmachines/Inkling-2-Mini": "inkling-2",
+    # Tencent Hunyuan Hy3 (295B-A21B MoE). The FP8 checkpoint shares the same
+    # tokenizer and chat template. Hy3-preview is deliberately unmapped: it
+    # ships an older, incompatible template (un-suffixed special tokens,
+    # ``interleaved_thinking`` instead of ``preserved_thinking``).
+    "tencent/Hy3": "hy3",
+    "tencent/Hy3-FP8": "hy3",
+}
+
+
+# What each model takes besides text: ``"image"`` or ``"audio"``. The tests in
+# ``tests/test_multimodal.py`` compare every model here with its chat template.
+MULTIMODAL_MODELS: dict[str, set[str]] = {
+    "nvidia/NVIDIA-Nemotron-3.5-Super-EA-09112026": {"image"},
+    "Qwen/Qwen3-VL-4B-Instruct": {"image"},
+    "Qwen/Qwen3-VL-8B-Instruct": {"image"},
+    "Qwen/Qwen3-VL-30B-A3B-Instruct": {"image"},
+    "google/gemma-4-E2B-it": {"image"},
+    "google/gemma-4-E4B-it": {"image"},
+    "google/gemma-4-26B-A4B-it": {"image"},
+    "google/gemma-4-31B-it": {"image"},
+    "Qwen/Qwen3.5-0.8B": {"image"},
+    "Qwen/Qwen3.5-2B": {"image"},
+    "Qwen/Qwen3.5-4B": {"image"},
+    "Qwen/Qwen3.5-9B": {"image"},
+    "Qwen/Qwen3.5-35B-A3B": {"image"},
+    "Qwen/Qwen3.5-122B-A10B": {"image"},
+    "Qwen/Qwen3.5-397B-A17B": {"image"},
+    "Qwen/Qwen3.6-35B-A3B": {"image"},
+    "Qwen/Qwen3.8-27B": {"image"},
+    "Qwen/Qwen3.8-Flash-Next": {"image"},
+    "Qwen/Qwen4-35B-A3B": {"image"},
+    "Qwen/Qwen4-35B-A3B-FP8": {"image"},
+    "moonshotai/Kimi-K2.5": {"image"},
+    "moonshotai/Kimi-K2.6": {"image"},
+    "thinkingmachines/Inkling": {"image", "audio"},
+    "thinkingmachines/Inkling-Small": {"image", "audio"},
+    "zai-org/GLM-5.3-Flash": {"image"},
+    "zai-org/GLM-5.3-Flash-BF16": {"image"},
+    "meta-models/Muse-Glimmer-30B": {"image"},
+}
+
+
+def _populate_registry():
+    if RENDERER_REGISTRY:
+        return
+    from renderers.deepseek_r1 import DeepSeekR1Renderer, DeepSeekR10528Renderer
+    from renderers.deepseek_v3 import DeepSeekV3Renderer
+    from renderers.deepseek_v4 import DeepSeekV4Renderer
+    from renderers.deepseek_v41 import DeepSeekV41Renderer
+    from renderers.gemma4 import Gemma4Renderer
+    from renderers.glm5 import (
+        GLM5Renderer,
+        GLM51Renderer,
+        GLM53FlashRenderer,
+        GLM53Renderer,
+    )
+    from renderers.glm45 import GLM45Renderer
+    from renderers.gpt_oss import GptOssRenderer
+    from renderers.hy3 import Hy3Renderer
+    from renderers.inkling import InklingRenderer
+    from renderers.inkling2 import Inkling2Renderer
+    from renderers.intellect3 import Intellect3Renderer
+    from renderers.intellect4 import Intellect4Renderer
+    from renderers.kimi_k2 import KimiK2Renderer
+    from renderers.kimi_k25 import KimiK25Renderer
+    from renderers.laguna_s21 import LagunaS21Renderer
+    from renderers.laguna_xs2 import (
+        LagunaM1Renderer,
+        LagunaXS2Renderer,
+        LagunaXS21Renderer,
+    )
+    from renderers.llama_3 import Llama3Renderer
+    from renderers.minimax_m2 import MiniMaxM2Renderer
+    from renderers.muse_glimmer import MuseGlimmerRenderer
+    from renderers.nemotron3 import (
+        Nemotron3Renderer,
+        Nemotron3UltraRenderer,
+        Nemotron35Renderer,
+    )
+    from renderers.prime_qwen3 import PrimeQwen3Renderer
+    from renderers.qwen3 import (
+        Qwen3Instruct2507Renderer,
+        Qwen3Renderer,
+        Qwen3Thinking2507Renderer,
+    )
+    from renderers.qwen3_vl import Qwen3VLRenderer
+    from renderers.qwen35 import Qwen35Renderer
+    from renderers.qwen36 import Qwen36Renderer
+    from renderers.qwen38 import Qwen38Renderer
+    from renderers.qwen4 import Qwen4Renderer
+
+    RENDERER_REGISTRY.update(
+        {
+            "qwen3": Qwen3Renderer,
+            "qwen3-instruct-2507": Qwen3Instruct2507Renderer,
+            "qwen3-thinking-2507": Qwen3Thinking2507Renderer,
+            "prime-qwen3": PrimeQwen3Renderer,
+            "qwen3-vl": Qwen3VLRenderer,
+            "gemma4": Gemma4Renderer,
+            "qwen3.5": Qwen35Renderer,
+            "qwen3.6": Qwen36Renderer,
+            "qwen3.8": Qwen38Renderer,
+            "qwen4": Qwen4Renderer,
+            "glm-5": GLM5Renderer,
+            "glm-5.1": GLM51Renderer,
+            "glm-5.3": GLM53Renderer,
+            "glm-5.3-flash": GLM53FlashRenderer,
+            "glm-4.5": GLM45Renderer,
+            "minimax-m2": MiniMaxM2Renderer,
+            "deepseek-v3": DeepSeekV3Renderer,
+            "deepseek-r1": DeepSeekR1Renderer,
+            "deepseek-r1-0528": DeepSeekR10528Renderer,
+            "deepseek-v4": DeepSeekV4Renderer,
+            "deepseek-v4.1": DeepSeekV41Renderer,
+            "hy3": Hy3Renderer,
+            "intellect-3": Intellect3Renderer,
+            "intellect-4": Intellect4Renderer,
+            "inkling": InklingRenderer,
+            "inkling-2": Inkling2Renderer,
+            "kimi-k2": KimiK2Renderer,
+            "kimi-k2.5": KimiK25Renderer,
+            "laguna-xs.2": LagunaXS2Renderer,
+            "laguna-m.1": LagunaM1Renderer,
+            "laguna-xs-2.1": LagunaXS21Renderer,
+            "laguna-s-2.1": LagunaS21Renderer,
+            "llama-3": Llama3Renderer,
+            "nemotron-3": Nemotron3Renderer,
+            "nemotron-3-ultra": Nemotron3UltraRenderer,
+            "nemotron-3.5": Nemotron35Renderer,
+            "gpt-oss": GptOssRenderer,
+            "muse-glimmer": MuseGlimmerRenderer,
+        }
+    )
+
+
+def create_renderer(
+    tokenizer,
+    config: "RendererConfig | None" = None,
+    *,
+    chat_template_kwargs: Mapping[str, Any] | None = None,
+) -> Renderer:
+    """Create a Renderer from a typed config.
+
+    Args:
+        tokenizer: An object satisfying :class:`Tokenizer`.
+        config: Typed renderer config — one of the variants of
+            :data:`renderers.RendererConfig`. ``None`` defaults to
+            :class:`AutoRendererConfig`, which resolves to a concrete
+            renderer using ``tokenizer.name_or_path`` against
+            ``MODEL_RENDERER_MAP``. To override template-control kwargs
+            (e.g. ``enable_thinking``), pass the specific
+            :class:`Qwen3RendererConfig`, :class:`GLM5RendererConfig` etc.
+            and set those fields.
+        chat_template_kwargs: Optional per-run chat-template kwargs. When
+            ``config`` is auto/``None``, renderers first resolves the concrete
+            config from ``tokenizer.name_or_path`` and then validates these
+            kwargs against that config.
+
+    Auto-resolution raises for a model without a registered renderer: a wrong
+    chat template corrupts prompts and training data without any other error.
+    Pass a typed config for such a model, or a :class:`CustomRendererConfig`.
+    """
+    _populate_registry()
+
+    try:
+        config = _resolve_renderer_config(
+            tokenizer,
+            config,
+            chat_template_kwargs=chat_template_kwargs,
+        )
+        from renderers.configs import CustomRendererConfig
+        from renderers.custom import custom_renderer_config, load_custom_renderer
+
+        if isinstance(config, CustomRendererConfig):
+            renderer_cls = load_custom_renderer(config.import_path)
+            return renderer_cls(tokenizer, custom_renderer_config(config))
+        cls = RENDERER_REGISTRY.get(config.name)
+        if cls is None:
+            raise ValueError(
+                f"Unknown renderer {config.name!r}. Available: {', '.join(sorted(RENDERER_REGISTRY))}"
+            )
+        return cls(tokenizer, config)
+    except Exception as exc:
+        model_name = getattr(tokenizer, "name_or_path", "<unnamed tokenizer>")
+        renderer_name = config.name if config is not None else "auto"
+        exc.add_note(
+            f"While creating renderer {renderer_name!r} for tokenizer {model_name!r}."
+        )
+        raise
+
+
+def template_field_names(config: "RendererConfig") -> frozenset[str]:
+    """Chat-template kwargs that ``config``'s renderer accepts, custom renderers included."""
+    from renderers.configs import CustomRendererConfig
+    from renderers.custom import load_custom_renderer
+
+    if isinstance(config, CustomRendererConfig):
+        return load_custom_renderer(
+            config.import_path
+        ).config_class.template_field_names()
+    return type(config).template_field_names()
+
+
+def merge_chat_template_kwargs(
+    config: "RendererConfig",
+    chat_template_kwargs: Mapping[str, Any] | None,
+) -> "RendererConfig":
+    """Return ``config`` with the template kwargs applied, validated against its allowlist."""
+    if not chat_template_kwargs:
+        return config
+    if not isinstance(chat_template_kwargs, Mapping):
+        raise TypeError("chat_template_kwargs must be a mapping.")
+    from renderers.configs import CustomRendererConfig
+    from renderers.custom import load_custom_renderer
+
+    kwargs = dict(chat_template_kwargs)
+    config_cls = type(config)
+    # A custom config carries its renderer's fields as extras, so the renderer's
+    # own config class decides which kwargs are template controls.
+    fields_cls = (
+        load_custom_renderer(config.import_path).config_class
+        if isinstance(config, CustomRendererConfig)
+        else config_cls
+    )
+    allowed = fields_cls.template_field_names()
+    unsupported = frozenset(kwargs) - allowed
+    if unsupported:
+        allowed_text = ", ".join(sorted(allowed)) or "(none)"
+        raise ValueError(
+            f"Unsupported chat_template_kwargs for {config.name!r}: "
+            f"{sorted(unsupported)}. Allowed: {allowed_text}. Pass "
+            "renderer-internal options through the typed config instead."
+        )
+    data: dict[str, Any] = {"name": config.name}
+    for field_name in config.__pydantic_fields_set__:
+        data[field_name] = getattr(config, field_name)
+    data.update(getattr(config, "model_extra", None) or {})
+    data.update(kwargs)
+    return config_cls.model_validate(data)
+
+
+def _resolve_renderer_config(
+    tokenizer,
+    config: "RendererConfig | None",
+    *,
+    chat_template_kwargs: Mapping[str, Any] | None = None,
+) -> "RendererConfig":
+    """Resolve an auto config and merge chat-template kwargs."""
+    from renderers.configs import AutoRendererConfig
+
+    if config is None:
+        config = AutoRendererConfig()
+
+    if isinstance(config, AutoRendererConfig):
+        return _resolve_auto_config(
+            tokenizer,
+            config,
+            chat_template_kwargs=chat_template_kwargs,
+        )
+
+    return merge_chat_template_kwargs(config, chat_template_kwargs)
+
+
+def _resolve_auto_config(
+    tokenizer,
+    auto: "AutoRendererConfig",
+    *,
+    chat_template_kwargs: Mapping[str, Any] | None = None,
+) -> "RendererConfig":
+    """Map ``AutoRendererConfig`` → concrete typed config via the
+    tokenizer's ``name_or_path``.
+
+    Fine-tunes and renamed checkpoints miss on purpose — their chat
+    template may differ from the original even when the architecture
+    matches, so silently mapping them would produce template-parity
+    bugs. Set ``config=<typed renderer config>`` explicitly for those.
+    """
+    from renderers.configs import _config_class_for
+
+    model_name = getattr(tokenizer, "name_or_path", "")
+    renderer_name = MODEL_RENDERER_MAP.get(model_name)
+    if renderer_name is None:
+        available = ", ".join(sorted(RENDERER_REGISTRY))
+        raise ValueError(
+            f"No renderer is registered for model {model_name!r}. If it keeps a "
+            "supported model's chat template, pass that renderer's config, e.g. "
+            "Qwen3RendererConfig() or name='qwen3'. If it has its own template, "
+            "write a renderer and pass CustomRendererConfig(import_path=...). "
+            f"Available renderers: {available}."
+        )
+
+    preserve_carry = {}
+    if auto.thinking_retention is not None:
+        preserve_carry["thinking_retention"] = auto.thinking_retention
+    return merge_chat_template_kwargs(
+        _config_class_for(renderer_name)(**preserve_carry), chat_template_kwargs
+    )
+
+
+# ---------------------------------------------------------------------------
+# Standalone helpers that work with any Renderer implementation
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RenderedTrainingSample:
+    """Output of :func:`build_training_sample`.
+
+    ``media`` lists the images, audio clips and videos. Each one is a single
+    token that the caller has to expand, see :class:`RenderedTokens`.
+    """
+
+    token_ids: list[int]
+    loss_mask: list[bool]
+    media: list[MediaPlaceholder] = field(default_factory=list)
+
+
+def build_training_sample(
+    renderer: Renderer,
+    messages: list[Message],
+    *,
+    role_to_mask: Callable[[Message], bool] | None = None,
+    tools: list[ToolSpec] | None = None,
+    content_sft_roles: "set[str] | frozenset[str] | None" = None,
+    ensure_final_stop: bool = False,
+    message_loss_mask: list[bool | int] | None = None,
+) -> RenderedTrainingSample:
+    """Build a :class:`RenderedTrainingSample` for supervised training.
+
+    Single render() call + message_indices → per-token mask.
+    Replaces build_incremental_token_mask (O(N) renders → O(1)).
+
+    When ``role_to_mask`` is omitted, ``loss_mask`` is the renderer's
+    ``sampled_mask`` directly: every token the model would have
+    produced at inference is trainable, regardless of which message
+    it's attributed to. This is the recommended default for renderer
+    callers — the renderer owns the per-token "is this model output"
+    signal, so role-level filtering becomes a downstream constraint
+    rather than a precondition. Sampled closing markers, including GLM's
+    ``<|user|>`` / ``<|observation|>``, are attributed to their assistant.
+
+    When ``role_to_mask`` is provided, ``loss_mask`` is the AND of the
+    role-based attribution and the sampled signal: only tokens the
+    model would have produced at inference AND attributed to a
+    trainable role pass through. Useful when the caller needs to
+    restrict training to a specific role (e.g. assistant-only) even on
+    a renderer whose ``sampled_mask`` already covers other roles.
+
+    Renderers that don't populate ``sampled_mask`` (empty list) fall
+    back to attribution-only masking — every token attributed to a
+    trainable role is trained on, including template-injected
+    ``<|im_start|>role\\n`` openers. In this fallback mode
+    ``role_to_mask`` is required; calling without it raises
+    ``ValueError``.
+
+    ``content_sft_roles`` opts in additional roles for "body-only"
+    supervision: for every message whose role is in this set, tokens
+    with ``is_content=True`` are marked trainable even though the
+    ``sampled_mask`` gate excludes them (the model never samples
+    tool / user / system tokens). Template scaffolding around those
+    messages — ``<|im_start|>role\\n`` openers, ``<|im_end|>``
+    closers, ``<|tool_response>`` wraps, inter-turn ``\\n`` — stays
+    masked out, so the model learns to anticipate the body text
+    without producing the surrounding special tokens (which would
+    interrupt a real rollout). The canonical use case is RL on
+    assistant tokens (``role_to_mask=lambda m: m["role"] ==
+    "assistant"``) plus SFT on tool response bodies
+    (``content_sft_roles={"tool"}``).
+
+    Requires the renderer to populate ``is_content`` for the body-only
+    path to fire. Renderers that leave it empty ignore
+    ``content_sft_roles`` silently — falling back to the original
+    ``role_to_mask`` + ``sampled_mask`` behaviour.
+
+    ``ensure_final_stop`` appends the renderer's canonical stop token
+    when the sample ends with an assistant message that the template
+    leaves unterminated. Some templates close an assistant turn only
+    via the *next* message's role marker (e.g. GLM's ``<|user|>`` /
+    ``<|observation|>``), so a final assistant message renders with no
+    stop token at all. No-op when the template already closes the turn
+    in-message (ChatML ``<|im_end|>``, Llama ``<|eot_id|>``); where it
+    fires, the output intentionally diverges from ``apply_chat_template``.
+    Ignored for renderers without ``sampled_mask``, where the close
+    can't be located reliably.
+
+    ``message_loss_mask`` optionally selects messages for supervision with
+    one boolean or integer 0/1 per message. It only restricts the existing
+    mask: selecting a message never enables targets disabled by the role,
+    sampled, or content settings. Unselected messages remain context,
+    including prefilled assistant turns at arbitrary positions. Sampled
+    closing tokens follow their owning assistant, even when a template
+    emits them at the next message boundary. A synthesized final stop
+    follows the final message's selection. Token ids are unaffected.
+    ``None`` preserves the existing mask.
+    """
+    if message_loss_mask is not None:
+        if len(message_loss_mask) != len(messages):
+            raise ValueError("message_loss_mask must have one entry per message")
+        if any(
+            not isinstance(value, (bool, int)) or value not in (0, 1)
+            for value in message_loss_mask
+        ):
+            raise ValueError(
+                "message_loss_mask entries must be booleans or integers 0/1"
+            )
+    rendered = renderer.render(messages, tools=tools)
+    has_sampled_info = len(rendered.sampled_mask) == len(rendered.token_ids)
+    has_content_info = len(rendered.is_content) == len(rendered.token_ids)
+    body_roles: "frozenset[str]"
+    if content_sft_roles and has_content_info:
+        body_roles = frozenset(content_sft_roles)
+    else:
+        body_roles = frozenset()
+
+    if role_to_mask is None and not has_sampled_info:
+        raise ValueError(
+            "role_to_mask is required when the renderer does not populate "
+            "sampled_mask. Pass an explicit role filter (e.g. "
+            "lambda m: m['role'] == 'assistant') for this renderer."
+        )
+
+    loss_mask: list[bool] = []
+    for k, msg_idx in enumerate(rendered.message_indices):
+        if msg_idx < 0:
+            loss_mask.append(False)
+            continue
+        msg = messages[msg_idx]
+        # Body-only path for opt-in roles. Fires only on tokens whose
+        # is_content bit is set; never adds the scaffolding around the
+        # message, so the model isn't supervised on emitting the role
+        # tags / wraps that would derail a rollout.
+        if body_roles and msg.get("role") in body_roles:
+            loss_mask.append(rendered.is_content[k])
+            continue
+        if has_sampled_info and not rendered.sampled_mask[k]:
+            loss_mask.append(False)
+        elif role_to_mask is None:
+            # sampled_mask alone gates the loss when no role filter is
+            # supplied. ``sampled_mask[k]`` is True here (handled by the
+            # branch above), so this token is trainable.
+            loss_mask.append(True)
+        else:
+            loss_mask.append(role_to_mask(msg))
+
+    token_ids = list(rendered.token_ids)
+    # Requires sampled_mask and a final assistant message the role filter trains.
+    if (
+        ensure_final_stop
+        and has_sampled_info
+        and messages[-1].get("role") == "assistant"
+        and (role_to_mask is None or role_to_mask(messages[-1]))
+    ):
+        stop_ids = set(renderer.get_stop_token_ids())
+        last_trainable = next(
+            (k for k in range(len(loss_mask) - 1, -1, -1) if loss_mask[k]), None
+        )
+        if (
+            last_trainable is None
+            or token_ids[last_trainable] not in stop_ids
+            # An empty final turn: that stop closes an earlier one.
+            or rendered.message_indices[last_trainable] != len(messages) - 1
+        ):
+            token_ids.append(renderer.get_stop_token_ids()[0])
+            # loss_mask=True marks the token as trainable — the appended
+            # stop is a training target, like any sampled token.
+            loss_mask.append(True)
+
+    if message_loss_mask is not None:
+        for k in range(len(loss_mask)):
+            # Any synthesized stop after the rendered sequence belongs to
+            # the final assistant, just like an in-message closing token.
+            msg_idx = (
+                rendered.message_indices[k]
+                if k < len(rendered.message_indices)
+                else len(messages) - 1
+            )
+            loss_mask[k] = (
+                loss_mask[k] and msg_idx >= 0 and bool(message_loss_mask[msg_idx])
+            )
+
+    return RenderedTrainingSample(
+        token_ids=token_ids, loss_mask=loss_mask, media=rendered.media
+    )
+
+
+def _common_prefix_len(a: list[int], b: list[int]) -> int:
+    max_len = min(len(a), len(b))
+    for idx in range(max_len):
+        if a[idx] != b[idx]:
+            return idx
+    return max_len
+
+
+def trim_to_turn_close(
+    previous_prompt_ids: list[int],
+    previous_completion_ids: list[int],
+    close_token_ids: set[int],
+    *,
+    synthesize_close: int | None = None,
+) -> list[int] | None:
+    """Return the longest prefix of ``prev_prompt + prev_completion`` that
+    ends at a turn-close token, or ``None`` if none exists and
+    ``synthesize_close`` is not provided.
+
+    Scans only within ``prev_completion_ids`` — a close token in
+    ``prev_prompt_ids`` is structural template scaffolding, not a turn
+    boundary the current step's completion produced.
+
+    When ``prev_completion_ids`` has no close token, the prior turn was
+    truncated at max_tokens. The caller opts in to synthesising the
+    canonical close by passing ``synthesize_close`` (its token id).
+    Otherwise the caller falls back to a fresh re-render.
+
+    Renderers pass this helper the set of tokens that close their turns.
+    """
+    previous_ids = list(previous_prompt_ids) + list(previous_completion_ids)
+    for idx in range(len(previous_ids) - 1, len(previous_prompt_ids) - 1, -1):
+        if previous_ids[idx] in close_token_ids:
+            return previous_ids[: idx + 1]
+    if synthesize_close is None:
+        return None
+    previous_ids.append(synthesize_close)
+    return previous_ids
+
+
+class AttributedTextSegments(list[tuple[int, bool]]):
+    """Token/content pairs with an explicit attribution-availability flag."""
+
+    def __init__(
+        self,
+        values=(),
+        *,
+        has_content_attribution: bool,
+    ) -> None:
+        super().__init__(values)
+        self.has_content_attribution = has_content_attribution
+
+
+_HAS_OFFSETS: WeakKeyDictionary[Tokenizer, bool] = WeakKeyDictionary()
+
+
+def _get_offset_tokenizer(tokenizer: Tokenizer) -> OffsetTokenizer | None:
+    """Return ``tokenizer`` when it reports character offsets, else ``None``.
+
+    Those with a ``tokenizer.json`` do. Those of Kimi and Qwen4 don't, and
+    custom ones need not.
+    """
+    try:
+        has_offsets = _HAS_OFFSETS.get(tokenizer)
+        if has_offsets is None:
+            has_offsets = _HAS_OFFSETS[tokenizer] = _probe_offsets(tokenizer)
+    except TypeError:  # cannot be a weak key
+        has_offsets = _probe_offsets(tokenizer)
+    return cast(OffsetTokenizer, tokenizer) if has_offsets else None
+
+
+def _probe_offsets(tokenizer: Tokenizer) -> bool:
+    call = getattr(tokenizer, "__call__", None)
+    if not callable(call):
+        return False
+    try:
+        encoding = call("a", add_special_tokens=False, return_offsets_mapping=True)
+        encoding["input_ids"]
+        encoding["offset_mapping"]
+    except (KeyError, NotImplementedError, TypeError, ValueError):
+        return False
+    return True
+
+
+_DECODED_TOKENS: WeakKeyDictionary[Tokenizer, dict[int, str]] = WeakKeyDictionary()
+
+
+def _infer_offsets_from_decode(
+    tokenizer: Tokenizer,
+    token_ids: list[int],
+    text: str,
+) -> list[tuple[int, int]] | None:
+    """The characters of ``text`` that each token covers, found by decoding.
+
+    ``None`` if the tokens don't decode to ``text``, for example because the
+    tokenizer normalizes it. Characters split over several tokens belong to each
+    of them, as in the offsets of fast tokenizers.
+    """
+
+    def decode(ids: list[int]) -> str | None:
+        variants = (
+            {"skip_special_tokens": False, "clean_up_tokenization_spaces": False},
+            {"skip_special_tokens": False},
+            {},
+        )
+        for kwargs in variants:
+            try:
+                decoded = tokenizer.decode(ids, **kwargs)
+            except TypeError:
+                continue
+            except (KeyError, NotImplementedError, UnicodeError, ValueError):
+                return None
+            return decoded if isinstance(decoded, str) else None
+        return None
+
+    try:
+        pieces = _DECODED_TOKENS.setdefault(tokenizer, {})
+    except TypeError:  # cannot be a weak key
+        pieces = {}
+    offsets: list[tuple[int, int]] = []
+    position = index = 0
+    while index < len(token_ids):
+        token_id = token_ids[index]
+        piece = pieces.get(token_id)
+        if piece is None:
+            piece = decode([token_id])
+            if piece is None:
+                return None
+            pieces[token_id] = piece
+        first = index
+        start = position
+        # An incomplete character decodes to U+FFFD: add tokens until it is whole.
+        while not text.startswith(piece, position):
+            whole = piece.rstrip("\ufffd")
+            if whole == piece or not text.startswith(whole, position):
+                return None
+            offsets.append((start, position + len(whole) + 1))
+            start = position + len(whole)
+            index += 1
+            if index == len(token_ids):
+                return None
+            piece = decode(token_ids[first : index + 1])
+            if piece is None:
+                return None
+        position += len(piece)
+        offsets.append((start, position))
+        index += 1
+    return offsets if position == len(text) else None
+
+
+def encode_with_offsets(
+    tokenizer: Tokenizer, text: str
+) -> tuple[list[int], list[tuple[int, int]] | None]:
+    """The tokens of ``text`` and the characters each one covers, if known."""
+    offset_tokenizer = _get_offset_tokenizer(tokenizer)
+    if offset_tokenizer is None:
+        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        return token_ids, _infer_offsets_from_decode(tokenizer, token_ids, text)
+    encoding = offset_tokenizer(
+        text, add_special_tokens=False, return_offsets_mapping=True
+    )
+    return list(encoding["input_ids"]), list(encoding["offset_mapping"])
+
+
+def _prefilled_len(
+    tokenizer: Tokenizer, turn_ids: list[int], prompt_ids: list[int]
+) -> int:
+    """How many tokens of a turn the generation prompt has already written.
+
+    A token that merges the end of the prompt with what follows counts too, such
+    as ``\\n\\n`` after a prompt that ends in ``\\n``: the model can't sample it.
+    """
+    n = 0
+    while n < min(len(turn_ids), len(prompt_ids)) and turn_ids[n] == prompt_ids[n]:
+        n += 1
+    if n < min(len(turn_ids), len(prompt_ids)):
+        token, written = (tokenizer.decode([ids[n]]) for ids in (turn_ids, prompt_ids))
+        n += token.startswith(written)
+    return n
+
+
+def unmark_prefill(
+    tokenizer: Tokenizer,
+    prompt_ids: list[int],
+    token_ids: list[int],
+    start: int,
+    *masks: list[bool],
+) -> None:
+    """Clear the masks of an assistant turn where the prompt already wrote it.
+
+    A generation prompt can open more than the turn, such as ``<think>\\n``. The
+    model did not sample those tokens, so they carry no loss. ``start`` is where
+    the turn begins in ``token_ids``.
+    """
+    turn_ids = token_ids[start : start + len(prompt_ids)]
+    n = _prefilled_len(tokenizer, turn_ids, prompt_ids)
+    for mask in masks:
+        mask[start : start + n] = [False] * n
+
+
+def attribute_text_segments(
+    tokenizer: Tokenizer,
+    segments: "list[tuple[str, bool]]",
+    *,
+    overlap_is_content: bool = False,
+) -> AttributedTextSegments:
+    """Tokenize concatenated segments as a single BPE pass and return
+    ``(token_id, is_content)`` pairs.
+
+    ``segments`` is a list of ``(text, is_content)`` chunks the renderer
+    wants to emit contiguously — for example ``[("user\\n", False),
+    (content, True)]`` for a user message. Concatenation is done before
+    encoding to preserve BPE merges across the wrap/body boundary; the
+    resulting tokens are then attributed back to their source segment
+    via the fast tokenizer's ``offset_mapping``.
+
+    A token is attributed to the segment containing its first source
+    character (``offset_mapping[k][0]``). Tokens whose first character
+    falls exactly on a segment boundary are attributed to the segment
+    that *starts* at that offset (the "later" segment). Zero-length
+    tokens (rare; usually pre-tokenizer artefacts) are attributed to
+    the most recently entered segment.
+
+    ``overlap_is_content=True`` widens the content bit: a token counts
+    as content when *any* of its source characters fall in a content
+    segment, not just its first. Templates whose wrap glues directly
+    onto the body with no whitespace (e.g. ``<user>{content}</user>``)
+    can merge wrap and body bytes into one token; under the first-char
+    policy such a token would land on the wrap side and the body would
+    no longer be recoverable from the content run. Over-inclusion keeps
+    every body byte inside the ``is_content=True`` run at the cost of a
+    few adjacent wrap bytes.
+
+    The positions come from the tokenizer (:class:`OffsetTokenizer`) or from
+    decoding its tokens. If neither works, the token IDs are the same, but the
+    bools are placeholders and ``has_content_attribution`` is false. Renderers
+    then leave ``RenderedTokens.is_content`` empty rather than expose a partial
+    or inaccurate mask.
+
+    Empty input or empty joined text returns an empty list.
+    """
+    segments = [segment for segment in segments if segment[0]]
+    if not segments:
+        return AttributedTextSegments([], has_content_attribution=True)
+    full_text = "".join(text for text, _ in segments)
+
+    kinds = {is_content for _, is_content in segments}
+    if len(kinds) == 1:  # no need to know where a token starts
+        is_content = kinds.pop()
+        token_ids = tokenizer.encode(full_text, add_special_tokens=False)
+        return AttributedTextSegments(
+            ((token_id, is_content) for token_id in token_ids),
+            has_content_attribution=True,
+        )
+    owned, known = attribute_message_segments(
+        tokenizer,
+        [(text, is_content, -1) for text, is_content in segments],
+        overlap_is_content=overlap_is_content,
+    )
+    return AttributedTextSegments(
+        ((token_id, is_content) for token_id, is_content, _ in owned),
+        has_content_attribution=known,
+    )
+
+
+def attribute_message_segments(
+    tokenizer: Tokenizer,
+    segments: "list[tuple[str, bool, int]]",
+    *,
+    overlap_is_content: bool = False,
+) -> tuple[list[tuple[int, bool, int]], bool]:
+    """:func:`attribute_text_segments` for text that spans several messages.
+
+    Takes ``(text, is_content, msg_idx)`` and returns ``(token_id, is_content,
+    msg_idx)``, and whether that is known. If not, every token goes to the first
+    message and none is marked as content.
+    """
+    segments = [segment for segment in segments if segment[0]]
+    if not segments:
+        return [], True
+    text = "".join(segment[0] for segment in segments)
+    token_ids, offsets = encode_with_offsets(tokenizer, text)
+    if offsets is None:
+        first = next((idx for _, _, idx in segments if idx >= 0), -1)
+        return [(token_id, False, first) for token_id in token_ids], False
+
+    spans: list[tuple[int, int, bool, int]] = []
+    position = 0
+    for segment, is_content, idx in segments:
+        spans.append((position, position + len(segment), is_content, idx))
+        position += len(segment)
+
+    out: list[tuple[int, bool, int]] = []
+    for token_id, (start, end) in zip(token_ids, offsets):
+        # The segment of the token's first character, or the first content it touches.
+        owner = next((s for s in spans if s[0] <= start < s[1]), spans[-1])
+        if overlap_is_content:
+            touched = (s for s in spans if s[2] and s[0] < end and start < s[1])
+            owner = next(touched, owner)
+        out.append((token_id, owner[2], owner[3]))
+    return out, True
+
+
+def reject_assistant_in_extension(new_messages: list[Message]) -> bool:
+    """Return True if any message in ``new_messages`` is an assistant turn.
+
+    Bridges refuse to re-tokenize assistant content because it would
+    replace model-sampled tokens with canonical template text — violating
+    the contract that sampled tokens land in training exactly as emitted.
+    """
+    return any(m.get("role") == "assistant" for m in new_messages)
+
+
+def _is_user_message(message: Message) -> bool:
+    return message.get("role") == "user"
+
+
+def introduces_user_query(
+    new_messages: list[Message],
+    *,
+    is_user_query: Callable[[Message], bool] = _is_user_message,
+) -> bool:
+    """Return True if ``new_messages`` opens a new user-query turn.
+
+    The generic boundary is any ``role="user"`` message. Renderers whose
+    chat templates define a narrower notion of query boundary can pass their
+    own predicate, but the shared default stays role-based.
+    """
+    return any(is_user_query(m) for m in new_messages)
+
+
+def resolve_thinking_retention(
+    config: Any,
+    implied: "ResolvedThinkingRetention",
+) -> "ResolvedThinkingRetention":
+    """Resolve the effective bridge policy for a renderer instance.
+
+    ``config.thinking_retention is None`` means "derive from template knobs";
+    otherwise the explicit generic bridge policy wins. Conflicting explicit
+    template/generic knobs are rejected by the typed config validators.
+    """
+    requested = getattr(config, "thinking_retention", None)
+    if requested is None:
+        return implied
+    return requested
+
+
+def should_rerender_for_thinking_retention(
+    thinking_retention: "ResolvedThinkingRetention",
+    new_messages: list[Message],
+    *,
+    is_user_query: Callable[[Message], bool] = _is_user_message,
+) -> bool:
+    """Return True when the resolved policy requires a full re-render."""
+    if thinking_retention == "template":
+        return True
+    if thinking_retention == "all":
+        return False
+    return introduces_user_query(new_messages, is_user_query=is_user_query)
+
+
+def build_trajectory_step(
+    renderer: Renderer,
+    prompt_messages: list[Message],
+    completion_messages: list[Message],
+    *,
+    tools: list[ToolSpec] | None = None,
+) -> dict[str, Any]:
+    """Build prompt_ids / completion_ids / masks for a trajectory step.
+
+    Uses common_prefix_len to find the split point because generation prompts
+    may diverge from the full sequence at token boundaries (e.g., ``\\n`` vs
+    ``\\n\\n`` when thinking content is empty in Qwen3.5).
+
+    ``completion_mask`` is ``True`` on the tokens the model samples. Tool
+    results and turn separators between them are ``False``. ``media`` lists the
+    images, audio clips and videos, with offsets into both sequences together.
+    """
+    has_completion = len(completion_messages) > 0
+    prompt_ids = renderer.render_ids(
+        prompt_messages, tools=tools, add_generation_prompt=has_completion
+    )
+    full_rendered = renderer.render(prompt_messages + completion_messages, tools=tools)
+    full_ids = full_rendered.token_ids
+
+    split_idx = _common_prefix_len(prompt_ids, full_ids)
+    completion_ids = full_ids[split_idx:]
+    completion_mask = full_rendered.sampled_mask[split_idx:]
+    if len(full_rendered.sampled_mask) != len(full_ids):
+        roles = full_rendered.message_roles
+        completion_mask = [
+            i >= 0 and roles[i] == "assistant"
+            for i in full_rendered.message_indices[split_idx:]
+        ]
+
+    return {
+        "prompt_ids": full_ids[:split_idx],
+        "prompt_mask": [False] * split_idx,
+        "completion_ids": completion_ids,
+        "completion_mask": completion_mask,
+        "completion_logprobs": [0.0] * len(completion_ids),
+        "media": full_rendered.media,
+        "routed_experts": None,
+        "sampler_support": None,
+    }
