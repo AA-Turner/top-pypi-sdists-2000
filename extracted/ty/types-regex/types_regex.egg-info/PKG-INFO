@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: types-regex
-Version: 2026.12.31.20261229
+Version: 2027.1.1.20270102
 Summary: Typing stubs for regex
 License-Expression: Apache-2.0
 Project-URL: Homepage, https://github.com/python/typeshed
@@ -21,7 +21,7 @@ This is a [type stub package](https://typing.python.org/en/latest/tutorials/exte
 for the [`regex`](https://github.com/mrabarnett/mrab-regex) package. It can be used by type checkers
 to check code that uses `regex`. This version of
 `types-regex` aims to provide accurate annotations for
-`regex==2026.12.31`.
+`regex==2027.1.1`.
 
 This package is part of the [typeshed project](https://github.com/python/typeshed).
 All fixes for types and metadata should be contributed there.
@@ -37,4 +37,4 @@ This package was tested with the following type checkers:
 * [ty](https://docs.astral.sh/ty/) 1.5.0
 
 It was generated from typeshed commit
-[`8a5a0c966f5e2a570731848b6e8d68e1bfe5b7c3`](https://github.com/python/typeshed/commit/8a5a0c966f5e2a570731848b6e8d68e1bfe5b7c3).
+[`064ac07ecc0d587a8c6518628f46fb6f24d6b12e`](https://github.com/python/typeshed/commit/064ac07ecc0d587a8c6518628f46fb6f24d6b12e).

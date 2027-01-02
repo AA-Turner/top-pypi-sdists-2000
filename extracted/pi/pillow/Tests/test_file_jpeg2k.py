@@ -19,6 +19,7 @@ from PIL import (
 
 from .helper import (
     assert_image_equal,
+    assert_image_equal_tofile,
     assert_image_similar,
     assert_image_similar_tofile,
     skip_unless_feature,
@@ -137,6 +138,18 @@ def test_tiled_offset_too_small(card: ImageFile.ImageFile) -> None:
         roundtrip(card, tile_size=(128, 128), tile_offset=(0, 0), offset=(128, 32))
 
 
+@pytest.mark.parametrize("offset", ((2**100, 0), (0, 2**100)))
+def test_offset_overflow(card: ImageFile.ImageFile, offset: tuple[int, int]) -> None:
+    with pytest.raises(OverflowError):
+        roundtrip(card, offset=offset)
+
+
+@pytest.mark.parametrize("offset", ((32, 32), (0, 481), (641, 0), (641, 481)))
+def test_offset_rt(card: ImageFile.ImageFile, offset: tuple[int, int]) -> None:
+    im = roundtrip(card, offset=offset)
+    assert_image_equal(im, card)
+
+
 def test_irreversible_rt(card: ImageFile.ImageFile) -> None:
     im = roundtrip(card, irreversible=True, quality_layers=[20])
     assert_image_similar(im, card, 2.0)
@@ -155,7 +168,7 @@ def test_prog_res_rt(card: ImageFile.ImageFile) -> None:
 def test_unknown_progression(tmp_path: Path) -> None:
     outfile = tmp_path / "temp.jp2"
 
-    im = Image.new("1", (1, 1))
+    im = Image.new("L", (1, 1))
     with pytest.raises(ValueError, match="unknown progression"):
         im.save(outfile, progression="invalid")
 
@@ -163,9 +176,18 @@ def test_unknown_progression(tmp_path: Path) -> None:
 def test_unknown_cinema_mode(tmp_path: Path) -> None:
     outfile = tmp_path / "temp.jp2"
 
-    im = Image.new("1", (1, 1))
+    im = Image.new("L", (1, 1))
     with pytest.raises(ValueError, match="unknown cinema mode"):
         im.save(outfile, cinema_mode="invalid")
+
+
+@pytest.mark.parametrize("mode", ("1", "P", "I", "F"))
+def test_unsupported_mode(mode: str, tmp_path: Path) -> None:
+    outfile = tmp_path / "temp.jp2"
+
+    im = Image.new(mode, (1, 1))
+    with pytest.raises(OSError, match=f"cannot write mode {mode} as JPEG2000"):
+        im.save(outfile)
 
 
 @pytest.mark.parametrize("num_resolutions", range(2, 6))
@@ -245,6 +267,28 @@ def test_oversized_box_length(tbox: bytes) -> None:
         Jpeg2KImagePlugin.Jpeg2KImageFile(BytesIO(data))
 
 
+def test_large_skipped_box() -> None:
+    xml = b" " * 2 * 1024 * 1024
+    box = _binary.o32be(8 + len(xml)) + b"xml " + xml
+    with open("Tests/images/test-card-lossless.jp2", "rb") as fp:
+        data = fp.read()
+    data = data[:326] + box + data[326:]
+
+    with Image.open(BytesIO(data)) as im:
+        assert_image_equal_tofile(im, "Tests/images/test-card-lossless.jp2")
+
+    class FailingSeek(BytesIO):
+        def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+            if whence == os.SEEK_CUR and offset > 512 * 1024:
+                msg = "seek refused"
+                raise OSError(msg)
+            return super().seek(offset, whence)
+
+    with Image.open(FailingSeek(data)) as im:
+        with pytest.raises(OSError, match="seek refused"):
+            im.load()
+
+
 def test_layers_type(card: ImageFile.ImageFile, tmp_path: Path) -> None:
     outfile = tmp_path / "temp_layers.jp2"
     for quality_layers in [[100, 50, 10], (100, 50, 10), None]:
@@ -310,7 +354,7 @@ def test_mct(card: ImageFile.ImageFile) -> None:
 
         assert out.getvalue()[59] == val
         with Image.open(out) as im:
-            assert_image_similar(im, card, 1.0e-3)
+            assert_image_equal(im, card)
 
     # Single component should have MCT disabled
     for val in (0, 1):
@@ -320,7 +364,7 @@ def test_mct(card: ImageFile.ImageFile) -> None:
 
         assert out.getvalue()[53] == 0
         with Image.open(out) as im:
-            assert_image_similar(im, jp2, 1.0e-3)
+            assert_image_equal(im, jp2)
 
 
 def test_sgnd(tmp_path: Path) -> None:
@@ -393,26 +437,21 @@ def test_cmyk_save() -> None:
 
 
 @pytest.mark.parametrize("ext", (".j2k", ".jp2"))
-def test_16bit_monochrome_has_correct_mode(ext: str) -> None:
+def test_16bit_monochrome(ext: str) -> None:
     with Image.open("Tests/images/16bit.cropped" + ext) as im:
-        im.load()
         assert im.mode == "I;16"
 
-
-def test_16bit_monochrome_jp2_like_tiff() -> None:
-    with Image.open("Tests/images/16bit.cropped.tif") as tiff_16bit:
-        assert_image_similar_tofile(tiff_16bit, "Tests/images/16bit.cropped.jp2", 1e-3)
-
-
-def test_16bit_monochrome_j2k_like_tiff() -> None:
-    with Image.open("Tests/images/16bit.cropped.tif") as tiff_16bit:
-        assert_image_similar_tofile(tiff_16bit, "Tests/images/16bit.cropped.j2k", 1e-3)
+        assert_image_equal_tofile(im, "Tests/images/16bit.cropped.tif")
 
 
 def test_16bit_j2k_roundtrips() -> None:
     with Image.open("Tests/images/16bit.cropped.j2k") as j2k:
-        im = roundtrip(j2k)
-        assert_image_equal(im, j2k)
+        for im in (
+            roundtrip(j2k),
+            roundtrip(j2k, tile_size=(32, 32)),
+            roundtrip(j2k.convert("I;16B")),
+        ):
+            assert_image_equal(im, j2k)
 
 
 def test_16bit_jp2_roundtrips() -> None:
@@ -424,6 +463,19 @@ def test_16bit_jp2_roundtrips() -> None:
 def test_issue_6194() -> None:
     with Image.open("Tests/images/issue_6194.j2k") as im:
         assert im.getpixel((5, 5)) == 31
+
+
+def test_precision_above_16_bits(tmp_path: Path) -> None:
+    out = BytesIO()
+    Image.new("RGBA", (16, 16)).save(out, "JPEG2000", no_jp2=True)
+    data = bytearray(out.getvalue())
+
+    # Set first component in the SIZ marker to 24-bit precision
+    data[42] = 24 - 1
+
+    with Image.open(BytesIO(data)) as im:
+        with pytest.raises(OSError, match="broken data stream"):
+            im.load()
 
 
 def test_unknown_j2k_mode() -> None:
@@ -445,8 +497,8 @@ def test_parser_feed() -> None:
         data = f.read()
 
     # Act
-    p = ImageFile.Parser()
-    p.feed(data)
+    with ImageFile.Parser() as p:
+        p.feed(data)
 
     # Assert
     assert p.image is not None
@@ -590,3 +642,37 @@ def test_9bit() -> None:
     with Image.open("Tests/images/9bit.j2k") as im:
         assert im.mode == "I;16"
         assert im.size == (128, 128)
+
+
+def test_xml_metadata() -> None:
+    im = Image.new("L", (1, 1))
+    xml_boxes = ["xml metadata1", b"xml metadata2"]
+    for xml in xml_boxes:
+        out = BytesIO()
+        im.save(out, "JPEG2000", xml=xml)
+
+        with Image.open(out) as reloaded:
+            expected = xml.encode() if isinstance(xml, str) else xml
+            assert reloaded.info["xml"] == expected
+
+    # Multiple XML boxes
+    out = BytesIO()
+    im.save(out, "JPEG2000", xml=xml_boxes, comment="comment")
+    with Image.open(out) as im:
+        if isinstance(xml_boxes[0], str):
+            xml_boxes[0] = xml_boxes[0].encode()
+        assert im.info["xml"] == xml_boxes
+        assert im.info["comment"] == b"comment"
+
+
+@pytest.mark.parametrize("xmp", ("xmp", b"xmp"))
+def test_xmp_metadata(xmp: str | bytes) -> None:
+    im = Image.new("L", (1, 1))
+
+    out = BytesIO()
+    im.save(out, "JPEG2000", xmp=xmp)
+
+    with Image.open(out) as im:
+        if isinstance(xmp, str):
+            xmp = xmp.encode()
+        assert im.info["xmp"] == xmp

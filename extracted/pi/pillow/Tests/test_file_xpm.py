@@ -4,9 +4,9 @@ from io import BytesIO
 
 import pytest
 
-from PIL import Image, XpmImagePlugin
+from PIL import Image, ImageFile, XpmImagePlugin
 
-from .helper import assert_image_similar, hopper
+from .helper import assert_image_equal, assert_image_similar, hopper
 
 TEST_FILE = "Tests/images/hopper.xpm"
 
@@ -33,15 +33,16 @@ def test_rgb() -> None:
         assert_image_similar(im, hopper(), 16)
 
 
-def test_transparency() -> None:
+@pytest.mark.parametrize("none", (b"None", b"none"))
+def test_transparency(none: bytes) -> None:
     data = b"""/* XPM */
 static char *test[] = {
 "3 1 3 1",
-" \tc None",
+" \tc %s",
 "r\tc #FF0000",
 "b\tc #0000FF",
 " rb"};
-"""
+""" % none
     with Image.open(BytesIO(data)) as im:
         assert im.mode == "P"
         assert im.info["transparency"] == 0
@@ -50,6 +51,26 @@ static char *test[] = {
     assert converted.getpixel((0, 0)) == (0, 0, 0, 0)
     assert converted.getpixel((1, 0)) == (255, 0, 0, 255)
     assert converted.getpixel((2, 0)) == (0, 0, 255, 255)
+
+
+@pytest.mark.parametrize(
+    "colour, expected",
+    (
+        (b"#F00", (240, 0, 0)),
+        (b"#FF8000", (255, 128, 0)),
+        (b"#123456789", (18, 69, 120)),
+        (b"#C71BC30BC71B", (199, 195, 199)),
+    ),
+)
+def test_hex_colour_lengths(colour: bytes, expected: tuple[int, int, int]) -> None:
+    data = b"""/* XPM */
+static char *test[] = {
+"1 1 1 1",
+"a\tc %s",
+"a"};
+""" % colour
+    with Image.open(BytesIO(data)) as im:
+        assert im.convert("RGB").getpixel((0, 0)) == expected
 
 
 def test_transparency_rgba() -> None:
@@ -70,6 +91,36 @@ def test_transparency_rgba() -> None:
         assert im.getpixel((1, 0)) == (0, 0, 0, 0)
 
 
+def test_multiple_spaces_in_values_line() -> None:
+    # The header values may be separated by whitespace, as written by GROMACS
+    data = b"""/* XPM */
+static char *gromacs_xpm[] = {
+"4 4   2 1",
+"A  c #FFFFFF ",
+"B  c #000000 ",
+"ABAB",
+"BABA",
+"ABAB",
+"BABA"
+};
+"""
+    with Image.open(BytesIO(data)) as im:
+        assert im.mode == "P"
+        assert im.size == (4, 4)
+
+
+def test_indented_strings() -> None:
+    data = b"""/* XPM */
+static char *test[] = {
+    "1 1 1 1",
+    "a\tc #f00",
+    "a"
+};
+"""
+    with Image.open(BytesIO(data)) as im:
+        assert im.convert("RGB").get_flattened_data() == ((240, 0, 0),)
+
+
 def test_truncated_header() -> None:
     data = b"/* XPM */"
     with pytest.raises(SyntaxError, match="broken XPM file"):
@@ -81,12 +132,29 @@ def test_cannot_read_color() -> None:
     with open(TEST_FILE, "rb") as fp:
         data = fp.read().split(b"#")[0]
     with pytest.raises(ValueError, match="cannot read this XPM file"):
-        with Image.open(BytesIO(data)):
+        with Image.open(BytesIO(data + b"\n")):
             pass
 
     with pytest.raises(ValueError, match="cannot read this XPM file"):
-        with Image.open(BytesIO(data + b"invalid")):
+        with Image.open(BytesIO(data + b"invalid\n")):
             pass
+
+
+def test_parser_feed() -> None:
+    data = b"""/* XPM */
+static char *x[] = {"
+"1 1 1 1"
+"a\tc #000000",
+"a"};
+"""
+    b = BytesIO(data)
+    with ImageFile.Parser() as p:
+        for _ in range(len(data)):
+            p.feed(b.read(1))
+
+    assert p.image is not None
+    with Image.open(b) as expected:
+        assert_image_equal(p.image, expected)
 
 
 def test_not_enough_image_data() -> None:
@@ -102,7 +170,7 @@ def test_undefined_color_key() -> None:
     data = b"""/* XPM */
 static char *x[] = {"
 "1 1 1 1"
-"a\tc #000000"
+"a\tc #000000",
 "b"};
 """
     with Image.open(BytesIO(data)) as im:

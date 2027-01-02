@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import gc
-import os
 import re
 import warnings
 from contextlib import contextmanager
@@ -16,17 +14,17 @@ from PIL import (
     Image,
     ImageDraw,
     ImageFile,
+    PngImagePlugin,
     UnidentifiedImageError,
     features,
 )
 
 from .helper import (
-    PillowLeakTestCase,
     assert_image,
     assert_image_similar,
     assert_image_similar_tofile,
+    has_feature_version,
     hopper,
-    skip_if_tsan,
     skip_unless_feature,
     skip_unless_feature_version,
 )
@@ -69,14 +67,6 @@ def skip_unless_avif_encoder(codec_name: str) -> pytest.MarkDecorator:
     return pytest.mark.skipif(
         not HAVE_AVIF or not _avif.encoder_codec_available(codec_name), reason=reason
     )
-
-
-def is_docker_qemu() -> bool:
-    try:
-        init_proc_exe = os.readlink("/proc/1/exe")
-    except (FileNotFoundError, PermissionError):
-        return False
-    return "qemu" in init_proc_exe
 
 
 class TestUnsupportedAvif:
@@ -133,13 +123,14 @@ class TestFileAvif:
                 image, "Tests/images/avif/hopper_avif_write.png", 11.5
             )
 
-    @skip_unless_feature_version("avif", "1.3.0")
-    def test_write_l(self) -> None:
-        im = hopper("L")
-        reloaded = roundtrip(im)
+    @pytest.mark.parametrize("mode", ["1", "L", "I", "I;16", "F"])
+    def test_write_grayscale(self, mode: str) -> None:
+        im = hopper(mode)
+        reloaded: Image.Image = roundtrip(im)
 
-        assert reloaded.mode == "L"
-        assert_image_similar(reloaded, im, 1.69)
+        if not has_feature_version("avif", "1.3.0"):
+            reloaded = reloaded.convert("L")
+        assert_image_similar(reloaded, im.convert("L"), 1.69)
 
     def test_write_rgb(self, tmp_path: Path) -> None:
         """
@@ -193,6 +184,8 @@ class TestFileAvif:
         """Save should raise an OSError if AvifEncoder.finish returns None"""
 
         class _mock_avif:
+            libavif_version = "1.3.0"
+
             class AvifEncoder:
                 def __init__(self, *args: Any) -> None:
                     pass
@@ -344,6 +337,23 @@ class TestFileAvif:
             else:
                 assert reloaded.getexif()[274] == orientation
                 assert reloaded.info["exif"] == exif_data
+
+    def test_exif_save_argument_unchanged(self, tmp_path: Path) -> None:
+        exif = Image.Exif()
+        exif[274] = 2
+        with Image.open(TEST_AVIF_FILE) as im:
+            test_file = tmp_path / "temp.avif"
+            im.save(test_file, exif=exif)
+
+        # Check orientation is still present in supplied 'exif'
+        assert exif[274] == 2
+
+        # Check it is still present after error
+        exif[272] = None
+        with Image.open(TEST_AVIF_FILE) as im:
+            with pytest.raises(TypeError):
+                im.save(test_file, exif=exif)
+        assert exif[274] == 2
 
     def test_exif_without_orientation(self, tmp_path: Path) -> None:
         exif = Image.Exif()
@@ -585,10 +595,26 @@ class TestFileAvif:
             with Image.open(out_avif) as expected:
                 assert_image_similar(im_png.convert("RGBA"), expected, 0.17)
 
+    def test_rgb_mode_transparency(self) -> None:
+        im = Image.new("RGB", (64, 64))
+        im.info["transparency"] = (0, 0, 0)
+
+        reloaded = roundtrip(im)
+        assert reloaded.mode == "RGBA"
+
     def test_decoder_strict_flags(self) -> None:
         # This would fail if full avif strictFlags were enabled
         with Image.open("Tests/images/avif/hopper-missing-pixi.avif") as im:
             assert im.size == (128, 128)
+
+    @pytest.mark.parametrize("max_image_pixels", (0, 128 * 128 * 2 - 1))
+    def test_decompression_bomb(
+        self, monkeypatch: pytest.MonkeyPatch, max_image_pixels: int
+    ) -> None:
+        with Image.open(TEST_AVIF_FILE) as im:
+            monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", max_image_pixels)
+            with pytest.raises(RuntimeError, match="Failed to decode frame"):
+                im.load()
 
     @skip_unless_avif_encoder("aom")
     @pytest.mark.parametrize("speed", [-1, 1, 11])
@@ -649,6 +675,24 @@ class TestAvifAnimation:
                     original.seek(frame)
                     im.seek(frame)
                     assert_image_similar(im, original, 2.54)
+
+    @pytest.mark.parametrize(
+        "modes",
+        (
+            ("RGB", "RGBA"),
+            ("RGBA", "RGB"),
+            ("RGB", "RGBA", "RGB"),
+            ("RGBA", "L"),
+        ),
+    )
+    def test_write_animation_mixed_alpha(self, modes: tuple[str, ...]) -> None:
+        # If any frame has alpha, libavif requires every frame to have it
+        ims = [Image.new(mode, (1, 1)) for mode in modes]
+
+        reloaded = roundtrip(ims[0], save_all=True, append_images=ims[1:])
+        for frame in range(len(modes)):
+            reloaded.seek(frame)
+            assert reloaded.mode == "RGBA"
 
     def test_write_animation_RGBA(self, tmp_path: Path) -> None:
         """
@@ -744,6 +788,30 @@ class TestAvifAnimation:
                 assert im.info["timestamp"] == timestamp
                 timestamp += durations[frame]
 
+    @pytest.mark.parametrize(
+        "test_file", ("Tests/images/avif/star.avifs", "Tests/images/iss634.apng")
+    )
+    def test_frame_durations(self, test_file: str, tmp_path: Path) -> None:
+        durations = []
+        temp_file = tmp_path / "temp.avif"
+        with Image.open(test_file) as im:
+            assert isinstance(
+                im, (AvifImagePlugin.AvifImageFile, PngImagePlugin.PngImageFile)
+            )
+            for frame in range(im.n_frames):
+                im.seek(frame)
+                im.load()
+                durations.append(round(im.info["duration"]))
+            im.save(temp_file, save_all=True)
+
+        with Image.open(temp_file) as reloaded:
+            assert isinstance(reloaded, AvifImagePlugin.AvifImageFile)
+            assert reloaded.n_frames == len(durations)
+            for frame, duration in enumerate(durations):
+                reloaded.seek(frame)
+                reloaded.load()
+                assert reloaded.info["duration"] == duration
+
     def test_seeking(self, tmp_path: Path) -> None:
         """
         Create an animated AVIF file, and then try seeking through frames in
@@ -784,27 +852,3 @@ class TestAvifAnimation:
 
             with pytest.raises(EOFError):
                 im.seek(42)
-
-
-MAX_THREADS = os.cpu_count() or 1
-
-
-@skip_unless_feature("avif")
-class TestAvifLeaks(PillowLeakTestCase):
-    mem_limit = MAX_THREADS * 3 * 1024
-    iterations = 100
-
-    @skip_if_tsan("TSAN takes more memory")
-    @pytest.mark.skipif(
-        is_docker_qemu(), reason="Skipping on cross-architecture containers"
-    )
-    def test_leak_load(self) -> None:
-        with open(TEST_AVIF_FILE, "rb") as f:
-            im_data = f.read()
-
-        def core() -> None:
-            with Image.open(BytesIO(im_data)) as im:
-                im.load()
-            gc.collect()
-
-        self._test_leak(core)

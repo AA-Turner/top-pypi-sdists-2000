@@ -1,4 +1,4 @@
-# Copyright (c) 2019 - 2026, Ilan Schnell; All Rights Reserved
+# Copyright (c) 2019 - 2027, Ilan Schnell; All Rights Reserved
 # bitarray is published under the PSF license.
 #
 # Author: Ilan Schnell
@@ -514,13 +514,21 @@ and requires `length` to be provided.
             raise TypeError("signed requires argument 'length'")
         m = 1 << (length - 1)
         if not (-m <= i < m):
-            raise OverflowError("signed integer not in range(%d, %d), "
-                                "got %d" % (-m, m, i))
+            try:
+                msg = ("signed integer not in range(%d, %d), got %d" %
+                       (-m, m, i))
+            except ValueError:  # integer exceeds Python's decimal-digit limit
+                msg = "expected a signed %d-bit integer" % length
+            raise OverflowError(msg)
         if i < 0:
             i += 1 << length
     elif length and i >> length:
-        raise OverflowError("unsigned integer not in range(0, %d), "
-                            "got %d" % (1 << length, i))
+        try:
+            msg = ("unsigned integer not in range(0, %d), got %d" %
+                   (1 << length, i))
+        except ValueError:  # integer exceeds Python's decimal-digit limit
+            msg = "expected an unsigned %d-bit integer" % length
+        raise OverflowError(msg)
 
     if length is None:
         length = max(1, i.bit_length())

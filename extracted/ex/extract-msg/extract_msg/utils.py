@@ -70,6 +70,7 @@ import re
 import shutil
 import struct
 import sys
+import urllib.parse as urlparse
 import warnings
 import weakref
 import zipfile
@@ -81,7 +82,7 @@ import tzlocal
 
 from html import escape as htmlEscape
 from typing import (
-        Any, AnyStr, Callable, cast, Dict, Iterable, List, Optional, Sequence,
+        Any, AnyStr, Callable, cast, Dict, List, Optional, Sequence,
         SupportsBytes, TypeVar, TYPE_CHECKING, Union
     )
 
@@ -685,7 +686,13 @@ def isExternalUrl(value: Optional[str]) -> bool:
     normalized = prepURI(value)
     # Normally we would just check "http://" or "https://" but a lot of systems
     # support frankly ridiculous variations like "http:" or even just "://".
-    return normalized.lower().startswith(('http', ':', '/', '\\'))
+    if normalized.lower().startswith((':', '/', '\\')):
+        return True
+
+    if (match := re.search('^[a-zA-Z][0-9a-zA-Z+.\\-]+[:/\\\\]', normalized)) is not None:
+        return match.group().lower() not in ('data:', 'cid:', 'mailto:', 'tel:')
+
+    return False
 
 
 def makeWeakRef(obj: Optional[_T]) -> Optional[weakref.ReferenceType[_T]]:
@@ -1120,44 +1127,38 @@ def stripHtml(htmlBody: Union[bytes, str], stripExternalLinks: bool = True, _r: 
                             # Decode the base64 first.
                             htmlData = base64.b64decode(tagAttr[22:])
                         else:
-                            htmlData = tagAttr[15:]
+                            htmlData = urlparse.unquote(tagAttr[15:])
 
                         data = stripHtml(htmlData, stripExternalLinks, True)
 
-                        if tagAttrL.startswith('data:text/html;base64,'):
-                            b64 = base64.b64encode(data)
-                            tag[attr] = f'data:text/html;base64,{b64.decode()}'
-                        else:
-                            tag[attr] = 'data:text/html,' + data.decode('utf-8')
+                        # Always write it back using base 64 so I don't have to
+                        # worry about potential URL quoting.
+                        b64 = base64.b64encode(data)
+                        tag[attr] = f'data:text/html;base64,{b64.decode()}'
                     elif tagAttrL.startswith('data:text/css'):
                         if tagAttrL.startswith('data:text/css;base64,'):
                             # Decode the base64 first.
                             cssData = base64.b64decode(tagAttr[21:]).decode('utf-8')
                         else:
-                            cssData = tagAttr[14:]
+                            cssData = urlparse.unquote(tagAttr[14:])
 
                         cssData = patchCss(cssData)
 
-                        if tagAttrL.startswith('data:text/css;base64,'):
-                            b64 = base64.b64encode(cssData.encode('utf-8'))
-                            tag[attr] = f'data:text/css;base64,{b64.decode()}'
-
-                        else:
-                            tag[attr] = 'data:text/css,' + cssData
+                        # Always write it back using base 64 so I don't have to
+                        # worry about potential URL quoting.
+                        b64 = base64.b64encode(cssData.encode('utf-8'))
+                        tag[attr] = f'data:text/css;base64,{b64.decode()}'
                     elif tagAttrL.startswith('data:image/svg+xml'):
                         if tagAttrL.startswith('data:image/svg+xml;base64,'):
                             # Decode the base64 first.
                             htmlData = base64.b64decode(tagAttr[26:])
                         else:
-                            htmlData = tagAttr[19:]
+                            htmlData = urlparse.unquote(tagAttr[19:])
 
                         data = stripHtml(htmlData, stripExternalLinks, True)
 
-                        if tagAttrL.startswith('data:image/svg+xml;base64,'):
-                            b64 = base64.b64encode(data)
-                            tag[attr] = f'data:image/svg+xml;base64,{b64.decode()}'
-                        else:
-                            tag[attr] = 'data:image/svg+xml,' + data.decode('utf-8')
+                        b64 = base64.b64encode(data)
+                        tag[attr] = f'data:image/svg+xml;base64,{b64.decode()}'
 
     # SECURITY: Last step, we need to go over all of the css data to ensure
     # no tracking images ONLY if images are disabled.

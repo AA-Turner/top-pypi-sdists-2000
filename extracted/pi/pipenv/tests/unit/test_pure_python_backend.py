@@ -34,6 +34,7 @@ Mocks everything (no HTTP, no real resolvelib drive).
 
 from __future__ import annotations
 
+import sys
 import tarfile
 from dataclasses import replace
 from unittest import mock
@@ -1081,6 +1082,22 @@ class TestSpecValueTranslation:
         assert locked.editable is True
         assert fetcher.populate_calls == []
 
+    def test_direct_reference_with_another_name_fails(self, tmp_path):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        _write_in_tree_project(tmp_path / "dep", "actual")
+        backend = PurePythonBackend(
+            cache=_FakeCache({}),
+            fetcher=_FakeFetcher(),
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+            target_env={"sys_platform": "linux"},
+        )
+        response = backend.resolve(_build_request({"wrong": str(tmp_path / "dep")}))
+
+        assert isinstance(response.result, ResolutionError)
+        assert "named 'actual'" in response.result.pip_message
+
     @pytest.mark.parametrize("fragment", ["", "egg=subpkg&"])
     @pytest.mark.parametrize("scheme", ["https", "file"])
     def test_archive_url_uses_its_subdirectory(self, tmp_path, scheme, fragment):
@@ -1379,6 +1396,34 @@ class TestTranslateMappingEdges:
         # with an EMPTY locked tuple rather than an exception.
         assert isinstance(response.result, ResolverSuccess)
         assert tuple(response.result.locked) == ()
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_lock_keeps_extras_from_multiple_requirements(self, reverse):
+        from dataclasses import replace
+
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+        from pipenv.utils.locking import prepare_lockfile
+
+        base = _wheel_candidate("pkg", "1.0")
+        backend = PurePythonBackend(
+            cache=_FakeCache({(_INDEX, "pkg"): (base,)}),
+            fetcher=_FakeFetcher(),
+            session=mock.MagicMock(),
+            metadata_cache=mock.MagicMock(),
+        )
+        # Two dependencies require pkg[fast,common] and pkg[slow,common].
+        extras = [
+            frozenset(),
+            frozenset({"fast", "common"}),
+            frozenset({"slow", "common"}),
+        ]
+        if reverse:
+            extras.reverse()
+        mapping = {("pkg", group): replace(base, extras=group) for group in extras}
+        locked = backend._translate_mapping(mapping, [_INDEX])
+        section = prepare_lockfile(mock.MagicMock(), locked, {}, {})
+
+        assert section["pkg"]["extras"] == ["common", "fast", "slow"]
 
     def test_candidate_with_extras_and_multiple_hashes(self):
         from pipenv.resolver.backends.pure_python import PurePythonBackend
@@ -2743,6 +2788,20 @@ class TestBootstrapFromRequest:
         assert backend._session is prior_session
         assert backend._metadata_cache is prior_metadata_cache
 
+    def test_bootstrap_targets_the_python_in_requires(self):
+        from pipenv.resolver.backends.pure_python import PurePythonBackend
+
+        backend = PurePythonBackend()
+        running = dict(PurePythonBackend()._resolved_target_env())
+        request = replace(_build_request(), python_marker_override="3.42.7")
+        backend._bootstrap_from_request(request)
+
+        assert backend._resolved_target_env() == {
+            **running,
+            "python_version": "3.42",
+            "python_full_version": "3.42.7",
+        }
+
     def test_bootstrap_preserves_injected_collaborators(self):
         """Tests that pass collaborators via ``__init__`` kwargs must
         not have them silently replaced by the bootstrap step.  Pinned
@@ -2843,3 +2902,177 @@ def test_release_without_a_file_for_this_platform_is_not_locked():
     )
     response = backend.resolve(_build_request({"alpha": "*"}))
     assert isinstance(response.result, ResolutionError)
+
+
+_NOT_REQUIRED = "not required without the extra"
+
+
+@pytest.mark.parametrize("kind", ["index", "direct", "unnamed"])
+@pytest.mark.parametrize("extra_first", [False, True])
+@pytest.mark.parametrize(
+    ("base_marker", "extra_marker", "expected"),
+    [
+        (None, "sys_platform == 'win32'", None),
+        ("sys_platform == 'win32'", None, None),
+        (
+            "sys_platform == 'win32'",
+            "os_name == 'nt'",
+            {'sys_platform == "win32"', 'os_name == "nt"'},
+        ),
+        (_NOT_REQUIRED, "sys_platform == 'win32'", {'sys_platform == "win32"'}),
+    ],
+)
+def test_marker_covers_a_package_with_and_without_extras(
+    base_marker, extra_marker, expected, extra_first, kind
+):
+    """Both become one lock entry, which has to apply wherever one is needed."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from pipenv.patched.pip._vendor.packaging.markers import Marker
+    from pipenv.patched.pip._vendor.packaging.specifiers import SpecifierSet
+    from pipenv.patched.pip._vendor.resolvelib.structs import RequirementInformation
+    from pipenv.resolver.backends.pure_python import PurePythonBackend
+    from pipenv.resolver.pure_python_requirement import Requirement
+
+    fast = frozenset({"fast"})
+    base = _wheel_candidate("pkg", "1.0")
+    with_extra = replace(base, extras=fast)
+
+    def row(marker, parent, extras=frozenset()):
+        requirement = Requirement(
+            name="pkg",
+            specifier=SpecifierSet(),
+            extras=extras,
+            marker=None,
+            source="transitive",
+            parent=parent.name,
+            introducing_marker=Marker(marker) if marker else None,
+        )
+        return RequirementInformation(requirement, parent)
+
+    # "pkg[fast]" requires the same version of "pkg".
+    base_rows = [row(None, with_extra)]
+    if base_marker != _NOT_REQUIRED:
+        base_rows.append(row(base_marker, _wheel_candidate("alpha", "1.0")))
+    extra_rows = [row(extra_marker, _wheel_candidate("beta", "1.0"), fast)]
+    entries = [
+        (("pkg", frozenset()), base, base_rows),
+        (("pkg", fast), with_extra, extra_rows),
+    ]
+    if extra_first:
+        entries.reverse()
+    direct_refs = {}
+    if kind == "direct":
+        direct_refs = {
+            identifier: SimpleNamespace(
+                vcs=None,
+                editable=False,
+                url="https://example.org/pkg-1.0.tar.gz",
+                path=None,
+                subdirectory=None,
+                hashes=("sha256:" + "0" * 64,),
+            )
+            for identifier, _, _ in entries
+        }
+    elif kind == "unnamed":
+        # The name then comes from the identifier.
+        entries = [
+            (identifier, mock.Mock(spec=["version"], version="1.0"), rows)
+            for identifier, _, rows in entries
+        ]
+    backend = PurePythonBackend(
+        cache=_FakeCache({(_INDEX, "pkg"): (base,)}),
+        fetcher=_FakeFetcher(),
+        session=mock.MagicMock(),
+        metadata_cache=mock.MagicMock(),
+    )
+    locked = backend._translate_mapping(
+        _FakeResult(
+            mapping={identifier: candidate for identifier, candidate, _ in entries},
+            criteria={
+                identifier: _FakeCriterion(rows) for identifier, _, rows in entries
+            },
+        ),
+        [_INDEX],
+        direct_refs=direct_refs,
+    )
+    assert {entry.name for entry in locked} == {"pkg"}
+    # A direct reference is merged here, other packages when the lock is written.
+    assert len(locked) == (1 if kind == "direct" else 2)
+    if kind == "direct":
+        assert locked[0].extras == ("fast",)
+    for entry in locked:
+        if expected is None:
+            assert entry.markers is None
+        else:
+            assert {m.strip("()") for m in entry.markers.split(" or ")} == expected
+
+
+@pytest.mark.parametrize(
+    "override, expected",
+    [
+        ("3.42.7", {"alpha": "==2.0", "future": "==1.0", "past": "*"}),
+        ("3.2.0", {"alpha": "==1.0", "future": "*", "past": "==1.0"}),
+    ],
+)
+def test_requires_python_version_selects_releases_and_dependencies(override, expected):
+    """``[requires]`` decides instead of the interpreter running the resolver."""
+    from pipenv.resolver.backends.pure_python import PurePythonBackend
+    from pipenv.resolver.pure_python_metadata import CoreMetadata
+
+    newer = replace(_wheel_candidate("alpha", "2.0"), requires_python=">=3.42")
+    cache = _FakeCache(
+        {
+            (_INDEX, "alpha"): (_wheel_candidate("alpha", "1.0"), newer),
+            (_INDEX, "future"): (_wheel_candidate("future", "1.0"),),
+            (_INDEX, "past"): (_wheel_candidate("past", "1.0"),),
+        }
+    )
+    backend = PurePythonBackend(
+        cache=cache,
+        fetcher=_FakeFetcher(),
+        session=mock.MagicMock(),
+        metadata_cache=mock.MagicMock(),
+    )
+    request = replace(
+        _build_request(
+            {
+                "alpha": "*",
+                "future": "future; python_version >= '3.42'",
+                "past": "past; python_version < '3.3'",
+            }
+        ),
+        python_marker_override=override,
+    )
+    metadata = CoreMetadata(
+        name="any",
+        version="1.0",
+        requires_python=None,
+        requires_dist=(),
+        provides_extras=frozenset(),
+        summary=None,
+    )
+    with mock.patch(
+        "pipenv.resolver.backends.pure_python.fetch_metadata", return_value=metadata
+    ):
+        response = backend.resolve(request)
+
+    assert isinstance(response.result, ResolverSuccess), response
+    pins = {entry.name: entry.version for entry in response.result.locked}
+    assert pins == expected
+
+
+@pytest.mark.skipif(sys.implementation.name != "cpython", reason="CPython tags")
+def test_requires_python_version_selects_wheels():
+    from pipenv.resolver.backends.pure_python import _supported_tags
+
+    running = f"cp{sys.version_info[0]}{sys.version_info[1]}-none-any"
+    other = _supported_tags("3.42.0")
+    assert parse_tag("cp342-none-any") <= other
+    assert parse_tag("py3-none-any") <= other
+    assert not parse_tag("cp343-none-any") <= other
+    assert parse_tag(running) <= _supported_tags(None)
+    assert _supported_tags(None) == _supported_tags(
+        ".".join(map(str, sys.version_info[:3]))
+    )

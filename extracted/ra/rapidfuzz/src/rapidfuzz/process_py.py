@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import operator
+import warnings
 from functools import partial
 from itertools import islice
 from operator import itemgetter
@@ -18,7 +19,7 @@ from rapidfuzz._utils import (
 )
 from rapidfuzz.fuzz import WRatio, ratio
 
-__all__ = ["Matcher", "cdist", "cpdist", "extract", "extractOne", "extract_iter", "make_scorer"]
+__all__ = ["Matcher", "cdist", "cpdist", "extract", "extractOne", "extract_iter", "make_native_scorer", "make_scorer"]
 
 
 def _get_scorer_flags_py(scorer, scorer_kwargs):
@@ -42,12 +43,119 @@ def _check_scorer_kwargs(scorer, scorer_kwargs):
         raise TypeError(msg, ", ".join(map(str, unexpected)))
 
 
-def make_scorer(capsule, *, name=None, doc=None):  # noqa: ARG001
+def make_scorer(
+    scorer,
+    *,
+    optimal_score=None,
+    worst_score=None,
+    result_type=float,
+    symmetric=False,
+    name=None,
+    doc=None,
+):
+    """
+    Describe a scorer implemented in Python to the functions in :mod:`rapidfuzz.process`
+
+    Without this description the process functions treat a custom scorer as a similarity returning floats
+    between 0 and 100. This can be used as a decorator in combination with :func:`functools.partial`.
+
+    Parameters
+    ----------
+    scorer : Callable
+        called as ``scorer(s1, s2, *, score_cutoff=None, **scorer_kwargs)``
+    optimal_score : float | int
+        score of a perfect match. A higher score is better when it is larger than ``worst_score``
+    worst_score : float | int
+        worst possible score. For a distance without upper bound use ``float("inf")`` or ``2**63 - 1``
+    result_type : type, optional
+        type of the scores, either ``float`` (default) or ``int``
+    symmetric : bool, optional
+        whether ``scorer(s1, s2) == scorer(s2, s1)``. ``cdist`` then only computes half of the matrix when
+        ``queries`` is ``choices``. Default is False
+    name, doc : str, optional
+        deprecated, only used together with a capsule
+
+    Returns
+    -------
+    scorer : Callable
+        the function passed in, which is annotated with the description
+
+    Raises
+    ------
+    TypeError
+        when the scorer can not be annotated, or is already described
+
+    Notes
+    -----
+    Passing the capsule of a compiled scorer is deprecated, use :func:`make_native_scorer`.
+    """
+    description = (optimal_score, worst_score)
+
+    if type(scorer).__name__ == "PyCapsule":
+        if description != (None, None) or result_type is not float or symmetric:
+            msg = "a capsule already describes its scorer, only name and doc can be passed with it"
+            raise TypeError(msg)
+        msg = "passing a capsule to make_scorer is deprecated, use make_native_scorer"
+        warnings.warn(msg, DeprecationWarning, stacklevel=2)
+        # the public module provides the implementation which is available
+        from rapidfuzz.process import make_native_scorer as _make_native_scorer
+
+        return _make_native_scorer(scorer, name=name, doc=doc)
+
+    if not callable(scorer):
+        msg = "scorer has to be callable"
+        raise TypeError(msg)
+    if name is not None or doc is not None:
+        msg = "name and doc are only supported for capsules"
+        raise TypeError(msg)
+    if None in description:
+        msg = "optimal_score and worst_score are required"
+        raise TypeError(msg)
+
+    if result_type is int:
+        optimal_score, worst_score = operator.index(optimal_score), operator.index(worst_score)
+        if not all(-(2**63) <= x < 2**63 for x in (optimal_score, worst_score)):
+            msg = "optimal_score and worst_score have to fit into int64"
+            raise OverflowError(msg)
+        flags = ScorerFlag.RESULT_I64
+    elif result_type is float:
+        optimal_score, worst_score = float(optimal_score), float(worst_score)
+        flags = ScorerFlag.RESULT_F64
+    else:
+        msg = "result_type has to be float or int"
+        raise TypeError(msg)
+
+    # this is False for NaN as well
+    if not (optimal_score > worst_score or optimal_score < worst_score):
+        msg = "optimal_score and worst_score have to be different numbers"
+        raise ValueError(msg)
+    if symmetric:
+        flags |= ScorerFlag.SYMMETRIC
+
+    if getattr(scorer, "_RF_OriginalScorer", None) is scorer:
+        msg = "scorer is already described"
+        raise TypeError(msg)
+    # functools.wraps copies the capsule of the wrapped scorer onto the wrapper so drop it
+    getattr(scorer, "__dict__", {}).pop("_RF_Scorer", None)
+
+    try:
+        scorer._RF_ScorerPy = {
+            "scorer_flags": {"optimal_score": optimal_score, "worst_score": worst_score, "flags": flags}
+        }
+        scorer._RF_OriginalScorer = scorer
+    except AttributeError as e:
+        msg = f"can not set attributes on {scorer!r}, wrap it in a function"
+        raise TypeError(msg) from e
+    return scorer
+
+
+def make_native_scorer(capsule, *, name=None, doc=None):
     """
     Create a scorer from the RapidFuzz C-API of a scorer implemented in a compiled extension
 
-    The scorer is used by the functions in :mod:`rapidfuzz.process` through the C-API, and can be called directly
-    as ``scorer(s1, s2, *, score_cutoff=None, score_hint=None, **scorer_kwargs)``, where ``scorer_kwargs`` are
+    The C++ implementation of :mod:`rapidfuzz.process` calls the scorer through the C-API. Without it the
+    functions are called using :mod:`ctypes`, which requires CPython. The scorer can be called directly as
+    ``scorer(s1, s2, *, score_cutoff=None, score_hint=None, **scorer_kwargs)``, where ``scorer_kwargs`` are
     passed to the scorer like the ``scorer_kwargs`` of the process functions. See :doc:`the guide
     <../guides/custom_scorer>` for how to write one.
 
@@ -73,10 +181,11 @@ def make_scorer(capsule, *, name=None, doc=None):  # noqa: ARG001
     ValueError
         when the scorer was built for an incompatible version of the C-API
     ImportError
-        when the C++ implementation of RapidFuzz is not available, since only that can call the C-API
+        when neither the C++ implementation of RapidFuzz nor :data:`ctypes.pythonapi` is available
     """
-    msg = "make_scorer requires the C++ implementation of RapidFuzz, which is not available"
-    raise ImportError(msg)
+    from rapidfuzz._native_scorer import NativeScorer
+
+    return NativeScorer(capsule, "scorer" if name is None else name, doc)
 
 
 def extract_iter(
@@ -100,19 +209,19 @@ def extract_iter(
         list of all strings the query should be compared with or dict with a mapping
         {<result>: <string to compare>}
     scorer : Callable, optional
-        Optional callable that is used to calculate the matching score between
-        the query and each choice. This can be any of the scorers included in RapidFuzz
-        (both scorers that calculate the edit distance or the normalized edit distance), or
-        a custom function, which returns a normalized edit distance.
-        fuzz.WRatio is used by default.
+        Optional callable that calculates a distance or similarity score between
+        the query and each choice. This can be any of the scorers included in RapidFuzz,
+        or a custom similarity scorer. fuzz.WRatio is used by default.
     processor : Callable, optional
         Optional callable that is used to preprocess the strings before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     score_cutoff : Any, optional
-        Optional argument for a score threshold. When an edit distance is used this represents the maximum
-        edit distance and matches with a `distance > score_cutoff` are ignored. When a
-        normalized edit distance is used this represents the minimal similarity
-        and matches with a `similarity < score_cutoff` are ignored. Default is None, which deactivates this behaviour.
+        Optional threshold in the units of the scorer. For a distance (including a normalized
+        distance) it is the maximum accepted distance. For a similarity it is the minimum
+        accepted similarity. For example, ``fuzz.ratio`` uses scores from 0 to 100, whereas
+        ``Levenshtein.normalized_similarity`` uses scores from 0 to 1.
+        Default is None, which deactivates this behaviour.
     score_hint : Any, optional
         Optional argument for an expected score to be passed to the scorer.
         This is used to select a faster implementation. Default is None,
@@ -129,16 +238,18 @@ def extract_iter(
 
         * The first element is always the current `choice`, which is the value that's compared to the query.
 
-        * The second value represents the similarity calculated by the scorer. This can be:
+        * The second value is the score calculated by the scorer. This can be:
 
-          * An edit distance (distance is 0 for a perfect match and > 0 for non perfect matches).
-            In this case only choices which have a `distance <= score_cutoff` are yielded.
-            An example of a scorer with this behavior is `Levenshtein.distance`.
-          * A normalized edit distance (similarity is a score between 0 and 100, with 100 being a perfect match).
-            In this case only choices which have a `similarity >= score_cutoff` are yielded.
-            An example of a scorer with this behavior is `Levenshtein.normalized_similarity`.
+          * A distance (lower is better), such as ``Levenshtein.distance`` or
+            ``Levenshtein.normalized_distance``. Only choices with
+            ``distance <= score_cutoff`` are yielded.
+          * A similarity (higher is better), such as ``fuzz.ratio`` (0 to 100) or
+            ``Levenshtein.normalized_similarity`` (0 to 1). Only choices with
+            ``similarity >= score_cutoff`` are yielded.
 
-          Note, that for all scorers, which are not provided by RapidFuzz, only normalized edit distances are supported.
+          Custom Python scorers without RapidFuzz scorer metadata are treated as
+          similarity scorers with scores from 0 to 100. See :doc:`the custom scorer guide
+          <../guides/custom_scorer>` for Python callables and scorers registered through the C-API.
 
         * The third parameter depends on the type of the `choices` argument it is:
 
@@ -163,6 +274,8 @@ def extract_iter(
     # preprocess the query
     if processor is not None:
         query = processor(query)
+        if is_none(query):
+            return
 
     score_func = partial(scorer, query, score_cutoff=score_cutoff, **scorer_kwargs)
 
@@ -172,7 +285,14 @@ def extract_iter(
             if choice is None or (type(choice) is not str and is_none(choice)):
                 continue
 
-            score = score_func(choice if processor is None else processor(choice))
+            if processor is None:
+                proc_choice = choice
+            else:
+                proc_choice = processor(choice)
+                if type(proc_choice) is not str and is_none(proc_choice):
+                    continue
+
+            score = score_func(proc_choice)
             if score >= score_cutoff:
                 yield (choice, score, key)
     else:
@@ -180,7 +300,14 @@ def extract_iter(
             if choice is None or (type(choice) is not str and is_none(choice)):
                 continue
 
-            score = score_func(choice if processor is None else processor(choice))
+            if processor is None:
+                proc_choice = choice
+            else:
+                proc_choice = processor(choice)
+                if type(proc_choice) is not str and is_none(proc_choice):
+                    continue
+
+            score = score_func(proc_choice)
             if score <= score_cutoff:
                 yield (choice, score, key)
 
@@ -208,19 +335,19 @@ def extractOne(
         list of all strings the query should be compared with or dict with a mapping
         {<result>: <string to compare>}
     scorer : Callable, optional
-        Optional callable that is used to calculate the matching score between
-        the query and each choice. This can be any of the scorers included in RapidFuzz
-        (both scorers that calculate the edit distance or the normalized edit distance), or
-        a custom function, which returns a normalized edit distance.
-        fuzz.WRatio is used by default.
+        Optional callable that calculates a distance or similarity score between
+        the query and each choice. This can be any of the scorers included in RapidFuzz,
+        or a custom similarity scorer. fuzz.WRatio is used by default.
     processor : Callable, optional
         Optional callable that is used to preprocess the strings before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     score_cutoff : Any, optional
-        Optional argument for a score threshold. When an edit distance is used this represents the maximum
-        edit distance and matches with a `distance > score_cutoff` are ignored. When a
-        normalized edit distance is used this represents the minimal similarity
-        and matches with a `similarity < score_cutoff` are ignored. Default is None, which deactivates this behaviour.
+        Optional threshold in the units of the scorer. For a distance (including a normalized
+        distance) it is the maximum accepted distance. For a similarity it is the minimum
+        accepted similarity. For example, ``fuzz.ratio`` uses scores from 0 to 100, whereas
+        ``Levenshtein.normalized_similarity`` uses scores from 0 to 1.
+        Default is None, which deactivates this behaviour.
     score_hint : Any, optional
         Optional argument for an expected score to be passed to the scorer.
         This is used to select a faster implementation. Default is None,
@@ -242,16 +369,18 @@ def extractOne(
 
         * The first element is always the `choice`, which is the value that's compared to the query.
 
-        * The second value represents the similarity calculated by the scorer. This can be:
+        * The second value is the score calculated by the scorer. This can be:
 
-          * An edit distance (distance is 0 for a perfect match and > 0 for non perfect matches).
-            In this case only choices which have a `distance <= score_cutoff` are returned.
-            An example of a scorer with this behavior is `Levenshtein.distance`.
-          * A normalized edit distance (similarity is a score between 0 and 100, with 100 being a perfect match).
-            In this case only choices which have a `similarity >= score_cutoff` are returned.
-            An example of a scorer with this behavior is `Levenshtein.normalized_similarity`.
+          * A distance (lower is better), such as ``Levenshtein.distance`` or
+            ``Levenshtein.normalized_distance``. Only choices with
+            ``distance <= score_cutoff`` are returned.
+          * A similarity (higher is better), such as ``fuzz.ratio`` (0 to 100) or
+            ``Levenshtein.normalized_similarity`` (0 to 1). Only choices with
+            ``similarity >= score_cutoff`` are returned.
 
-          Note, that for all scorers, which are not provided by RapidFuzz, only normalized edit distances are supported.
+          Custom Python scorers without RapidFuzz scorer metadata are treated as
+          similarity scorers with scores from 0 to 100. See :doc:`the custom scorer guide
+          <../guides/custom_scorer>` for Python callables and scorers registered through the C-API.
 
         * The third parameter depends on the type of the `choices` argument it is:
 
@@ -260,6 +389,7 @@ def extractOne(
 
     None
         When no choice has a `similarity >= score_cutoff`/`distance <= score_cutoff` None is returned
+        This includes calls without a score_cutoff when there is nothing to compare, e.g. because choices is empty
 
     Examples
     --------
@@ -269,14 +399,14 @@ def extractOne(
     >>> from rapidfuzz.fuzz import ratio
     >>> from rapidfuzz import utils
 
-    extractOne can be used with normalized edit distances.
+    extractOne can be used with similarity scorers; their score ranges depend on the scorer.
 
     >>> extractOne("abcd", ["abce"], scorer=ratio)
     ('abce', 75.0, 0)
     >>> extractOne("abcd", ["abce"], scorer=Levenshtein.normalized_similarity)
     ('abce', 0.75, 0)
 
-    extractOne can be used with edit distances as well.
+    extractOne can also be used with distance scorers.
 
     >>> extractOne("abcd", ["abce"], scorer=Levenshtein.distance)
     ('abce', 1, 0)
@@ -303,14 +433,24 @@ def extractOne(
     When only results with a similarity above a certain threshold are relevant, the parameter score_cutoff can be
     used to filter out results with a lower similarity. This threshold is used by some of the scorers to exit early,
     when they are sure, that the similarity is below the threshold.
-    For normalized edit distances all results with a similarity below score_cutoff are filtered out
+    Similarities below score_cutoff are filtered out. Use the threshold in the scorer's own
+    range: use 75 for a 75 percent cutoff with ``ratio``, or 0.75 with ``Levenshtein.normalized_similarity``.
 
-    >>> extractOne("abcd", ["abce"], scorer=ratio)
+    >>> extractOne("abcd", ["abce"], scorer=ratio, score_cutoff=75)
     ('abce', 75.0, 0)
     >>> print(extractOne("abcd", ["abce"], scorer=ratio, score_cutoff=80))
     None
+    >>> extractOne("abcd", ["abce"], scorer=Levenshtein.normalized_similarity, score_cutoff=0.75)
+    ('abce', 0.75, 0)
+    >>> print(extractOne("abcd", ["abce"], scorer=Levenshtein.normalized_similarity, score_cutoff=0.8))
+    None
 
-    For edit distances all results with an edit distance above the score_cutoff are filtered out
+    For distances (including normalized distances), results above score_cutoff are filtered out.
+
+    >>> extractOne("abcd", ["abce"], scorer=Levenshtein.normalized_distance, score_cutoff=0.25)
+    ('abce', 0.25, 0)
+    >>> print(extractOne("abcd", ["abce"], scorer=Levenshtein.normalized_distance, score_cutoff=0.2))
+    None
 
     >>> extractOne("abcd", ["abce"], scorer=Levenshtein.distance, scorer_kwargs={"weights":(1,1,2)})
     ('abce', 2, 0)
@@ -336,6 +476,8 @@ def extractOne(
     # preprocess the query
     if processor is not None:
         query = processor(query)
+        if is_none(query):
+            return None
 
     if scorer_kwargs:
         scorer = partial(scorer, **scorer_kwargs)
@@ -348,7 +490,14 @@ def extractOne(
             if choice is None or (type(choice) is not str and is_none(choice)):
                 continue
 
-            score = scorer(query, choice if processor is None else processor(choice), score_cutoff=score_cutoff)
+            if processor is None:
+                proc_choice = choice
+            else:
+                proc_choice = processor(choice)
+                if type(proc_choice) is not str and is_none(proc_choice):
+                    continue
+
+            score = scorer(query, proc_choice, score_cutoff=score_cutoff)
             if score >= score_cutoff and (result is None or score > result[1]):
                 score_cutoff = score
                 result = (choice, score, key)
@@ -359,7 +508,14 @@ def extractOne(
             if choice is None or (type(choice) is not str and is_none(choice)):
                 continue
 
-            score = scorer(query, choice if processor is None else processor(choice), score_cutoff=score_cutoff)
+            if processor is None:
+                proc_choice = choice
+            else:
+                proc_choice = processor(choice)
+                if type(proc_choice) is not str and is_none(proc_choice):
+                    continue
+
+            score = scorer(query, proc_choice, score_cutoff=score_cutoff)
             if score <= score_cutoff and (result is None or score < result[1]):
                 score_cutoff = score
                 result = (choice, score, key)
@@ -382,33 +538,33 @@ def extract(
     scorer_kwargs=None,
 ):
     """
-    Find the best matches in a list of choices. The list is sorted by the similarity.
-    When multiple choices have the same similarity, they are sorted by their index
+    Find the best matches in a list of choices. The list is sorted from best score to worst score.
+    When multiple choices have the same score, they are sorted by their index
 
     Parameters
     ----------
     query : Sequence[Hashable]
         string we want to find
-    choices : Collection[Sequence[Hashable]] | Mapping[Sequence[Hashable]]
+    choices : Iterable[Sequence[Hashable]] | Mapping[Sequence[Hashable]]
         list of all strings the query should be compared with or dict with a mapping
         {<result>: <string to compare>}
     scorer : Callable, optional
-        Optional callable that is used to calculate the matching score between
-        the query and each choice. This can be any of the scorers included in RapidFuzz
-        (both scorers that calculate the edit distance or the normalized edit distance), or
-        a custom function, which returns a normalized edit distance.
-        fuzz.WRatio is used by default.
+        Optional callable that calculates a distance or similarity score between
+        the query and each choice. This can be any of the scorers included in RapidFuzz,
+        or a custom similarity scorer. fuzz.WRatio is used by default.
     processor : Callable, optional
         Optional callable that is used to preprocess the strings before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     limit : int, optional
         maximum amount of results to return. None can be passed to disable this behavior.
         Negative values raise a ValueError. Default is 5.
     score_cutoff : Any, optional
-        Optional argument for a score threshold. When an edit distance is used this represents the maximum
-        edit distance and matches with a `distance > score_cutoff` are ignored. When a
-        normalized edit distance is used this represents the minimal similarity
-        and matches with a `similarity < score_cutoff` are ignored. Default is None, which deactivates this behaviour.
+        Optional threshold in the units of the scorer. For a distance (including a normalized
+        distance) it is the maximum accepted distance. For a similarity it is the minimum
+        accepted similarity. For example, ``fuzz.ratio`` uses scores from 0 to 100, whereas
+        ``Levenshtein.normalized_similarity`` uses scores from 0 to 1.
+        Default is None, which deactivates this behaviour.
     score_hint : Any, optional
         Optional argument for an expected score to be passed to the scorer.
         This is used to select a faster implementation. Default is None,
@@ -430,16 +586,18 @@ def extract(
 
         * The first element is always the `choice`, which is the value that's compared to the query.
 
-        * The second value represents the similarity calculated by the scorer. This can be:
+        * The second value is the score calculated by the scorer. This can be:
 
-          * An edit distance (distance is 0 for a perfect match and > 0 for non perfect matches).
-            In this case only choices which have a `distance <= score_cutoff` are returned.
-            An example of a scorer with this behavior is `Levenshtein.distance`.
-          * A normalized edit distance (similarity is a score between 0 and 100, with 100 being a perfect match).
-            In this case only choices which have a `similarity >= score_cutoff` are returned.
-            An example of a scorer with this behavior is `Levenshtein.normalized_similarity`.
+          * A distance (lower is better), such as ``Levenshtein.distance`` or
+            ``Levenshtein.normalized_distance``. Only choices with
+            ``distance <= score_cutoff`` are returned.
+          * A similarity (higher is better), such as ``fuzz.ratio`` (0 to 100) or
+            ``Levenshtein.normalized_similarity`` (0 to 1). Only choices with
+            ``similarity >= score_cutoff`` are returned.
 
-          Note, that for all scorers, which are not provided by RapidFuzz, only normalized edit distances are supported.
+          Custom Python scorers without RapidFuzz scorer metadata are treated as
+          similarity scorers with scores from 0 to 100. See :doc:`the custom scorer guide
+          <../guides/custom_scorer>` for Python callables and scorers registered through the C-API.
 
         * The third parameter depends on the type of the `choices` argument it is:
 
@@ -547,11 +705,6 @@ def _result_type_and_multiplier(score_multiplier, scorer, scorer_kwargs):
 
 
 def _is_symmetric(scorer, scorer_kwargs):
-    # functools.wraps copies the original scorer's flags, but the wrapper
-    # need not preserve its symmetry.
-    if getattr(scorer, "_RF_OriginalScorer", scorer) is not scorer:
-        return False
-
     flags = get_scorer_flags_py(scorer, scorer_kwargs)
     return flags is not None and bool(flags["flags"] & ScorerFlag.SYMMETRIC)
 
@@ -641,24 +794,29 @@ def _cdist_impl(proc_queries, proc_choices, scorer, score_cutoff, score_multipli
     import numpy as np
 
     dtype = _dtype_to_type_num(dtype, scorer, scorer_kwargs)
+    rows = len(proc_queries)
+    cols = len(proc_queries if proc_choices is None else proc_choices)
     if out is not None:
-        _check_out_shape(out, len(proc_queries), len(proc_queries if proc_choices is None else proc_choices))
+        _check_out_shape(out, rows, cols)
     work_type, score_multiplier = _result_type_and_multiplier(score_multiplier, scorer, scorer_kwargs)
 
+    if out is None:
+        results = out = np.empty((rows, cols), dtype=dtype)
+    else:
+        results = np.asarray(out)
+
     if proc_choices is None:
-        results = out if out is not None else np.empty((len(proc_queries), len(proc_queries)), dtype=dtype)
         for i, proc_query in enumerate(proc_queries):
             score_func = partial(scorer, proc_query, score_cutoff=score_cutoff, **scorer_kwargs)
             row = _score_row(map(score_func, islice(proc_queries, i, None)), work_type, score_multiplier, dtype)
             results[i, i:] = row
             results[i:, i] = row
-        return results
+        return out
 
-    results = out if out is not None else np.empty((len(proc_queries), len(proc_choices)), dtype=dtype)
     for i, proc_query in enumerate(proc_queries):
         score_func = partial(scorer, proc_query, score_cutoff=score_cutoff, **scorer_kwargs)
         results[i] = _score_row(map(score_func, proc_choices), work_type, score_multiplier, dtype)
-    return results
+    return out
 
 
 def cdist(
@@ -680,9 +838,9 @@ def cdist(
 
     Parameters
     ----------
-    queries : Collection[Sequence[Hashable]]
+    queries : Iterable[Sequence[Hashable]]
         list of all strings the queries
-    choices : Collection[Sequence[Hashable]]
+    choices : Iterable[Sequence[Hashable]]
         list of all strings the query should be compared
     scorer : Callable, optional
         Optional callable that is used to calculate the matching score between
@@ -693,6 +851,7 @@ def cdist(
     processor : Callable, optional
         Optional callable that is used to preprocess the strings before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     score_cutoff : Any, optional
         Optional argument for a score threshold to be passed to the scorer.
         Default is None, which deactivates this behaviour.
@@ -745,7 +904,7 @@ def cdist(
     if queries is choices and _is_symmetric(scorer, scorer_kwargs):
         return _cdist_impl(proc_choices, None, scorer, score_cutoff, score_multiplier, dtype, scorer_kwargs, out_array)
 
-    proc_queries = _preprocess_list(queries, processor)
+    proc_queries = proc_choices if queries is choices else _preprocess_list(queries, processor)
     return _cdist_impl(
         proc_queries, proc_choices, scorer, score_cutoff, score_multiplier, dtype, scorer_kwargs, out_array
     )
@@ -769,9 +928,9 @@ def cpdist(
 
     Parameters
     ----------
-    queries : Collection[Sequence[Hashable]]
+    queries : Iterable[Sequence[Hashable]]
         list of strings used to compute the distance/similarity.
-    choices : Collection[Sequence[Hashable]]
+    choices : Iterable[Sequence[Hashable]]
         list of strings the queries should be compared with. Must be the same length as the queries.
     scorer : Callable, optional
         Optional callable that is used to calculate the matching score between
@@ -782,6 +941,7 @@ def cpdist(
     processor : Callable, optional
         Optional callable that is used to preprocess the strings before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     score_cutoff : Any, optional
         Optional argument for a score threshold to be passed to the scorer.
         Default is None, which deactivates this behaviour.
@@ -819,10 +979,13 @@ def cpdist(
     """
     import numpy as np
 
-    len_queries = len(queries)
-    len_choices = len(choices)
+    setupPandas()
 
-    if len_queries != len_choices:
+    proc_queries = _preprocess_list(queries, processor)
+    proc_choices = proc_queries if queries is choices else _preprocess_list(choices, processor)
+    len_queries = len(proc_queries)
+
+    if len_queries != len(proc_choices):
         error_message = "Length of queries and choices must be the same!"
         raise ValueError(error_message)
 
@@ -834,10 +997,8 @@ def cpdist(
     work_type, score_multiplier = _result_type_and_multiplier(score_multiplier, scorer, scorer_kwargs)
     results = np.empty((len_queries,), dtype=dtype)
 
-    setupPandas()
-
     score_func = partial(scorer, score_cutoff=score_cutoff, **scorer_kwargs)
-    scores = map(score_func, _preprocess_list(queries, processor), _preprocess_list(choices, processor))
+    scores = map(score_func, proc_queries, proc_choices)
     results[:] = _score_row(scores, work_type, score_multiplier, dtype)
     return results
 
@@ -916,6 +1077,7 @@ class WithinResult:
         tuple[ndarray, ndarray]
             indices of the matched choices and their scores, ordered by the index
         """
+        query = operator.index(query)
         query_count = len(self.indptr) - 1
         if query < 0:
             query += query_count
@@ -935,7 +1097,7 @@ class WithinResult:
         import numpy as np
 
         query_count = len(self.indptr) - 1
-        return np.repeat(np.arange(query_count, dtype=np.int64), np.diff(self.indptr))
+        return np.repeat(np.arange(query_count, dtype=np.int64), np.diff(self.indptr).astype(np.intp))
 
 
 def _match_score_dtype(scorer, scorer_kwargs):
@@ -972,7 +1134,7 @@ class Matcher:
 
     Parameters
     ----------
-    choices : Collection[Sequence[Hashable]] | Mapping[Any, Sequence[Hashable]]
+    choices : Iterable[Sequence[Hashable]] | Mapping[Any, Sequence[Hashable]]
         strings the queries are compared with. For mappings (e.g. dict or pandas.Series)
         the values are compared in the order of ``choices.items()``.
     scorer : Callable
@@ -983,6 +1145,7 @@ class Matcher:
     processor : Callable, optional
         Optional callable that is used to preprocess the choices and the queries before
         comparing them. Default is None, which deactivates this behaviour.
+        When it returns None, the element is treated like a None element.
     scorer_kwargs : dict[str, Any], optional
         keyword arguments passed to the scorer, e.g. ``{"weights": (1, 2, 1)}`` to pass
         weights to `Levenshtein.distance`
@@ -1039,7 +1202,7 @@ class Matcher:
 
         Parameters
         ----------
-        queries : Collection[Sequence[Hashable]], optional
+        queries : Iterable[Sequence[Hashable]], optional
             strings to compare with the choices. When not given, the choices are compared
             with themselves.
         score_cutoff : Any, optional
@@ -1118,7 +1281,7 @@ class Matcher:
 
         Parameters
         ----------
-        queries : Collection[Sequence[Hashable]], optional
+        queries : Iterable[Sequence[Hashable]], optional
             strings to find the best matches for. When not given, the choices are compared
             with themselves.
         k : int, optional
@@ -1215,7 +1378,7 @@ class Matcher:
 
         Parameters
         ----------
-        queries : Collection[Sequence[Hashable]], optional
+        queries : Iterable[Sequence[Hashable]], optional
             strings to find the best matches for. When not given, the choices are compared
             with themselves.
         score_cutoff : Any, optional
@@ -1295,7 +1458,7 @@ class Matcher:
 
         Parameters
         ----------
-        queries : Collection[Sequence[Hashable]], optional
+        queries : Iterable[Sequence[Hashable]], optional
             strings to find the matches for. When not given, the choices are compared
             with themselves.
         score_cutoff : Any
@@ -1361,4 +1524,15 @@ class Matcher:
         )
 
 
-set_public_module(extract_iter, extractOne, extract, cdist, cpdist, Matcher, TopKResult, WithinResult)
+set_public_module(
+    extract_iter,
+    extractOne,
+    extract,
+    cdist,
+    cpdist,
+    make_scorer,
+    make_native_scorer,
+    Matcher,
+    TopKResult,
+    WithinResult,
+)

@@ -1,6 +1,6 @@
 [project]
 name = "immutabledict"
-version = "4.3.1"
+version = "4.3.2"
 description = "Immutable wrapper around dictionaries (a fork of frozendict)"
 license = "MIT"
 authors = [
@@ -16,14 +16,12 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-requires-python = ">=3.8,<4.0"
+requires-python = ">=3.10,<4.0"
 
 [tool.poetry]
 include = [
@@ -46,12 +44,18 @@ pyright = "*"
 pytest = "*"
 pytest-cov = "*"
 ruff = "*"
-sphinx = { version = "^7.4", python = ">=3.12" }
+sphinx = { version = "^9.1", python = ">=3.12" }
 tox = "*"
+
+# Group to install only dependencies for tests, for PyPI versions which
+# may not support all the dev dependencies
+[tool.poetry.group.testing.dependencies]
+pytest = "*"
+pytest-cov = "*"
 
 [tool.ruff]
 line-length = 88
-target-version = "py38"
+target-version = "py310"
 
 [tool.ruff.lint]
 # Enable pycodestyle (E), Pyflakes (F), flake8-print (T20), ruff rules (RUF),

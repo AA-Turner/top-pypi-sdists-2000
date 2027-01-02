@@ -5,7 +5,7 @@ from . import __file__ as _PACKAGE_FILE
 
 __version__: Final[str]
 if _Path(__file__).parent == _Path(_PACKAGE_FILE).parent:
-    __version__ = "1.19.0"
+    __version__ = "1.20.0"
 else:
     # Editable rebuilds can change Meson's version without replacing installed metadata.
     from importlib.metadata import version as _installed_version

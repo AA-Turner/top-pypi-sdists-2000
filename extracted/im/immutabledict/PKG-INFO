@@ -1,13 +1,13 @@
 Metadata-Version: 2.4
 Name: immutabledict
-Version: 4.3.1
+Version: 4.3.2
 Summary: Immutable wrapper around dictionaries (a fork of frozendict)
 License-Expression: MIT
 License-File: LICENSE
 Keywords: immutable,dictionary
 Author: Corentin Garcia
 Author-email: corenting@gmail.com
-Requires-Python: >=3.8,<4.0
+Requires-Python: >=3.10,<4.0
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Programming Language :: Python :: 3 :: Only
 Classifier: Programming Language :: Python :: 3.10
@@ -15,8 +15,6 @@ Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Programming Language :: Python :: 3.14
-Classifier: Programming Language :: Python :: 3.8
-Classifier: Programming Language :: Python :: 3.9
 Classifier: Programming Language :: Python :: 3
 Classifier: Programming Language :: Python :: Implementation :: CPython
 Classifier: Programming Language :: Python :: Implementation :: PyPy

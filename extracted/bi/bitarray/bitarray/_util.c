@@ -1,5 +1,5 @@
 /*
-   Copyright (c) 2019 - 2026, Ilan Schnell; All Rights Reserved
+   Copyright (c) 2019 - 2027, Ilan Schnell; All Rights Reserved
    bitarray is published under the PSF license.
 
    This file contains the C implementation of some useful utility functions.
@@ -908,9 +908,58 @@ PyDoc_STRVAR(deserialize_doc,
 Return a bitarray given a bytes-like representation such as returned\n\
 by `serialize()`.");
 
-/* ----------------------------- hexadecimal --------------------------- */
+/* ----------------------- base 2, 4, 8, 16, 32, 64 -------------------- */
 
 static const char hexdigits[] = "0123456789abcdef";
+
+/* RFC 4648 Base32 alphabet */
+static const char base32_alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/* standard base 64 alphabet - also described in RFC 4648 */
+static const char base64_alphabet[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+
+/* return ASCII string from bitarray and base length m,
+   on failure set exception and return NULL */
+static char *
+ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, const char *sep)
+{
+    const unsigned char *buff = (unsigned char *) a->ob_item;
+    const int be = IS_BE(a);
+    const char *alphabet;
+    size_t nsep, j;
+    Py_ssize_t strsize, i;
+    char *str;
+
+    assert(1 <= m && m <= 6 && a->nbits % m == 0);
+
+    switch (m) {
+    case 5: alphabet = base32_alphabet; break;
+    case 6: alphabet = base64_alphabet; break;
+    default: alphabet = hexdigits;
+    }
+
+    strsize = strsize_with_sep(a->nbits / m, group, sep, &nsep);
+    if (strsize < 0)
+        return NULL;
+
+    str = PyMem_New(char, (size_t) strsize + 1);
+    if (str == NULL) {
+        PyErr_NoMemory();
+        return NULL;
+    }
+    for (i = j = 0; i < a->nbits / m; i++) {
+        if (nsep && i && i % group == 0) {
+            memcpy(str + j, sep, nsep);
+            j += nsep;
+        }
+        str[j++] = alphabet[get_bits(buff, be, i * m, m)];
+    }
+    assert(j == (size_t) strsize);
+    str[strsize] = 0;  /* terminate string */
+    return str;
+}
 
 static int
 hex_to_int(char c)
@@ -923,180 +972,6 @@ hex_to_int(char c)
         return c - 'A' + 10;
     return -1;
 }
-
-/* return hexadecimal string from bitarray,
-   on failure set exception and return NULL */
-static char *
-ba2hex_lock_held(bitarrayobject *a, Py_ssize_t group, const char *sep)
-{
-    const int be = IS_BE(a);
-    size_t nsep, j;
-    Py_ssize_t strsize, i;
-    char *buff = a->ob_item, *str;
-
-    strsize = strsize_with_sep(a->nbits / 4, group, sep, &nsep);
-    if (strsize < 0)
-        return NULL;
-
-    str = PyMem_New(char, (size_t) strsize + 1);
-    if (str == NULL) {
-        PyErr_NoMemory();
-        return NULL;
-    }
-    for (i = j = 0; i < a->nbits / 4; i++) {
-        unsigned char c = buff[i / 2];
-
-        if (nsep && i && i % group == 0) {
-            memcpy(str + j, sep, nsep);
-            j += nsep;
-        }
-        str[j++] = hexdigits[(i + be) % 2 ? c >> 4 : 0x0f & c];
-    }
-    assert(j == (size_t) strsize);
-    str[strsize] = 0;  /* terminate string */
-    return str;
-}
-
-static PyObject *
-ba2hex(PyObject *module, PyObject *args, PyObject *kwds)
-{
-    static char *kwlist[] = {"", "group", "sep", NULL};
-    PyObject *res;
-    bitarrayobject *a;
-    Py_ssize_t nbits, group = 0;
-    char *sep = " ", *str;
-
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O!|ns:ba2hex", kwlist,
-                                     bitarray_type, (PyObject *) &a,
-                                     &group, &sep))
-        return NULL;
-
-    if (group < 0) {
-        PyErr_Format(PyExc_ValueError, "non-negative integer "
-                     "expected for group, got: %zd", group);
-        return NULL;
-    }
-
-    Py_BEGIN_CRITICAL_SECTION(a);
-    nbits = a->nbits;
-    if (nbits % 4 == 0)
-        str = ba2hex_lock_held(a, group, sep);
-    Py_END_CRITICAL_SECTION();
-
-    if (nbits % 4) {
-        PyErr_Format(PyExc_ValueError, "bitarray length %zd not "
-                     "multiple of 4", nbits);
-        return NULL;
-    }
-    if (str == NULL)
-        return NULL;
-
-    res = PyUnicode_FromString(str);
-    PyMem_Free((void *) str);
-    return res;
-}
-
-PyDoc_STRVAR(ba2hex_doc,
-"ba2hex(bitarray, /, group=0, sep=' ') -> hexstr\n\
-\n\
-Return a string containing the hexadecimal representation of\n\
-the bitarray (which has to be multiple of 4 in length).\n\
-When grouped, the string `sep` is inserted between groups\n\
-of `group` characters, default is a space.");
-
-
-static int
-ascii_isspace(unsigned char c)  /* Py_ISSPACE is not defined on PyPy */
-{
-    return c == ' ' || ('\t' <= c && c <= '\r');
-}
-
-/* Translate hexadecimal digits from 'hexstr' into the bitarray 'a' buffer,
-   which must be initialized to zeros.
-   Each digit corresponds to 4 bits in the bitarray.
-   Note that the number of hexadecimal digits may be odd. */
-static int
-hex2ba_lock_held(bitarrayobject *a, Py_buffer hexstr)
-{
-    const int be = IS_BE(a);
-    const char *str = hexstr.buf;
-    Py_ssize_t i = 0, j;
-
-    assert(a->nbits == 4 * hexstr.len);
-
-    for (j = 0; j < hexstr.len; j++) {
-        unsigned char c = str[j];
-        int x = hex_to_int(c);
-
-        if (x < 0) {
-            if (ascii_isspace(c))
-                continue;
-            PyErr_Format(PyExc_ValueError, "invalid digit found for "
-                         "base16, got '%c' (0x%02x)", c, c);
-            return -1;
-        }
-        assert(x >> 4 == 0);
-        a->ob_item[i / 2] |= x << 4 * ((i + be) % 2);
-        i++;
-    }
-    assert(i <= a->nbits);
-    return resize_lite(a, 4 * i);  /* in case we ignored whitespace */
-}
-
-static PyObject *
-hex2ba(PyObject *module, PyObject *args, PyObject *kwds)
-{
-    static char *kwlist[] = {"", "endian", NULL};
-    PyObject *endian = Py_None;
-    Py_buffer hexstr;
-    bitarrayobject *a = NULL;
-    int ret;
-
-    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s*|O:hex2ba", kwlist,
-                                     &hexstr, &endian))
-        return NULL;
-
-    if (hexstr.len > PY_SSIZE_T_MAX / 4) {
-        PyErr_Format(PyExc_OverflowError, "cannot convert %zd hexadecimal "
-                     "digits to bitarray", hexstr.len);
-        goto error;
-    }
-
-    a = new_bitarray(4 * hexstr.len, endian, 0);
-    if (a == NULL)
-        goto error;
-
-    Py_BEGIN_CRITICAL_SECTION(hexstr.obj);
-    ret = hex2ba_lock_held(a, hexstr);
-    Py_END_CRITICAL_SECTION();
-
-    if (ret < 0)
-        goto error;
-
-    PyBuffer_Release(&hexstr);
-    return (PyObject *) a;
-
- error:
-    PyBuffer_Release(&hexstr);
-    Py_XDECREF((PyObject *) a);
-    return NULL;
-}
-
-PyDoc_STRVAR(hex2ba_doc,
-"hex2ba(hexstr, /, endian=None) -> bitarray\n\
-\n\
-Bitarray of hexadecimal representation.  hexstr may contain any number\n\
-(including odd numbers) of hex digits (upper or lower case).\n\
-ASCII whitespace is ignored.");
-
-/* ----------------------- base 2, 4, 8, 16, 32, 64 -------------------- */
-
-/* RFC 4648 Base32 alphabet */
-static const char base32_alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-
-/* standard base 64 alphabet - also described in RFC 4648 */
-static const char base64_alphabet[] =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 static signed char digit_table[2][128];
 
@@ -1132,6 +1007,151 @@ digit_to_int(int m, char c)
     return digit_table[m - 5][(unsigned char) c];      /* base 32, 64 */
 }
 
+static int
+ascii_isspace(unsigned char c)  /* Py_ISSPACE is not defined on PyPy */
+{
+    return c == ' ' || ('\t' <= c && c <= '\r');
+}
+
+/* OR the low m bits of x into the bit range starting at start.
+   The range may span two bytes and uses bit-endianness be. */
+static void
+or_bits(unsigned char *buff, int be, Py_ssize_t start, int m, unsigned int x)
+{
+    const Py_ssize_t byte = start / 8;
+    unsigned int bits = place_bits(be, start, m, x);
+
+    buff[byte] |= (unsigned char) bits;
+    bits >>= 8;
+    if (bits)
+        buff[byte + 1] |= (unsigned char) bits;
+}
+
+/* translate ASCII digits (with base length m) into bitarray buffer */
+static int
+base2ba_lock_held(bitarrayobject *a, int m, Py_buffer asciistr)
+{
+    const char *str = asciistr.buf;
+    const int big_endian = IS_BE(a);
+    unsigned char *buff = (unsigned char *) a->ob_item;
+    Py_ssize_t i = 0, j;
+
+    assert(a->nbits == asciistr.len * m && 1 <= m && m <= 6);
+
+    for (j = 0; j < asciistr.len; j++) {
+        unsigned char c = str[j];
+        int x = digit_to_int(m, c);
+
+        if (x < 0) {
+            if (ascii_isspace(c))
+                continue;
+            PyErr_Format(PyExc_ValueError, "invalid digit found for "
+                         "base%d, got '%c' (0x%02x)", 1 << m, c, c);
+            return -1;
+        }
+        assert(x < (1 << m));
+        or_bits(buff, big_endian, i, m, x);
+        i += m;
+    }
+    assert(i <= a->nbits);
+    return resize_lite(a, i);  /* in case we ignored whitespace */
+}
+
+static PyObject *
+ba2hex(PyObject *module, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"", "group", "sep", NULL};
+    PyObject *res;
+    bitarrayobject *a;
+    Py_ssize_t nbits, group = 0;
+    char *sep = " ", *str;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "O!|ns:ba2hex", kwlist,
+                                     bitarray_type, (PyObject *) &a,
+                                     &group, &sep))
+        return NULL;
+
+    if (group < 0) {
+        PyErr_Format(PyExc_ValueError, "non-negative integer "
+                     "expected for group, got: %zd", group);
+        return NULL;
+    }
+
+    Py_BEGIN_CRITICAL_SECTION(a);
+    nbits = a->nbits;
+    if (nbits % 4 == 0)
+        str = ba2base_lock_held(a, 4, group, sep);
+    Py_END_CRITICAL_SECTION();
+
+    if (nbits % 4) {
+        PyErr_Format(PyExc_ValueError, "bitarray length %zd not "
+                     "multiple of 4", nbits);
+        return NULL;
+    }
+    if (str == NULL)
+        return NULL;
+
+    res = PyUnicode_FromString(str);
+    PyMem_Free((void *) str);
+    return res;
+}
+
+PyDoc_STRVAR(ba2hex_doc,
+"ba2hex(bitarray, /, group=0, sep=' ') -> hexstr\n\
+\n\
+Return a string containing the hexadecimal representation of\n\
+the bitarray (which has to be multiple of 4 in length).\n\
+When grouped, the string `sep` is inserted between groups\n\
+of `group` characters, default is a space.");
+
+
+static PyObject *
+hex2ba(PyObject *module, PyObject *args, PyObject *kwds)
+{
+    static char *kwlist[] = {"", "endian", NULL};
+    PyObject *endian = Py_None;
+    Py_buffer hexstr;
+    bitarrayobject *a = NULL;
+    int ret;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "s*|O:hex2ba", kwlist,
+                                     &hexstr, &endian))
+        return NULL;
+
+    if (hexstr.len > PY_SSIZE_T_MAX / 4) {
+        PyErr_Format(PyExc_OverflowError, "cannot convert %zd hexadecimal "
+                     "digits to bitarray", hexstr.len);
+        goto error;
+    }
+
+    a = new_bitarray(4 * hexstr.len, endian, 0);
+    if (a == NULL)
+        goto error;
+
+    Py_BEGIN_CRITICAL_SECTION(hexstr.obj);
+    ret = base2ba_lock_held(a, 4, hexstr);
+    Py_END_CRITICAL_SECTION();
+
+    if (ret < 0)
+        goto error;
+
+    PyBuffer_Release(&hexstr);
+    return (PyObject *) a;
+
+ error:
+    PyBuffer_Release(&hexstr);
+    Py_XDECREF((PyObject *) a);
+    return NULL;
+}
+
+PyDoc_STRVAR(hex2ba_doc,
+"hex2ba(hexstr, /, endian=None) -> bitarray\n\
+\n\
+Bitarray of hexadecimal representation.  hexstr may contain any number\n\
+(including odd numbers) of hex digits (upper or lower case).\n\
+ASCII whitespace is ignored.");
+
+
 /* return m = log2(n) for m in [1..6] */
 static int
 base_to_length(int n)
@@ -1144,53 +1164,6 @@ base_to_length(int n)
     }
     PyErr_SetString(PyExc_ValueError, "base must be 2, 4, 8, 16, 32 or 64");
     return -1;
-}
-
-/* return ASCII string from bitarray and base length m,
-   on failure set exception and return NULL */
-static char *
-ba2base_lock_held(bitarrayobject *a, int m, Py_ssize_t group, const char *sep)
-{
-    const int le = IS_LE(a);
-    const char *alphabet;
-    size_t nsep, j;
-    Py_ssize_t strsize, i;
-    char *str;
-
-    assert(1 <= m && m <= 6 && a->nbits % m == 0);
-
-    switch (m) {
-    case 5: alphabet = base32_alphabet; break;
-    case 6: alphabet = base64_alphabet; break;
-    default: alphabet = hexdigits;
-    }
-
-    strsize = strsize_with_sep(a->nbits / m, group, sep, &nsep);
-    if (strsize < 0)
-        return NULL;
-
-    str = PyMem_New(char, (size_t) strsize + 1);
-    if (str == NULL) {
-        PyErr_NoMemory();
-        return NULL;
-    }
-    for (i = j = 0; i < a->nbits / m; i++) {
-        int k, x = 0;
-
-        if (nsep && i && i % group == 0) {
-            memcpy(str + j, sep, nsep);
-            j += nsep;
-        }
-        for (k = 0; k < m; k++) {
-            int q = le ? k : (m - k - 1);
-            x |= getbit(a, i * m + k) << q;
-        }
-        assert(x >> m == 0);
-        str[j++] = alphabet[x];
-    }
-    assert(j == (size_t) strsize);
-    str[strsize] = 0;  /* terminate string */
-    return str;
 }
 
 static PyObject *
@@ -1220,12 +1193,8 @@ ba2base(PyObject *module, PyObject *args, PyObject *kwds)
 
     Py_BEGIN_CRITICAL_SECTION(a);
     nbits = a->nbits;
-    if (nbits % m == 0) {
-        if (m == 4)
-            str = ba2hex_lock_held(a, group, sep);
-        else
-            str = ba2base_lock_held(a, m, group, sep);
-    }
+    if (nbits % m == 0)
+        str = ba2base_lock_held(a, m, group, sep);
     Py_END_CRITICAL_SECTION();
 
     if (nbits % m) {
@@ -1254,37 +1223,6 @@ When grouped, the string `sep` is inserted between groups\n\
 of `group` characters, default is a space.");
 
 
-/* translate ASCII digits (with base length m) into bitarray buffer */
-static int
-base2ba_lock_held(bitarrayobject *a, Py_buffer asciistr, int m)
-{
-    const char *str = asciistr.buf;
-    const int le = IS_LE(a);
-    Py_ssize_t i = 0, j;
-
-    assert(a->nbits == asciistr.len * m && 1 <= m && m <= 6);
-
-    for (j = 0; j < asciistr.len; j++) {
-        unsigned char c = str[j];
-        int k, x = digit_to_int(m, c);
-
-        if (x < 0) {
-            if (ascii_isspace(c))
-                continue;
-            PyErr_Format(PyExc_ValueError, "invalid digit found for "
-                         "base%d, got '%c' (0x%02x)", 1 << m, c, c);
-            return -1;
-        }
-        assert(x >> m == 0);
-        for (k = 0; k < m; k++) {
-            int q = le ? k : (m - k - 1);
-            setbit(a, i++, x & (1 << q));
-        }
-    }
-    assert(i <= a->nbits);
-    return resize_lite(a, i);  /* in case we ignored whitespace */
-}
-
 static PyObject *
 base2ba(PyObject *module, PyObject *args, PyObject *kwds)
 {
@@ -1308,15 +1246,12 @@ base2ba(PyObject *module, PyObject *args, PyObject *kwds)
         goto error;
     }
 
-    a = new_bitarray(m * asciistr.len, endian, (m == 4) ? 0 : -1);
+    a = new_bitarray(m * asciistr.len, endian, 0);
     if (a == NULL)
         goto error;
 
     Py_BEGIN_CRITICAL_SECTION(asciistr.obj);
-    if (m == 4)
-        ret = hex2ba_lock_held(a, asciistr);
-    else
-        ret = base2ba_lock_held(a, asciistr, m);
+    ret = base2ba_lock_held(a, m, asciistr);
     Py_END_CRITICAL_SECTION();
 
     if (ret < 0)
@@ -1427,11 +1362,13 @@ byte_length(Py_ssize_t i)
 static void
 set_span_1(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
 {
+    const Py_ssize_t n = b - a;
+
     assert(0 <= a && a <= self->nbits);
     assert(0 <= b && b <= self->nbits);
     assert(self->readonly == 0);
 
-    if (b >= a + 8) {
+    if (n >= 8) {
         const Py_ssize_t ca = BYTES(a);  /* char-range(ca, cb) */
         const Py_ssize_t cb = b / 8;
 
@@ -1441,9 +1378,10 @@ set_span_1(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
         memset(self->ob_item + ca, 0xff, (size_t) (cb - ca));
         set_span_1(self, 8 * cb, b);
     }
-    else {                               /* (bit-) range(a, b) */
-        while (a < b)
-            setbit(self, a++, 1);
+    else if (n > 0) {                    /* (bit-) range(a, b) */
+        const unsigned int x = (1U << n) - 1;
+
+        or_bits((unsigned char *) self->ob_item, IS_BE(self), a, n, x);
     }
 }
 
@@ -1632,12 +1570,11 @@ sc_rts(bitarrayobject *a)
 {
     const Py_ssize_t n_seg = NSEG(a);         /* total number of segments */
     const Py_ssize_t c_seg = a->nbits / (8 * SEGSIZE); /* complete segments */
-    char zeros[SEGSIZE];                      /* segment with only zeros */
+    const char zeros[SEGSIZE] = {0};          /* segment with only zeros */
     char *buff = a->ob_item;                  /* buffer in current segment */
     Py_ssize_t cnt = 0;                       /* current count */
     Py_ssize_t *res, m;
 
-    memset(zeros, 0x00, SEGSIZE);
     res = PyMem_New(Py_ssize_t, n_seg + 1);
     if (res == NULL) {
         PyErr_NoMemory();
@@ -2826,6 +2763,40 @@ mod_setup_table(PyObject *module, PyObject *obj)
     return PyBytes_FromStringAndSize(table, 256);
 }
 
+static PyObject *
+mod_get_bits(PyObject *module, PyObject *args)
+{
+    bitarrayobject *a;
+    Py_ssize_t start;
+    int m, res;
+
+    if (!PyArg_ParseTuple(args, "O!ni", bitarray_type, (PyObject *) &a,
+                          &start, &m))
+        return NULL;
+
+    Py_BEGIN_CRITICAL_SECTION(a);
+    assert(0 <= start && 1 <= m && m <= a->nbits - start);
+    res = get_bits((unsigned char *) a->ob_item, IS_BE(a), start, m);
+    Py_END_CRITICAL_SECTION();
+    return PyLong_FromLong(res);
+}
+
+static PyObject *
+mod_place_bits(PyObject *module, PyObject *args)
+{
+    Py_ssize_t start;
+    char *endian_str;
+    int endian, m, res;
+    unsigned int x;
+
+    if (!PyArg_ParseTuple(args, "sniI", &endian_str, &start, &m, &x))
+        return NULL;
+    if ((endian = endian_from_string(endian_str)) < 0)
+        return NULL;
+    res = place_bits(endian == ENDIAN_BIG, start, m, x);
+    return PyLong_FromLong(res);
+}
+
 /* Return zlw(a) as a new bitarray, rather than an int object.
    This makes testing easier, because the int result would depend
    on the machine byteorder. */
@@ -3012,6 +2983,8 @@ static PyMethodDef module_functions[] = {
 #ifndef NDEBUG
     /* functions exposed in debug mode for testing */
     {"_setup_table",   (PyCFunction) mod_setup_table,   METH_O,       0},
+    {"_get_bits",      (PyCFunction) mod_get_bits,      METH_VARARGS, 0},
+    {"_place_bits",    (PyCFunction) mod_place_bits,    METH_VARARGS, 0},
     {"_zlw",           (PyCFunction) mod_zlw,           METH_O,       0},
     {"_aligned_words", (PyCFunction) mod_aligned_words, METH_VARARGS, 0},
     {"_adjust_slice",  (PyCFunction) mod_adjust_slice,  METH_VARARGS, 0},

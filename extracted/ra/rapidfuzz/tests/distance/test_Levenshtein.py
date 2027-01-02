@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from rapidfuzz import utils_cpp, utils_py
 from tests.distance.common import Levenshtein
 
@@ -86,6 +88,13 @@ def test_simple_unicode_tests():
     assert Levenshtein.distance(s1, s1, weights=(3, 7, 5)) == 0
 
 
+def test_weights_none():
+    """
+    weights=None behaves like the default weights, for direct calls and for scorer_kwargs
+    """
+    assert Levenshtein.distance("lewenstein", "levenshtein", weights=None) == 2
+
+
 def test_Editops():
     """
     basic test for Levenshtein.editops
@@ -147,6 +156,14 @@ def test_Editops_weights():
     assert Levenshtein.editops("", "abc", weights=(0, 1, 1)).apply("", "abc") == "abc"
 
 
+def test_Editops_weights_are_not_rehashed():
+    """
+    the uint64 key of -1 must not be hashed a second time, since it would then equal another element
+    """
+    ops = Levenshtein.editops([-1], [hash((1 << 64) - 1)], weights=(1, 1, 2))
+    assert sorted(tag for tag, _, _ in ops.as_list()) == ["delete", "insert"]
+
+
 def test_Opcodes():
     """
     basic test for Levenshtein.opcodes
@@ -166,3 +183,8 @@ def test_mbleven():
 def testCaseInsensitive():
     assert Levenshtein.distance("new york mets", "new YORK mets", processor=utils_cpp.default_process) == 0
     assert Levenshtein.distance("new york mets", "new YORK mets", processor=utils_py.default_process) == 0
+
+
+def test_non_integer_weights():
+    with pytest.raises(TypeError):
+        Levenshtein.distance("a", "b", weights=(0.5, 0.5, 1))

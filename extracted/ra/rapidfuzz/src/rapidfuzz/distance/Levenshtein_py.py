@@ -3,16 +3,27 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 
 from rapidfuzz._common_py import (
     common_affix,
     conv_sequences,
+    hirschberg_pos,
+    row_scores,
     validate_int_score_cutoff,
     validate_score_cutoff,
 )
 from rapidfuzz._utils import is_none, setupPandas
 from rapidfuzz.distance import LCSseq_py as LCSseq
-from rapidfuzz.distance._initialize_py import Editop, Editops
+from rapidfuzz.distance._initialize_py import Editop, Editops, _to_size
+
+
+def _check_weights(weights):
+    if weights is None:
+        return (1, 1, 1)
+
+    insert, delete, replace = weights
+    return (_to_size(insert), _to_size(delete), _to_size(replace))
 
 
 def _levenshtein_maximum(s1, s2, weights):
@@ -193,6 +204,7 @@ def distance(
         s1 = processor(s1)
         s2 = processor(s2)
 
+    weights = _check_weights(weights)
     s1, s2 = conv_sequences(s1, s2)
     return _distance(s1, s2, weights=weights, score_cutoff=score_cutoff)
 
@@ -265,6 +277,7 @@ def similarity(
         s1 = processor(s1)
         s2 = processor(s2)
 
+    weights = _check_weights(weights)
     s1, s2 = conv_sequences(s1, s2)
     return _similarity(s1, s2, weights=weights, score_cutoff=score_cutoff)
 
@@ -335,6 +348,7 @@ def normalized_distance(
         s1 = processor(s1)
         s2 = processor(s2)
 
+    weights = _check_weights(weights)
     s1, s2 = conv_sequences(s1, s2)
     return _normalized_distance(s1, s2, weights=weights, score_cutoff=score_cutoff)
 
@@ -429,22 +443,20 @@ def normalized_similarity(
         s1 = processor(s1)
         s2 = processor(s2)
 
+    weights = _check_weights(weights)
     s1, s2 = conv_sequences(s1, s2)
     weights = weights or (1, 1, 1)
-    norm_dist = _normalized_distance(s1, s2, weights=weights)
-    norm_sim = 1.0 - norm_dist
+    maximum = _levenshtein_maximum(s1, s2, weights)
+    dist = _distance(s1, s2, weights=weights)
+    norm_sim = (maximum - dist) / maximum if maximum else 1.0
     return norm_sim if (score_cutoff is None or norm_sim >= score_cutoff) else 0.0
 
 
-def _matrix(s1, s2):
-    if not s1:
-        return (len(s2), [], [])
-
-    VP = (1 << len(s1)) - 1
-    VN = 0
-    currDist = len(s1)
-    mask = 1 << (len(s1) - 1)
-
+def _rows(s1, s2, max_dist):
+    """
+    yields (VP, VN, lo, hi, base): the vertical delta vectors of every row. Only the columns lo to hi within max_dist of the diagonal are calculated, so bit 0
+    belongs to s1[lo]. base is the score in column lo.
+    """
     block = {}
     block_get = block.get
     x = 1
@@ -452,29 +464,49 @@ def _matrix(s1, s2):
         block[ch1] = block_get(ch1, 0) | x
         x <<= 1
 
-    matrix_VP = []
-    matrix_VN = []
-    for ch2 in s2:
+    len1 = len(s1)
+    # two columns more than needed, so every cell read by the backtrace or a transposition is computed
+    band = max_dist + 2
+    lo = 0
+    hi = min(len1, band)
+    mask = VP = (1 << hi) - 1
+    VN = 0
+    base = 0
+
+    for row, ch2 in enumerate(s2, 1):
+        if row - band - 1 > lo:
+            base += (VP & 1) - (VN & 1)
+            VP >>= 1
+            VN >>= 1
+            mask >>= 1
+            lo += 1
+        if row + band <= len1:
+            bit = 1 << (hi - lo)
+            VP |= bit
+            mask |= bit
+            hi += 1
+
         # Step 1: Computing D0
-        PM_j = block_get(ch2, 0)
-        X = PM_j
+        X = (block_get(ch2, 0) >> lo) & mask
         D0 = (((X & VP) + VP) ^ VP) | X | VN
         # Step 2: Computing HP and HN
         HP = VN | ~(D0 | VP)
         HN = D0 & VP
-        # Step 3: Computing the value D[m,j]
-        currDist += (HP & mask) != 0
-        currDist -= (HN & mask) != 0
-        # Step 4: Computing Vp and VN
+        # Step 3: Computing Vp and VN
         HP = (HP << 1) | 1
         HN = HN << 1
-        VP = HN | ~(D0 | HP)
-        VN = HP & D0
+        VP = (HN | ~(D0 | HP)) & mask
+        VN = HP & D0 & mask
 
-        matrix_VP.append(VP)
-        matrix_VN.append(VN)
+        base += 1
+        yield (VP, VN, lo, hi, base)
 
-    return (currDist, matrix_VP, matrix_VN)
+
+def _last_row(s1, s2, max_dist):
+    """distance of each prefix of s1 to s2, or a larger value where it exceeds max_dist"""
+    VP, VN, lo, hi, base = deque(_rows(s1, s2, max_dist), maxlen=1)[0]
+    far = len(s1) + len(s2)
+    return [far] * lo + row_scores(VP, VN, hi - lo, base) + [far] * (len(s1) - hi)
 
 
 def _generic_editops(s1, s2, weights):
@@ -567,7 +599,8 @@ def editops(
         comparing them. Default is None, which deactivates this behaviour.
     score_hint : int, optional
         Expected distance between s1 and s2. This is used to select a
-        faster implementation. Default is None, which deactivates this behaviour.
+        faster implementation. When there are several optimal alignments, it can change
+        which one is returned. Default is None, which deactivates this behaviour.
 
     Returns
     -------
@@ -588,63 +621,99 @@ def editops(
         s1 = processor(s1)
         s2 = processor(s2)
 
+    weights = _check_weights(weights)
     s1, s2 = conv_sequences(s1, s2)
-    if weights is not None and tuple(weights) != (1, 1, 1):
+    if weights != (1, 1, 1):
         insert, delete, replace = weights
         if replace >= insert + delete:
             # substitutions are never optimal, so only insertions/deletions are used
-            return LCSseq.editops(s1, s2)
+            return LCSseq._editops(s1, s2)
         if not (insert == delete == replace):
             return _generic_editops(s1, s2, (insert, delete, replace))
 
+    editops = Editops([], 0, 0)
+    editops._src_len = len(s1)
+    editops._dest_len = len(s2)
+    _align(editops._editops, s1, s2, 0, 0, max(len(s1), len(s2)))
+    return editops
+
+
+def _align(ops, s1, s2, src_pos, dest_pos, max_dist):
+    """
+    Appends an optimal alignment of at most max_dist operations to ops. Which one of several optimal
+    alignments is returned depends on where long strings are split by Hirschbergs algorithm, so they are
+    split under the same conditions as in the C++ implementation.
+    """
+    # prefix and suffix are no-ops, which do not need to be added to the editops
     prefix_len, suffix_len = common_affix(s1, s2)
+    src_pos += prefix_len
+    dest_pos += prefix_len
     s1 = s1[prefix_len : len(s1) - suffix_len]
     s2 = s2[prefix_len : len(s2) - suffix_len]
-    dist, VP, VN = _matrix(s1, s2)
+    len1 = len(s1)
+    len2 = len(s2)
 
-    editops = Editops([], 0, 0)
-    editops._src_len = len(s1) + prefix_len + suffix_len
-    editops._dest_len = len(s2) + prefix_len + suffix_len
+    full_band = min(len1, 2 * max_dist + 1)
+    matrix_size = 2 * full_band * len2 // 8
+    if len1 >= 65 and len2 >= 10 and matrix_size >= 1024 * 1024:
+        s2_mid = len2 // 2
+        s1_mid, left, right = hirschberg_pos(_last_row(s1, s2[:s2_mid], max_dist), _last_row(s1[::-1], s2[s2_mid:][::-1], max_dist))
 
+        _align(ops, s1[:s1_mid], s2[:s2_mid], src_pos, dest_pos, left)
+        _align(ops, s1[s1_mid:], s2[s2_mid:], src_pos + s1_mid, dest_pos + s2_mid, right)
+        return
+
+    matrix = list(_rows(s1, s2, max_dist)) if s1 and s2 else []
+    if matrix:
+        VP, VN, lo, _, base = matrix[-1]
+        dist = base + bin(VP).count("1") - bin(VN).count("1")
+    else:
+        dist = len1 + len2
     if dist == 0:
-        return editops
+        return
 
     editop_list = [None] * dist
     col = len(s1)
     row = len(s2)
     while row != 0 and col != 0:
+        VP, _, lo, _, _ = matrix[row - 1]
+
         # deletion
-        if VP[row - 1] & (1 << (col - 1)):
-            dist -= 1
-            col -= 1
-            editop_list[dist] = Editop("delete", col + prefix_len, row + prefix_len)
+        if VP & (1 << (col - 1 - lo)):
+            # each bit test is O(len(s1)), so a whole run of deletions is taken from one look at the row
+            run_start = lo + (~VP & ((1 << (col - lo)) - 1)).bit_length()
+            while col > run_start:
+                dist -= 1
+                col -= 1
+                editop_list[dist] = Editop("delete", col + src_pos, row + dest_pos)
         else:
             row -= 1
 
             # insertion
-            if row and (VN[row - 1] & (1 << (col - 1))):
+            if row:
+                _, VN, lo, _, _ = matrix[row - 1]
+            if row and (VN & (1 << (col - 1 - lo))):
                 dist -= 1
-                editop_list[dist] = Editop("insert", col + prefix_len, row + prefix_len)
+                editop_list[dist] = Editop("insert", col + src_pos, row + dest_pos)
             else:
                 col -= 1
 
                 # replace (Matches are not recorded)
                 if s1[col] != s2[row]:
                     dist -= 1
-                    editop_list[dist] = Editop("replace", col + prefix_len, row + prefix_len)
+                    editop_list[dist] = Editop("replace", col + src_pos, row + dest_pos)
 
     while col != 0:
         dist -= 1
         col -= 1
-        editop_list[dist] = Editop("delete", col + prefix_len, row + prefix_len)
+        editop_list[dist] = Editop("delete", col + src_pos, row + dest_pos)
 
     while row != 0:
         dist -= 1
         row -= 1
-        editop_list[dist] = Editop("insert", col + prefix_len, row + prefix_len)
+        editop_list[dist] = Editop("insert", col + src_pos, row + dest_pos)
 
-    editops._editops = editop_list
-    return editops
+    ops.extend(editop_list)
 
 
 def opcodes(
@@ -673,7 +742,8 @@ def opcodes(
         comparing them. Default is None, which deactivates this behaviour.
     score_hint : int, optional
         Expected distance between s1 and s2. This is used to select a
-        faster implementation. Default is None, which deactivates this behaviour.
+        faster implementation. When there are several optimal alignments, it can change
+        which one is returned. Default is None, which deactivates this behaviour.
 
     Returns
     -------

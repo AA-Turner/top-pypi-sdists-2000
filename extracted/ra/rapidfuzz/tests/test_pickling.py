@@ -99,8 +99,9 @@ def test_containers_roundtrip(module):
     ops = Levenshtein.editops("kitten", "sitting")
     editops = module.Editops(ops.as_list(), ops.src_len, ops.dest_len)
     opcodes = editops.as_opcodes()
+    partial_opcodes = editops[:-1].as_opcodes()
     block = module.MatchingBlock(1, 2, 3)
-    for obj in (editops, opcodes, block):
+    for obj in (editops, opcodes, partial_opcodes, module.Opcodes([], 0, 3), block):
         restored = pickle.loads(pickle.dumps(obj))
         # unpickling uses the implementation available in the loading interpreter,
         # which can differ from the one that created the object
@@ -143,8 +144,8 @@ _HAS_CPP = importlib.util.find_spec("rapidfuzz.process_cpp") is not None
 
 
 def _run(implementation, mode, data=None):
-    if sys.platform == "emscripten":
-        pytest.skip("emscripten does not support subprocesses")
+    if sys.platform in ("emscripten", "ios"):
+        pytest.skip(f"{sys.platform} does not support subprocesses")
     env = {**os.environ, "RAPIDFUZZ_IMPLEMENTATION": implementation}
     try:
         return subprocess.run(
@@ -166,3 +167,16 @@ def _run(implementation, mode, data=None):
 def test_unpickle_with_other_implementation(creator, loader):
     """objects are pickled by their public name, so they load into the implementation available when unpickling"""
     _run(loader, "load", _run(creator, "dump"))
+
+
+def test_functions_pickled_by_public_name():
+    for obj in (
+        process.make_scorer,
+        process.make_native_scorer,
+        fuzz.partial_ratio_alignment,
+        Levenshtein.editops,
+        Levenshtein.opcodes,
+    ):
+        data = pickle.dumps(obj)
+        assert b"_py" not in data
+        assert b"_cpp" not in data

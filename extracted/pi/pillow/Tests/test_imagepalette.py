@@ -39,7 +39,7 @@ def test_wrong_mode() -> None:
     im.palette = ImagePalette.ImagePalette()
     im.palette.mode = "L"
     im.palette.dirty = 1
-    with pytest.raises(ValueError, match="image has wrong mode"):
+    with pytest.raises(ValueError, match="only modes RGB, RGBA or CMYK supported"):
         im.load()
 
 
@@ -78,11 +78,17 @@ def test_getcolor() -> None:
     with pytest.raises(ValueError):
         palette.getcolor((1, 2, 3))
     # But not if the image is not using one of the palette entries
-    palette.getcolor((1, 2, 3), image=Image.new("P", (1, 1)))
+    for mode, color in (("P", (1, 2, 3)), ("PA", (1, 2, 4))):
+        palette.getcolor(color, image=Image.new(mode, (1, 1)))
 
     # Test unknown color specifier
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unknown color specifier"):
         palette.getcolor("unknown")  # type: ignore[arg-type]
+
+    for mode in ("RGB", "RGBA", "CMYK"):
+        palette = ImagePalette.ImagePalette(mode)
+        with pytest.raises(ValueError, match="unknown color specifier"):
+            palette.getcolor((1,))
 
 
 def test_putpixel_reused_palette_color() -> None:
@@ -146,8 +152,9 @@ def test_getcolor_not_special(index: int, palette: ImagePalette.ImagePalette) ->
     assert roundtripped_palette.colors[(0, 0, 2)] == index2
 
 
-def test_file(tmp_path: Path) -> None:
-    palette = ImagePalette.ImagePalette("RGB", list(range(256)) * 3)
+@pytest.mark.parametrize("mode", ("RGB", "RGBA", "CMYK"))
+def test_file(tmp_path: Path, mode: str) -> None:
+    palette = ImagePalette.ImagePalette(mode, list(range(256)) * len(mode))
 
     f = str(tmp_path / "temp.lut")
 
@@ -156,8 +163,8 @@ def test_file(tmp_path: Path) -> None:
     lut = ImagePalette.load(f)
 
     # load returns raw palette information
-    assert len(lut[0]) == 768
-    assert lut[1] == "RGB"
+    assert len(lut[0]) == 256 * len(mode)
+    assert lut[1] == mode
 
     p = ImagePalette.raw(lut[1], lut[0])
     assert isinstance(p, ImagePalette.ImagePalette)
@@ -278,9 +285,13 @@ def test_getpalette() -> None:
 
 
 def test_invalid_palette() -> None:
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="cannot load palette"):
         ImagePalette.load("Tests/images/hopper.jpg")
 
     b = io.BytesIO(b"1" * 101)
     with pytest.raises(SyntaxError, match="bad palette file"):
+        PaletteFile.PaletteFile(b)
+
+    b = io.BytesIO(b"1")
+    with pytest.raises(ValueError, match="bad palette entry"):
         PaletteFile.PaletteFile(b)

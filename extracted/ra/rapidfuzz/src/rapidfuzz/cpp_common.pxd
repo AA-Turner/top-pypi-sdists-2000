@@ -16,6 +16,7 @@ from rapidfuzz cimport (
     PREPROCESSOR_STRUCT_VERSION,
     SCORER_STRUCT_VERSION,
     RF_Error,
+    RF_InitHints,
     RF_GetScorerFlags,
     RF_Kwargs,
     RF_KwargsInit,
@@ -234,8 +235,8 @@ cdef extern from "rapidfuzz/details/types.hpp" namespace "rapidfuzz" nogil:
 
 cdef extern from "cpp_common.hpp":
     void SetMultiStringFlags(RF_ScorerFlags*) nogil
-    void SetMultiStringLongFlags(RF_ScorerFlags*, int64_t) nogil
-    bool InitScorerFunc(const RF_Scorer*, const RF_ScorerFlags*, RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    void SetMultiStringLongFlags(RF_ScorerFlags*) nogil
+    bool InitScorerFunc(const RF_Scorer*, const RF_ScorerFlags*, RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
 
     cdef cppclass RF_StringWrapper:
         RF_String string
@@ -244,6 +245,7 @@ cdef extern from "cpp_common.hpp":
         RF_StringWrapper()
         RF_StringWrapper(RF_String)
         RF_StringWrapper(RF_String, object)
+        bool is_none() const
 
     cdef cppclass RF_KwargsWrapper:
         RF_Kwargs kwargs
@@ -335,7 +337,7 @@ cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64
     for i in range(n):
         dst[i] = uint64_key(<uint64_t>src[i])
 
-cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
     cdef Py_ssize_t i
     cdef double v
     cdef Py_hash_t h
@@ -345,6 +347,7 @@ cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) no
         if h == -2 and v == -1.0: # see hash_elem
             h = -1
         dst[i] = <uint64_t>h
+    return True
 
 cdef inline bool hash_array(arr, RF_String* s_proc) except *:
     # Converts an array.array into hashed keys. Returns False without touching s_proc
@@ -425,6 +428,7 @@ cdef inline bool hash_array(arr, RF_String* s_proc) except *:
 
 
 cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:
+    cdef int64_t i = 0
     s_proc.length = <int64_t>len(seq)
 
     s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
@@ -434,13 +438,18 @@ cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:
 
     try:
         s_proc.kind = RF_StringType.RF_UINT64
-        for i in range(s_proc.length):
-            elem = seq[i]
+        for elem in seq:
+            if i == s_proc.length:
+                raise TypeError("len(seq) differs from the number of elements")
             # this is required so e.g. a list of char can be compared to a string
             if isinstance(elem, str) and len(elem) == 1:
                 (<uint64_t*>s_proc.data)[i] = <uint64_t><Py_UCS4>elem
             else:
                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)
+            i += 1
+
+        if i != s_proc.length:
+            raise TypeError("len(seq) differs from the number of elements")
     except BaseException:
         free(s_proc.data)
         s_proc.data = NULL
@@ -550,15 +559,13 @@ cdef inline size_t get_score_cutoff_size_t(score_cutoff, size_t worst_score, siz
 cdef inline bool preprocess_strings(s1, s2, processor, RF_StringWrapper* s1_proc, RF_StringWrapper* s2_proc) except False:
     cdef RF_Preprocessor* preprocess_context = NULL
 
-    if not processor:
+    if processor is None:
         s1_proc[0] = RF_StringWrapper(conv_sequence(s1))
         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))
     else:
-        processor_capsule = getattr(processor, '_RF_Preprocess', processor)
-        if PyCapsule_IsValid(processor_capsule, NULL):
-            preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
+        preprocess_context = get_processor_context(processor)
 
-        if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:
+        if preprocess_context != NULL:
             preprocess_context.preprocess(s1, &(s1_proc[0].string))
             preprocess_context.preprocess(s2, &(s2_proc[0].string))
         else:
@@ -633,10 +640,10 @@ cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs
 
 # constructs an RF_ScorerFunc, raising the Python exception when the scorer reports an error
 cdef inline bool InitScorerFuncOrRaise(
-    const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings
+    const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings, const RF_InitHints* hints=NULL
 ) except False:
     cdef RF_Error error
-    if InitScorerFunc(scorer, flags, func, kwargs, count, strings, &error):
+    if InitScorerFunc(scorer, flags, func, kwargs, count, strings, hints, &error):
         return True
 
     error.raise_error(&error)
@@ -651,9 +658,14 @@ cdef inline RF_Preprocessor CreateProcessorContext(RF_Preprocess preprocess, RF_
     context.preprocess_raw = preprocess_raw
     return context
 
+cdef inline get_processor_capsule(processor):
+    if getattr(processor, '_RF_OriginalProcessor', None) is not processor:
+        return processor
+    return getattr(processor, '_RF_Preprocess', processor)
+
 cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:
     cdef RF_Preprocessor* context = NULL
-    processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+    processor_capsule = get_processor_capsule(processor)
     if PyCapsule_IsValid(processor_capsule, NULL):
         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
 
@@ -669,3 +681,5 @@ cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) n
 cdef inline void SetProcessorAttrs(cpp_func, py_func, RF_Preprocessor* context) except *:
     SetFuncAttrs(cpp_func, py_func)
     cpp_func._RF_Preprocess = PyCapsule_New(context, NULL, NULL)
+
+    cpp_func._RF_OriginalProcessor = cpp_func

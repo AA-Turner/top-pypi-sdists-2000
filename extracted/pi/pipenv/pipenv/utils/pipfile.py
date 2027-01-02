@@ -83,7 +83,7 @@ import io
 import itertools
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -979,6 +979,17 @@ class Pipfile:
         if self.guard_writes and self.edited_since_snapshot():
             raise PipenvException("The Pipfile was edited before pipenv could write it.")
 
+    @contextlib.contextmanager
+    def guarded_write(self, content: bytes) -> Iterator[None]:
+        """Let other code write ``content`` to the file in the block.
+
+        Without this, such a write looks like an edit of somebody else, and a
+        failed command does not undo it.
+        """
+        self._refuse_unknown_edit()
+        yield
+        self._known_content = content
+
     def _read_bytes(self) -> bytes | None:
         try:
             return Path(self.location).read_bytes()
@@ -995,6 +1006,14 @@ class Pipfile:
                 return
         if content is None:
             Path(self.location).unlink(missing_ok=True)
+        elif Path(self.location).name == "pyproject.toml":
+            from pipenv.utils.locking import atomic_open_for_write
+
+            # It has more than the packages, so a failed write must not truncate it.
+            with atomic_open_for_write(
+                self.location, binary=True, replace_guard=self.guarded_write(content)
+            ) as f:
+                f.write(content)
         else:
             Path(self.location).write_bytes(content)
 
@@ -1176,13 +1195,14 @@ class Pipfile:
             key = "file" if (is_http_url or is_file_url) else "path"
             if is_file_url:
                 # Preserve the original file:// URL exactly as the user typed it.
-                entry[key] = unquote(raw_ref)
+                entry[key] = raw_ref
             else:
-                entry[key] = unquote(
-                    normalize_editable_path_for_pip(path_specifier)
-                    if editable
-                    else str(path_specifier)
+                # A local path is not percent-encoded.
+                entry[key] = (
+                    unquote(path_specifier) if is_http_url else str(path_specifier)
                 )
+                if editable:
+                    entry[key] = normalize_editable_path_for_pip(entry[key])
             if editable:
                 entry["editable"] = editable
         elif vcs_specifier:

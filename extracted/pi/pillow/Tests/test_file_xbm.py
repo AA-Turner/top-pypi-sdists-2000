@@ -86,6 +86,13 @@ comment*/
             assert_image_equal(im, expected)
 
 
+def test_brace_on_next_line() -> None:
+    b = BytesIO(PIL151.replace(b"_bits[] = {", b"_bits[] =\n{"))
+    with Image.open(b) as im:
+        with Image.open(BytesIO(PIL151)) as expected:
+            assert_image_equal(im, expected)
+
+
 def test_unterminated_comment() -> None:
     b = BytesIO(b"/* unterminated\n" + PIL151)
     with pytest.raises(UnidentifiedImageError):
@@ -109,6 +116,10 @@ def test_invalid_file() -> None:
 
     with pytest.raises(SyntaxError):
         XbmImagePlugin.XbmImageFile(invalid_file)
+
+    b = BytesIO(b"#define basic_width invalidwidth")
+    with pytest.raises(SyntaxError):
+        XbmImagePlugin.XbmImageFile(b)
 
 
 def test_save_wrong_mode(tmp_path: Path) -> None:

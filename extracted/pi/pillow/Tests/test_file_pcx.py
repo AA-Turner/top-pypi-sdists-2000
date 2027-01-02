@@ -40,6 +40,23 @@ def test_sanity(tmp_path: Path) -> None:
         im.save(f)
 
 
+def test_dpi(tmp_path: Path) -> None:
+    f = tmp_path / "temp.pcx"
+    im = hopper()
+
+    im.save(f)
+    with Image.open(f) as reloaded:
+        assert reloaded.info["dpi"] == (100, 100)
+
+    im.save(f, dpi=(300, 150))
+    with Image.open(f) as reloaded:
+        assert reloaded.info["dpi"] == (300, 150)
+
+    im.save(f, dpi=(72.4, 95.6))
+    with Image.open(f) as reloaded:
+        assert reloaded.info["dpi"] == (72, 96)
+
+
 @pytest.mark.parametrize("size", ((0, 1), (1, 0), (0, 0)))
 def test_save_zero(size: tuple[int, int]) -> None:
     b = io.BytesIO()
@@ -107,7 +124,6 @@ def test_pil184() -> None:
     test_file = "Tests/images/pil184.pcx"
     with Image.open(test_file) as im:
         assert im.size == (447, 144)
-        assert im.tile[0][1] == (0, 0, 447, 144)
 
         # Make sure all pixels are either 0 or 255.
         assert im.histogram()[0] + im.histogram()[255] == 447 * 144

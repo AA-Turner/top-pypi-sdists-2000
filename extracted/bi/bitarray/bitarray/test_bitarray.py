@@ -1,4 +1,4 @@
-# Copyright (c) 2008 - 2026, Ilan Schnell; All Rights Reserved
+# Copyright (c) 2008 - 2027, Ilan Schnell; All Rights Reserved
 # bitarray is published under the PSF license.
 #
 # Author: Ilan Schnell
@@ -992,56 +992,39 @@ class SetSliceTests(unittest.TestCase, Util):
         a = B('11111111')
         a[::2] = False
         self.assertEqual(a, B('01010101'))
-        a[4::] = True #                   ^^^^
+        a[4::] = True #            ^^^^
         self.assertEqual(a, B('01011111'))
-        a[-2:] = False #                    ^^
+        a[-2:] = False #             ^^
         self.assertEqual(a, B('01011100'))
-        a[:2:] = True #               ^^
+        a[:2:] = True #        ^^
         self.assertEqual(a, B('11011100'))
-        a[:] = True #                 ^^^^^^^^
+        a[:] = True #          ^^^^^^^^
         self.assertEqual(a, B('11111111'))
-        a[2:5] = False #                ^^^
+        a[2:5] = False #         ^^^
         self.assertEqual(a, B('11000111'))
-        a[1::3] = False #              ^  ^  ^
+        a[1::3] = False #       ^  ^  ^
         self.assertEqual(a, B('10000110'))
-        a[1:6:2] = True #              ^ ^ ^
+        a[1:6:2] = True #       ^ ^ ^
         self.assertEqual(a, B('11010110'))
         a[3:3] = False # zero slicelength
         self.assertEqual(a, B('11010110'))
-        a[:] = False #                ^^^^^^^^
+        a[:] = False #         ^^^^^^^^
         self.assertEqual(a, B('00000000'))
-        a[-2:2:-1] = 1 #                 ^^^^
+        a[-2:2:-1] = 1 #          ^^^^
         self.assertEqual(a, B('00011110'))
 
-    def test_bool_step1(self):
-        for _ in range(100):
-            n = randrange(1000)
-            start = randint(0, n)
-            stop = randint(start, n)
-            a = bitarray(n)
-            a[start:stop] = 1
-            self.assertEqual(a.count(1), stop - start)
-            b = bitarray(n)
-            b[range(start, stop)] = 1
+    def test_bool_small_step(self):
+        for _ in range(1000):
+            n = randrange(100)
+            s = self.random_slice(n)
+            v = getrandbits(1)
+            a = urandom_2(n)
+            b = a.copy()
+            a[s] = v
+            b[range(n)[s]] = v
             self.assertEqual(a, b)
 
-    def test_setslice_bool_random_slice(self):
-        for _ in range(200):
-            n = randrange(100)
-            a = urandom_2(n)
-            aa = a.tolist()
-            s = self.random_slice(n)
-            slicelength = len(range(n)[s])
-            v = getrandbits(1)
-            a[s] = v
-            aa[s] = slicelength * [v]
-            self.assertEqual(a.tolist(), aa)
-
-            a.setall(0)
-            a[s] = 1
-            self.assertEqual(a.count(1), slicelength)
-
-    def test_setslice_bool_step(self):
+    def test_bool_step(self):
         # this test exercises set_range() when stop is much larger than start
         cnt = 0
         for _ in range(500):
@@ -1059,14 +1042,8 @@ class SetSliceTests(unittest.TestCase, Util):
             self.assertEqual(a.tolist(), aa)
         self.assertTrue(cnt > 300)
 
-    def test_to_int(self):
-        a = bitarray('11111111')
-        a[::2] = 0 #  ^ ^ ^ ^
-        self.assertEqual(a, bitarray('01010101'))
-        a[4::] = 1 #                      ^^^^
-        self.assertEqual(a, bitarray('01011111'))
-        a.__setitem__(slice(-2, None, None), 0)
-        self.assertEqual(a, bitarray('01011100'))
+    def test_invalid_bool_assign(self):
+        a = bitarray('01011100')
         self.assertRaises(ValueError, a.__setitem__, slice(None, None, 2), 3)
         self.assertRaises(ValueError, a.__setitem__, slice(None, 2, None), -1)
         # a[:2:] = '0'
@@ -3290,14 +3267,17 @@ class PackTests(unittest.TestCase, Util):
         self.check_obj(a)
 
     def test_pack_alignment(self):
-        data = 5 * bytes.fromhex("00 01 02 7f 80 ff")
-        packed = ''.join('1' if x else '0' for x in data)
-
-        for endian in ENDIANS:
-            for n in range(10):
-                a = ones(n, endian)
+        for m in range(80):
+            data = bytes([0 if getrandbits(1) else randint(1, 255)
+                          for _ in range(m)])
+            c = bitarray()
+            c.pack(data)
+            for _ in range(10):
+                n = randrange(80)
+                a = urandom_2(n)
+                b = a.copy()
                 a.pack(data)
-                self.assertEqual(a.to01(), n * '1' + packed)
+                self.assertEqual(a, b + c)
                 self.check_obj(a)
 
     def test_pack_errors(self):

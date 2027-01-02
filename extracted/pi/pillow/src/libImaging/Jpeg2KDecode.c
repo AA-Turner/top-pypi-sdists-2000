@@ -53,13 +53,13 @@ j2k_read(void *p_buffer, OPJ_SIZE_T p_nb_bytes, void *p_user_data) {
 
 static OPJ_OFF_T
 j2k_skip(OPJ_OFF_T p_nb_bytes, void *p_user_data) {
-    off_t pos;
     ImagingCodecState state = (ImagingCodecState)p_user_data;
 
-    _imaging_seek_pyFd(state->fd, p_nb_bytes, SEEK_CUR);
-    pos = _imaging_tell_pyFd(state->fd);
+    if (_imaging_seek_pyFd(state->fd, p_nb_bytes, SEEK_CUR) == -1) {
+        return (OPJ_OFF_T)-1;
+    }
 
-    return pos ? pos : (OPJ_OFF_T)-1;
+    return p_nb_bytes;
 }
 
 /* -------------------------------------------------------------------- */
@@ -703,6 +703,16 @@ j2k_decode_entry(Imaging im, ImagingCodecState state) {
         state->errcode = IMAGING_CODEC_BROKEN;
         state->state = J2K_STATE_FAILED;
         goto quick_exit;
+    }
+
+    /* I;16 is the largest Jpeg2KImagePlugin mode,
+       and a component above 16 bits doubles the tile buffer for no extra output */
+    for (n = 0; n < image->numcomps; ++n) {
+        if (image->comps[n].prec > 16) {
+            state->errcode = IMAGING_CODEC_BROKEN;
+            state->state = J2K_STATE_FAILED;
+            goto quick_exit;
+        }
     }
 
     /*

@@ -1,6 +1,6 @@
 Metadata-Version: 2.5
 Name: turbohtml
-Version: 1.19.0
+Version: 1.20.0
 Summary: A fast, fully typed HTML toolkit for Python, powered by a C-accelerated core.
 Keywords: css-selector,encoding-detection,escape,html,html5,markdown,minify,parser,sanitize,scraping,unescape,xml,xpath
 Maintainer-Email: Bernát Gábor <gaborjbernat@gmail.com>

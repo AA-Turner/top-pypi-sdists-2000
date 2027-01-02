@@ -88,6 +88,28 @@ def test_realpath_root_relative_to_dir_fd(tmp_path, root_kind):
         os.close(dir_fd)
 
 
+def test_match_without_filesystem_state(monkeypatch):
+    """Plain matching and filtering do not need a filesystem matcher per filename."""
+
+    original = _wcmatch._Match
+    calls = []
+
+    def count_matches(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_wcmatch, '_Match', count_matches)
+
+    matcher = glob.compile('*.txt', exclude='skip*')
+    names = [pathlib.Path('keep.txt'), pathlib.Path('skip.txt'), pathlib.Path('other.py')]
+    assert matcher.match(names[0])
+    assert not matcher.match(names[1])
+    matches = matcher.filter(iter(names))
+    assert matches == [names[0]]
+    assert matches[0] is names[0]
+    assert not calls
+
+
 def test_realpath_filter_checks_root_once(tmp_path, monkeypatch):
     """The root is the same for every file name, so filtering should only validate it once."""
 
@@ -803,6 +825,76 @@ def test_globstar_symlink_prefix(tmp_path, monkeypatch, as_bytes, pattern, link)
     flags = glob.GLOBSTAR | glob.REALPATH
     assert glob.globmatch(filename, pattern, root_dir=root, flags=flags) == (link == 'outer/link')
     assert glob.globmatch(filename, pattern, root_dir=root, flags=flags | glob.FOLLOW)
+
+
+@pytest.mark.parametrize('as_bytes', [False, True])
+def test_globstar_symlink_trailing_separators(tmp_path, monkeypatch, as_bytes):
+    """A symlink entry itself should match globstar regardless of trailing separator count."""
+
+    (tmp_path / 'dir' / 'link' / 'sub').mkdir(parents=True)
+    (tmp_path / 'dir' / 'link' / 'file.txt').write_text('')
+    root = str(tmp_path)
+    link_path = os.path.normpath(str(tmp_path / 'dir' / 'link'))
+    entry_paths = ['dir/link', 'dir/link/', 'dir/link//', 'dir/link///', 'dir//link//']
+    entry_patterns = ['**', '**/', 'dir/**', 'dir/**/']
+    nested_dir_paths = ['dir/link/sub', 'dir/link/sub/', 'dir/link/sub//']
+    nested_file_paths = ['dir/link/file.txt']
+    if as_bytes:
+        root = os.fsencode(root)
+        link_path = os.fsencode(link_path)
+        entry_paths = [os.fsencode(p) for p in entry_paths]
+        entry_patterns = [os.fsencode(p) for p in entry_patterns]
+        nested_dir_paths = [os.fsencode(p) for p in nested_dir_paths]
+        nested_file_paths = [os.fsencode(p) for p in nested_file_paths]
+
+    monkeypatch.setattr('wcmatch.util.is_link', lambda path: os.path.normpath(path) == link_path)
+    flags = glob.GLOBSTAR | glob.REALPATH
+
+    for pattern in entry_patterns:
+        for path in entry_paths:
+            assert glob.globmatch(path, pattern, root_dir=root, flags=flags)
+
+    for pattern in entry_patterns:
+        for path in nested_dir_paths:
+            assert not glob.globmatch(path, pattern, root_dir=root, flags=flags)
+            assert glob.globmatch(path, pattern, root_dir=root, flags=flags | glob.FOLLOW)
+
+    for pattern in (entry_patterns[0], entry_patterns[2]):
+        for path in nested_file_paths:
+            assert not glob.globmatch(path, pattern, root_dir=root, flags=flags)
+            assert glob.globmatch(path, pattern, root_dir=root, flags=flags | glob.FOLLOW)
+
+
+@pytest.mark.parametrize(
+    ('pattern', 'entry', 'nested'),
+    [
+        ('**', True, False),
+        ('dir/**/', True, False),
+        ('**/**', True, False),
+        ('**/*', True, False),
+        ('**/link/**', True, True),
+        ('**/sub', False, False),
+        ('***/sub', False, True)
+    ]
+)
+def test_symlink_repeated_separators(tmp_path, pattern, entry, nested):
+    """The number, and kind, of separators in a path should not change how a real symlink is matched."""
+
+    (tmp_path / 'dir' / 'real' / 'sub').mkdir(parents=True)
+    try:
+        (tmp_path / 'dir' / 'link').symlink_to('real', target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('Directory symlinks are unavailable')
+
+    root = str(tmp_path)
+    flags = glob.GLOBSTARLONG | glob.REALPATH
+
+    # On Windows, this also covers `\\` and a mix of both separators
+    seps = ['/', '//', '///', os.sep, os.sep * 2, '/' + os.sep]
+    for parts, expected in ((('dir', 'link'), entry), (('dir', 'link', 'sub'), nested)):
+        for sep, end in itertools.product(seps, ['', *seps]):
+            filename = sep.join(parts) + end
+            assert glob.globmatch(filename, pattern, root_dir=root, flags=flags) is expected, filename
 
 
 @pytest.mark.parametrize('as_bytes', [False, True])
@@ -2017,7 +2109,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
 
         value = (
             [
-                '^(?s:(?:(?!(?:[/]|^)\\.).)*?(?:^|[/]+)' +
+                '^(?s:(?:(?!(?:[/]|^)\\.).)*?(?:^|(?<![/])[/]+)' +
                 '(?![/.])[\x00-\x7f][/]+stuff[/]+(?=[^/.])[^/]*?[/]*?)\\Z'
             ],
             []
@@ -2526,7 +2618,7 @@ class TestGlobMatchSpecial(unittest.TestCase):
 
         # The `globstar`s that are atomic do not wrap the pieces of the text that follows the last one.
         regex = glob.translate('**/src/**/test/**/*.py', flags=flags)[0][0]
-        self.assertTrue(regex.endswith('(?:^|[/]+)(?=[^/.])[^/]*?\\.py[/]*?)\\Z'))
+        self.assertTrue(regex.endswith('(?:^|(?<![/])[/]+)(?=[^/.])[^/]*?\\.py[/]*?)\\Z'))
         self.assertEqual(regex.count('(?>'), 2)
 
     def test_atomic_globstars_equivalence(self):
@@ -3599,6 +3691,45 @@ class TestPerformance(unittest.TestCase):
             self.assertLess(time.perf_counter() - start, 2)
 
         self.assertTrue(glob.globmatch(path[:-5] + 'x.js', '**/src/**/test/**/dist/**/*.js', flags=flags))
+
+    def test_performance_globstar_separator_run(self):
+        """Test performance of a `globstar` and a long run of separators in a path that is not matched."""
+
+        # These take many seconds if the run can be split between the `globstar` and what follows it
+        for sep, flag in (('/', glob.FORCEUNIX), ('/', glob.FORCEWIN), ('\\', glob.FORCEWIN)):
+            for pattern in (
+                '**/', 'src/**/', '**/**/', '**/src/**/', '**/*.py', 'src/**/*.py', '**/src/**/test/**/*.py'
+            ):
+                for extra in (0, glob.DOTMATCH, glob.CAPTURE, glob.REALPATH):
+                    with self.subTest(pattern=pattern, sep=sep, flag=flag, extra=extra):
+                        # Use the pattern directly as a path must exist to be matched with `REALPATH`
+                        regex = glob.translate(pattern, flags=glob.GLOBSTAR | flag | extra)[0][0]
+                        start = time.perf_counter()
+                        self.assertIsNone(re.compile(regex).fullmatch('src' + sep * 50000 + '!'))
+                        self.assertLess(time.perf_counter() - start, 2)
+
+    def test_globstar_separator_run_matches(self):
+        """Test that the number of separators next to a `globstar` does not change what is matched."""
+
+        flags = glob.GLOBSTAR | glob.FORCEUNIX
+        for pattern, parts, expected in (
+            ('**/', ('a', ''), True),
+            ('**/', ('', 'a', ''), True),
+            ('**/', ('a', 'b'), False),
+            ('a/**/', ('a', ''), True),
+            ('a/**/', ('a', 'b', ''), True),
+            ('a/**/', ('a', 'b'), False),
+            ('a/**/', ('a', '.b', ''), False),
+            ('**/b', ('', 'b'), True),
+            ('**/b', ('a', 'b', ''), True),
+            ('/**/b', ('', 'a', 'b'), True),
+            ('a/**/b', ('a', 'b'), True),
+            ('a/**/b/**/c', ('a', 'x', 'b', 'c'), True),
+            ('a/**/b/**/c', ('a', 'x', 'c'), False)
+        ):
+            for count in (1, 2, 3, 50):
+                with self.subTest(pattern=pattern, parts=parts, count=count):
+                    self.assertEqual(glob.globmatch(('/' * count).join(parts), pattern, flags=flags), expected)
 
     def test_performance_globstars_with_stars_and_number_ranges(self):
         """Test performance of multiple globstars separated by stars or number ranges in a path that is not matched."""

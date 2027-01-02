@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import (
     Callable,
-    Collection,
     Generator,
     Hashable,
     Iterable,
@@ -17,6 +16,8 @@ from typing import (
     overload,
 )
 
+from typing_extensions import CapsuleType
+
 from rapidfuzz.fuzz import WRatio, ratio
 
 _StringType = Sequence[Hashable]
@@ -24,6 +25,7 @@ _StringType1 = TypeVar("_StringType1", bound=Sequence[Hashable])
 _StringType2 = TypeVar("_StringType2", bound=Sequence[Hashable])
 _UnprocessedType1 = TypeVar("_UnprocessedType1")
 _UnprocessedType2 = TypeVar("_UnprocessedType2")
+_CallableType = TypeVar("_CallableType", bound=Callable[..., Any])
 _KeyType = TypeVar("_KeyType")
 _ResultType = TypeVar("_ResultType", int, float)
 
@@ -46,7 +48,7 @@ def extractOne(
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
     processor: None = None,
-    score_cutoff: float,
+    score_cutoff: float | None = None,
     score_hint: float | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -54,47 +56,23 @@ def extractOne(
 @overload
 def extractOne(
     query: Sequence[Hashable] | None,
-    choices: Mapping[_KeyType, _StringType2 | None],
-    *,
-    scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: None = None,
-    score_cutoff: None = None,
-    score_hint: float | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_StringType2, float, _KeyType]: ...
-@overload
-def extractOne(
-    query: Sequence[Hashable] | None,
     choices: Iterable[_StringType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
     processor: None = None,
-    score_cutoff: float,
+    score_cutoff: float | None = None,
     score_hint: float | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, float, int] | None: ...
 @overload
 def extractOne(
-    query: Sequence[Hashable] | None,
-    choices: Iterable[_StringType2 | None],
-    *,
-    scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: None = None,
-    score_cutoff: None = None,
-    score_hint: float | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_StringType2, float, int]: ...
-@overload
-def extractOne(
     query: _UnprocessedType1 | None,
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
-    score_cutoff: float,
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
+    score_cutoff: float | None = None,
     score_hint: float | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -102,39 +80,15 @@ def extractOne(
 @overload
 def extractOne(
     query: _UnprocessedType1 | None,
-    choices: Mapping[_KeyType, _UnprocessedType2 | None],
-    *,
-    scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
-    score_cutoff: None = None,
-    score_hint: float | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_UnprocessedType2, float, _KeyType]: ...
-@overload
-def extractOne(
-    query: _UnprocessedType1 | None,
     choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
-    score_cutoff: float,
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
+    score_cutoff: float | None = None,
     score_hint: float | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, float, int] | None: ...
-@overload
-def extractOne(
-    query: _UnprocessedType1 | None,
-    choices: Iterable[_UnprocessedType2 | None],
-    *,
-    scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
-    score_cutoff: None = None,
-    score_hint: float | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_UnprocessedType2, float, int]: ...
 @overload
 def extractOne(
     query: _StringType1 | None,
@@ -142,7 +96,7 @@ def extractOne(
     *,
     scorer: _Scorer[_StringType1, _StringType2, _ResultType, _ResultType],
     processor: None = None,
-    score_cutoff: _ResultType,
+    score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -150,47 +104,23 @@ def extractOne(
 @overload
 def extractOne(
     query: _StringType1 | None,
-    choices: Mapping[_KeyType, _StringType2 | None],
-    *,
-    scorer: _Scorer[_StringType1, _StringType2, _ResultType, _ResultType],
-    processor: None = None,
-    score_cutoff: None = None,
-    score_hint: _ResultType | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_StringType2, _ResultType, _KeyType]: ...
-@overload
-def extractOne(
-    query: _StringType1 | None,
     choices: Iterable[_StringType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType2, _ResultType, _ResultType],
     processor: None = None,
-    score_cutoff: _ResultType,
+    score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_StringType2, _ResultType, int] | None: ...
 @overload
 def extractOne(
-    query: _StringType1 | None,
-    choices: Iterable[_StringType2 | None],
-    *,
-    scorer: _Scorer[_StringType1, _StringType2, _ResultType, _ResultType],
-    processor: None = None,
-    score_cutoff: None = None,
-    score_hint: _ResultType | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_StringType2, _ResultType, int]: ...
-@overload
-def extractOne(
     query: _UnprocessedType1 | None,
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
-    score_cutoff: _ResultType,
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
+    score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -198,39 +128,15 @@ def extractOne(
 @overload
 def extractOne(
     query: _UnprocessedType1 | None,
-    choices: Mapping[_KeyType, _UnprocessedType2 | None],
-    *,
-    scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
-    score_cutoff: None = None,
-    score_hint: _ResultType | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_UnprocessedType2, _ResultType, _KeyType]: ...
-@overload
-def extractOne(
-    query: _UnprocessedType1 | None,
     choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
-    score_cutoff: _ResultType,
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
+    score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     workers: int = 1,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> tuple[_UnprocessedType2, _ResultType, int] | None: ...
-@overload
-def extractOne(
-    query: _UnprocessedType1 | None,
-    choices: Iterable[_UnprocessedType2 | None],
-    *,
-    scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
-    score_cutoff: None = None,
-    score_hint: _ResultType | None = None,
-    workers: int = 1,
-    scorer_kwargs: dict[str, Any] | None = None,
-) -> tuple[_UnprocessedType2, _ResultType, int]: ...
 
 # mypy wants defaults to be valid for every possible parameterization of a generic function
 # so add separate overloads for the default version
@@ -266,7 +172,7 @@ def extract(
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
@@ -279,7 +185,7 @@ def extract(
     choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
     limit: int | None = 5,
     score_cutoff: float | None = None,
     score_hint: float | None = None,
@@ -302,7 +208,7 @@ def extract(
 @overload
 def extract(
     query: _StringType1 | None,
-    choices: Collection[_StringType2 | None],
+    choices: Iterable[_StringType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType2, _ResultType, _ResultType],
     processor: None = None,
@@ -318,7 +224,7 @@ def extract(
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
@@ -328,10 +234,10 @@ def extract(
 @overload
 def extract(
     query: _UnprocessedType1 | None,
-    choices: Collection[_UnprocessedType2 | None],
+    choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
     limit: int | None = 5,
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
@@ -369,7 +275,7 @@ def extract_iter(
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
     score_cutoff: float | None = None,
     score_hint: float | None = None,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -380,7 +286,7 @@ def extract_iter(
     choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = WRatio,
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
     score_cutoff: float | None = None,
     score_hint: float | None = None,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -413,7 +319,7 @@ def extract_iter(
     choices: Mapping[_KeyType, _UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     scorer_kwargs: dict[str, Any] | None = None,
@@ -424,12 +330,22 @@ def extract_iter(
     choices: Iterable[_UnprocessedType2 | None],
     *,
     scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+    processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
     score_cutoff: _ResultType | None = None,
     score_hint: _ResultType | None = None,
     scorer_kwargs: dict[str, Any] | None = None,
 ) -> Generator[tuple[_UnprocessedType2, _ResultType, int]]: ...
-def make_scorer(capsule: Any, *, name: str | None = None, doc: str | None = None) -> Callable[..., Any]: ...
+def make_scorer(
+    scorer: _CallableType,
+    *,
+    optimal_score: float,
+    worst_score: float,
+    result_type: type[int] | type[float] = float,
+    symmetric: bool = False,
+) -> _CallableType: ...
+def make_native_scorer(
+    capsule: CapsuleType, *, name: str | None = None, doc: str | None = None
+) -> Callable[..., Any]: ...
 
 try:
     import numpy.typing as npt
@@ -455,7 +371,7 @@ try:
         choices: Iterable[_UnprocessedType2 | None],
         *,
         scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = ratio,
-        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
         score_cutoff: float | None = None,
         score_hint: float | None = None,
         score_multiplier: float = 1,
@@ -485,7 +401,7 @@ try:
         choices: Iterable[_UnprocessedType2 | None],
         *,
         scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
         score_cutoff: _ResultType | None = None,
         score_hint: _ResultType | None = None,
         score_multiplier: _ResultType = 1,
@@ -514,7 +430,7 @@ try:
         choices: Iterable[_UnprocessedType2 | None],
         *,
         scorer: _Scorer[Sequence[Hashable], Sequence[Hashable], float, float] = ratio,
-        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable]],
+        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], Sequence[Hashable] | None],
         score_cutoff: float | None = None,
         score_hint: float | None = None,
         score_multiplier: float = 1,
@@ -542,7 +458,7 @@ try:
         choices: Iterable[_UnprocessedType2 | None],
         *,
         scorer: _Scorer[_StringType1, _StringType1, _ResultType, _ResultType],
-        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1],
+        processor: Callable[[_UnprocessedType1 | _UnprocessedType2], _StringType1 | None],
         score_cutoff: _ResultType | None = None,
         score_hint: _ResultType | None = None,
         score_multiplier: _ResultType = 1,
@@ -574,16 +490,16 @@ try:
         def keys(self) -> tuple[Any, ...] | None: ...
         def __init__(
             self,
-            choices: Collection[Any | None] | Mapping[Any, Any | None],
+            choices: Iterable[Any | None] | Mapping[Any, Any | None],
             scorer: Callable[..., float],
             *,
-            processor: Callable[[Any], Sequence[Hashable]] | None = None,
+            processor: Callable[[Any], Sequence[Hashable] | None] | None = None,
             scorer_kwargs: dict[str, Any] | None = None,
         ) -> None: ...
         def __len__(self) -> int: ...
         def all(
             self,
-            queries: Collection[Any | None] | None = None,
+            queries: Iterable[Any | None] | None = None,
             *,
             score_cutoff: float | None = None,
             score_hint: float | None = None,
@@ -594,7 +510,7 @@ try:
         ) -> npt.NDArray[Any]: ...
         def topk(
             self,
-            queries: Collection[Any | None] | None = None,
+            queries: Iterable[Any | None] | None = None,
             k: int = 1,
             *,
             score_cutoff: float | None = None,
@@ -604,7 +520,7 @@ try:
         ) -> TopKResult: ...
         def best(
             self,
-            queries: Collection[Any | None] | None = None,
+            queries: Iterable[Any | None] | None = None,
             *,
             score_cutoff: float | None = None,
             score_hint: float | None = None,
@@ -613,7 +529,7 @@ try:
         ) -> WithinResult: ...
         def within(
             self,
-            queries: Collection[Any | None] | None = None,
+            queries: Iterable[Any | None] | None = None,
             *,
             score_cutoff: float | None,
             score_hint: float | None = None,

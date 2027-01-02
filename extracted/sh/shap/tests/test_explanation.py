@@ -127,6 +127,21 @@ def test_feature_names_slicing_for_square_arrays(random_seed, N):
     assert column_e.feature_names == "e"
 
 
+def test_subtracting_an_explanation_from_a_number_subtracts_in_that_order():
+    """``x - exp`` computes x minus the explanation, not exp minus x."""
+    exp = shap.Explanation(
+        values=np.array([[1.0, 2.0], [3.0, 4.0]]),
+        base_values=np.array([0.5, 1.5]),
+        data=np.array([[10.0, 20.0], [30.0, 40.0]]),
+    )
+    result = 10 - exp
+    np.testing.assert_array_equal(result.values, [[9.0, 8.0], [7.0, 6.0]])
+    np.testing.assert_array_equal(result.base_values, [9.5, 8.5])
+    np.testing.assert_array_equal(result.data, [[0.0, -10.0], [-20.0, -30.0]])
+    np.testing.assert_array_equal((exp - 10).values, -result.values)
+    assert result.op_history[-1].name == "__rsub__"
+
+
 def test_populating_op_history():
     """Tests whether the Explanation.op_history attribute is populated properly after operations have been applied."""
     values = np.arange(-18, 17).reshape(7, 5)
@@ -245,3 +260,26 @@ def test_cohorts_generation_with_one_feature():
     cohorts = exp.cohorts(3)
     assert isinstance(cohorts, shap.Cohorts)
     assert len(cohorts.cohorts) == 3
+
+
+def test_explanation_slices_pandas_data():
+    """Indexing must slice DataFrame data the same way as the values (GH #5330)."""
+    df = pd.DataFrame({"a": [10, 20, 30], "b": [1, 2, 3]})
+    exp = shap.Explanation(
+        values=np.arange(6.0).reshape(3, 2),
+        base_values=np.zeros(3),
+        data=df,
+        feature_names=list(df.columns),
+    )
+
+    row = exp[2]
+    assert isinstance(row.data, pd.Series)
+    pd.testing.assert_series_equal(row.data, df.iloc[2])
+    pd.testing.assert_series_equal(exp[np.int64(2)].data, df.iloc[2])
+
+    pd.testing.assert_frame_equal(exp[1:3].data, df.iloc[1:3])
+    pd.testing.assert_frame_equal(exp[[0, 2]].data, df.iloc[[0, 2]])
+
+    pd.testing.assert_series_equal(exp[:, 0].data, df["a"])
+    pd.testing.assert_series_equal(exp[:, "b"].data, df["b"])
+    assert exp[2, 1].data == 3

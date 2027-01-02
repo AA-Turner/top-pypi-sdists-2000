@@ -7,6 +7,7 @@ from pathlib import Path
 from pipenv import environments
 from pipenv.cli.options import (
     apply_default_categories,
+    apply_dev_group,
     apply_env_vars,
     apply_extra_categories,
     build_parser,
@@ -130,6 +131,8 @@ def cmd_init(args, state):
     if getattr(args, "package", False):
         from pipenv.routines.init import do_package_init
 
+        # The current directory becomes the package, not the project above it.
+        os.chdir(state.project.path_to("."))
         sys.exit(do_package_init(args, state))
 
     from pipenv.routines.context import RoutineContext
@@ -152,6 +155,8 @@ def cmd_new(args, state):
             markup=False,
         )
         sys.exit(1)
+    # Scaffold in the current directory, not in the project found above it.
+    os.chdir(state.project.path_to("."))
     sys.exit(do_new(args, state))
 
 
@@ -1229,6 +1234,9 @@ def cli():
     handler = _DISPATCH.get(cmd)
     if handler is None:
         parser.error(f"No such command: {cmd!r}.")
+
+    if state is not None:
+        apply_dev_group(args, state)
 
     if cmd == "run":
         handler(args, state, extra_args=remaining)

@@ -691,6 +691,8 @@ typedef struct {
     int want_key; /* the XSD simple-type check under way leaves its value's key in the key buffer */
     /* the tails of the enumeration and pattern levels the value under check is known to pass, or NULL */
     const struct facet_level *passed_enums, *passed_patterns;
+    /* the schema element a QName value under check is written on, which resolves its prefix; NULL for the instance */
+    th_node *qname_scope;
 } valctx;
 
 static void report(valctx *ctx, th_node *node, const char *type, const char *fmt, ...) {
@@ -1548,7 +1550,9 @@ static void ns_undo_push(th_schema *schema, Py_ssize_t index) {
 static Py_ssize_t ns_scope_enter(th_schema *schema, th_tree *tree, th_node *element) {
     nsscope *scope = &schema->ns;
     Py_ssize_t mark = scope->undo_count;
-    for (Py_ssize_t position = element->attr_count - 1; position >= 0; position--) {
+    /* an element an HTML parse made declares nothing in an XML tree; in another the bit marks a built one */
+    int html_made = element->html_attrs && th_tree_is_xml(tree);
+    for (Py_ssize_t position = html_made ? -1 : element->attr_count - 1; position >= 0; position--) {
         TH_WORK_STEP();
         Py_ssize_t alen = 0;
         const char *abytes = th_attr_name(tree, element->attrs[position].name_atom, &alen);
@@ -1901,7 +1905,7 @@ static TH_NOINLINE PyObject *schema_validate(PyObject *module, PyObject *args, P
         }
         memcpy(local.defines.items, schema->defines.items, bytes);
     }
-    valctx ctx = {errors, tree, &local, {NULL, 0, 0}, 0, collect_errors, 0, 0, NULL, NULL};
+    valctx ctx = {errors, tree, &local, {NULL, 0, 0}, 0, collect_errors, 0, 0, NULL, NULL, NULL};
     th_node *root = node->type == TH_NODE_DOCUMENT ? document_root(tree) : node;
     local.instance_root = root;
     Py_BEGIN_CRITICAL_SECTION(turbohtml_node_handle(node_obj));

@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
+import safetensors.torch
 import torch
 from torch.hub import HASH_REGEX, download_url_to_file, urlparse
 
@@ -17,19 +18,13 @@ except ImportError:
     from torch.hub import _get_torch_home as get_dir
 
 try:
-    import safetensors.torch
-    _has_safetensors = True
-except ImportError:
-    _has_safetensors = False
-
-try:
     from typing import Literal
 except ImportError:
     from typing_extensions import Literal
 
 from timm import __version__
-from ._helpers import _torch_load, load_state_dict
-from ._input import _get_global_pool, _validate_input_size, get_model_args, get_model_input_config
+from ._helpers import _save_safetensors, _torch_load, load_state_dict
+from ._input import _validate_input_size, get_model_args, get_model_input_config
 from ._pretrained import filter_pretrained_cfg
 
 try:
@@ -252,7 +247,6 @@ def load_state_dict_from_hf(
 
     # Load directly via safetensors if that's what the filename specifies
     if filename.endswith(".safetensors"):
-        assert _has_safetensors, "`pip install safetensors` to use .safetensors"
         cached_safe_file = hf_hub_download(
             repo_id=hf_model_id,
             filename=filename,
@@ -262,21 +256,20 @@ def load_state_dict_from_hf(
         return safetensors.torch.load_file(cached_safe_file, device="cpu")
 
     # Look for .safetensors alternatives and load from it if it exists
-    if _has_safetensors:
-        for safe_filename in _get_safe_alternatives(filename):
-            try:
-                cached_safe_file = hf_hub_download(
-                    repo_id=hf_model_id,
-                    filename=safe_filename,
-                    revision=hf_revision,
-                    cache_dir=cache_dir,
-                )
-                _logger.info(
-                    f"[{model_id}] Safe alternative available for '{filename}' "
-                    f"(as '{safe_filename}'). Loading weights using safetensors.")
-                return safetensors.torch.load_file(cached_safe_file, device="cpu")
-            except EntryNotFoundError:
-                pass
+    for safe_filename in _get_safe_alternatives(filename):
+        try:
+            cached_safe_file = hf_hub_download(
+                repo_id=hf_model_id,
+                filename=safe_filename,
+                revision=hf_revision,
+                cache_dir=cache_dir,
+            )
+            _logger.info(
+                f"[{model_id}] Safe alternative available for '{filename}' "
+                f"(as '{safe_filename}'). Loading weights using safetensors.")
+            return safetensors.torch.load_file(cached_safe_file, device="cpu")
+        except EntryNotFoundError:
+            pass
 
     # Otherwise, load using pytorch.load
     cached_file = hf_hub_download(
@@ -414,19 +407,27 @@ def save_config_for_hf(
             pretrained_cfg[key] = (current_input['input_size'][0], *pretrained_cfg[key][1:])
     if current_input['fixed_input_size']:
         pretrained_cfg.pop('test_input_size', None)
-    if model.num_classes != pretrained_cfg.get('num_classes'):
+
+    # RGB is the default. Keep other channel counts for wrappers that only pass model_args.
+    if current_args.get('in_chans') == 3:
+        current_args.pop('in_chans')
+
+    # Transformers passes num_classes explicitly alongside **model_args.
+    num_classes = current_args.pop('num_classes')
+    if model_config.pop('num_classes', num_classes) != num_classes:
+        raise ValueError('Export num_classes must match the current model.')
+    if num_classes != pretrained_cfg.get('num_classes'):
         for key in ('label_names', 'label_descriptions', 'label_offset'):
             pretrained_cfg.pop(key, None)
-    pretrained_cfg['num_classes'] = model.num_classes
+    pretrained_cfg['num_classes'] = num_classes
+
     # set some values at root config level
     hf_config['architecture'] = pretrained_cfg.pop('architecture')
-    hf_config['num_classes'] = model_config.pop('num_classes', model.num_classes)
-    if hf_config['num_classes'] != model.num_classes:
-        raise ValueError('Export num_classes must match the current model.')
+    hf_config['num_classes'] = num_classes
 
     # NOTE these attr saved for informational purposes, do not impact model build
     hf_config['num_features'] = model_config.pop('num_features', model.num_features)
-    global_pool_type = model_config.pop('global_pool', _get_global_pool(model))
+    global_pool_type = model_config.pop('global_pool', current_args.get('global_pool'))
     if isinstance(global_pool_type, str) and global_pool_type:
         hf_config['global_pool'] = global_pool_type
 
@@ -476,8 +477,7 @@ def save_for_hf(
     # Save model weights, either safely (using safetensors), or using legacy pytorch approach or both.
     tensors = model.state_dict()
     if safe_serialization is True or safe_serialization == "both":
-        assert _has_safetensors, "`pip install safetensors` to use .safetensors"
-        safetensors.torch.save_file(tensors, save_directory / HF_SAFE_WEIGHTS_NAME)
+        _save_safetensors(tensors, save_directory / HF_SAFE_WEIGHTS_NAME)
     if safe_serialization is False or safe_serialization == "both":
         torch.save(tensors, save_directory / HF_WEIGHTS_NAME)
 

@@ -1703,6 +1703,20 @@ class TestGlobEscapes(unittest.TestCase):
         check('//[^what]/name/temp', R'//\[^what\]/name/temp', unix=True)
 
 
+class TestWindowsDriveSplit(unittest.TestCase):
+    """Test splitting a pattern after a Windows drive."""
+
+    def test_extglob_after_escaped_backslash_drive(self):
+        """A drive ending in an escaped backslash does not escape the extended group after it."""
+
+        flags = glob.EXTGLOB | glob.FORCEWIN
+        for drive in (R'C:\\', R'\\\\server\\share\\'):
+            parts = glob._GlobSplit(drive + '@(a/b)', flags).split()
+            expected = glob._GlobSplit(drive.replace(R'\\', '/') + '@(a/b)', flags).split()
+            self.assertEqual(len(parts), 2)
+            self.assertEqual(parts, expected)
+
+
 @unittest.skipUnless(sys.platform.startswith('win'), "Windows specific test")
 class TestWindowsDriveCase(unittest.TestCase):
     """Test Windows drive case."""
@@ -1850,6 +1864,12 @@ class TestTrailingNewline(unittest.TestCase):
 
 class TestGlobPaths(unittest.TestCase):
     """Test `glob` paths."""
+
+    def test_escaped_root(self):
+        """An escaped leading slash still denotes the root."""
+
+        self.assertEqual(glob.glob(r'\/'), [os.sep])
+        self.assertEqual(glob.glob(br'\/'), [os.fsencode(os.sep)])
 
     @unittest.skipUnless(not sys.platform.startswith('win'), "Linux/Unix specific test")
     def test_root_unix(self):

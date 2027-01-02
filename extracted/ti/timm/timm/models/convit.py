@@ -17,7 +17,7 @@ Modifications and additions for timm hacked together by / Copyright 2021, Ross W
 # Copyright (c) 2015-present, Facebook, Inc.
 # All rights reserved.
 #
-# This source code is licensed under the CC-by-NC license found in the
+# This source code is licensed under the Apache 2.0 license found in the
 # LICENSE file in the root directory of this source tree.
 #
 '''These modules are adapted from those of timm, see
@@ -29,10 +29,14 @@ import torch
 import torch.nn as nn
 
 from timm.data import IMAGENET_DEFAULT_MEAN, IMAGENET_DEFAULT_STD
-from timm.layers import DropPath, calculate_drop_path_rates, trunc_normal_, PatchEmbed, Mlp, LayerNorm, HybridEmbed, get_device_dtype
+from timm.layers import (
+    DropPath, calculate_drop_path_rates, trunc_normal_, PatchEmbed, Mlp, LayerNorm, HybridEmbed, get_device_dtype,
+    resample_abs_pos_embed,
+)
 from ._builder import build_model_with_cfg
 from ._features import feature_take_indices
 from ._features_fx import register_notrace_module
+from ._input import get_pretrained_grid_size
 from ._registry import register_model, generate_default_cfgs
 
 
@@ -51,6 +55,8 @@ class GPSA(nn.Module):
             locality_strength: float = 1.,
             device=None,
             dtype=None,
+            grid_width: Optional[int] = None,
+            num_patches: Optional[int] = None,
     ):
         dd = {'device': device, 'dtype': dtype}
         super().__init__()
@@ -59,6 +65,7 @@ class GPSA(nn.Module):
         head_dim = dim // num_heads
         self.scale = head_dim ** -0.5
         self.locality_strength = locality_strength
+        self.grid_width = grid_width
 
         self.qk = nn.Linear(dim, dim * 2, bias=qkv_bias, **dd)
         self.v = nn.Linear(dim, dim, bias=qkv_bias, **dd)
@@ -68,14 +75,11 @@ class GPSA(nn.Module):
         self.pos_proj = nn.Linear(3, num_heads, **dd)
         self.proj_drop = nn.Dropout(proj_drop)
         self.gating_param = nn.Parameter(torch.ones(self.num_heads, **dd))
-        # registered as a non-persistent buffer (rather than a plain attribute) so nn.Module.to()
-        # keeps it in sync with the rest of the module's device/dtype between forward calls
-        self.register_buffer('rel_indices', torch.zeros(1, 1, 1, 3, **dd), persistent=False)
+        rel_indices = self._compute_rel_indices(num_patches) if num_patches is not None else None
+        self.register_buffer('rel_indices', rel_indices, persistent=False)
 
     def forward(self, x):
         B, N, C = x.shape
-        if self.rel_indices is None or self.rel_indices.shape[1] != N:
-            self.rel_indices = self.get_rel_indices(N)
         attn = self.get_attention(x)
         v = self.v(x).reshape(B, N, self.num_heads, C // self.num_heads).permute(0, 2, 1, 3)
         x = (attn @ v).transpose(1, 2).reshape(B, N, C)
@@ -87,7 +91,7 @@ class GPSA(nn.Module):
         B, N, C = x.shape
         qk = self.qk(x).reshape(B, N, 2, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
         q, k = qk[0], qk[1]
-        pos_score = self.rel_indices.expand(B, -1, -1, -1)
+        pos_score = self.get_rel_indices(N).expand(B, -1, -1, -1)
         pos_score = self.pos_proj(pos_score).permute(0, 3, 1, 2)
         patch_score = (q @ k.transpose(-2, -1)) * self.scale
         patch_score = patch_score.softmax(dim=-1)
@@ -101,7 +105,7 @@ class GPSA(nn.Module):
 
     def get_attention_map(self, x, return_map=False):
         attn_map = self.get_attention(x).mean(0)  # average over batch
-        distances = self.rel_indices.squeeze()[:, :, -1] ** .5
+        distances = self.get_rel_indices(x.shape[1])[0, :, :, -1].sqrt()
         dist = torch.einsum('nm,hnm->h', (distances, attn_map)) / distances.size(0)
         if return_map:
             return dist, attn_map
@@ -123,25 +127,26 @@ class GPSA(nn.Module):
         self.pos_proj.weight.data *= self.locality_strength
 
     def get_rel_indices(self, num_patches: int) -> torch.Tensor:
-        img_size = int(num_patches ** .5)
-        rel_indices = torch.zeros(1, num_patches, num_patches, 3)
-        ind = (
-                torch.arange(img_size, dtype=torch.float32).view(1, -1)
-                - torch.arange(img_size, dtype=torch.float32).view(-1, 1)
-        )
-        indx = ind.repeat(img_size, img_size)
-        indy = ind.repeat_interleave(img_size, dim=0).repeat_interleave(img_size, dim=1)
-        indd = indx ** 2 + indy ** 2
-        rel_indices[:, :, :, 2] = indd.unsqueeze(0)
-        rel_indices[:, :, :, 1] = indy.unsqueeze(0)
-        rel_indices[:, :, :, 0] = indx.unsqueeze(0)
-        device = self.qk.weight.device
-        dtype = self.qk.weight.dtype
-        return rel_indices.to(device=device, dtype=dtype)
+        # Standalone GPSA can receive a different grid. Keep temporary tensors local to the forward.
+        if self.rel_indices is not None:
+            if self.rel_indices.shape[1] == num_patches:
+                return self.rel_indices
+        return self._compute_rel_indices(num_patches)
+
+    def _compute_rel_indices(self, num_patches: int) -> torch.Tensor:
+        width = self.grid_width if self.grid_width is not None else int(num_patches ** .5)
+        patches = torch.arange(num_patches, device=self.qk.weight.device, dtype=torch.float32)
+        x = patches % width
+        y = patches // width
+        dx = x[None, :] - x[:, None]
+        dy = y[None, :] - y[:, None]
+        rel_indices = torch.stack((dx, dy, dx.square() + dy.square()), dim=-1)
+        return rel_indices.unsqueeze(0).to(self.qk.weight.dtype)
 
     def init_non_persistent_buffers(self) -> None:
-        """Recompute the cached relative position indices for the current resolution."""
-        self.rel_indices = self.get_rel_indices(self.rel_indices.shape[1])
+        """Recompute the relative position indices for the configured resolution."""
+        if self.rel_indices is not None:
+            self.rel_indices = self._compute_rel_indices(self.rel_indices.shape[1])
 
 
 class MHSA(nn.Module):
@@ -222,6 +227,8 @@ class Block(nn.Module):
             locality_strength: float = 1.,
             device=None,
             dtype=None,
+            grid_width: Optional[int] = None,
+            num_patches: Optional[int] = None,
     ):
         dd = {'device': device, 'dtype': dtype}
         super().__init__()
@@ -235,6 +242,8 @@ class Block(nn.Module):
                 attn_drop=attn_drop,
                 proj_drop=proj_drop,
                 locality_strength=locality_strength,
+                grid_width=grid_width,
+                num_patches=num_patches,
                 **dd,
             )
         else:
@@ -344,6 +353,8 @@ class ConVit(nn.Module):
                 norm_layer=norm_layer,
                 use_gpsa=i < local_up_to_layer,
                 locality_strength=locality_strength,
+                grid_width=self.patch_embed.grid_size[1],
+                num_patches=num_patches,
                 **dd,
             ) for i in range(depth)])
         self.norm = norm_layer(embed_dim, **dd)
@@ -513,12 +524,34 @@ class ConVit(nn.Module):
         return x
 
 
+def checkpoint_filter_fn(state_dict, model):
+    """Resize the position embedding when loading at a different img_size than the pretrained weights."""
+    target = getattr(model, 'pos_embed', None)
+    if 'pos_embed' in state_dict and target is not None and state_dict['pos_embed'].shape[-1] == target.shape[-1]:
+        v = state_dict['pos_embed']
+        old_size = get_pretrained_grid_size(
+            model,
+            state_dict.get('patch_embed.proj.weight'),
+            v.shape[1],
+        )
+        if v.shape[1] != target.shape[1] or (old_size is not None and old_size != model.patch_embed.grid_size):
+            state_dict['pos_embed'] = resample_abs_pos_embed(
+                v,
+                new_size=model.patch_embed.grid_size,
+                old_size=old_size,
+                num_prefix_tokens=0,
+                verbose=True,
+            )
+    return state_dict
+
+
 def _create_convit(variant, pretrained=False, **kwargs):
     out_indices = kwargs.pop('out_indices', 3)
     return build_model_with_cfg(
         ConVit,
         variant,
         pretrained,
+        pretrained_filter_fn=checkpoint_filter_fn,
         feature_cfg=dict(out_indices=out_indices, feature_cls='getter'),
         **kwargs,
     )

@@ -20,6 +20,7 @@ from pipenv.routines.context import RoutineContext
 from pipenv.routines.lock import do_lock
 from pipenv.routines.manifest_routing import (
     apply_edits,
+    category_groups,
     edit_targets,
     group_categories,
     is_pyproject_backed,
@@ -380,17 +381,18 @@ def handle_new_packages(
                     pkg_requirement, _ = expansive_install_req_from_line(
                         pkg_line, expand_env=True
                     )
+                    index_name = default_index = None
                     if index:
                         source = project.sources.get_index_by_name(index)
                         default_index = project.sources.get_default_index()["name"]
-                        if not source:
+                        if source:
+                            index_name = source["name"]
+                        else:
                             index_name = add_index_to_pipfile_with_trust_check(
                                 project, index
                             )
-                            if index_name != default_index:
-                                pkg_requirement.index = index_name
-                        elif source["name"] != default_index:
-                            pkg_requirement.index = source["name"]
+                        if index_name != default_index:
+                            pkg_requirement.index = index_name
                 except ValueError as e:
                     err.print(f"WARNING: {e}", style="red", markup=False, emoji=False)
                     err.print(
@@ -412,9 +414,20 @@ def handle_new_packages(
                             err.print(str(exc))
                             sys.exit(2)
 
-                        def edit(target, preview, line=line):
+                        def edit(
+                            target,
+                            preview,
+                            line=line,
+                            index=index_name,
+                            default_index=default_index,
+                        ):
                             return add_requirement(
-                                manifest_path, line, target, preview=preview
+                                manifest_path,
+                                line,
+                                target,
+                                index=index,
+                                default_index=default_index,
+                                preview=preview,
                             )
 
                         results = run_edit(lambda: apply_edits(pyproject_targets, edit))
@@ -689,6 +702,11 @@ def restore_project_files(
         project.pipfile.restore(pipfile_snapshot)
     except OSError as error:
         _LOGGER.warning("Could not restore the Pipfile: %s", error)
+    except exceptions.PipenvException as error:
+        # Somebody else saved it just now. Keep that, and the lock files with it.
+        project.pipfile.keeps_edit = True
+        _LOGGER.warning("Could not restore the Pipfile: %s", error)
+        return
     for path, content in lock_snapshots.items():
         try:
             current = _read_lock_bytes(path)
@@ -852,6 +870,19 @@ def do_install(project, ctx: RoutineContext) -> None:
         )
 
     categories = pkg_sel.categories
+    if (
+        pyproject_backed
+        and ctx.package_selection.package_args
+        and not ctx.install_policy.deploy
+    ):
+        groups = category_groups(
+            categories,
+            groups=pkg_sel.groups,
+            optionals=pkg_sel.optionals,
+            dev=pkg_sel.dev,
+        )
+        pkg_sel = replace(ctx.package_selection, groups=groups)
+        ctx = replace(ctx, package_selection=pkg_sel)
     if pyproject_backed and (pkg_sel.groups or not categories):
         targets = edit_targets(
             project, groups=pkg_sel.groups, optionals=pkg_sel.optionals, dev=pkg_sel.dev

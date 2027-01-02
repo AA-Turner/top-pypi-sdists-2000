@@ -23,7 +23,7 @@ from . import Image, ImageFile, ImagePalette
 from ._binary import o8
 
 # XPM header
-xpm_head = re.compile(b'"([0-9]*) ([0-9]*) ([0-9]*) ([0-9]*)')
+xpm_head = re.compile(rb'"([0-9]+)\s+([0-9]+)\s+([0-9]+)\s+([0-9]+)')
 
 
 def _accept(prefix: bytes) -> bool:
@@ -50,8 +50,7 @@ class XpmImageFile(ImageFile.ImageFile):
             if not line:
                 msg = "broken XPM file"
                 raise SyntaxError(msg)
-            m = xpm_head.match(line)
-            if m:
+            if m := xpm_head.match(line.lstrip()):
                 break
 
         self._size = int(m.group(1)), int(m.group(2))
@@ -66,7 +65,11 @@ class XpmImageFile(ImageFile.ImageFile):
         transparent_key = None
 
         for _ in range(palette_length):
-            line = self.fp.readline().rstrip()
+            line = self.fp.readline()
+            if not line.endswith(b"\n"):
+                msg = "Truncated File Read"
+                raise OSError(msg)
+            line = line.strip()
 
             c = line[1 : bpp + 1]
             s = line[bpp + 1 : -2].split()
@@ -75,15 +78,18 @@ class XpmImageFile(ImageFile.ImageFile):
                 if s[i] == b"c":
                     # process colour key
                     rgb = s[i + 1]
-                    if rgb == b"None":
+                    if rgb.lower() == b"none":
                         transparent_key = c
                         palette[c] = b"\0\0\0"
-                    elif rgb.startswith(b"#"):
-                        rgb_int = int(rgb[1:], 16)
-                        palette[c] = (
-                            o8((rgb_int >> 16) & 255)
-                            + o8((rgb_int >> 8) & 255)
-                            + o8(rgb_int & 255)
+                    elif rgb.startswith(b"#") and len(rgb) in {4, 7, 10, 13}:
+                        # #RGB, #RRGGBB, #RRRGGGBBB or #RRRRGGGGBBBB
+                        # libXpm parses colours with XParseColor,
+                        # which uses the digits as the most significant bits
+                        # of each channel instead of scaling them
+                        digits = len(rgb) // 3
+                        palette[c] = bytes(
+                            int(rgb[i : i + digits], 16) << (4 - digits) * 4 >> 8
+                            for i in range(1, len(rgb), digits)
                         )
                     else:
                         # unknown colour
@@ -96,7 +102,7 @@ class XpmImageFile(ImageFile.ImageFile):
                 msg = "cannot read this XPM file"
                 raise ValueError(msg)
 
-        args: tuple[int, dict[bytes, bytes] | tuple[bytes, ...]]
+        args: tuple[int, dict[bytes, bytes] | dict[bytes, int]]
         if palette_length > 256:
             if transparent_key is not None:
                 self._mode = "RGBA"
@@ -110,12 +116,12 @@ class XpmImageFile(ImageFile.ImageFile):
         else:
             self._mode = "P"
             self.palette = ImagePalette.raw("RGB", b"".join(palette.values()))
-            palette_keys = tuple(palette.keys())
+            palette_keys = {key: i for i, key in enumerate(palette.keys())}
             args = (bpp, palette_keys)
             if transparent_key is not None:
-                self.info["transparency"] = palette_keys.index(transparent_key)
+                self.info["transparency"] = palette_keys[transparent_key]
 
-        self.tile = [ImageFile._Tile("xpm", (0, 0, *self.size), self.fp.tell(), args)]
+        self.tile = [ImageFile._Tile("xpm", None, self.fp.tell(), args)]
 
     def load_read(self, read_bytes: int) -> bytes:
         #
@@ -152,13 +158,11 @@ class XpmDecoder(ImageFile.PyDecoder):
             for i in range(0, len(line), bpp):
                 key = line[i : i + bpp]
                 try:
-                    if self.mode in {"RGB", "RGBA"}:
-                        data += palette[key]
-                    else:
-                        data += o8(palette.index(key))
-                except (KeyError, ValueError):
+                    value = palette[key]
+                except KeyError:
                     msg = "unknown color"
                     raise ValueError(msg)
+                data += value if self.mode in {"RGB", "RGBA"} else o8(value)
         self.set_as_raw(bytes(data))
         return -1, 0
 

@@ -59,10 +59,7 @@ class ImtImageFile(ImageFile.ImageFile):
                 # image data begins
                 self.tile = [
                     ImageFile._Tile(
-                        "raw",
-                        (0, 0, *self.size),
-                        self.fp.tell() - len(buffer),
-                        self.mode,
+                        "raw", None, self.fp.tell() - len(buffer), self.mode
                     )
                 ]
 

@@ -140,6 +140,9 @@ _decode(ImagingDecoderObject *decoder, PyObject *args) {
     }
 
     PyBuffer_Release(&buffer);
+    if (PyErr_Occurred()) {
+        return NULL;
+    }
     return Py_BuildValue("ii", status, decoder->state.errcode);
 }
 
@@ -157,13 +160,13 @@ PyImaging_AsImaging(PyObject *op);
 
 static PyObject *
 _setimage(ImagingDecoderObject *decoder, PyObject *args) {
-    PyObject *op, *extents;
+    PyObject *op, *extents = Py_None;
     Imaging im;
     ImagingCodecState state;
     int x0, y0, x1, y1;
 
     /* FIXME: should publish the ImagingType descriptor */
-    if (!PyArg_ParseTuple(args, "OO", &op, &extents)) {
+    if (!PyArg_ParseTuple(args, "O|O", &op, &extents)) {
         return NULL;
     }
     im = PyImaging_AsImaging(op);
@@ -208,6 +211,11 @@ _setimage(ImagingDecoderObject *decoder, PyObject *args) {
 
     if (decoder->im != NULL) {
         PyErr_SetString(PyExc_ValueError, "decoder already has an image");
+        return NULL;
+    }
+
+    if (im->read_only) {
+        PyErr_SetString(PyExc_ValueError, "image is readonly");
         return NULL;
     }
     decoder->im = im;
@@ -517,7 +525,7 @@ PyImaging_HexDecoderNew(PyObject *self, PyObject *args) {
 
 #ifdef HAVE_LIBTIFF
 
-#include "libImaging/TiffDecode.h"
+#include "libImaging/TiffCodecs.h"
 
 #include <string.h>
 
@@ -528,8 +536,19 @@ PyImaging_LibTiffDecoderNew(PyObject *self, PyObject *args) {
     char *rawmode_name;
     int fp;
     uint32_t ifdoffset;
+    uint32_t expected_tile_width;
+    uint32_t expected_tile_length;
 
-    if (!PyArg_ParseTuple(args, "ssiI", &mode_name, &rawmode_name, &fp, &ifdoffset)) {
+    if (!PyArg_ParseTuple(
+            args,
+            "ssiIII",
+            &mode_name,
+            &rawmode_name,
+            &fp,
+            &ifdoffset,
+            &expected_tile_width,
+            &expected_tile_length
+        )) {
         return NULL;
     }
 
@@ -545,7 +564,9 @@ PyImaging_LibTiffDecoderNew(PyObject *self, PyObject *args) {
         return NULL;
     }
 
-    if (!ImagingLibTiffInit(&decoder->state, fp, ifdoffset)) {
+    if (!ImagingLibTiffInit(
+            &decoder->state, fp, ifdoffset, expected_tile_width, expected_tile_length
+        )) {
         Py_DECREF(decoder);
         PyErr_SetString(PyExc_RuntimeError, "tiff codec initialization failed");
         return NULL;
@@ -824,6 +845,13 @@ PyImaging_ZipDecoderNew(PyObject *self, PyObject *args) {
 
     const ModeID mode = findModeID(mode_name);
     const RawModeID rawmode = findRawModeID(rawmode_name);
+    if (interlaced &&
+        (rawmode == IMAGING_RAWMODE_P_2L || rawmode == IMAGING_RAWMODE_P_4L)) {
+        // The interlaced path feeds the unpacker one pixel at a time through a
+        // single byte staging slot, which is incompatible with planar raw modes
+        PyErr_SetString(PyExc_ValueError, "invalid raw mode for interlaced");
+        return NULL;
+    }
 
     decoder = PyImaging_DecoderNew(sizeof(ZIPSTATE));
     if (decoder == NULL) {
@@ -934,7 +962,7 @@ PyImaging_Jpeg2KDecoderNew(PyObject *self, PyObject *args) {
     int reduce = 0;
     int layers = 0;
     int fd = -1;
-    PY_LONG_LONG length = -1;
+    long long length = -1;
 
     if (!PyArg_ParseTuple(
             args, "ss|iiiL", &mode, &format, &reduce, &layers, &fd, &length

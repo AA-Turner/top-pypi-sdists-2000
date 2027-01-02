@@ -43,7 +43,9 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import traceback
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +69,7 @@ from pipenv.resolver.direct_refs import (
     DirectRefError,
     PreparedDirectRef,
     direct_reference_from_requirement,
+    name_mismatch_message,
     parse_direct_reference,
     prepare_direct_reference,
 )
@@ -261,6 +264,18 @@ class PurePythonBackend:
                         ),
                         diagnostics=Diagnostics(),
                     )
+                if prepared.name != canonicalize_name(name):
+                    return ResolverResponse(
+                        schema_version=SCHEMA_VERSION,
+                        result=ResolutionError(
+                            kind="resolution_error",
+                            conflicts=(),
+                            pip_message=name_mismatch_message(
+                                name, direct.url, prepared.name
+                            ),
+                        ),
+                        diagnostics=Diagnostics(),
+                    )
                 direct_prepared[(prepared.name, frozenset(prepared.extras))] = prepared
                 requirements.append(
                     Requirement(
@@ -431,8 +446,7 @@ class PurePythonBackend:
             fetcher=self._fetcher,
             metadata_fetcher=_metadata_fetcher,
             target_env=self._resolved_target_env(),
-            # The project's Python runs the resolver, so its tags apply.
-            supported_tags=frozenset(tags.sys_tags()),
+            supported_tags=_supported_tags(request.python_marker_override),
             index_urls=default_indexes,
             restricted_indexes=restricted,
             allow_prereleases=bool(request.options.pre),
@@ -445,9 +459,20 @@ class PurePythonBackend:
         # Local import to avoid module-load-time cost for callers who
         # never select this backend.
         from pipenv.patched.pip._vendor.resolvelib import ResolutionImpossible
+        from pipenv.resolver.pure_python_sdist import SdistBuildError
 
         try:
             result = _drive_resolver(requirements, provider)
+        except SdistBuildError as exc:
+            # A package that cannot be built is not a bug in the resolver. The pip
+            # backend reports it as a failed resolution too.
+            return ResolverResponse(
+                schema_version=SCHEMA_VERSION,
+                result=ResolutionError(
+                    kind="resolution_error", conflicts=(), pip_message=str(exc)
+                ),
+                diagnostics=Diagnostics(),
+            )
         except ResolutionImpossible as exc:
             pip_message = self._format_resolution_impossible(exc)
             details = quarantine_details(
@@ -589,6 +614,15 @@ class PurePythonBackend:
         # direct-reference preparation can download/clone artefacts.
         self._ensure_session(request)
 
+        # ``[requires]`` may name another Python than the one running us.
+        if self._target_env is None and request.python_marker_override:
+            full_version = request.python_marker_override
+            self._target_env = {
+                **self._resolved_target_env(),
+                "python_version": ".".join(full_version.split(".")[:2]),
+                "python_full_version": full_version,
+            }
+
         # Manifest cache: filesystem-backed, rooted under PIPENV_CACHE_DIR.
         if self._cache is None:
             from pipenv.resolver.manifest_cache import ParsedManifestCache
@@ -654,9 +688,6 @@ class PurePythonBackend:
         )
 
         category = get_pipfile_category_using_lockfile_section(request.category)
-        if not category or category == "packages":
-            return {}
-
         if request.resolved_default_deps is not None:
             pins = {
                 entry.name: entry.to_lockfile_dict()
@@ -664,6 +695,8 @@ class PurePythonBackend:
             }
             specs = get_constraints_from_resolved_deps(pins)
         else:
+            if not category or category == "packages":
+                return {}
             # A category-only operation can reach the resolver without first
             # locking [packages]. Match pip's fallback to the Pipfile.
             from pipenv.project import Project
@@ -784,12 +817,12 @@ class PurePythonBackend:
         """Merge a bare twin with the extras twin of the same direct ref."""
         extras = tuple(sorted(set(a.extras) | set(b.extras)))
         hashes = tuple(sorted(set(a.hashes) | set(b.hashes)))
-        markers = _combine_markers([a.markers, b.markers])
         return LockedRequirement(
             name=a.name,
             version=a.version,
             extras=extras,
-            markers=markers,
+            # Both already have the marker for all requirements of the package.
+            markers=a.markers,
             hashes=hashes,
             index=None,
             vcs=a.vcs,
@@ -829,6 +862,16 @@ class PurePythonBackend:
             lines.append(f"  - {parent_label} requires {req_name}{req_spec}")
         return "\n".join(lines)
 
+    @staticmethod
+    def _name_and_extras(identifier: Any, candidate: Any) -> tuple[str, frozenset]:
+        """Return the package name and extras of an entry in ``Result.mapping``."""
+        # identifier is (name, frozenset(extras)) per T3.
+        try:
+            name, extras = identifier
+        except (TypeError, ValueError):
+            name, extras = str(identifier), frozenset()
+        return getattr(candidate, "name", name), extras
+
     def _translate_mapping(
         self,
         result: Any,
@@ -857,13 +900,15 @@ class PurePythonBackend:
         * ``version``    ← ``"==" + candidate.version`` (matches the
           existing pip-backend lockfile shape — see
           ``Entry.get_cleaned_dict`` / ``_clean_version``).
-        * ``extras``     ← ``tuple(sorted(candidate.extras))``
+        * ``extras``     ← all extras requested for the same package
         * ``markers``    ← ``and``-join of:
             - the Requires-Python marker derived from
               ``candidate.requires_python`` (T_M3), and
             - the ``or``-join of every ``Requirement.introducing_marker``
-              attached to the criterion's ``information`` rows (T_M2 +
-              T_M3).
+              in the criteria's ``information`` rows of all identifiers
+              with the same package name, so of ``pkg`` and ``pkg[extra]``
+              (T_M2 + T_M3). Rows whose parent is the package itself do
+              not count.
           ``None`` when neither source contributes.  See
           :func:`_requires_python_to_marker` and
           :func:`_introducing_marker_for` for the per-source rules.
@@ -898,15 +943,28 @@ class PurePythonBackend:
 
         locked: list[LockedRequirement] = []
         direct_merge: dict[tuple, int] = {}
+        # The lock has one entry for "pkg" and "pkg[extra]", so its marker has
+        # to cover the requirements of both. What a package requires of itself,
+        # as "pkg[extra]" does of "pkg", does not say when it is needed.
+        information: dict[str, list[Any]] = defaultdict(list)
+        index_extras: dict[str, set[str]] = defaultdict(set)
         for identifier, candidate in mapping.items():
-            # identifier is (name, frozenset(extras)) per T3.
-            try:
-                _name, extras_set = identifier
-            except (TypeError, ValueError):
-                _name = getattr(candidate, "name", str(identifier))
-                extras_set = frozenset()
-
-            cand_name = getattr(candidate, "name", _name)
+            name, extras = self._name_and_extras(identifier, candidate)
+            # Separate requirements for pkg[a] and pkg[b] share one lock
+            # entry. Direct references are merged by their locator below.
+            if (
+                extras
+                and getattr(candidate, "version", None) is not None
+                and identifier not in (direct_refs or {})
+            ):
+                index_extras[name].update(extras)
+            information[name].extend(
+                info
+                for info in getattr(criteria.get(identifier), "information", None) or ()
+                if getattr(getattr(info, "parent", None), "name", None) != name
+            )
+        for identifier, candidate in mapping.items():
+            cand_name, extras_set = self._name_and_extras(identifier, candidate)
             cand_version = getattr(candidate, "version", None)
             if cand_version is None:
                 # Skip non-versioned candidates defensively — resolvelib
@@ -914,15 +972,10 @@ class PurePythonBackend:
                 # would otherwise crash the LockedRequirement constructor.
                 continue
 
-            extras_tuple = tuple(sorted(extras_set or frozenset()))
             requires_python_marker = _requires_python_to_marker(
                 getattr(candidate, "requires_python", None)
             )
-            criterion = criteria.get(identifier)
-            criterion_information = (
-                getattr(criterion, "information", ()) if criterion is not None else ()
-            )
-            introducing_marker = _introducing_marker_for(criterion_information)
+            introducing_marker = _introducing_marker_for(information[cand_name])
             marker_string = _combine_markers([requires_python_marker, introducing_marker])
 
             direct = (direct_refs or {}).get(identifier)
@@ -934,7 +987,7 @@ class PurePythonBackend:
                     version=(
                         None if direct.vcs or direct.editable else f"=={cand_version}"
                     ),
-                    extras=extras_tuple,
+                    extras=tuple(sorted(extras_set or ())),
                     markers=marker_string,
                     hashes=tuple(direct.hashes),
                     editable=direct.editable,
@@ -1027,7 +1080,7 @@ class PurePythonBackend:
                 LockedRequirement(
                     name=cand_name,
                     version=f"=={cand_version}",
-                    extras=extras_tuple,
+                    extras=tuple(sorted(index_extras.get(cand_name, ()))),
                     markers=marker_string,
                     hashes=hashes_tuple,
                     index=index_value,
@@ -1079,6 +1132,22 @@ def _distribution_file(
         upload_time=(
             upload_time.isoformat() if isinstance(upload_time, datetime) else None
         ),
+    )
+
+
+def _supported_tags(python_full_version: str | None) -> frozenset[tags.Tag]:
+    """Return the wheel tags to accept, for the Python in ``[requires]`` if it
+    differs from the one running the resolver."""
+    version = Version(python_full_version).release[:2] if python_full_version else ()
+    if (
+        len(version) < 2
+        or version == sys.version_info[:2]
+        or sys.implementation.name != "cpython"
+    ):
+        return frozenset(tags.sys_tags())
+    interpreter = f"cp{''.join(map(str, version))}"
+    return frozenset(tags.cpython_tags(version)) | frozenset(
+        tags.compatible_tags(version, interpreter)
     )
 
 

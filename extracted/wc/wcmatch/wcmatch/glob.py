@@ -344,7 +344,7 @@ class _GlobSplit(Generic[AnyStr]):
             if drive is not None:
                 parts.append(_GlobPart(drive.encode('latin-1') if is_bytes else drive, False, False, False, True, True))
                 start = end - 1
-                i.advance(start)
+                i.advance(end)
             elif drive is None and root_specified:
                 parts.append(_GlobPart(b'\\' if is_bytes else '\\', False, False, False, True, True))
                 if pattern.startswith('/'):
@@ -353,10 +353,10 @@ class _GlobSplit(Generic[AnyStr]):
                 else:
                     start = 1
                     i.advance(2)
-        elif not self.win_drive_detect and pattern.startswith('/'):
+        elif pattern.startswith(('/', r'\/')):
             parts.append(_GlobPart(b'/' if is_bytes else '/', False, False, False, True, True))
-            start = 0
-            i.advance(1)
+            start = 0 if pattern.startswith('/') else 1
+            i.advance(start + 1)
 
         for c in i:
             if self.extend and c in EXT_TYPES and self.parse_extend(c, i):

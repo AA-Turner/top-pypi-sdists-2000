@@ -1,5 +1,5 @@
 /*
-   Copyright (c) 2008 - 2026, Ilan Schnell; All Rights Reserved
+   Copyright (c) 2008 - 2027, Ilan Schnell; All Rights Reserved
    bitarray is published under the PSF license.
 
    This file is the C part of the bitarray package.
@@ -443,6 +443,124 @@ repeat(bitarrayobject *self, Py_ssize_t m)
     return 0;
 }
 
+/* Apply vi to the nonempty normalized slice self[start:stop:step] for
+   steps 2 through 4: 0 clears, 1 sets, and 2 invert selected bits. */
+static void
+apply_range_234(bitarrayobject *self,
+                Py_ssize_t start, Py_ssize_t stop, Py_ssize_t step, int vi)
+{
+    const int be = IS_BE(self);
+    const char *table = bitmask_table[be];
+    const Py_ssize_t byte_start = start / 8;
+    const Py_ssize_t byte_stop = (stop - 1) / 8;
+    const int advance = 8 % step;
+    char *buff = self->ob_item;
+    char masks[4] = {0};
+    int phase = (start % 8) % step, k;
+    Py_ssize_t byte;
+
+    assert(0 <= start && start < stop && stop <= self->nbits);
+    assert(2 <= step && step <= 4);
+
+    /* masks[r] contains the positions in a byte congruent to r. */
+    for (k = 0; k < 8; k++)
+        masks[k % step] |= table[k];
+
+    for (byte = byte_start; byte <= byte_stop; byte++) {
+        char mask = masks[phase];
+
+        if (byte == byte_start)
+            mask &= ~ones_table[be][start % 8];
+        if (byte == byte_stop && stop % 8)
+            mask &= ones_table[be][stop % 8];
+
+        switch (vi) {
+        case 0: buff[byte] &= ~mask; break;  /* set masked bits to 0 */
+        case 1: buff[byte] |= mask;  break;  /* set masked bits to 1 */
+        case 2: buff[byte] ^= mask;  break;  /* invert masked bits */
+        default: Py_UNREACHABLE();
+        }
+        phase -= advance;
+        if (phase < 0)
+            phase += step;
+        assert(0 <= phase && phase < step);
+    }
+}
+
+/* Apply vi to a nonempty normalized slice with step > 1:
+   0 clears, 1 sets, and 2 inverts selected bits. */
+static void
+apply_range_step(bitarrayobject *self,
+                 Py_ssize_t start, Py_ssize_t stop, Py_ssize_t step, int vi)
+{
+    assert(step > 1);
+
+    if (start >= stop)
+        return;
+
+    if (step <= 4) {
+        apply_range_234(self, start, stop, step, vi);
+    }
+    else {
+        const char *table = bitmask_table[IS_BE(self)];
+        char *buff = self->ob_item;
+        Py_ssize_t i;
+
+        switch (vi) {
+        case 0:
+            for (i = start; i < stop; i += step)
+                buff[i >> 3] &= ~table[i & 7];
+            break;
+        case 1:
+            for (i = start; i < stop; i += step)
+                buff[i >> 3] |= table[i & 7];
+            break;
+        case 2:
+            for (i = start; i < stop; i += step)
+                buff[i >> 3] ^= table[i & 7];
+            break;
+        default:
+            Py_UNREACHABLE();
+        }
+    }
+}
+
+/* Apply vi to a short range self[a:a + n] where n < 8:
+   0 clears, 1 sets, and 2 inverts selected bits. */
+static void
+apply_short_range(bitarrayobject *self, Py_ssize_t a, int n, int vi)
+{
+    const Py_ssize_t byte = a / 8;
+    unsigned char *buff = (unsigned char *) self->ob_item;
+    unsigned int mask;
+
+    assert(0 < n && n < 8);
+
+    mask = place_bits(IS_BE(self), a, n, (1U << n) - 1);
+    switch (vi) {
+    case 0:
+        buff[byte] &= ~(unsigned char) mask;
+        mask >>= 8;
+        if (mask)
+            buff[byte + 1] &= ~(unsigned char) mask;
+        break;
+    case 1:
+        buff[byte] |= (unsigned char) mask;
+        mask >>= 8;
+        if (mask)
+            buff[byte + 1] |= (unsigned char) mask;
+        break;
+    case 2:
+        buff[byte] ^= (unsigned char) mask;
+        mask >>= 8;
+        if (mask)
+            buff[byte + 1] ^= (unsigned char) mask;
+        break;
+    default:
+        Py_UNREACHABLE();
+    }
+}
+
 /* invert self[i] in-place */
 static int
 invert_index(bitarrayobject *self, Py_ssize_t i)
@@ -496,9 +614,8 @@ invert_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
             buff[i] = ~buff[i];
         invert_span(self, 8 * cb, b);
     }
-    else {                                    /* (bit-) range(a, b) */
-        for (i = a; i < b; i++)
-            self->ob_item[i / 8] ^= BITMASK(self, i);
+    else if (n > 0) {                         /* (bit-) range(a, b) */
+        apply_short_range(self, a, n, 2);
     }
 }
 
@@ -511,28 +628,23 @@ invert_range(bitarrayobject *self,
 
     adjust_slice(self->nbits, &start, &stop, &step);
 
-    if (step == 1) {
+    if (step == 1)
         invert_span(self, start, stop);
-    }
-    else {
-        const char *table = bitmask_table[IS_BE(self)];
-        char *buff = self->ob_item;
-        Py_ssize_t i;
-
-        for (i = start; i < stop; i += step)
-            buff[i >> 3] ^= table[i & 7];
-    }
+    else
+        apply_range_step(self, start, stop, step, 2);
 }
 
 /* set bits self[a:b] to vi */
 static void
 set_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b, int vi)
 {
+    const Py_ssize_t n = b - a;  /* number of bits to set */
+
     assert(0 <= a && a <= self->nbits);
     assert(0 <= b && b <= self->nbits);
     assert(self->readonly == 0);
 
-    if (b >= a + 8) {
+    if (n >= 8) {
         const Py_ssize_t ca = BYTES(a);  /* char-range(ca, cb) */
         const Py_ssize_t cb = b / 8;
 
@@ -542,9 +654,8 @@ set_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b, int vi)
         memset(self->ob_item + ca, vi ? 0xff : 0x00, (size_t) (cb - ca));
         set_span(self, 8 * cb, b, vi);
     }
-    else {                               /* (bit-) range(a, b) */
-        while (a < b)
-            setbit(self, a++, vi);
+    else if (n > 0) {                    /* (bit-) range(a, b) */
+        apply_short_range(self, a, n, vi);
     }
 }
 
@@ -557,29 +668,17 @@ set_range(bitarrayobject *self,
 
     adjust_slice(self->nbits, &start, &stop, &step);
 
-    if (step == 1) {
+    if (step == 1)
         set_span(self, start, stop, vi);
-    }
-    else {
-        const char *table = bitmask_table[IS_BE(self)];
-        char *buff = self->ob_item;
-        Py_ssize_t i;
-
-        if (vi) {
-            for (i = start; i < stop; i += step)
-                buff[i >> 3] |= table[i & 7];
-        }
-        else {
-            for (i = start; i < stop; i += step)
-                buff[i >> 3] &= ~table[i & 7];
-        }
-    }
+    else
+        apply_range_step(self, start, stop, step, vi);
 }
 
 /* Return number of 1 bits in self[a:b]; cannot fail. */
 static Py_ssize_t
 count_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
 {
+    const char *buff = self->ob_item;
     const Py_ssize_t n = b - a;
     Py_ssize_t cnt = 0;
 
@@ -589,11 +688,11 @@ count_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
     if (n >= 64) {
         Py_ssize_t p1, p2, w;
 
-        w = aligned_words(self->ob_item, BYTES(a), b / 8, &p1, &p2);
+        w = aligned_words(buff, BYTES(a), b / 8, &p1, &p2);
 
         cnt += count_span(self, a, 8 * p1);
         if (w)
-            cnt += popcnt_words((uint64_t *) (self->ob_item + p1), w);
+            cnt += popcnt_words((uint64_t *) (buff + p1), w);
         cnt += count_span(self, 8 * p2, b);
     }
     else if (n >= 8) {
@@ -606,14 +705,13 @@ count_span(bitarrayobject *self, Py_ssize_t a, Py_ssize_t b)
         if (m) {                /* starting at ca count in m bytes */
             uint64_t tmp = 0;
             /* copy bytes we want to count into tmp word */
-            memcpy((char *) &tmp, self->ob_item + ca, (size_t) m);
+            memcpy((char *) &tmp, buff + ca, (size_t) m);
             cnt += popcnt_64(tmp);
         }
         cnt += count_span(self, 8 * cb, b);
     }
-    else {                                /* (bit-) range(a, b) */
-        while (a < b)
-            cnt += getbit(self, a++);
+    else if (n > 0) {                     /* (bit-) range(a, b) */
+        cnt = popcnt_64(get_bits((unsigned char *) buff, IS_BE(self), a, n));
     }
     return cnt;
 }
@@ -758,7 +856,7 @@ find_bit(bitarrayobject *self, int vi, Py_ssize_t a, Py_ssize_t b, int right)
 
    find_sub_tables() scans these masks, translates each anchor match to the
    corresponding start position of sub, and, when the anchor is shorter than
-   sub, uses complete_match() to verify the candidate.
+   sub, uses match_prefix() to verify the candidate.
 */
 typedef struct {
     int abits;                  /* number of bits in anchor */
@@ -890,24 +988,40 @@ findstate_update(findstate **state, bitarrayobject *sub, int endian)
     return 0;
 }
 
-/* Return whether sub matches self starting at position pos. */
+/* Return whether the first n bits of sub match self starting at pos. */
 static int
-complete_match(bitarrayobject *self, Py_ssize_t pos, bitarrayobject *sub)
+match_prefix(bitarrayobject *self, Py_ssize_t pos,
+             bitarrayobject *sub, Py_ssize_t n)
 {
-    const Py_ssize_t sbits = sub->nbits;
-    Py_ssize_t i;
+    const unsigned char *self_buff = (unsigned char *) self->ob_item;
+    const unsigned char *sub_buff = (unsigned char *) sub->ob_item;
+    const int self_be = IS_BE(self), sub_be = IS_BE(sub);
+    Py_ssize_t i = 0;
 
-    assert(0 <= pos && pos <= self->nbits - sbits);
+    assert(0 <= pos && pos <= self->nbits - sub->nbits);
+    assert(0 <= n && n <= sub->nbits);
 
-    for (i = 0; i < sbits; i++) {
+    for (; i < n % 8; i++) {
         if (getbit(self, pos + i) != getbit(sub, i))
             return 0;
     }
+
+    for (; i + 8 <= n; i += 8) {
+        unsigned char x = get_bits(self_buff, self_be, pos + i, 8);
+        unsigned char y = get_bits(sub_buff, sub_be, i, 8);
+
+        if (self_be != sub_be)
+            y = reverse_trans[y];
+
+        if (x != y)
+            return 0;
+    }
+
     return 1;
 }
 
 /* Search candidate start positions in [start:stop], where stop is exclusive.
-   For sub-bitarrays longer than the anchor, verify candidates bit-by-bit. */
+   For sub-bitarrays longer than the anchor, verify candidates completely. */
 static Py_ssize_t
 find_sub_tables(bitarrayobject *self, bitarrayobject *sub, findstate *state,
                 Py_ssize_t start, Py_ssize_t stop, int step)
@@ -939,7 +1053,7 @@ find_sub_tables(bitarrayobject *self, bitarrayobject *sub, findstate *state,
             if (candidates & (1U << i)) {
                 Py_ssize_t pos = 8 * j + i - astart;
 
-                if (astart == 0 || complete_match(self, pos, sub))
+                if (astart == 0 || match_prefix(self, pos, sub, astart))
                     return pos;
             }
         }
@@ -951,6 +1065,7 @@ static Py_ssize_t
 find_sub_scalar(bitarrayobject *self, bitarrayobject *sub,
                 Py_ssize_t start, Py_ssize_t stop, int step)
 {
+    const Py_ssize_t sbits = sub->nbits;
     Py_ssize_t pos;
 
     assert(0 <= start && start <= stop && stop <= self->nbits);
@@ -958,7 +1073,7 @@ find_sub_scalar(bitarrayobject *self, bitarrayobject *sub,
 
     for (pos = step < 0 ? stop - 1 : start;
               start <= pos && pos < stop; pos += step) {
-        if (complete_match(self, pos, sub))
+        if (match_prefix(self, pos, sub, sbits))
             return pos;
     }
     return -1;
@@ -1063,13 +1178,20 @@ count_sub(bitarrayobject *self, bitarrayobject *sub,
     if (findstate_prepare(&state, sub, self->endian, stop - start) < 0)
         return -1;
 
-    while ((pos = find_sub(self, sub, start, stop, 0, &state)) >= 0) {
+    stop -= sbits - 1;
+    while (start < stop) {
+        if (state)
+            pos = find_sub_tables(self, sub, state, start, stop, 1);
+        else
+            pos = find_sub_scalar(self, sub, start, stop, 1);
+
+        if (pos < 0)
+            break;
+
         start = pos + sbits;
         cnt++;
     }
     PyMem_Free(state);
-    if (pos == -2)
-        return -1;
     return cnt;
 }
 
@@ -1086,6 +1208,7 @@ set_item(bitarrayobject *self, Py_ssize_t i, PyObject *value)
     return 0;
 }
 
+/* Expand the first n bits of c into bytes using the given bit masks. */
 static inline void
 unpack_byte(char *str, char c, const char *mask, int n, char zero, char one)
 {
@@ -1097,19 +1220,20 @@ unpack_byte(char *str, char c, const char *mask, int n, char zero, char one)
         str[k] = (c & mask[k]) ? one : zero;
 }
 
-/* Write one byte for each bit in self using the given byte values. */
+/* For each bit in self, write one byte to str using the given byte values. */
 static void
 unpack_bits(bitarrayobject *self, char *str, char zero, char one)
 {
     const char *mask = bitmask_table[IS_BE(self)];
+    const char *buff = self->ob_item;
     const Py_ssize_t nbits = self->nbits;
     Py_ssize_t i;
 
     for (i = 0; i < nbits / 8; i++, str += 8)
-        unpack_byte(str, self->ob_item[i], mask, 8, zero, one);
+        unpack_byte(str, buff[i], mask, 8, zero, one);
 
     if (nbits % 8)
-        unpack_byte(str, self->ob_item[i], mask, nbits % 8, zero, one);
+        unpack_byte(str, buff[i], mask, nbits % 8, zero, one);
 }
 
 static int
@@ -1145,25 +1269,22 @@ extend_iter(bitarrayobject *self, PyObject *iter)
         if (self->nbits == PY_SSIZE_T_MAX) {
             PyErr_Format(PyExc_OverflowError, "cannot append to bitarray of "
                          "length %zd", self->nbits);
-            Py_DECREF(item);
-            resize(self, nbits);
-            return -1;
+            goto error;
         }
 #endif
         if (resize(self, self->nbits + 1) < 0 ||
             set_item(self, self->nbits - 1, item) < 0)
-        {
-            Py_DECREF(item);
-            /* ignore resize() return value as we fail anyhow */
-            resize(self, nbits);
-            return -1;
-        }
+            goto error;
         Py_DECREF(item);
     }
     if (PyErr_Occurred())
         return -1;
 
     return 0;
+ error:
+    Py_DECREF(item);
+    resize(self, nbits);
+    return -1;
 }
 
 static int
@@ -1196,18 +1317,40 @@ extend_sequence(bitarrayobject *self, PyObject *sequence)
     return 0;
 }
 
+/* Store the first nbytes of a bit-endian word at the 64-bit-aligned
+   bit position start. */
+static void
+store_word(bitarrayobject *self, Py_ssize_t start, uint64_t word, int nbytes)
+{
+    assert(start % 64 == 0);
+    assert(0 < nbytes && nbytes <= 8);
+
+    if (IS_BE(self) != PY_BIG_ENDIAN)
+        word = swap_uint64_bytes(word);
+
+    memcpy(self->ob_item + start / 8, &word, nbytes);
+}
+
 static int
 extend_unicode01(bitarrayobject *self, PyObject *unicode)
 {
+    const int big_endian = IS_BE(self);
     const Py_ssize_t nbits = self->nbits;
     const Py_ssize_t length = PyUnicode_GET_LENGTH(unicode);
     Py_ssize_t i = nbits, j;  /* i is the current write index in self */
+    uint64_t w;          /* bit accumulator */
+    int k = nbits % 64;  /* number of bits in current output word */
 
     if (length > PY_SSIZE_T_MAX - nbits) {
         PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
                      "%zd with %zd bits", nbits, length);
         return -1;
     }
+
+    /* preserve existing bits in an initial partial word */
+    w = zlw(self);
+    if (big_endian != PY_BIG_ENDIAN)
+        w = swap_uint64_bytes(w);
 
     if (resize(self, nbits + length) < 0)
         return -1;
@@ -1218,7 +1361,13 @@ extend_unicode01(bitarrayobject *self, PyObject *unicode)
         switch (ch) {
         case '0':
         case '1':
-            setbit(self, i++, ch - '0');
+            /* Shift the value 0 or 1 into its position in the word. */
+            w |= ((uint64_t) (ch == '1')) << (big_endian ? 63 - k : k);
+            i++;
+            if (++k == 64) {  /* write complete word and reset */
+                store_word(self, i - 64, w, 8);
+                w = k = 0;
+            }
             continue;
         case '_':
             continue;
@@ -1231,6 +1380,10 @@ extend_unicode01(bitarrayobject *self, PyObject *unicode)
         resize(self, nbits);  /* no bits added on error */
         return -1;
     }
+
+    if (k && i > nbits)  /* flush partial word when bits were appended */
+        store_word(self, i - k, w, BYTES(k));
+
     return resize(self, i);  /* in case we ignored characters */
 }
 
@@ -2439,7 +2592,6 @@ static PyObject *
 bitarray_unpack(bitarrayobject *self, PyObject *args, PyObject *kwds)
 {
     static char *kwlist[] = {"zero", "one", NULL};
-    Py_ssize_t nbits;
     PyObject *res;
     char zero = 0x00, one = 0x01;
 
@@ -2448,8 +2600,7 @@ bitarray_unpack(bitarrayobject *self, PyObject *args, PyObject *kwds)
         return NULL;
 
     Py_BEGIN_CRITICAL_SECTION(self);
-    nbits = self->nbits;
-    res = PyBytes_FromStringAndSize(NULL, nbits);
+    res = PyBytes_FromStringAndSize(NULL, self->nbits);
     if (res)
         unpack_bits(self, PyBytes_AS_STRING(res), zero, one);
     Py_END_CRITICAL_SECTION();
@@ -2467,38 +2618,37 @@ using the specified mapping.");
 static int
 pack_lock_held(bitarrayobject *self, Py_buffer view)
 {
-    const char *table = bitmask_table[IS_BE(self)];
+    const int big_endian = IS_BE(self);
     const char *src = view.buf;
     const Py_ssize_t nbits = self->nbits;
-    Py_ssize_t i = 0;
+    uint64_t w;          /* bit accumulator */
+    int k = nbits % 64;  /* number of bits in current output word */
+    Py_ssize_t i;
 
     if (view.len > PY_SSIZE_T_MAX - nbits) {
         PyErr_Format(PyExc_OverflowError, "cannot extend bitarray of length "
                      "%zd with %zd bits", nbits, view.len);
         return -1;
     }
+
+    /* preserve existing bits in an initial partial word */
+    w = zlw(self);
+    if (big_endian != PY_BIG_ENDIAN)
+        w = swap_uint64_bytes(w);
+
     if (resize(self, nbits + view.len) < 0)
         return -1;
 
-    /* Reach first byte boundary in destination. */
-    for (; i < view.len && (nbits + i) % 8; i++)
-        setbit(self, nbits + i, src[i]);
-
-    /* Pack groups of eight input bytes directly into complete bytes. */
-    for (; i <= view.len - 8; i += 8) {
-        char c = 0;
-        int k;
-
-        for (k = 0; k < 8; k++) {
-            if (src[i + k])
-                c |= table[k];
+    for (i = 0; i < view.len; i++) {
+        w |= ((uint64_t) (src[i] != 0)) << (big_endian ? 63 - k : k);
+        if (++k == 64) {  /* write complete word and reset */
+            store_word(self, nbits + i + 1 - 64, w, 8);
+            w = k = 0;
         }
-        self->ob_item[(nbits + i) / 8] = c;
     }
 
-    /* Pack the remaining input bytes individually. */
-    for (; i < view.len; i++)
-        setbit(self, nbits + i, src[i]);
+    if (k && view.len)  /* flush partial word when bits were appended */
+        store_word(self, nbits + view.len - k, w, BYTES(k));
 
     return 0;
 }
@@ -5239,25 +5389,6 @@ static PyMethodDef bitarray_methods[] = {
 };
 
 /* ------------------------ bitarray initialization -------------------- */
-
-/* Given string 'str', return an integer representing the bit-endianness.
-   If the string is invalid, set exception and return -1. */
-static int
-endian_from_string(const char *str)
-{
-    if (str == NULL)
-        return ENDIAN_DEFAULT;
-
-    if (strcmp(str, "little") == 0)
-        return ENDIAN_LITTLE;
-
-    if (strcmp(str, "big") == 0)
-        return ENDIAN_BIG;
-
-    PyErr_Format(PyExc_ValueError, "bit-endianness must be either "
-                 "'little' or 'big', not '%s'", str);
-    return -1;
-}
 
 /* create a new bitarray object whose buffer is imported from another object
    which exposes the buffer protocol */

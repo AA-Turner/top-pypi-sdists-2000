@@ -3,23 +3,14 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import ItemsView, Iterable, Iterator, KeysView, Mapping, ValuesView
 from typing import (
     Any,
-    Dict,
-    ItemsView,
-    Iterable,
-    Iterator,
-    KeysView,
-    Mapping,
-    Optional,
-    Tuple,
-    Type,
     TypeVar,
-    ValuesView,
     overload,
 )
 
-__version__ = "4.3.1"
+__version__ = "4.3.2"
 
 _K = TypeVar("_K")
 _V = TypeVar("_V", covariant=True)
@@ -32,13 +23,13 @@ class immutabledict(Mapping[_K, _V]):  # noqa: N801
     It can be used as a drop-in replacement for dictionaries where immutability is desired.
     """
 
-    _dict_cls: Type[Dict[Any, Any]] = dict
-    _dict: Dict[_K, _V]
-    _hash: Optional[int]
+    _dict_cls: type[dict[Any, Any]] = dict
+    _dict: dict[_K, _V]
+    _hash: int | None
 
     @classmethod
     def fromkeys(  # noqa: D102
-        cls, seq: Iterable[_K], value: Optional[_V] = None
+        cls, seq: Iterable[_K], value: _V | None = None
     ) -> immutabledict[_K, _V]:
         return cls(cls._dict_cls.fromkeys(seq, value))  # type: ignore[call-overload, arg-type]
 
@@ -59,11 +50,11 @@ class immutabledict(Mapping[_K, _V]):  # noqa: N801
     ) -> immutabledict[str, _V]: ...
 
     @overload
-    def __new__(cls, iterable: Iterable[Tuple[_K, _V]], /) -> immutabledict[_K, _V]: ...
+    def __new__(cls, iterable: Iterable[tuple[_K, _V]], /) -> immutabledict[_K, _V]: ...
 
     @overload
     def __new__(
-        cls, iterable: Iterable[Tuple[str, _V]], /, **kwargs: Any
+        cls, iterable: Iterable[tuple[str, _V]], /, **kwargs: Any
     ) -> immutabledict[str, _V]: ...
 
     def __new__(cls, *args: Any, **kwargs: Any) -> immutabledict[_K, _V]:  # type: ignore[misc]  # noqa: D102
@@ -72,7 +63,7 @@ class immutabledict(Mapping[_K, _V]):  # noqa: N801
         setattr(inst, "_hash", None)
         return inst
 
-    def __reduce__(self) -> Tuple[Any, ...]:
+    def __reduce__(self) -> tuple[Any, ...]:
         # Do not store the cached hash value when pickling
         # as the value might change across Python invocations.
         return (self.__class__, (self._dict,))
@@ -105,14 +96,14 @@ class immutabledict(Mapping[_K, _V]):  # noqa: N801
         return self._hash
 
     def __or__(self, other: Any) -> immutabledict[_K, _V]:
-        if not isinstance(other, (dict, self.__class__)):
+        if not isinstance(other, (dict, immutabledict)):
             return NotImplemented
         new = dict(self)
         new.update(other)
         return self.__class__(new)
 
-    def __ror__(self, other: Any) -> Dict[Any, Any]:
-        if not isinstance(other, (dict, self.__class__)):
+    def __ror__(self, other: Any) -> dict[Any, Any]:
+        if not isinstance(other, (dict, immutabledict)):
             return NotImplemented
         new = dict(other)
         new.update(self)
@@ -157,7 +148,7 @@ class immutabledict(Mapping[_K, _V]):  # noqa: N801
         del new[key]
         return self.__class__(new)
 
-    def update(self, _dict: Dict[_K, _V]) -> immutabledict[_K, _V]:
+    def update(self, _dict: dict[_K, _V]) -> immutabledict[_K, _V]:
         """
         Similar to :meth:`dict.update` but returning an immutabledict.
 
@@ -210,12 +201,12 @@ class ImmutableOrderedDict(immutabledict[_K, _V]):
 
     @overload
     def __new__(
-        cls, iterable: Iterable[Tuple[_K, _V]], /
+        cls, iterable: Iterable[tuple[_K, _V]], /
     ) -> ImmutableOrderedDict[_K, _V]: ...
 
     @overload
     def __new__(
-        cls, iterable: Iterable[Tuple[str, _V]], /, **kwargs: Any
+        cls, iterable: Iterable[tuple[str, _V]], /, **kwargs: Any
     ) -> ImmutableOrderedDict[str, _V]: ...
 
     def __new__(cls, *args: Any, **kwargs: Any) -> ImmutableOrderedDict[_K, _V]:  # type: ignore[misc]  # noqa: D102

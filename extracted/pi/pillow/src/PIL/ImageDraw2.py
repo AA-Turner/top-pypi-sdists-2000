@@ -112,7 +112,7 @@ class Draw:
         if self.transform:
             path = ImagePath.Path(xy)
             path.transform(self.transform)
-            xy = path
+            xy = tuple(path)
         # render the item
         if op in ("arc", "line"):
             kwargs.setdefault("fill", outline)
@@ -130,7 +130,7 @@ class Draw:
     def arc(
         self,
         xy: Coords,
-        pen: Pen | Brush | None,
+        pen: Pen | None,
         start: float,
         end: float,
         *options: Any,
@@ -167,7 +167,7 @@ class Draw:
         """
         self.render("ellipse", xy, pen, *options)
 
-    def line(self, xy: Coords, pen: Pen | Brush | None, *options: Any) -> None:
+    def line(self, xy: Coords, pen: Pen | None, *options: Any) -> None:
         """
         Draws a line between the coordinates in the ``xy`` list.
 
@@ -221,7 +221,7 @@ class Draw:
         if self.transform:
             path = ImagePath.Path(xy)
             path.transform(self.transform)
-            xy = path
+            xy = path[0]
         self.draw.text(xy, text, font=font.font, fill=font.color)
 
     def textbbox(
@@ -237,7 +237,7 @@ class Draw:
         if self.transform:
             path = ImagePath.Path(xy)
             path.transform(self.transform)
-            xy = path
+            xy = path[0]
         return self.draw.textbbox(xy, text, font=font.font)
 
     def textlength(self, text: AnyStr, font: Font) -> float:

@@ -6,12 +6,12 @@ from operator import index
 import sys
 
 from rapidfuzz cimport (
-    RF_SCORER_FLAG_MULTI_STRING_CALL,
     RF_SCORER_FLAG_RESULT_F64,
     RF_SCORER_FLAG_RESULT_SIZE_T,
     RF_SCORER_FLAG_SYMMETRIC,
     RF_SCORER_NONE_IS_WORST_SCORE,
     RF_Error,
+    RF_InitHints,
     RF_Kwargs,
     RF_Preprocess,
     RF_Scorer,
@@ -82,10 +82,10 @@ cdef extern from "metrics.hpp":
 
     RfEditops levenshtein_editops_func(const RF_String&, const RF_String&, size_t, size_t, size_t, size_t) except + nogil
 
-    bool LevenshteinDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LevenshteinNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LevenshteinSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LevenshteinNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool LevenshteinDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LevenshteinNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LevenshteinSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LevenshteinNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedLevenshteinDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedLevenshteinNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedLevenshteinSimilarityFuncInit(          ) nogil
@@ -93,6 +93,10 @@ cdef extern from "metrics.hpp":
 
     bool LevenshteinMultiStringSupport(const RF_Kwargs*) nogil
     bool LevenshteinMultiStringLongSupport(const RF_Kwargs*) nogil
+    void LevenshteinSetBandFlags(const RF_Kwargs*, RF_ScorerFlags*) nogil
+    void LevenshteinSetBandFlagsSimilarity(const RF_Kwargs*, RF_ScorerFlags*) nogil
+    void LevenshteinSetBandFlagsNormalizedDistance(const RF_Kwargs*, RF_ScorerFlags*) nogil
+    void LevenshteinSetBandFlagsNormalizedSimilarity(const RF_Kwargs*, RF_ScorerFlags*) nogil
 
     # Damerau Levenshtein
     double damerau_levenshtein_normalized_distance_func(  const RF_String&, const RF_String&, double) except + nogil
@@ -100,10 +104,12 @@ cdef extern from "metrics.hpp":
     double damerau_levenshtein_normalized_similarity_func(const RF_String&, const RF_String&, double) except + nogil
     size_t damerau_levenshtein_similarity_func(          const RF_String&, const RF_String&, size_t) except + nogil
 
-    bool DamerauLevenshteinDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool DamerauLevenshteinNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool DamerauLevenshteinSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool DamerauLevenshteinNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool DamerauLevenshteinMultiStringSupport(const RF_Kwargs*) nogil
+    bool DamerauLevenshteinMultiStringLongSupport(const RF_Kwargs*) nogil
+    bool DamerauLevenshteinDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool DamerauLevenshteinNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool DamerauLevenshteinSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool DamerauLevenshteinNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedDamerauLevenshteinDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedDamerauLevenshteinNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedDamerauLevenshteinSimilarityFuncInit(          ) nogil
@@ -119,10 +125,10 @@ cdef extern from "metrics.hpp":
 
     RfEditops lcs_seq_editops_func(const RF_String&, const RF_String&) except + nogil
 
-    bool LCSseqDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LCSseqNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LCSseqSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool LCSseqNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool LCSseqDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LCSseqNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LCSseqSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool LCSseqNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedLCSseqDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedLCSseqNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedLCSseqSimilarityFuncInit(          ) nogil
@@ -138,10 +144,10 @@ cdef extern from "metrics.hpp":
 
     RfEditops indel_editops_func(const RF_String&, const RF_String&) except + nogil
 
-    bool IndelDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool IndelNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool IndelSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool IndelNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool IndelDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool IndelNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool IndelSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool IndelNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedIndelDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedIndelNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedIndelSimilarityFuncInit(          ) nogil
@@ -155,10 +161,10 @@ cdef extern from "metrics.hpp":
     double hamming_normalized_similarity_func(const RF_String&, const RF_String&, bool, double) except + nogil
     size_t hamming_similarity_func(          const RF_String&, const RF_String&, bool, size_t) except + nogil
 
-    bool HammingDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool HammingNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool HammingSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool HammingNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool HammingDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool HammingNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool HammingSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool HammingNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedHammingDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedHammingNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedHammingSimilarityFuncInit(          ) nogil
@@ -172,10 +178,10 @@ cdef extern from "metrics.hpp":
     double osa_normalized_similarity_func(const RF_String&, const RF_String&, double) except + nogil
     size_t osa_similarity_func(          const RF_String&, const RF_String&, size_t) except + nogil
 
-    bool OSADistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool OSANormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool OSASimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool OSANormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool OSADistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool OSANormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool OSASimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool OSANormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedOSADistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedOSANormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedOSASimilarityFuncInit(          ) nogil
@@ -192,10 +198,10 @@ cdef extern from "metrics.hpp":
     double jaro_normalized_similarity_func(const RF_String&, const RF_String&, double) except + nogil
     double jaro_similarity_func(           const RF_String&, const RF_String&, double) except + nogil
 
-    bool JaroDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool JaroDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedJaroDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedJaroNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedJaroSimilarityFuncInit(          ) nogil
@@ -209,10 +215,10 @@ cdef extern from "metrics.hpp":
     double jaro_winkler_normalized_similarity_func(const RF_String&, const RF_String&, double, double) except + nogil
     double jaro_winkler_similarity_func(           const RF_String&, const RF_String&, double, double) except + nogil
 
-    bool JaroWinklerDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroWinklerNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroWinklerSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool JaroWinklerNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool JaroWinklerDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroWinklerNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroWinklerSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool JaroWinklerNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedJaroWinklerDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedJaroWinklerNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedJaroWinklerSimilarityFuncInit(          ) nogil
@@ -226,10 +232,10 @@ cdef extern from "metrics.hpp":
     double prefix_normalized_similarity_func(const RF_String&, const RF_String&, double) except + nogil
     size_t prefix_similarity_func(          const RF_String&, const RF_String&, size_t) except + nogil
 
-    bool PrefixDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PrefixNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PrefixSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PrefixNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PrefixDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PrefixNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PrefixSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PrefixNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedPrefixDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedPrefixNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedPrefixSimilarityFuncInit(          ) nogil
@@ -241,10 +247,10 @@ cdef extern from "metrics.hpp":
     double postfix_normalized_similarity_func(const RF_String&, const RF_String&, double) except + nogil
     size_t postfix_similarity_func(          const RF_String&, const RF_String&, size_t) except + nogil
 
-    bool PostfixDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PostfixNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PostfixSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool PostfixNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool PostfixDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PostfixNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PostfixSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool PostfixNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedPostfixDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedPostfixNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedPostfixSimilarityFuncInit(          ) nogil
@@ -258,22 +264,28 @@ cdef extern from "metrics.hpp":
 
     RfScoreAlignment[size_t] smith_waterman_alignment_func(const RF_String&, const RF_String&, int32_t, int32_t, int32_t, size_t) except + nogil
 
-    bool SmithWatermanDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool SmithWatermanNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool SmithWatermanSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
-    bool SmithWatermanNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, RF_Error*) noexcept nogil
+    bool SmithWatermanDistanceInit(            RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool SmithWatermanNormalizedDistanceInit(  RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool SmithWatermanSimilarityInit(          RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
+    bool SmithWatermanNormalizedSimilarityInit(RF_ScorerFunc*, const RF_Kwargs*, int64_t, const RF_String*, const RF_InitHints*, RF_Error*) noexcept nogil
     RF_UncachedScorerFunc UncachedSmithWatermanDistanceFuncInit(            ) nogil
     RF_UncachedScorerFunc UncachedSmithWatermanNormalizedDistanceFuncInit(  ) nogil
     RF_UncachedScorerFunc UncachedSmithWatermanSimilarityFuncInit(          ) nogil
     RF_UncachedScorerFunc UncachedSmithWatermanNormalizedSimilarityFuncInit() nogil
 
 
+cdef (size_t, size_t, size_t) get_levenshtein_weights(weights) except *:
+    if weights is None:
+        return (1, 1, 1)
+
+    insertion, deletion, substitution = weights
+    return (index(insertion), index(deletion), index(substitution))
+
+
 def levenshtein_distance(s1, s2, *, weights=(1,1,1), processor=None, score_cutoff=None, score_hint=None):
     cdef RF_StringWrapper s1_proc, s2_proc
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
 
     cdef size_t c_score_cutoff = get_score_cutoff_size_t(score_cutoff, SIZE_MAX, 0)
     cdef size_t c_score_hint = get_score_cutoff_size_t(score_hint, SIZE_MAX, 0, name="score_hint")
@@ -284,9 +296,7 @@ def levenshtein_distance(s1, s2, *, weights=(1,1,1), processor=None, score_cutof
 def levenshtein_similarity(s1, s2, *, weights=(1,1,1), processor=None, score_cutoff=None, score_hint=None):
     cdef RF_StringWrapper s1_proc, s2_proc
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
 
     cdef size_t c_score_cutoff = get_score_cutoff_size_t(score_cutoff, 0, SIZE_MAX)
     cdef size_t c_score_hint = get_score_cutoff_size_t(score_hint, 0, SIZE_MAX, name="score_hint")
@@ -301,9 +311,7 @@ def levenshtein_normalized_distance(s1, s2, *, weights=(1,1,1), processor=None, 
         return 1.0
 
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
 
     cdef double c_score_cutoff = get_score_cutoff_f64(score_cutoff, 1.0, 0.0)
     cdef double c_score_hint = get_score_cutoff_f64(score_hint, 1.0, 0.0, name="score_hint")
@@ -318,9 +326,7 @@ def levenshtein_normalized_similarity(s1, s2, *, weights=(1,1,1), processor=None
         return 0.0
 
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
 
     cdef double c_score_cutoff = get_score_cutoff_f64(score_cutoff, 0.0, 1.0)
     cdef double c_score_hint = get_score_cutoff_f64(score_hint, 0.0, 1.0, name="score_hint")
@@ -332,9 +338,7 @@ def levenshtein_editops(s1, s2, *, weights=(1,1,1), processor=None, score_hint=N
     cdef RF_StringWrapper s1_proc, s2_proc
     cdef Editops ops = Editops.__new__(Editops)
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
     cdef size_t c_score_hint = get_score_cutoff_size_t(score_hint, SIZE_MAX, 0, name="score_hint")
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
@@ -346,9 +350,7 @@ def levenshtein_opcodes(s1, s2, *, weights=(1,1,1), processor=None, score_hint=N
     cdef RF_StringWrapper s1_proc, s2_proc
     cdef Editops ops = Editops.__new__(Editops)
     cdef size_t insertion, deletion, substitution
-    insertion = deletion = substitution = 1
-    if weights is not None:
-        insertion, deletion, substitution = weights
+    insertion, deletion, substitution = get_levenshtein_weights(weights)
     cdef size_t c_score_hint = get_score_cutoff_size_t(score_hint, SIZE_MAX, 0, name="score_hint")
 
     preprocess_strings(s1, s2, processor, &s1_proc, &s2_proc)
@@ -360,7 +362,7 @@ cdef bool LevenshteinKwargsInit(RF_Kwargs* self, dict kwargs) except False:
     cdef LevenshteinWeightTable* weights
 
     CheckKwargs(kwargs, ("weights",))
-    insertion, deletion, substitution = kwargs.get("weights", (1, 1, 1))
+    insertion, deletion, substitution = get_levenshtein_weights(kwargs.get("weights"))
 
     weights = <LevenshteinWeightTable*>malloc(sizeof(LevenshteinWeightTable))
     if not weights:
@@ -381,7 +383,8 @@ cdef bool GetScorerFlagsLevenshteinDistance(const RF_Kwargs* self, RF_ScorerFlag
     if LevenshteinMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if LevenshteinMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
+            LevenshteinSetBandFlags(self, scorer_flags)
 
     scorer_flags.optimal_score.sizet = 0
     scorer_flags.worst_score.sizet = SIZE_MAX
@@ -395,7 +398,8 @@ cdef bool GetScorerFlagsLevenshteinSimilarity(const RF_Kwargs* self, RF_ScorerFl
     if LevenshteinMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if LevenshteinMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
+            LevenshteinSetBandFlagsSimilarity(self, scorer_flags)
 
     scorer_flags.optimal_score.sizet = SIZE_MAX
     scorer_flags.worst_score.sizet = 0
@@ -409,7 +413,8 @@ cdef bool GetScorerFlagsLevenshteinNormalizedDistance(const RF_Kwargs* self, RF_
     if LevenshteinMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if LevenshteinMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
+            LevenshteinSetBandFlagsNormalizedDistance(self, scorer_flags)
 
     scorer_flags.optimal_score.f64 = 0
     scorer_flags.worst_score.f64 = 1.0
@@ -423,7 +428,8 @@ cdef bool GetScorerFlagsLevenshteinNormalizedSimilarity(const RF_Kwargs* self, R
     if LevenshteinMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if LevenshteinMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
+            LevenshteinSetBandFlagsNormalizedSimilarity(self, scorer_flags)
 
     scorer_flags.optimal_score.f64 = 1.0
     scorer_flags.worst_score.f64 = 0
@@ -499,24 +505,44 @@ def damerau_levenshtein_opcodes(s1, s2, *, processor=None):
 
 cdef bool GetScorerFlagsDamerauLevenshteinDistance(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags) except False nogil:
     scorer_flags.flags = RF_SCORER_FLAG_RESULT_SIZE_T | RF_SCORER_FLAG_SYMMETRIC
+    if DamerauLevenshteinMultiStringSupport(self):
+        SetMultiStringFlags(scorer_flags)
+        if DamerauLevenshteinMultiStringLongSupport(self):
+            SetMultiStringLongFlags(scorer_flags)
+
     scorer_flags.optimal_score.sizet = 0
     scorer_flags.worst_score.sizet = SIZE_MAX
     return True
 
 cdef bool GetScorerFlagsDamerauLevenshteinNormalizedDistance(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags) except False nogil:
     scorer_flags.flags = RF_SCORER_FLAG_RESULT_F64 | RF_SCORER_FLAG_SYMMETRIC | RF_SCORER_NONE_IS_WORST_SCORE
+    if DamerauLevenshteinMultiStringSupport(self):
+        SetMultiStringFlags(scorer_flags)
+        if DamerauLevenshteinMultiStringLongSupport(self):
+            SetMultiStringLongFlags(scorer_flags)
+
     scorer_flags.optimal_score.f64 = 0.0
     scorer_flags.worst_score.f64 = 1
     return True
 
 cdef bool GetScorerFlagsDamerauLevenshteinSimilarity(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags) except False nogil:
     scorer_flags.flags = RF_SCORER_FLAG_RESULT_SIZE_T | RF_SCORER_FLAG_SYMMETRIC
+    if DamerauLevenshteinMultiStringSupport(self):
+        SetMultiStringFlags(scorer_flags)
+        if DamerauLevenshteinMultiStringLongSupport(self):
+            SetMultiStringLongFlags(scorer_flags)
+
     scorer_flags.optimal_score.sizet = SIZE_MAX
     scorer_flags.worst_score.sizet = 0
     return True
 
 cdef bool GetScorerFlagsDamerauLevenshteinNormalizedSimilarity(const RF_Kwargs* self, RF_ScorerFlags* scorer_flags) except False nogil:
     scorer_flags.flags = RF_SCORER_FLAG_RESULT_F64 | RF_SCORER_FLAG_SYMMETRIC | RF_SCORER_NONE_IS_WORST_SCORE
+    if DamerauLevenshteinMultiStringSupport(self):
+        SetMultiStringFlags(scorer_flags)
+        if DamerauLevenshteinMultiStringLongSupport(self):
+            SetMultiStringLongFlags(scorer_flags)
+
     scorer_flags.optimal_score.f64 = 1.0
     scorer_flags.worst_score.f64 = 0
     return True
@@ -917,7 +943,7 @@ cdef bool GetScorerFlagsOSADistance(const RF_Kwargs* self, RF_ScorerFlags* score
     if OSAMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if OSAMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
 
     scorer_flags.optimal_score.sizet = 0
     scorer_flags.worst_score.sizet = SIZE_MAX
@@ -928,7 +954,7 @@ cdef bool GetScorerFlagsOSANormalizedDistance(const RF_Kwargs* self, RF_ScorerFl
     if OSAMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if OSAMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
 
     scorer_flags.optimal_score.f64 = 0.0
     scorer_flags.worst_score.f64 = 1.0
@@ -939,7 +965,7 @@ cdef bool GetScorerFlagsOSASimilarity(const RF_Kwargs* self, RF_ScorerFlags* sco
     if OSAMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if OSAMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
 
     scorer_flags.optimal_score.sizet = SIZE_MAX
     scorer_flags.worst_score.sizet = 0
@@ -950,7 +976,7 @@ cdef bool GetScorerFlagsOSANormalizedSimilarity(const RF_Kwargs* self, RF_Scorer
     if OSAMultiStringSupport(self):
         SetMultiStringFlags(scorer_flags)
         if OSAMultiStringLongSupport(self):
-            SetMultiStringLongFlags(scorer_flags, 2)
+            SetMultiStringLongFlags(scorer_flags)
 
     scorer_flags.optimal_score.f64 = 1.0
     scorer_flags.worst_score.f64 = 0
@@ -1052,7 +1078,7 @@ def jaro_winkler_distance(s1, s2, *, double prefix_weight=0.1, processor=None, s
     if is_none(s1) or is_none(s2):
         return 1.0
 
-    if prefix_weight > 1.0 or prefix_weight < 0.0:
+    if not 0.0 <= prefix_weight <= 1.0:
         msg = "prefix_weight has to be in the range 0.0 - 1.0"
         raise ValueError(msg)
 
@@ -1066,7 +1092,7 @@ def jaro_winkler_similarity(s1, s2, *, double prefix_weight=0.1, processor=None,
     if is_none(s1) or is_none(s2):
         return 0.0
 
-    if prefix_weight > 1.0 or prefix_weight < 0.0:
+    if not 0.0 <= prefix_weight <= 1.0:
         msg = "prefix_weight has to be in the range 0.0 - 1.0"
         raise ValueError(msg)
 
@@ -1080,7 +1106,7 @@ def jaro_winkler_normalized_distance(s1, s2, *, double prefix_weight=0.1, proces
     if is_none(s1) or is_none(s2):
         return 1.0
 
-    if prefix_weight > 1.0 or prefix_weight < 0.0:
+    if not 0.0 <= prefix_weight <= 1.0:
         msg = "prefix_weight has to be in the range 0.0 - 1.0"
         raise ValueError(msg)
 
@@ -1094,7 +1120,7 @@ def jaro_winkler_normalized_similarity(s1, s2, *, double prefix_weight=0.1, proc
     if is_none(s1) or is_none(s2):
         return 0.0
 
-    if prefix_weight > 1.0 or prefix_weight < 0.0:
+    if not 0.0 <= prefix_weight <= 1.0:
         msg = "prefix_weight has to be in the range 0.0 - 1.0"
         raise ValueError(msg)
 
@@ -1108,7 +1134,7 @@ cdef bool JaroWinklerKwargsInit(RF_Kwargs * self, dict kwargs) except False:
 
     CheckKwargs(kwargs, ("prefix_weight",))
     _prefix_weight = kwargs.get("prefix_weight", 0.1)
-    if _prefix_weight > 1.0 or _prefix_weight < 0.0:
+    if not 0.0 <= _prefix_weight <= 1.0:
         msg = "prefix_weight has to be in the range 0.0 - 1.0"
         raise ValueError(msg)
 

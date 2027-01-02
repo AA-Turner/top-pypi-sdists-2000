@@ -19,6 +19,7 @@ from aio_pika.tools import create_task
 
 
 log = get_logger(__name__)
+_REMOVED = object()
 
 
 class PoolInstance(abc.ABC):
@@ -105,11 +106,16 @@ class Pool(Generic[T]):
         return await self._get_released()
 
     async def _get_released(self) -> T:
-        item = await self.__items.get()
-        if self.__closed:
-            self.__items.put_nowait(None)
-            raise PoolInvalidStateError("get operation on closed pool")
-        return item
+        while True:
+            item = await self.__items.get()
+            if self.__closed:
+                self.__items.put_nowait(None)
+                raise PoolInvalidStateError("get operation on closed pool")
+            if item is _REMOVED or item not in self.__item_set:
+                if self._has_released:
+                    continue
+                return await self._create_item()
+            return item
 
     async def _get(self) -> T:
         if self.__closed:
@@ -124,11 +130,36 @@ class Pool(Generic[T]):
         if self.__closed:
             raise PoolInvalidStateError("put operation on closed pool")
 
+        if item not in self.__item_set:
+            return
+
         self.__items.put_nowait(item)
 
+    def _remove_item(self, item: T) -> None:
+        self.__item_set.remove(item)  # type: ignore[arg-type]
+        self.__created -= 1
+        self.__items.put_nowait(_REMOVED)
+
+    def remove(self, item: T) -> None:
+        if self.__closed:
+            raise PoolInvalidStateError("remove operation on closed pool")
+
+        self._remove_item(item)
+
+    def discard(self, item: T) -> None:
+        if self.__closed:
+            raise PoolInvalidStateError("discard operation on closed pool")
+
+        if item in self.__item_set:
+            self._remove_item(item)
+
     async def close(self) -> None:
+        """Close the pool and release references to its items."""
         async with self.__lock:
             self.__closed = True
+            while self._has_released:
+                self.__items.get_nowait()
+
             # Each waiting acquisition forwards the wakeup to the next one.
             self.__items.put_nowait(None)
             tasks = []
@@ -138,6 +169,7 @@ class Pool(Generic[T]):
 
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
+            self.__item_set.clear()
 
     async def __aenter__(self) -> "Pool":
         return self

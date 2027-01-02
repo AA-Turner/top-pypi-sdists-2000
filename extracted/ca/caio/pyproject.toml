@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "caio"
-version = "1.0.1"
+version = "1.0.2"
 license = "Apache-2.0"
 license-files = ["COPYING"]
 description = "Asynchronous file IO for Linux MacOS or Windows."
@@ -60,6 +60,9 @@ include = [
     { path = "benchmark/libraries.csv", format = "sdist" },
     { path = "benchmark/*.py", format = "sdist" },
 ]
+
+[tool.hatch.build.targets.wheel]
+include = ["caio/*.py", "caio/*.pyi", "caio/py.typed"]
 
 [tool.ruff]
 line-length = 80

@@ -2,7 +2,6 @@
 
 from __future__ import annotations as _annotations
 
-import logging
 import os
 import stat
 import warnings
@@ -14,12 +13,12 @@ from typing import (
 
 from pydantic.fields import FieldInfo
 
-from pydantic_settings.utils import _settings_debug_enabled, logger, path_type_label
+from pydantic_settings.utils import _debug_logging_enabled, logger, path_type_label
 
 from ...exceptions import SettingsError
 from ..base import PydanticBaseEnvSettingsSource
 from ..types import EnvPrefixTarget, PathType
-from ..utils import InitState
+from ..utils import InitState, _as_list, _resolve_setting
 
 if TYPE_CHECKING:
     from pydantic_settings.main import BaseSettings
@@ -54,14 +53,10 @@ class SecretsSettingsSource(PydanticBaseEnvSettingsSource):
             env_parse_enums,
             _init_state,
         )
-        self.secrets_dir = secrets_dir if secrets_dir is not None else self.config.get('secrets_dir')
+        self.secrets_dir = _resolve_setting(secrets_dir, self.config, 'secrets_dir')
         # not used by this source, but kept for sources that wrap it, like NestedSecretsSettingsSource
-        self.env_nested_delimiter = (
-            env_nested_delimiter if env_nested_delimiter is not None else self.config.get('env_nested_delimiter')
-        )
-        self.env_nested_max_split = (
-            env_nested_max_split if env_nested_max_split is not None else self.config.get('env_nested_max_split')
-        )
+        self.env_nested_delimiter = _resolve_setting(env_nested_delimiter, self.config, 'env_nested_delimiter')
+        self.env_nested_max_split = _resolve_setting(env_nested_max_split, self.config, 'env_nested_max_split')
 
     def __call__(self) -> dict[str, Any]:
         """
@@ -72,8 +67,7 @@ class SecretsSettingsSource(PydanticBaseEnvSettingsSource):
         if self.secrets_dir is None:
             return secrets
 
-        secrets_dirs = [self.secrets_dir] if isinstance(self.secrets_dir, (str, os.PathLike)) else self.secrets_dir
-        secrets_paths = [Path(p).expanduser() for p in secrets_dirs]
+        secrets_paths = [Path(p).expanduser() for p in _as_list(self.secrets_dir)]
         self.secrets_paths = []
 
         for path in secrets_paths:
@@ -102,6 +96,7 @@ class SecretsSettingsSource(PydanticBaseEnvSettingsSource):
     def find_case_path(cls, dir_path: Path, file_name: str, case_sensitive: bool) -> Path | None:
         """
         Find a file within path's directory matching filename, optionally ignoring case.
+        An exact match is preferred over a case-insensitive one.
 
         Args:
             dir_path: Directory path.
@@ -111,10 +106,13 @@ class SecretsSettingsSource(PydanticBaseEnvSettingsSource):
         Returns:
             Whether file path or `None` if file does not exist in directory.
         """
+        case_match: Path | None = None
         for f in dir_path.iterdir():
-            if f.name == file_name or (not case_sensitive and f.name.lower() == file_name.lower()):
+            if f.name == file_name:
                 return f
-        return None
+            if case_match is None and not case_sensitive and f.name.lower() == file_name.lower():
+                case_match = f
+        return case_match
 
     def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
         """
@@ -129,7 +127,7 @@ class SecretsSettingsSource(PydanticBaseEnvSettingsSource):
                 a flag to determine whether value is complex.
         """
 
-        debug = _settings_debug_enabled() and logger.isEnabledFor(logging.DEBUG)
+        debug = _debug_logging_enabled()
 
         for field_key, env_name, value_is_complex in self._extract_field_info(field, field_name):
             # paths reversed to match the last-wins behaviour of `env_file`

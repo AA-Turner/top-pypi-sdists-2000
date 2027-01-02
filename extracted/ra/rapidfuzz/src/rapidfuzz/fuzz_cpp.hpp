@@ -8,11 +8,12 @@ static inline double ratio_func(const RF_String& str1, const RF_String& str2, do
     });
 }
 static inline bool RatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count, const RF_String* str,
-                             RF_Error* error)
+                             const RF_InitHints*, RF_Error* error)
 {
 #ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::fuzz::experimental::MultiRatio, double>(self, error, str_count, str);
+        return multi_similarity_init<rf::fuzz::experimental::MultiRatioShort, double>(self, error, str_count,
+                                                                                      str);
 #endif
 
     return similarity_init<fuzz::CachedRatio, double>(self, error, str_count, str);
@@ -45,7 +46,7 @@ static inline double partial_ratio_func(const RF_String& str1, const RF_String& 
     });
 }
 static inline bool PartialRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                    const RF_String* str, RF_Error* error)
+                                    const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedPartialRatio, double>(self, error, str_count, str);
 }
@@ -76,12 +77,12 @@ static inline double token_sort_ratio_func(const RF_String& str1, const RF_Strin
     });
 }
 static inline bool TokenSortRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                      const RF_String* str, RF_Error* error)
+                                      const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
 #ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::fuzz::experimental::MultiTokenSortRatio, double>(self, error,
-                                                                                          str_count, str);
+        return multi_similarity_init<rf::fuzz::experimental::MultiTokenSortRatioShort, double>(
+            self, error, str_count, str);
 #endif
 
     return similarity_init<fuzz::CachedTokenSortRatio, double>(self, error, str_count, str);
@@ -105,7 +106,7 @@ static inline double token_set_ratio_func(const RF_String& str1, const RF_String
     });
 }
 static inline bool TokenSetRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                     const RF_String* str, RF_Error* error)
+                                     const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedTokenSetRatio, double>(self, error, str_count, str);
 }
@@ -128,7 +129,7 @@ static inline double token_ratio_func(const RF_String& str1, const RF_String& st
     });
 }
 static inline bool TokenRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                  const RF_String* str, RF_Error* error)
+                                  const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedTokenRatio, double>(self, error, str_count, str);
 }
@@ -152,7 +153,7 @@ static inline double partial_token_sort_ratio_func(const RF_String& str1, const 
     });
 }
 static inline bool PartialTokenSortRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                             const RF_String* str, RF_Error* error)
+                                             const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedPartialTokenSortRatio, double>(self, error, str_count, str);
 }
@@ -176,7 +177,7 @@ static inline double partial_token_set_ratio_func(const RF_String& str1, const R
     });
 }
 static inline bool PartialTokenSetRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                            const RF_String* str, RF_Error* error)
+                                            const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedPartialTokenSetRatio, double>(self, error, str_count, str);
 }
@@ -200,7 +201,7 @@ static inline double partial_token_ratio_func(const RF_String& str1, const RF_St
     });
 }
 static inline bool PartialTokenRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count,
-                                         const RF_String* str, RF_Error* error)
+                                         const RF_String* str, const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedPartialTokenRatio, double>(self, error, str_count, str);
 }
@@ -223,7 +224,7 @@ static inline double WRatio_func(const RF_String& str1, const RF_String& str2, d
     });
 }
 static inline bool WRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count, const RF_String* str,
-                              RF_Error* error)
+                              const RF_InitHints*, RF_Error* error)
 {
     return similarity_init<fuzz::CachedWRatio, double>(self, error, str_count, str);
 }
@@ -246,12 +247,12 @@ static inline double QRatio_func(const RF_String& str1, const RF_String& str2, d
     });
 }
 static inline bool QRatioInit(RF_ScorerFunc* self, const RF_Kwargs*, int64_t str_count, const RF_String* str,
-                              RF_Error* error)
+                              const RF_InitHints*, RF_Error* error)
 {
 #ifdef RAPIDFUZZ_MULTI_SCORERS
     if (str_count != 1)
-        return multi_similarity_init<rf::fuzz::experimental::MultiQRatio, double>(self, error, str_count,
-                                                                                  str);
+        return multi_similarity_init<rf::fuzz::experimental::MultiQRatioShort, double>(self, error, str_count,
+                                                                                       str);
 #endif
 
     return similarity_init<fuzz::CachedQRatio, double>(self, error, str_count, str);

@@ -13,6 +13,7 @@ from cpp_common cimport (
     conv_sequence_with_none,
     conv_sequence,
     convert_string,
+    get_processor_capsule,
     get_processor_context,
     get_processor_raw,
     get_score_cutoff_f64,
@@ -34,10 +35,13 @@ from cpython.buffer cimport (
     PyBuffer_Release,
     PyObject_GetBuffer,
 )
-from cpython.object cimport PyObject
+from cpython.exc cimport PyErr_CheckSignals
+from cpython.object cimport PyObject, PyObject_LengthHint
 from cpython.number cimport PyNumber_Index
+from cpython.ref cimport Py_CLEAR
 from libcpp.cmath cimport floor, isnan
-from libc.stdint cimport int32_t, int64_t, uint8_t, uint64_t, SIZE_MAX
+from libc.stdlib cimport free
+from libc.stdint cimport int32_t, int64_t, uint8_t, uint64_t, SIZE_MAX, INT64_MAX
 from libcpp cimport bool
 from libcpp.memory cimport unique_ptr
 from libcpp.utility cimport move
@@ -97,7 +101,7 @@ cdef extern from "process_cpp.hpp":
     cdef bool is_lowest_score_worst[T](const RF_ScorerFlags* scorer_flags)
 
     cdef cppclass ExtractTopK[T]:
-        ExtractTopK(const RF_ScorerFlags*, RF_StringWrapper, int64_t, bool, T, T, T) except +CppExn2PyErr
+        ExtractTopK(const RF_ScorerFlags*, const RF_Kwargs*, RF_StringWrapper, int64_t, bool, T, T, T) except +CppExn2PyErr
         void add(const RF_Kwargs*, RF_Scorer*, const vector[RF_StringWrapper]&, int, T) except +CppExn2PyErr
         bool done()
         void finish() except +CppExn2PyErr
@@ -143,7 +147,7 @@ cdef extern from "process_cpp.hpp":
         const vector[RF_StringWrapper]&, const vector[RF_StringWrapper]&, bool, int,
         T, T, T, T, RfMatrix&, RfMatrix&, RfMatrix&) except +CppExn2PyErr
     RfMatrix cpdist_cpp_impl[T](const RF_Kwargs*, RF_Scorer*,
-        const vector[RF_StringWrapper]&, const vector[RF_StringWrapper]&, MatrixType, int, T, T, T, T) except +CppExn2PyErr
+        const vector[RF_StringWrapper]&, const vector[RF_StringWrapper]*, MatrixType, int, T, T, T, T) except +CppExn2PyErr
 
     int preprocess_worker_count(int, int64_t)
     void preprocess_raw_parallel(RF_PreprocessRaw, vector[RF_StringWrapper]&, const vector[int64_t]&, int) except +CppExn2PyErr
@@ -158,7 +162,7 @@ cdef inline vector[RF_StringWrapper] preprocess(
     """
     cdef vector[RF_StringWrapper] proc_queries
     cdef vector[int64_t] pending
-    cdef int64_t queries_len = <int64_t>len(queries)
+    cdef int64_t queries_len = <int64_t>PyObject_LengthHint(queries, 0)
     cdef RF_String proc_str
     cdef RF_String view
     cdef RF_Preprocessor* processor_context = NULL
@@ -184,7 +188,8 @@ cdef inline vector[RF_StringWrapper] preprocess(
         # use RapidFuzz C-Api
         if processor_context != NULL:
             preprocess_raw = get_processor_raw(processor_context)
-            raw_workers = preprocess_worker_count(workers, queries_len)
+            # INT64_MAX defers preprocessing until the number of strings is known
+            raw_workers = preprocess_worker_count(workers, queries_len if queries_len > 0 else INT64_MAX)
             for query in queries:
                 # checked first, since a str is never None and is_none is comparably expensive
                 if preprocess_raw != NULL and isinstance(query, str):
@@ -204,6 +209,7 @@ cdef inline vector[RF_StringWrapper] preprocess(
                     processor_context.preprocess(query, &proc_str)
                     proc_queries.emplace_back(proc_str, <PyObject*>query)
 
+            raw_workers = preprocess_worker_count(workers, <int64_t>pending.size())
             preprocess_raw_parallel(preprocess_raw, proc_queries, pending, raw_workers)
 
         # Call Processor through Python
@@ -213,9 +219,21 @@ cdef inline vector[RF_StringWrapper] preprocess(
                     proc_queries.emplace_back()
                 else:
                     proc_query = processor(query)
-                    proc_queries.emplace_back(conv_sequence(proc_query), <PyObject*>proc_query)
+                    if not is_none(proc_query):
+                        proc_queries.emplace_back(conv_sequence(proc_query), <PyObject*>proc_query)
+                    elif none_allowed:
+                        proc_queries.emplace_back()
+                    else:
+                        raise ValueError(f"passed unsupported element {proc_query}")
 
     return move(proc_queries)
+
+cdef void release_copied_objects(vector[RF_StringWrapper]& strings) noexcept:
+    # the garbage collector can not see these references, so only keep the ones the data is borrowed from
+    cdef size_t i
+    for i in range(strings.size()):
+        if strings[i].string.release_context == free and strings[i].string.context == strings[i].string.data:
+            Py_CLEAR(strings[i].obj)
 
 cdef RF_Scorer* get_capi_scorer(scorer) except? NULL:
     """the C-API of scorer, or NULL when it has to be called through Python"""
@@ -279,9 +297,10 @@ cdef list extract_topk(
         return []
 
     topk.reset(new ExtractTopK[ExtractScore](
-        scorer_flags, move(RF_StringWrapper(conv_sequence(query))), k, k == choices_len,
+        scorer_flags, scorer_kwargs, move(RF_StringWrapper(conv_sequence(query))), k, k == choices_len,
         score_cutoff, optimal_score, worst_score))
     while offset < choices_len:
+        PyErr_CheckSignals()
         end = min(offset + chunk_size, choices_len)
         proc_chunk = preprocess(scorer_flags, values[offset:end], processor, workers, True)
         topk.get().add(scorer_kwargs, scorer, proc_chunk, workers, score_hint)
@@ -304,7 +323,7 @@ cdef list extract_matches(query, choices, RF_Scorer* scorer, processor, limit, s
     cdef RF_ScorerFlags flags
     cdef int c_workers = PyNumber_Index(workers)
     kwargs_context = RF_KwargsWrapper()
-    InitKwargs(scorer, &kwargs_context.kwargs, scorer_kwargs.copy() if scorer_kwargs else {})
+    InitKwargs(scorer, &kwargs_context.kwargs, dict(scorer_kwargs) if scorer_kwargs else {})
     GetScorerFlags(scorer, &kwargs_context.kwargs, &flags)
 
     if flags.flags & RF_SCORER_FLAG_RESULT_F64:
@@ -345,6 +364,8 @@ def extractOne(query, choices, *, scorer=WRatio, processor=None, score_cutoff=No
     # preprocess the query
     if callable(processor):
         query = processor(query)
+        if is_none(query):
+            return None
 
     result = extract_matches(query, choices, scorer_context, processor, 1, score_cutoff, score_hint,
         scorer_kwargs, workers)
@@ -373,14 +394,16 @@ def extract(query, choices, *, scorer=WRatio, processor=None, limit=5, score_cut
     # preprocess the query
     if callable(processor):
         query = processor(query)
+        if is_none(query):
+            return []
 
     return extract_matches(query, choices, scorer_context, processor, limit, score_cutoff, score_hint,
         scorer_kwargs, workers)
 
 SetFuncAttrs(extract, process_py.extract)
 
-def extract_iter(query, choices, *, scorer=WRatio, processor=None, score_cutoff=None, score_hint=None, scorer_kwargs=None):
-    cdef RF_Scorer* scorer_context = get_capi_scorer(scorer)
+cdef extract_iter_matches(query, choices, RF_Scorer* scorer_context, processor, processor_capsule, score_cutoff,
+                          score_hint, scorer_kwargs):
     cdef RF_ScorerFlags scorer_flags
     cdef RF_Preprocessor* processor_context = NULL
     cdef RF_KwargsWrapper kwargs_context
@@ -631,12 +654,40 @@ def extract_iter(query, choices, *, scorer=WRatio, processor=None, score_cutoff=
                 if score <= c_score_cutoff:
                     yield (choice, score, i)
 
+    kwargs_context = RF_KwargsWrapper()
+    InitKwargs(scorer_context, &kwargs_context.kwargs, scorer_kwargs)
+    GetScorerFlags(scorer_context, &kwargs_context.kwargs, &scorer_flags)
+
+    if PyCapsule_IsValid(processor_capsule, NULL):
+        processor_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
+
+    if hasattr(choices, "items"):
+        if scorer_flags.flags & RF_SCORER_FLAG_RESULT_F64:
+            return extract_iter_dict_f64()
+        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_SIZE_T:
+            return extract_iter_dict_size_t()
+        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_I64:
+            return extract_iter_dict_i64()
+    else:
+        if scorer_flags.flags & RF_SCORER_FLAG_RESULT_F64:
+            return extract_iter_list_f64()
+        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_SIZE_T:
+            return extract_iter_list_size_t()
+        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_I64:
+            return extract_iter_list_i64()
+
+    raise ValueError("scorer does not properly use the C-API")
+
+
+def extract_iter(query, choices, *, scorer=WRatio, processor=None, score_cutoff=None, score_hint=None, scorer_kwargs=None):
+    cdef RF_Scorer* scorer_context = get_capi_scorer(scorer)
+
     if scorer_context == NULL:
         yield from process_py.extract_iter(query, choices, scorer=scorer, processor=processor,
             score_cutoff=score_cutoff, score_hint=score_hint, scorer_kwargs=scorer_kwargs)
         return
 
-    scorer_kwargs = scorer_kwargs.copy() if scorer_kwargs else {}
+    scorer_kwargs = dict(scorer_kwargs) if scorer_kwargs else {}
 
     setupPandas()
 
@@ -647,37 +698,14 @@ def extract_iter(query, choices, *, scorer=WRatio, processor=None, score_cutoff=
     # preprocess the query
     if callable(processor):
         query = processor(query)
-
-    kwargs_context = RF_KwargsWrapper()
-    InitKwargs(scorer_context, &kwargs_context.kwargs, scorer_kwargs)
-    GetScorerFlags(scorer_context, &kwargs_context.kwargs, &scorer_flags)
-
-    processor_capsule = getattr(processor, '_RF_Preprocess', processor)
-    if PyCapsule_IsValid(processor_capsule, NULL):
-        processor_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
-
-    if hasattr(choices, "items"):
-        if scorer_flags.flags & RF_SCORER_FLAG_RESULT_F64:
-            yield from extract_iter_dict_f64()
-            return
-        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_SIZE_T:
-            yield from extract_iter_dict_size_t()
-            return
-        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_I64:
-            yield from extract_iter_dict_i64()
-            return
-    else:
-        if scorer_flags.flags & RF_SCORER_FLAG_RESULT_F64:
-            yield from extract_iter_list_f64()
-            return
-        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_SIZE_T:
-            yield from extract_iter_list_size_t()
-            return
-        elif scorer_flags.flags & RF_SCORER_FLAG_RESULT_I64:
-            yield from extract_iter_list_i64()
+        if is_none(query):
+            # finish generator
             return
 
-    raise ValueError("scorer does not properly use the C-API")
+    processor_capsule = get_processor_capsule(processor)
+
+    yield from extract_iter_matches(query, choices, scorer_context, processor, processor_capsule, score_cutoff,
+        score_hint, scorer_kwargs)
 
 SetFuncAttrs(extract_iter, process_py.extract_iter)
 
@@ -770,16 +798,20 @@ cdef Matrix cpdist_cpp(
     int c_workers,
     const RF_Kwargs* scorer_kwargs
 ):
-    proc_queries = preprocess(scorer_flags, queries, processor, c_workers)
-    proc_choices = preprocess(scorer_flags, choices, processor, c_workers)
-    if proc_queries.size() != proc_choices.size():
+    cdef vector[RF_StringWrapper] proc_queries = preprocess(scorer_flags, queries, processor, c_workers)
+    cdef vector[RF_StringWrapper] proc_choices
+    cdef const vector[RF_StringWrapper]* proc_choices_ptr = &proc_queries
+    if queries is not choices:
+        proc_choices = preprocess(scorer_flags, choices, processor, c_workers)
+        proc_choices_ptr = &proc_choices
+    if proc_queries.size() != proc_choices_ptr.size():
         raise ValueError("Length of queries and choices must be the same!")
     flags = scorer_flags.flags
     cdef Matrix matrix = Matrix(vector_output=True)
 
     if flags & RF_SCORER_FLAG_RESULT_F64:
         matrix.matrix = cpdist_cpp_impl[double](
-            scorer_kwargs, scorer, proc_queries, proc_choices,
+            scorer_kwargs, scorer, proc_queries, proc_choices_ptr,
             dtype_to_type_num_f64(dtype),
             c_workers,
             get_score_cutoff_f64(score_cutoff, scorer_flags.worst_score.f64, scorer_flags.optimal_score.f64),
@@ -789,7 +821,7 @@ cdef Matrix cpdist_cpp(
         )
     elif flags & RF_SCORER_FLAG_RESULT_SIZE_T:
         matrix.matrix = cpdist_cpp_impl[size_t](
-            scorer_kwargs, scorer, proc_queries, proc_choices,
+            scorer_kwargs, scorer, proc_queries, proc_choices_ptr,
             dtype_to_type_num_size_t(dtype),
             c_workers,
             get_score_cutoff_size_t(score_cutoff, scorer_flags.worst_score.sizet, scorer_flags.optimal_score.sizet),
@@ -799,7 +831,7 @@ cdef Matrix cpdist_cpp(
         )
     elif flags & RF_SCORER_FLAG_RESULT_I64:
         matrix.matrix = cpdist_cpp_impl[int64_t](
-            scorer_kwargs, scorer, proc_queries, proc_choices,
+            scorer_kwargs, scorer, proc_queries, proc_choices_ptr,
             dtype_to_type_num_i64(dtype),
             c_workers,
             get_score_cutoff_i64(score_cutoff, scorer_flags.worst_score.i64, scorer_flags.optimal_score.i64),
@@ -963,7 +995,7 @@ def cdist(queries, choices, *, scorer=ratio, processor=None, score_cutoff=None, 
     setupPandas()
     workers = PyNumber_Index(workers)
 
-    scorer_kwargs = scorer_kwargs.copy() if scorer_kwargs else {}
+    scorer_kwargs = dict(scorer_kwargs) if scorer_kwargs else {}
 
     kwargs_context = RF_KwargsWrapper()
     InitKwargs(scorer_context, &kwargs_context.kwargs, scorer_kwargs)
@@ -997,7 +1029,7 @@ def cpdist(queries, choices, *, scorer=ratio, processor=None, score_cutoff=None,
     setupPandas()
     workers = PyNumber_Index(workers)
 
-    scorer_kwargs = scorer_kwargs.copy() if scorer_kwargs else {}
+    scorer_kwargs = dict(scorer_kwargs) if scorer_kwargs else {}
 
     kwargs_context = RF_KwargsWrapper()
     InitKwargs(scorer_context, &kwargs_context.kwargs, scorer_kwargs)
@@ -1020,7 +1052,7 @@ cdef bool raise_scorer_error(RF_Error* error) except False:
 
 
 class _CapsuleScorer:
-    """scorer calling the RapidFuzz C-API behind a capsule, see make_scorer"""
+    """scorer calling the RapidFuzz C-API behind a capsule, see make_native_scorer"""
 
     def __init__(self, capsule, name, doc):
         self._RF_Scorer = capsule
@@ -1068,7 +1100,8 @@ class _CapsuleScorer:
         InitKwargs(scorer, &kwargs_context.kwargs, scorer_kwargs)
         GetScorerFlags(scorer, &kwargs_context.kwargs, &flags)
 
-        none_is_worst = (s1 is None or s2 is None) and (flags.flags & RF_SCORER_NONE_IS_WORST_SCORE)
+        setupPandas()
+        none_is_worst = (flags.flags & RF_SCORER_NONE_IS_WORST_SCORE) and (is_none(s1) or is_none(s2))
         if not none_is_worst:
             s1_proc = RF_StringWrapper(conv_sequence(s1))
             s2_proc = RF_StringWrapper(conv_sequence(s2))
@@ -1107,7 +1140,7 @@ class _CapsuleScorer:
         raise ValueError("scorer does not properly use the C-API")
 
 
-def make_scorer(capsule, *, name=None, doc=None):
+def make_native_scorer(capsule, *, name=None, doc=None):
     cdef RF_Scorer* scorer_context = NULL
 
     if not PyCapsule_IsValid(capsule, NULL):
@@ -1124,7 +1157,19 @@ def make_scorer(capsule, *, name=None, doc=None):
 
     return _CapsuleScorer(capsule, "scorer" if name is None else name, doc)
 
-SetFuncAttrs(make_scorer, process_py.make_scorer)
+SetFuncAttrs(make_native_scorer, process_py.make_native_scorer)
+
+
+def _capi_layout():
+    """version and struct sizes of rapidfuzz.h, to test the ctypes definitions in _native_scorer"""
+    return {
+        "SCORER_STRUCT_VERSION": SCORER_STRUCT_VERSION,
+        "RF_String": sizeof(RF_String),
+        "RF_Kwargs": sizeof(RF_Kwargs),
+        "RF_Error": sizeof(RF_Error),
+        "RF_ScorerFlags": sizeof(RF_ScorerFlags),
+        "RF_Scorer": sizeof(RF_Scorer),
+    }
 
 
 def _supports_capi(scorer):
@@ -1168,13 +1213,24 @@ cdef class Matcher:
         self.choices = tuple(choices)
 
         self._processor = processor
-        self._scorer_kwargs = scorer_kwargs.copy() if scorer_kwargs else {}
+        self._scorer_kwargs = dict(scorer_kwargs) if scorer_kwargs else {}
         InitKwargs(self._scorer_context, &self._kwargs_context.kwargs, self._scorer_kwargs)
         GetScorerFlags(self._scorer_context, &self._kwargs_context.kwargs, &self._scorer_flags)
-        self._proc_choices = preprocess(&self._scorer_flags, self.choices, processor, 1)
+        # topk, within and best never match None, so only all has to reject it
+        self._proc_choices = preprocess(&self._scorer_flags, self.choices, processor, 1, skip_none=True)
+        release_copied_objects(self._proc_choices)
 
     def __len__(self):
         return self._proc_choices.size()
+
+    cdef int _reject_none_choices(self) except -1:
+        """None choices have no score in a matrix, unless the scorer has a worst score for them"""
+        cdef size_t i
+        if not self._scorer_flags.flags & RF_SCORER_NONE_IS_WORST_SCORE:
+            for i in range(self._proc_choices.size()):
+                if self._proc_choices[i].is_none():
+                    raise ValueError(f"passed unsupported element {self.choices[i]}")
+        return 0
 
     def all(self, queries=None, *, score_cutoff=None, score_hint=None, score_multiplier=1, dtype=None, workers=1, out=None):
         cdef vector[RF_StringWrapper] proc_queries
@@ -1182,6 +1238,7 @@ cdef class Matcher:
         cdef int c_workers = PyNumber_Index(workers)
 
         setupPandas()
+        self._reject_none_choices()
 
         if queries is None:
             # scorer(choices[i], choices[j]) == scorer(choices[j], choices[i]), so only half of the matrix is computed
@@ -1215,7 +1272,7 @@ cdef class Matcher:
         if queries is not None:
             if exclude_self:
                 raise ValueError("exclude_self is only supported when comparing the choices with themselves")
-            proc_queries = preprocess(flags, queries, self._processor, c_workers)
+            proc_queries = preprocess(flags, queries, self._processor, c_workers, skip_none=True)
             queries_ptr = &proc_queries
 
         if flags.flags & RF_SCORER_FLAG_RESULT_F64:
@@ -1263,7 +1320,7 @@ cdef class Matcher:
         else:
             if exclude_self:
                 raise ValueError("exclude_self is only supported when comparing the choices with themselves")
-            proc_queries = preprocess(flags, queries, self._processor, c_workers)
+            proc_queries = preprocess(flags, queries, self._processor, c_workers, skip_none=True)
             queries_ptr = &proc_queries
 
         if flags.flags & RF_SCORER_FLAG_RESULT_F64:
@@ -1306,7 +1363,7 @@ cdef class Matcher:
         if queries is not None:
             if exclude_self:
                 raise ValueError("exclude_self is only supported when comparing the choices with themselves")
-            proc_queries = preprocess(flags, queries, self._processor, c_workers)
+            proc_queries = preprocess(flags, queries, self._processor, c_workers, skip_none=True)
             queries_ptr = &proc_queries
 
         if flags.flags & RF_SCORER_FLAG_RESULT_F64:

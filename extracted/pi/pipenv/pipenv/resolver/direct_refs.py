@@ -50,6 +50,7 @@ from pipenv.patched.pip._vendor.packaging.requirements import (
 )
 from pipenv.patched.pip._vendor.packaging.tags import parse_tag
 from pipenv.patched.pip._vendor.packaging.utils import canonicalize_name
+from pipenv.resolver.auth import extract_url_credentials
 from pipenv.resolver.candidate import Candidate, Hash
 from pipenv.resolver.pure_python_metadata import CoreMetadata, _parse_metadata_text
 from pipenv.resolver.pure_python_sdist import (
@@ -63,6 +64,7 @@ __all__ = [
     "DirectReference",
     "DirectRefError",
     "PreparedDirectRef",
+    "name_mismatch_message",
     "parse_direct_reference",
     "prepare_direct_reference",
 ]
@@ -74,6 +76,21 @@ _HASH_LENGTHS = {"sha256": 64, "sha384": 96, "sha512": 128}
 
 class DirectRefError(Exception):
     """A direct reference could not be parsed or prepared."""
+
+
+def name_mismatch_message(key: str, location: str, name: str | None) -> str:
+    """Explain that the Pipfile entry ``key`` names a different package."""
+    location, _ = extract_url_credentials(location)
+    if name is None:
+        return (
+            f"The Pipfile entry {key!r} points to {location}, but that package has a "
+            f"different name. Rename the entry to match the package."
+        )
+    return (
+        f"The Pipfile entry {key!r} points to {location}, but that package is named "
+        f"{name!r}. Rename the entry to {name!r}, or if Pipenv chose the name, run: "
+        f'pipenv install "{name} @ file:///absolute/path"'
+    )
 
 
 @dataclass(frozen=True)
@@ -141,6 +158,17 @@ def _split_fragment(url: str) -> tuple[str, str]:
         base, frag = url.split("#", 1)
         return base, frag
     return url, ""
+
+
+def _split_path_fragment(path: str) -> tuple[str, str]:
+    """Split a fragment such as ``#egg=name`` from a local path.
+
+    Any other ``#`` is a part of the path, as in ``./demo #1/demo.whl``.
+    """
+    base, _, frag = path.rpartition("#")
+    if base and all(re.match(r"\s*[A-Za-z]\w*=", part) for part in frag.split("&")):
+        return base, frag
+    return path, ""
 
 
 def _parse_fragment(frag: str) -> tuple[str | None, tuple[str, ...], str | None]:
@@ -341,7 +369,8 @@ def parse_direct_reference(line: str) -> DirectReference | None:
 
     # ---------------- Fallback: bare URL / path / editable ----------------
     body, marker = _split_marker(s)
-    base, frag = _split_fragment(body)
+    is_url = _URL_SCHEME_RE.match(body) or body.lower().startswith(tuple(_VCS_PREFIXES))
+    base, frag = _split_fragment(body) if is_url else _split_path_fragment(body)
     egg, egg_extras, subdirectory = _parse_fragment(frag)
 
     # Extras in the classic "loc[extra]" position (e.g. ``./demo[dev]``).
@@ -574,6 +603,7 @@ def _finalize(
 ) -> PreparedDirectRef:
     name = canonicalize_name(metadata.name)
     version = metadata.version
+    extras = frozenset(canonicalize_name(e) for e in ref.extras)
     candidate = Candidate(
         name=name,
         version=version,
@@ -588,13 +618,13 @@ def _finalize(
         upload_time=None,
         is_wheel=is_wheel,
         wheel_tags=wheel_tags,
-        extras=frozenset(ref.extras),
+        extras=extras,
     )
     return PreparedDirectRef(
         candidate=candidate,
         metadata=metadata,
         name=name,
-        extras=frozenset(ref.extras),
+        extras=extras,
         marker=ref.marker,
         editable=ref.editable,
         vcs=ref.vcs,

@@ -54,6 +54,10 @@ class TestFnMatch:
         [R'[!\\]', 'a', True, 0],
         [R'[!\\]', '\\', False, 0],
 
+        # SPLIT must keep a pipe inside a character set after an escaped backslash.
+        [R'[\\|x]', 'x', True, fnmatch.W],
+        [br'[\\|x]', b'|', True, fnmatch.W],
+
         # Test that filenames with newlines in them are handled correctly.
         ['foo*', 'foo\nbar', True, 0],
         ['foo*', 'foo\nbar\n', True, 0],
@@ -543,6 +547,24 @@ class TestFnMatchTranslate(unittest.TestCase):
 
         with pytest.raises(SyntaxError):
             fnmatch.translate(R'test\N{', flags=flags | fnmatch.R)
+
+        with pytest.raises(SyntaxError):
+            fnmatch.translate(R'test\N{BAD NAME}', flags=flags | fnmatch.R)
+
+        p1, p2 = fnmatch.translate(R'test\U0010ffff', flags=flags | fnmatch.R)
+        self.assertEqual(p1, ['^(?s:test\U0010ffff)\\Z'])
+        self.assertEqual(p2, [])
+
+        for value in ('00110000', 'ffffffff'):
+            with pytest.raises(SyntaxError):
+                fnmatch.translate(R'test\U' + value, flags=flags | fnmatch.R)
+
+    def test_rawchars_non_ascii_hex_digits(self):
+        """Non-ASCII digits in an escape must not turn it into a wildcard."""
+
+        for pattern in ('\\x\uff12a', '\\u00\u0662a', '\\U000000\uff12a'):
+            with pytest.raises(SyntaxError):
+                fnmatch.fnmatch('file.txt', pattern, flags=fnmatch.R)
 
     def test_default_compile(self):
         """Test default with exclusion."""
@@ -1696,3 +1718,25 @@ def test_group_explicit_dot_names(pattern, matches, flags):
     """A literal dot that starts a name matches with or without `DOTMATCH`, even in a group."""
 
     assert fnmatch.filter(DOT_NAMES, pattern, flags=flags | fnmatch.EXTMATCH | fnmatch.FORCEUNIX) == matches
+
+
+@pytest.mark.parametrize(
+    'name,pattern,expected',
+    [
+        ('\\', R'[\\-a]', True),
+        ('_', R'[\\-a]', True),
+        ('5', R'[\\-a]', False),
+        ('A', R'[\\-a]', False),
+        ('\\', R'[\\-\\]', True),
+        ('A', R'[\\-\\]', False),
+        ('5', R'[0-\\]', True),
+        ('/', R'[0-\\]', False),
+        ('/', R'[\\]', True),
+        ('/', R'[\\-]', True)
+    ]
+)
+def test_windows_separator_range(name, pattern, expected):
+    """Test ranges which end in an escaped separator on Windows."""
+
+    assert fnmatch.fnmatch(name, pattern, flags=fnmatch.FORCEWIN | fnmatch.CASE) is expected
+    assert fnmatch.fnmatch(os.fsencode(name), os.fsencode(pattern), flags=fnmatch.FORCEWIN | fnmatch.CASE) is expected

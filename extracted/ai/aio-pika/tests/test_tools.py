@@ -203,6 +203,71 @@ class TestCase:
 
         assert [c.counter for c in callables] == [1] * 100
 
+    async def test_callback_errors_are_logged(self, collection, caplog):
+        calls: List[str] = []
+
+        def sync_callback(sender):
+            raise ValueError("sync callback failed")
+
+        async def async_callback(sender):
+            await asyncio.sleep(0)
+            raise ValueError("async callback failed")
+
+        async def good_callback(sender):
+            await asyncio.sleep(0)
+            calls.append("good")
+
+        collection.add(sync_callback)
+        collection.add(async_callback)
+        collection.add(good_callback)
+
+        with caplog.at_level(logging.ERROR, logger="aio_pika.tools"):
+            await collection()
+
+        assert calls == ["good"]
+        messages = sorted(record.getMessage() for record in caplog.records)
+        assert messages == sorted(
+            f"Callback {callback!r} error: ValueError: {text}"
+            for callback, text in (
+                (sync_callback, "sync callback failed"),
+                (async_callback, "async callback failed"),
+            )
+        )
+
+    async def test_nested_callback_error_is_logged_once(
+        self, collection, instance, caplog
+    ):
+        async def callback(sender):
+            raise ValueError("nested callback failed")
+
+        nested: CallbackCollection[Any, ...] = CallbackCollection(instance)
+        nested.add(callback)
+        collection.add(nested)
+
+        with caplog.at_level(logging.ERROR, logger="aio_pika.tools"):
+            await collection()
+
+        assert [record.getMessage() for record in caplog.records] == [
+            f"Callback {callback!r} error: ValueError: nested callback failed"
+        ]
+
+    async def test_cancelled_callback_is_not_logged(self, collection, caplog):
+        started = asyncio.Event()
+
+        async def callback(sender):
+            started.set()
+            await asyncio.Event().wait()
+
+        collection.add(callback)
+
+        with caplog.at_level(logging.DEBUG, logger="aio_pika.tools"):
+            waiter = asyncio.ensure_future(collection())
+            await started.wait()
+            waiter.cancel()
+            await asyncio.gather(waiter, return_exceptions=True)
+
+        assert not caplog.records
+
 
 class TestEnsureAwaitable:
     async def test_non_coroutine(self):
@@ -281,18 +346,31 @@ async def test_create_task_async_callable(event_loop):
 
 
 @pytest.mark.filterwarnings("error::RuntimeWarning")
-async def test_create_task_async_callable_exception():
+async def test_create_task_async_callable_exception(caplog):
     error = ValueError("callback failed")
+    loop = asyncio.get_running_loop()
+    loop_errors: List[Any] = []
+    previous_handler = loop.get_exception_handler()
+    loop.set_exception_handler(
+        lambda _, context: loop_errors.append(context),
+    )
 
     class Callback:
         async def __call__(self):
-            await asyncio.sleep(0)
             raise error
 
-    with pytest.raises(ValueError) as caught:
-        await create_task(Callback())
+    try:
+        with caplog.at_level(logging.DEBUG, logger="aio_pika.tools"):
+            with pytest.raises(ValueError) as caught:
+                await create_task(Callback())
 
-    assert caught.value is error
+        assert caught.value is error
+        assert [r.exc_info[1] for r in caplog.records if r.exc_info] == [
+            error,
+        ]
+        assert not loop_errors
+    finally:
+        loop.set_exception_handler(previous_handler)
 
 
 async def test_create_task_callable_class():

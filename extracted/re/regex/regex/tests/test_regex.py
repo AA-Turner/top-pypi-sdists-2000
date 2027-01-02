@@ -1,5 +1,6 @@
 from weakref import proxy
 import copy
+import itertools
 import mmap
 import pickle
 import regex
@@ -64,6 +65,34 @@ class RegexTests(unittest.TestCase):
         y = proxy(x)
         if x.findall('QabbbcR') != y.findall('QabbbcR'):
             self.fail()
+
+    def test_purge(self):
+        import gc
+        from weakref import ref
+
+        word = StrSubclass('example')
+        template = StrSubclass(r'\1\1')
+        word_ref = ref(word)
+        template_ref = ref(template)
+        self.assertEqual(regex.sub(r'(\L<words>)', template, 'example',
+          words=[word]), 'exampleexample')
+        del word, template
+
+        regex.purge()
+        gc.collect()
+        self.assertIsNone(word_ref())
+        self.assertIsNone(template_ref())
+
+    def test_uncached_pattern(self):
+        import gc
+        from weakref import ref
+
+        pattern = StrSubclass('not cached')
+        pattern_ref = ref(pattern)
+        regex.compile(pattern, cache_pattern=False)
+        del pattern
+        gc.collect()
+        self.assertIsNone(pattern_ref())
 
     def test_search_star_plus(self):
         self.assertEqual(regex.search('a*', 'xxx').span(0), (0, 0))
@@ -1542,6 +1571,14 @@ class RegexTests(unittest.TestCase):
         self.assertEqual(regex.split(r",", "a,b,,c,"), ['a', 'b', '', 'c', ''])
         self.assertEqual([m for m in regex.splititer(r",", "a,b,,c,")], ['a',
           'b', '', 'c', ''])
+
+        # The iterator must stop after 'maxsplit' splits, like regex.split. Read
+        # only a few parts because it used to yield the last one forever.
+        for pattern in (r",", r"(,)", r"(?r),", r"(?r)(,)", r"(?V1)"):
+            for maxsplit in (-1, 1, 2, 3, 4, 5):
+                parts = regex.splititer(pattern, "a,b,,c", maxsplit=maxsplit)
+                self.assertEqual(list(itertools.islice(parts, 20)),
+                  regex.split(pattern, "a,b,,c", maxsplit=maxsplit))
 
     def test_grapheme(self):
         self.assertEqual(regex.match(r"\X", "\xE0").span(), (0, 1))
@@ -5382,6 +5419,27 @@ thing
             regex.search(r"a", "a", timeout=float("nan"))
         with self.assertRaises(ValueError):
             regex.compile(r"a", timeout=float("nan"))
+
+    def test_best_match_with_trailing_insertions(self):
+        # The errors of a fuzzy section were counted twice when it tried
+        # another insertion at its end, so BESTMATCH could reach the limit
+        # early and lose a match that it had already found.
+        for pattern, text, counts in [
+            (r"(?:a){e<=2}", "abc", (0, 2, 0)),
+            (r"(?:a){e<=3}", "abcd", (0, 3, 0)),
+            (r"(?:a{2}){e<=2}", "aabc", (0, 2, 0)),
+            (r"(?:(a)(b)){e<=2}", "abcc", (0, 2, 0)),
+            (r"(?:[ab]c){e<=2}", "acab", (0, 2, 0)),
+            (r"(?r)(?:a){e<=2}", "bca", (0, 2, 0)),
+        ]:
+            with self.subTest(pattern=pattern, text=text):
+                m = regex.fullmatch(pattern, text, flags=regex.BESTMATCH)
+                self.assertIsNotNone(m)
+                self.assertEqual(m.fuzzy_counts, counts)
+
+        # ENHANCEMATCH could stop at a match with more errors.
+        m = regex.fullmatch(r"(?e)a(?:c){e<=3}", "abcc")
+        self.assertEqual(m.fuzzy_counts, (0, 2, 0))
 
 
 def test_main():

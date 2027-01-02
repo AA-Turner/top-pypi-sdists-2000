@@ -86,6 +86,9 @@ class PcxImageFile(ImageFile.ImageFile):
             provided_stride,
         )
 
+        size = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        Image._decompression_bomb_check(size)
+        self._size = size
         self.info["dpi"] = i16(s, 12), i16(s, 14)
 
         if bits == 1 and planes == 1:
@@ -99,7 +102,7 @@ class PcxImageFile(ImageFile.ImageFile):
         elif version == 5 and bits == 8 and planes == 1:
             mode = rawmode = "L"
             # FIXME: hey, this doesn't work with the incremental loader !!!
-            self.fp.seek(-769, io.SEEK_END)
+            self._seek_to_palette()
             s = self.fp.read(769)
             if len(s) == 769 and s[0] == 12:
                 # check if the palette is linear grayscale
@@ -119,7 +122,6 @@ class PcxImageFile(ImageFile.ImageFile):
             raise OSError(msg)
 
         self._mode = mode
-        self._size = bbox[2] - bbox[0], bbox[3] - bbox[1]
 
         # Don't trust the passed in stride.
         # Calculate the approximate position for ourselves.
@@ -131,10 +133,13 @@ class PcxImageFile(ImageFile.ImageFile):
         if provided_stride != stride:
             stride += stride % 2
 
-        bbox = (0, 0, *self.size)
         logger.debug("size: %sx%s", *self.size)
 
-        self.tile = [ImageFile._Tile("pcx", bbox, offset, (rawmode, planes * stride))]
+        self.tile = [ImageFile._Tile("pcx", None, offset, (rawmode, planes * stride))]
+
+    def _seek_to_palette(self) -> None:
+        assert self.fp is not None
+        self.fp.seek(-769, io.SEEK_END)
 
 
 # --------------------------------------------------------------------
@@ -151,7 +156,7 @@ SAVE = {
 
 
 def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes) -> None:
-    if im.width == 0 or im.height == 0:
+    if 0 in im.size:
         msg = "Cannot write empty image as PCX"
         raise ValueError(msg)
 
@@ -166,7 +171,7 @@ def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes) -> None:
     # stride should be even
     stride += stride % 2
     # Stride needs to be kept in sync with the PcxEncode.c version.
-    # Ideally it should be passed in in the state, but the bytes value
+    # Ideally it should be passed in the state, but the bytes value
     # gets overwritten.
 
     logger.debug(
@@ -176,15 +181,15 @@ def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes) -> None:
         stride,
     )
 
-    # under windows, we could determine the current screen size with
+    # under Windows, we could determine the current screen size with
     # "Image.core.display_mode()[1]", but I think that's overkill...
 
     screen = im.size
 
-    dpi = 100, 100
+    dpi = tuple(round(d) for d in im.encoderinfo.get("dpi", (100, 100)))
 
     # PCX header
-    fp.write(
+    header = (
         o8(10)
         + o8(version)
         + o8(1)
@@ -206,11 +211,10 @@ def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes) -> None:
         + b"\0" * 54
     )
 
-    assert fp.tell() == 128
+    assert len(header) == 128
+    fp.write(header)
 
-    ImageFile._save(
-        im, fp, [ImageFile._Tile("pcx", (0, 0, *im.size), 0, (rawmode, bits * planes))]
-    )
+    ImageFile._save(im, fp, [ImageFile._Tile("pcx", args=(rawmode, bits * planes))])
 
     if im.mode == "P":
         # colour palette

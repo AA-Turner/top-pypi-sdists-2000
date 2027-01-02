@@ -14,19 +14,11 @@
 /* -------------------------------------------------------------------- */
 /* Transpose operations                                                 */
 
-Imaging
+void
 ImagingFlipLeftRight(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xr;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->xsize || ysize != imOut->ysize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -44,7 +36,7 @@ ImagingFlipLeftRight(Imaging imOut, Imaging imIn) {
     MUTEX_LOCK(&imIn->mutex);
 
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             FLIP_LEFT_RIGHT(UINT16, image8)
         } else {
             FLIP_LEFT_RIGHT(UINT8, image8)
@@ -57,23 +49,13 @@ ImagingFlipLeftRight(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef FLIP_LEFT_RIGHT
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingFlipTopBottom(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int y, yr;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int ysize = imIn->ysize;
-    if (imIn->xsize != imOut->xsize || ysize != imOut->ysize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -87,24 +69,14 @@ ImagingFlipTopBottom(Imaging imOut, Imaging imIn) {
 
     MUTEX_UNLOCK(&imIn->mutex);
     ImagingSectionLeave(&cookie);
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingRotate90(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xx, yy, xr, xxsize, yysize;
     int xxx, yyy, xxxsize, yyysize;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->ysize || ysize != imOut->xsize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -138,7 +110,7 @@ ImagingRotate90(Imaging imOut, Imaging imIn) {
     MUTEX_LOCK(&imIn->mutex);
 
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             ROTATE_90(UINT16, image8);
         } else {
             ROTATE_90(UINT8, image8);
@@ -151,24 +123,14 @@ ImagingRotate90(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef ROTATE_90
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingTranspose(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xx, yy, xxsize, yysize;
     int xxx, yyy, xxxsize, yyysize;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->ysize || ysize != imOut->xsize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -201,7 +163,7 @@ ImagingTranspose(Imaging imOut, Imaging imIn) {
     MUTEX_LOCK(&imIn->mutex);
 
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             TRANSPOSE(UINT16, image8);
         } else {
             TRANSPOSE(UINT8, image8);
@@ -214,24 +176,14 @@ ImagingTranspose(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef TRANSPOSE
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingTransverse(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xr, yr, xx, yy, xxsize, yysize;
     int xxx, yyy, xxxsize, yyysize;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->ysize || ysize != imOut->xsize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -266,7 +218,7 @@ ImagingTransverse(Imaging imOut, Imaging imIn) {
     MUTEX_LOCK(&imIn->mutex);
 
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             TRANSVERSE(UINT16, image8);
         } else {
             TRANSVERSE(UINT8, image8);
@@ -279,23 +231,13 @@ ImagingTransverse(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef TRANSVERSE
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingRotate180(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xr, yr;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->xsize || ysize != imOut->ysize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -314,7 +256,7 @@ ImagingRotate180(Imaging imOut, Imaging imIn) {
 
     yr = ysize - 1;
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             ROTATE_180(UINT16, image8)
         } else {
             ROTATE_180(UINT8, image8)
@@ -327,24 +269,14 @@ ImagingRotate180(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef ROTATE_180
-
-    return imOut;
 }
 
-Imaging
+void
 ImagingRotate270(Imaging imOut, Imaging imIn) {
     ImagingSectionCookie cookie;
     int x, y, xx, yy, yr, xxsize, yysize;
     int xxx, yyy, xxxsize, yyysize;
-
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        return (Imaging)ImagingError_ModeError();
-    }
-
     int xsize = imIn->xsize, ysize = imIn->ysize;
-    if (xsize != imOut->ysize || ysize != imOut->xsize) {
-        return (Imaging)ImagingError_Mismatch();
-    }
 
     ImagingCopyPalette(imOut, imIn);
 
@@ -378,7 +310,7 @@ ImagingRotate270(Imaging imOut, Imaging imIn) {
     MUTEX_LOCK(&imIn->mutex);
 
     if (imIn->image8) {
-        if (isModeI16(imIn->mode)) {
+        if (imIn->type == IMAGING_TYPE_I16) {
             ROTATE_270(UINT16, image8);
         } else {
             ROTATE_270(UINT8, image8);
@@ -391,14 +323,14 @@ ImagingRotate270(Imaging imOut, Imaging imIn) {
     ImagingSectionLeave(&cookie);
 
 #undef ROTATE_270
-
-    return imOut;
 }
 
 /* -------------------------------------------------------------------- */
 /* Transforms                                                           */
 
 /* transform primitives (ImagingTransformMap) */
+
+typedef int (*ImagingTransformMap)(double *X, double *Y, int x, int y, void *data);
 
 static int
 affine_transform(double *xout, double *yout, int x, int y, void *data) {
@@ -438,8 +370,12 @@ perspective_transform(double *xout, double *yout, int x, int y, void *data) {
     double xin = x + 0.5;
     double yin = y + 0.5;
 
-    xout[0] = (a0 * xin + a1 * yin + a2) / (a6 * xin + a7 * yin + 1);
-    yout[0] = (a3 * xin + a4 * yin + a5) / (a6 * xin + a7 * yin + 1);
+    double denominator = a6 * xin + a7 * yin + 1;
+    if (denominator == 0) {
+        return 0;
+    }
+    xout[0] = (a0 * xin + a1 * yin + a2) / denominator;
+    yout[0] = (a3 * xin + a4 * yin + a5) / denominator;
 
     return 1;
 }
@@ -468,6 +404,8 @@ quad_transform(double *xout, double *yout, int x, int y, void *data) {
 }
 
 /* transform filters (ImagingTransformFilter) */
+
+typedef int (*ImagingTransformFilter)(void *out, Imaging im, double x, double y);
 
 static int
 nearest_filter8(void *out, Imaging im, double xin, double yin) {
@@ -736,7 +674,7 @@ bicubic_filter32RGB(void *out, Imaging im, double xin, double yin) {
 #undef BICUBIC_BODY
 
 static ImagingTransformFilter
-getfilter(Imaging im, int filterid) {
+getfilter(Imaging im, ImagingResamplingType filterid) {
     switch (filterid) {
         case IMAGING_TRANSFORM_NEAREST:
             if (im->image8) {
@@ -751,49 +689,48 @@ getfilter(Imaging im, int filterid) {
             }
             break;
         case IMAGING_TRANSFORM_BILINEAR:
-            if (im->image8) {
-                return bilinear_filter8;
-            } else if (im->image32) {
-                switch (im->type) {
-                    case IMAGING_TYPE_UINT8:
-                        if (im->bands == 2) {
-                            return bilinear_filter32LA;
-                        } else {
-                            return bilinear_filter32RGB;
-                        }
-                    case IMAGING_TYPE_INT32:
-                        return bilinear_filter32I;
-                    case IMAGING_TYPE_FLOAT32:
-                        return bilinear_filter32F;
-                }
+            switch (im->type) {
+                case IMAGING_TYPE_UINT8:
+                    if (im->pixelsize == 1) {
+                        return bilinear_filter8;
+                    } else if (im->pixelsize == 4) {
+                        return im->bands == 2 ? bilinear_filter32LA
+                                              : bilinear_filter32RGB;
+                    }
+                    break;
+                case IMAGING_TYPE_INT32:
+                    return bilinear_filter32I;
+                case IMAGING_TYPE_FLOAT32:
+                    return bilinear_filter32F;
             }
             break;
         case IMAGING_TRANSFORM_BICUBIC:
-            if (im->image8) {
-                return bicubic_filter8;
-            } else if (im->image32) {
-                switch (im->type) {
-                    case IMAGING_TYPE_UINT8:
-                        if (im->bands == 2) {
-                            return bicubic_filter32LA;
-                        } else {
-                            return bicubic_filter32RGB;
-                        }
-                    case IMAGING_TYPE_INT32:
-                        return bicubic_filter32I;
-                    case IMAGING_TYPE_FLOAT32:
-                        return bicubic_filter32F;
-                }
+            switch (im->type) {
+                case IMAGING_TYPE_UINT8:
+                    if (im->pixelsize == 1) {
+                        return bicubic_filter8;
+                    } else if (im->pixelsize == 4) {
+                        return im->bands == 2 ? bicubic_filter32LA
+                                              : bicubic_filter32RGB;
+                    }
+                    break;
+                case IMAGING_TYPE_INT32:
+                    return bicubic_filter32I;
+                case IMAGING_TYPE_FLOAT32:
+                    return bicubic_filter32F;
             }
             break;
+        default:
+            ImagingError_ValueError("bad filter number");
+            return NULL;
     }
-    /* no such filter */
+    ImagingError_ModeError("resampling filter not supported for this image mode");
     return NULL;
 }
 
 /* transformation engines */
 
-int
+static int
 ImagingGenericTransform(
     Imaging imOut,
     Imaging imIn,
@@ -803,7 +740,7 @@ ImagingGenericTransform(
     int y1,
     ImagingTransformMap transform,
     void *transform_data,
-    int filterid,
+    ImagingResamplingType filterid,
     int fill
 ) {
     /* slow generic transformation.  use ImagingTransformAffine or
@@ -814,14 +751,18 @@ ImagingGenericTransform(
     char *out;
     double xx, yy;
 
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        ImagingError_ModeError();
+    if (!imOut || !imIn) {
+        ImagingError_ValueError(NULL);
+        return -1;
+    }
+
+    if (imIn->mode != imOut->mode) {
+        ImagingError_ModeError("images must have the same mode");
         return -1;
     }
 
     ImagingTransformFilter filter = getfilter(imIn, filterid);
     if (!filter) {
-        ImagingError_ValueError("bad filter number");
         return -1;
     }
 
@@ -875,8 +816,13 @@ ImagingScaleAffine(
     int xmin, xmax;
     int *xintab;
 
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        ImagingError_ModeError();
+    if (!imOut || !imIn) {
+        ImagingError_ValueError(NULL);
+        return -1;
+    }
+
+    if (imIn->mode != imOut->mode) {
+        ImagingError_ModeError("images must have the same mode");
         return -1;
     }
 
@@ -977,7 +923,7 @@ affine_fixed(
     int x1,
     int y1,
     double a[6],
-    int filterid,
+    ImagingResamplingType filterid,
     int fill
 ) {
     /* affine transform, nearest neighbour resampling, fixed point
@@ -1057,7 +1003,7 @@ ImagingTransformAffine(
     int x1,
     int y1,
     double a[6],
-    int filterid,
+    ImagingResamplingType filterid,
     int fill
 ) {
     /* affine transform, nearest neighbour resampling, floating point
@@ -1070,12 +1016,17 @@ ImagingTransformAffine(
     double xx, yy;
     double xo, yo;
 
-    if (!imOut || !imIn || imIn->mode != imOut->mode) {
-        ImagingError_ModeError();
+    if (!imOut || !imIn) {
+        ImagingError_ValueError(NULL);
         return -1;
     }
 
-    if (filterid || imIn->type == IMAGING_TYPE_I16) {
+    if (imIn->mode != imOut->mode) {
+        ImagingError_ModeError("images must have the same mode");
+        return -1;
+    }
+
+    if (filterid != IMAGING_TRANSFORM_NEAREST || imIn->type == IMAGING_TYPE_I16) {
         return ImagingGenericTransform(
             imOut, imIn, x0, y0, x1, y1, affine_transform, a, filterid, fill
         );
@@ -1179,13 +1130,13 @@ int
 ImagingTransform(
     Imaging imOut,
     Imaging imIn,
-    int method,
+    ImagingTransformType method,
     int x0,
     int y0,
     int x1,
     int y1,
     double a[8],
-    int filterid,
+    ImagingResamplingType filterid,
     int fill
 ) {
     ImagingTransformMap transform;

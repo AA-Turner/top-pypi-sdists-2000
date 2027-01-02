@@ -283,24 +283,32 @@ class WcMatch(Generic[AnyStr]):
 
         self._base_len = len(self._root_dir)
 
+        # `os.walk` scans a whole directory before yielding it.
+        if self.is_aborted():
+            return
+
         for base, dirs, files in os.walk(self._root_dir, followlinks=self.follow_links):
             if self.is_aborted():
-                break
+                return
 
-            # Remove child folders based on exclude rules
+            # `os.walk` uses this same list for descent. Keep accepted names in order
+            # at the front, without searching and shifting the list for each exclusion.
             self._junctions.clear()
-            for name in dirs[:]:
+            kept = 0
+            for name in dirs:
                 try:
-                    if not self._valid_folder(base, name):
-                        dirs.remove(name)
+                    if self._valid_folder(base, name):
+                        dirs[kept] = name
+                        kept += 1
                 except Exception:
-                    dirs.remove(name)
                     value = self.on_error(base, name)
                     if value is not None:
                         yield value
 
                 if self.is_aborted():
-                    break
+                    return
+
+            del dirs[kept:]
 
             # `os.walk` knows not to follow symlinks, but it will follow junctions, so remove them ourselves.
             if not self.follow_links and util.SUPPORT_JUNCTION:
@@ -327,7 +335,7 @@ class WcMatch(Generic[AnyStr]):
                             yield value
 
                     if self.is_aborted():
-                        break
+                        return
 
     def match(self) -> list[Any]:
         """Run the directory walker."""

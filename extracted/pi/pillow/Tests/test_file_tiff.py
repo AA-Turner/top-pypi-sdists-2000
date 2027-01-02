@@ -8,7 +8,6 @@ import pytest
 
 from PIL import (
     Image,
-    ImageFile,
     JpegImagePlugin,
     TiffImagePlugin,
     TiffTags,
@@ -25,6 +24,7 @@ from .helper import (
     hopper,
     is_pypy,
     is_win32,
+    skip_unless_feature,
     timeout_unless_slower_valgrind,
 )
 
@@ -100,11 +100,14 @@ class TestFileTiff:
 
             assert_image_similar_tofile(im, "Tests/images/pil136.png", 1)
 
-    def test_bigtiff(self, tmp_path: Path) -> None:
-        with Image.open("Tests/images/hopper_bigtiff.tif") as im:
+    @pytest.mark.parametrize(
+        "test_file",
+        ("Tests/images/hopper_bigtiff.tif", "Tests/images/hopper_bigtiff_be.tif"),
+    )
+    def test_bigtiff(self, test_file: str, tmp_path: Path) -> None:
+        with Image.open(test_file) as im:
             assert_image_equal_tofile(im, "Tests/images/hopper.tif")
 
-        with Image.open("Tests/images/hopper_bigtiff.tif") as im:
             outfile = tmp_path / "temp.tif"
             assert isinstance(im, TiffImagePlugin.TiffImageFile)
             im.save(outfile, save_all=True, append_images=[im], tiffinfo=im.tag_v2)
@@ -123,6 +126,73 @@ class TestFileTiff:
         with Image.open(outfile) as reloaded:
             assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
             assert reloaded.tag_v2._bigtiff is True
+
+    def test_bigtiff_save_big_endian_ifd(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        with Image.open("Tests/images/exif_gps.jpg") as jpeg:
+            exif = jpeg.getexif()
+        gps = exif.get_ifd(0x8825)
+        assert gps
+
+        # I;16B is saved as big-endian
+        im = Image.new("I;16B", (1, 1))
+        im.save(outfile, big_tiff=True, exif=exif)
+
+        with Image.open(outfile) as reloaded:
+            assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
+            assert reloaded.tag_v2.prefix == b"MM"
+            assert reloaded.tag_v2._bigtiff is True
+            assert reloaded.tag_v2.tagtype[0x8825] == TiffTags.LONG
+            assert reloaded.getexif().get_ifd(0x8825) == gps
+
+            # Check that a LONG tag is upgraded to LONG8
+            # when the offset is large enough to make it necessary
+            reloaded.tag_v2.tagtype[32768] = TiffTags.LONG
+            reloaded.tag_v2[32768] = {}
+            data = reloaded.tag_v2.tobytes(2**32)
+
+        ifd = TiffImagePlugin.ImageFileDirectory_v2(b"MM\x00\x2b" + b"\x00" * 12)
+        ifd.load(BytesIO(data))
+        assert ifd.tagtype[32768] == TiffTags.LONG8
+
+    def test_bigtiff_save_two_strips(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        im = hopper("L")
+
+        # Two LONG strip offsets fit within a BigTIFF entry
+        im.save(outfile, big_tiff=True, tiffinfo={TiffImagePlugin.ROWSPERSTRIP: 64})
+
+        with Image.open(outfile) as reloaded:
+            assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
+            assert len(reloaded.tag_v2[TiffImagePlugin.STRIPOFFSETS]) == 2
+            assert_image_equal(reloaded, im)
+
+    def test_bigtiff_save_big_endian_strip_offset(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        # I;16B is saved as big-endian
+        im = hopper("I;16B")
+
+        # The single LONG strip offset fits within a BigTIFF entry
+        im.save(outfile, big_tiff=True)
+
+        with Image.open(outfile) as reloaded:
+            assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
+            assert reloaded.tag_v2.prefix == b"MM"
+            assert reloaded.tag_v2._bigtiff is True
+            assert (
+                reloaded.tag_v2.tagtype[TiffImagePlugin.STRIPOFFSETS] == TiffTags.LONG
+            )
+            assert len(reloaded.tag_v2[TiffImagePlugin.STRIPOFFSETS]) == 1
+            assert_image_equal(reloaded, im)
+
+            # Check that the strip offset is upgraded to LONG8
+            # when it is too large for a LONG
+            data = reloaded.tag_v2.tobytes(2**32)
+
+        ifd = TiffImagePlugin.ImageFileDirectory_v2(b"MM\x00\x2b" + b"\x00" * 12)
+        ifd.load(BytesIO(data))
+        assert ifd.tagtype[TiffImagePlugin.STRIPOFFSETS] == TiffTags.LONG8
+        assert ifd[TiffImagePlugin.STRIPOFFSETS][0] > 2**32
 
     def test_seek_too_large(self) -> None:
         with pytest.raises(ValueError, match="Unable to seek to frame"):
@@ -204,6 +274,34 @@ class TestFileTiff:
             assert isinstance(im, TiffImagePlugin.TiffImageFile)
             assert im.tag_v2[X_RESOLUTION] == 123.45
             assert im.tag_v2[Y_RESOLUTION] == 123.45
+
+    def test_no_resolution(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        hopper().save(outfile)
+        with Image.open(outfile) as im:
+            assert isinstance(im, TiffImagePlugin.TiffImageFile)
+            assert X_RESOLUTION not in im.tag_v2
+            assert Y_RESOLUTION not in im.tag_v2
+            assert "dpi" not in im.info
+            assert "resolution" not in im.info
+
+    def test_info_per_frame(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        im = hopper()
+        im2 = im.copy()
+        im2.encoderinfo = {"dpi": (300, 300), "icc_profile": b"test"}
+        im.save(outfile, save_all=True, append_images=[im2])
+        with Image.open(outfile) as im:
+            assert "dpi" not in im.info
+            assert "icc_profile" not in im.info
+
+            im.seek(1)
+            assert im.info["dpi"] == (300, 300)
+            assert im.info["icc_profile"] == b"test"
+
+            im.seek(0)
+            assert "dpi" not in im.info
+            assert "icc_profile" not in im.info
 
     def test_invalid_file(self) -> None:
         invalid_file = "Tests/images/flower.jpg"
@@ -506,7 +604,7 @@ class TestFileTiff:
             assert exif[271] == "FLIR"
 
             gps = exif.get_ifd(0x8825)
-            assert list(gps.keys()) == [0, 1, 2, 3, 4, 5, 6, 18]
+            assert gps.keys() == {0, 1, 2, 3, 4, 5, 6, 18}
             assert gps[0] == b"\x03\x02\x00\x00"
             assert gps[18] == "WGS-84"
 
@@ -527,6 +625,18 @@ class TestFileTiff:
         with Image.open(outfile2) as im:
             exif = im.getexif()
             check_exif(exif)
+
+    def test_exif_manual_ifd(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        im = Image.new("L", (1, 1))
+        exif = im.getexif()
+        gps = exif.get_ifd(0x8825)
+        gps[18] = "WGS-84"
+        im.save(outfile, exif=exif)
+
+        with Image.open(outfile) as reloaded:
+            exif = reloaded.getexif()
+            assert exif.get_ifd(0x8825) == {18: "WGS-84"}
 
     def test_modify_exif(self, tmp_path: Path) -> None:
         outfile = tmp_path / "temp.tif"
@@ -555,6 +665,42 @@ class TestFileTiff:
 
             im.seek(1)
             assert im.getexif()[273] == (1408, 1907)
+
+    @pytest.mark.parametrize(
+        "orientation, method",
+        (
+            (5, Image.Transpose.TRANSPOSE),
+            (6, Image.Transpose.ROTATE_270),
+            (7, Image.Transpose.TRANSVERSE),
+            (8, Image.Transpose.ROTATE_90),
+        ),
+    )
+    def test_orientation_mmap(
+        self, orientation: int, method: Image.Transpose, tmp_path: Path
+    ) -> None:
+        filename = tmp_path / "temp.tif"
+        im = hopper("L").crop((0, 0, 128, 64))
+        im.save(filename, tiffinfo={274: orientation})
+        with Image.open(filename) as reloaded:
+            assert reloaded.size == (64, 128)
+            assert_image_equal(reloaded, im.transpose(method))
+
+    def test_orientation_xmp(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+        im = Image.new("1", (1, 2))
+        im.save(outfile, tiffinfo={700: b'tiff:Orientation="1"'})
+        with Image.open(outfile) as im_tiff:
+            # Specifying tiffinfo when saving should override existing tag_v2
+            xmpfile = tmp_path / "xmp.tif"
+            im_tiff.save(xmpfile, tiffinfo={700: b'tiff:Orientation="5"'})
+
+        with Image.open(xmpfile) as reloaded:
+            assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
+            assert reloaded.size == (2, 1)
+
+            reloaded.load()
+            assert reloaded.tag_v2[700] == b""
+            assert reloaded.getexif()[700] == b""
 
     @pytest.mark.parametrize("mode", ("1", "L"))
     def test_photometric(self, mode: str, tmp_path: Path) -> None:
@@ -717,6 +863,23 @@ class TestFileTiff:
         with Image.open(infile) as im:
             assert_image_equal_tofile(im, "Tests/images/tiff_adobe_deflate.png")
 
+    @pytest.mark.parametrize(
+        "libtiff", (pytest.param(True, marks=skip_unless_feature("libtiff")), False)
+    )
+    def test_strip_planar_la(
+        self, monkeypatch: pytest.MonkeyPatch, libtiff: bool
+    ) -> None:
+        monkeypatch.setattr(TiffImagePlugin, "READ_LIBTIFF", libtiff)
+        with Image.open("Tests/images/tiff_strip_planar_la.tif") as im:
+            assert im.get_flattened_data() == ((30, 60), (120, 220))
+
+    def test_strip_planar_16bit_RGB_raw(self) -> None:
+        # tiffcp -c none tiff_strip_planar_16bit_RGB.tiff \
+        # tiff_strip_planar_16bit_RGB_raw.tiff
+        infile = "Tests/images/tiff_strip_planar_16bit_RGB_raw.tiff"
+        with Image.open(infile) as im:
+            assert_image_equal_tofile(im, "Tests/images/tiff_16bit_RGB_target.png")
+
     def test_strip_planar_raw_with_overviews(self) -> None:
         # gdaladdo tiff_strip_planar_raw2.tif 2 4 8 16
         infile = "Tests/images/tiff_strip_planar_raw_with_overviews.tif"
@@ -760,6 +923,30 @@ class TestFileTiff:
         with Image.open(outfile) as reloaded:
             assert_image_equal(im.convert("RGB"), reloaded.convert("RGB"))
 
+    def test_palette_colormap(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+
+        im = Image.new("P", (2, 1))
+        im.putpalette([255, 255, 255, 0, 0, 0])
+        im.putdata([0, 1])
+        im.save(outfile)
+
+        with Image.open(outfile) as reloaded:
+            # TIFF ColorMap values range from 0 to 65535
+            assert isinstance(reloaded, TiffImagePlugin.TiffImageFile)
+            assert reloaded.tag_v2[320] == ((65535,) + (0,) * 255) * 3
+
+            assert reloaded.getpalette() == [255, 255, 255] + [0, 0, 0] * 255
+
+    def test_palette_rgba(self, tmp_path: Path) -> None:
+        outfile = tmp_path / "temp.tif"
+
+        im = Image.new("P", (1, 1))
+        im.putpalette([], "RGBA")
+
+        with pytest.raises(OSError, match="cannot write RGBA palette as TIFF"):
+            im.save(outfile)
+
     def test_tiff_save_all(self) -> None:
         mp = BytesIO()
         with Image.open("Tests/images/multipage.tiff") as im:
@@ -792,6 +979,20 @@ class TestFileTiff:
         with Image.open(mp) as reread:
             assert isinstance(reread, TiffImagePlugin.TiffImageFile)
             assert reread.n_frames == 3
+
+    @pytest.mark.parametrize(
+        "test_file",
+        (
+            "Tests/images/multipage_single_frame_loop.tiff",
+            "Tests/images/multipage_multiple_frame_loop.tiff",
+        ),
+    )
+    def test_append_ifd_loop(self, test_file: str) -> None:
+        with open(test_file, "rb") as fp:
+            b = BytesIO(fp.read())
+
+        with pytest.raises(RuntimeError, match="IFD loop found"):
+            TiffImagePlugin.AppendingTiffWriter(b)
 
     def test_fixoffsets(self) -> None:
         b = BytesIO(b"II\x2a\x00\x00\x00\x00\x00")
@@ -979,20 +1180,6 @@ class TestFileTiff:
 
         assert_image_equal_tofile(im, tmpfile)
 
-    def test_close_on_load_exclusive(self, tmp_path: Path) -> None:
-        # similar to test_fd_leak, but runs on unixlike os
-        tmpfile = tmp_path / "temp.tif"
-
-        with Image.open("Tests/images/uint16_1_4660.tif") as im:
-            im.save(tmpfile)
-
-        im = Image.open(tmpfile)
-        fp = im.fp
-        assert fp is not None
-        assert not fp.closed
-        im.load()
-        assert fp.closed
-
     def test_close_on_load_nonexclusive(self, tmp_path: Path) -> None:
         tmpfile = tmp_path / "temp.tif"
 
@@ -1010,8 +1197,9 @@ class TestFileTiff:
     # Ignore this UserWarning which triggers for four tags:
     # "Possibly corrupt EXIF data.  Expecting to read 50404352 bytes but..."
     @pytest.mark.filterwarnings("ignore:Possibly corrupt EXIF data")
-    # Ignore this UserWarning:
+    # Ignore these UserWarnings:
     @pytest.mark.filterwarnings("ignore:Truncated File Read")
+    @pytest.mark.filterwarnings("ignore:Tag data larger than file. Skipping tag")
     @pytest.mark.skipif(
         not os.path.exists("Tests/images/string_dimension.tiff"),
         reason="Extra image files not installed",
@@ -1023,11 +1211,12 @@ class TestFileTiff:
                 im.load()
 
     @timeout_unless_slower_valgrind(6)
-    @pytest.mark.filterwarnings("ignore:Truncated File Read")
-    def test_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        with Image.open("Tests/images/timeout-6646305047838720") as im:
-            monkeypatch.setattr(ImageFile, "LOAD_TRUNCATED_IMAGES", True)
-            im.load()
+    @pytest.mark.filterwarnings("ignore:Corrupt EXIF data")
+    @pytest.mark.filterwarnings("ignore:Tag data larger than file")
+    def test_timeout(self) -> None:
+        # The first StripOffsets tag is empty, so its duplicates are ignored
+        with pytest.raises(UnidentifiedImageError):
+            Image.open("Tests/images/timeout-6646305047838720")
 
     @pytest.mark.parametrize(
         "test_file",
@@ -1058,11 +1247,10 @@ class TestFileTiffW32:
         fp = im.fp
         with pytest.raises(OSError):
             os.remove(tmpfile)
-        im.load()
-        assert fp.closed
 
         # this closes the mmap
         im.close()
+        assert fp.closed
 
         # this should not fail, as load should have closed the file pointer,
         # and close should have closed the mmap

@@ -1,7 +1,7 @@
 import pickle
 import platform
 from io import BytesIO
-from typing import Any, Dict, Union
+from typing import Any
 
 import pytest
 
@@ -24,7 +24,7 @@ class TestImmutableDict:
             pass
 
         # Value test
-        my_dict: immutabledict[str, Union[Base, One]] = immutabledict()
+        my_dict: immutabledict[str, Base | One] = immutabledict()
         second_dict: immutabledict[str, Two] = immutabledict({"t": Two()})
         my_dict = second_dict
         assert my_dict == second_dict
@@ -128,7 +128,7 @@ class TestImmutableDict:
         assert second_dict == {"a": "A", "c": "c"}
 
     def test_union_operator_merge_with_dict_first(self) -> None:
-        first_dict: Dict[str, str] = dict({"a": "a", "b": "b"})
+        first_dict: dict[str, str] = dict({"a": "a", "b": "b"})
         second_dict: immutabledict[str, str] = immutabledict({"a": "A", "c": "c"})
         merged_dict = first_dict | second_dict
         assert isinstance(merged_dict, dict)
@@ -142,7 +142,7 @@ class TestImmutableDict:
 
     def test_union_operator_merge_with_dict_second(self) -> None:
         first_dict: immutabledict[str, str] = immutabledict({"a": "a", "b": "b"})
-        second_dict: Dict[str, str] = dict({"a": "A", "c": "c"})
+        second_dict: dict[str, str] = dict({"a": "A", "c": "c"})
         merged_dict = first_dict | second_dict
         assert isinstance(merged_dict, immutabledict)
         assert merged_dict == {
@@ -170,7 +170,7 @@ class TestImmutableDict:
             first_dict |= second_dict
 
     def test_union_operator_update_with_dict_first(self) -> None:
-        first_dict: Dict[str, str] = dict({"a": "a", "b": "b"})
+        first_dict: dict[str, str] = dict({"a": "a", "b": "b"})
         second_dict: immutabledict[str, str] = immutabledict({"a": "A", "c": "c"})
 
         first_dict |= second_dict
@@ -184,7 +184,7 @@ class TestImmutableDict:
 
     def test_union_operator_update_with_dict_second(self) -> None:
         first_dict: immutabledict[str, str] = immutabledict({"a": "a", "b": "b"})
-        second_dict: Dict[str, str] = dict({"a": "A", "c": "c"})
+        second_dict: dict[str, str] = dict({"a": "A", "c": "c"})
 
         with pytest.raises(TypeError):
             first_dict |= second_dict
@@ -287,3 +287,14 @@ class TestImmutableOrderedDict:
         assert itered_keys[0] == "a"
         assert itered_keys[1] == "b"
         assert itered_keys[2] == "c"
+
+    def test_union_with_immutabledict(self) -> None:
+        ordered: ImmutableOrderedDict[str, str] = ImmutableOrderedDict(
+            {"a": "1", "b": "2"}
+        )
+        plain: immutabledict[str, str] = immutabledict({"b": "B", "c": "3"})
+
+        merged = ordered | plain
+
+        assert isinstance(merged, ImmutableOrderedDict)
+        assert list(merged.items()) == [("a", "1"), ("b", "B"), ("c", "3")]

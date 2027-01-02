@@ -33,11 +33,6 @@
 #define X 3
 #define A 3
 
-#define C 0
-#define M 1
-#define Y 2
-#define K 3
-
 /* byte swapping macros */
 
 #define C16N (out[0] = tmp[0], out[1] = tmp[1]);
@@ -576,6 +571,7 @@ static struct {
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_RGBA, 32, copy4},
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_XRGB, 32, ImagingPackXRGB},
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_BGR, 24, ImagingPackBGR},
+    {IMAGING_MODE_RGB, IMAGING_RAWMODE_BGRA, 32, ImagingPackBGRX},
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_BGRX, 32, ImagingPackBGRX},
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_XBGR, 32, ImagingPackXBGR},
     {IMAGING_MODE_RGB, IMAGING_RAWMODE_RGB_L, 24, packRGBL},

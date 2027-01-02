@@ -1,10 +1,10 @@
 /*
-   Copyright (c) 2008 - 2026, Ilan Schnell; All Rights Reserved
+   Copyright (c) 2008 - 2027, Ilan Schnell; All Rights Reserved
    bitarray is published under the PSF license.
 
    Author: Ilan Schnell
 */
-#define BITARRAY_VERSION  "3.13.0"
+#define BITARRAY_VERSION  "3.13.1"
 
 #ifdef STDC_HEADERS
 #  include <stddef.h>
@@ -108,6 +108,70 @@ static const char ones_table[2][8] = {
     {0x00, 0x01, 0x03, 0x07, 0x0f, 0x1f, 0x3f, 0x7f},  /* little endian */
     {0x00, 0x80, 0xc0, 0xe0, 0xf0, 0xf8, 0xfc, 0xfe},  /* big endian */
 };
+
+/* Given string 'str', return an integer representing the bit-endianness.
+   If the string is invalid, set exception and return -1. */
+static inline int
+endian_from_string(const char *str)
+{
+    if (str == NULL)
+        return ENDIAN_DEFAULT;
+
+    if (strcmp(str, "little") == 0)
+        return ENDIAN_LITTLE;
+
+    if (strcmp(str, "big") == 0)
+        return ENDIAN_BIG;
+
+    PyErr_Format(PyExc_ValueError, "bit-endianness must be either "
+                 "'little' or 'big', not '%s'", str);
+    return -1;
+}
+
+/* Return the integer represented by m bits starting at start.
+   The bits may span two bytes and are interpreted using bit-endianness be. */
+static inline unsigned int
+get_bits(const unsigned char *buff, int big_endian, Py_ssize_t start, int m)
+{
+    const Py_ssize_t byte = start / 8;
+    const int offset = start % 8;
+    unsigned int x;
+
+    assert(m >= 1 && offset + m <= 16 && start >= 0);
+
+    x = buff[byte];
+    if (big_endian) {           /* big-endian */
+        x <<= 8;
+        if (offset + m > 8)
+            x |= buff[byte + 1];
+        x >>= 16 - offset - m;
+    }
+    else {                      /* little-endian */
+        if (offset + m > 8)
+            x |= ((unsigned int) buff[byte + 1]) << 8;
+        x >>= offset;
+    }
+    x &= (1U << m) - 1;         /* keep lowest m bits */
+    return x;
+}
+
+/* Place the low m bits of x for bytes containing bit position start.
+   The low result byte applies to the first buffer byte, the next byte to
+   the following buffer byte. */
+static inline unsigned int
+place_bits(int big_endian, Py_ssize_t start, int m, unsigned int x)
+{
+    const int offset = start % 8;
+
+    assert(start >= 0 && m >= 1 && offset + m <= 16);
+    assert(x < (1U << m));
+
+    if (big_endian) {
+        x <<= 16 - offset - m;
+        return (x >> 8) | ((x & 0xff) << 8);
+    }
+    return x << offset;
+}
 
 /* Return last byte in buffer with pad bits zeroed out.
    If the length of the bitarray is a multiple of 8 (which includes an empty
@@ -219,6 +283,17 @@ swap_bytes(char *p, Py_ssize_t n)
         p[i] = p[j];
         p[j] = t;
     }
+}
+
+static inline uint64_t
+swap_uint64_bytes(uint64_t word)
+{
+#if HAVE_BUILTIN_BSWAP64
+    return builtin_bswap64(word);
+#else
+    swap_bytes((char *) &word, 8);
+    return word;
+#endif
 }
 
 /* write 256 characters into table for given kernel operation */

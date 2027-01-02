@@ -124,10 +124,11 @@ def number(s: Any) -> float:
 # Image plugin for the IFUNC IM file format.
 
 
-class ImImageFile(ImageFile.ImageFile):
+class ImImageFile(ImageFile.SeekableImageFile):
     format = "IM"
     format_description = "IFUNC Image Memory"
     _close_exclusive_fp_after_loading = False
+    _constant_mode_and_size = True
 
     def _open(self) -> None:
         # Quick rejection: if there's not an LF among the first
@@ -266,9 +267,7 @@ class ImImageFile(ImageFile.ImageFile):
                 bits = int(self.rawmode[2:])
                 if bits not in [8, 16, 32]:
                     self.tile = [
-                        ImageFile._Tile(
-                            "bit", (0, 0, *self.size), offs, (bits, 8, 3, 0, -1)
-                        )
+                        ImageFile._Tile("bit", None, offs, (bits, 8, 3, 0, -1))
                     ]
                     return
             except ValueError:
@@ -279,17 +278,13 @@ class ImImageFile(ImageFile.ImageFile):
             # ever stumbled upon such a file ;-)
             size = self.size[0] * self.size[1]
             self.tile = [
-                ImageFile._Tile("raw", (0, 0, *self.size), offs, ("G", 0, -1)),
-                ImageFile._Tile("raw", (0, 0, *self.size), offs + size, ("R", 0, -1)),
-                ImageFile._Tile(
-                    "raw", (0, 0, *self.size), offs + 2 * size, ("B", 0, -1)
-                ),
+                ImageFile._Tile("raw", None, offs, ("G", 0, -1)),
+                ImageFile._Tile("raw", None, offs + size, ("R", 0, -1)),
+                ImageFile._Tile("raw", None, offs + 2 * size, ("B", 0, -1)),
             ]
         else:
             # LabEye/IFUNC files
-            self.tile = [
-                ImageFile._Tile("raw", (0, 0, *self.size), offs, (self.rawmode, 0, -1))
-            ]
+            self.tile = [ImageFile._Tile("raw", None, offs, (self.rawmode, 0, -1))]
 
     @property
     def n_frames(self) -> int:
@@ -299,9 +294,7 @@ class ImImageFile(ImageFile.ImageFile):
     def is_animated(self) -> bool:
         return self.info[FRAMES] > 1
 
-    def seek(self, frame: int) -> None:
-        if not self._seek_check(frame):
-            return
+    def _seek_to(self, frame: int) -> None:
         if isinstance(self._fp, DeferredError):
             raise self._fp.ex
 
@@ -317,9 +310,7 @@ class ImImageFile(ImageFile.ImageFile):
 
         self.fp = self._fp
 
-        self.tile = [
-            ImageFile._Tile("raw", (0, 0, *self.size), offs, (self.rawmode, 0, -1))
-        ]
+        self.tile = [ImageFile._Tile("raw", None, offs, (self.rawmode, 0, -1))]
 
     def tell(self) -> int:
         return self.frame
@@ -377,17 +368,15 @@ def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes) -> None:
     if im.mode in ["P", "PA"]:
         fp.write(b"Lut: 1\r\n")
     fp.write(b"\000" * (511 - fp.tell()) + b"\032")
-    if im.mode in ["P", "PA"]:
-        im_palette = im.im.getpalette("RGB", "RGB;L")
-        colors = len(im_palette) // 3
+    if im.mode in {"P", "PA"} and im.palette:
+        im_palette = im.im.getpalette("RGB;L" if im.palette.mode == "RGB" else "RGBA;L")
+        colors = len(im_palette) // len(im.palette.mode)
         palette = b""
         for i in range(3):
             palette += im_palette[colors * i : colors * (i + 1)]
             palette += b"\x00" * (256 - colors)
         fp.write(palette)  # 768 bytes
-    ImageFile._save(
-        im, fp, [ImageFile._Tile("raw", (0, 0, *im.size), 0, (rawmode, 0, -1))]
-    )
+    ImageFile._save(im, fp, [ImageFile._Tile("raw", args=(rawmode, 0, -1))])
 
 
 #

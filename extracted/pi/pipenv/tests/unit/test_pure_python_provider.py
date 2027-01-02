@@ -1565,6 +1565,22 @@ class TestGetDependenciesWheelRequiresDist:
         assert dep.parent == "django"
         assert dep.marker is None
 
+    def test_equivalent_index_extras_share_an_identifier(self):
+        from pipenv.resolver.pure_python_requirement import Requirement
+
+        cand = _cand(name="django", version="4.2.0", is_wheel=True)
+        meta = _metadata(requires_dist=("shared[Fast_X]", "shared[fast-x]"))
+        provider = _make_provider(
+            metadata_fetcher=_metadata_fetcher_stub({cand.url: meta})
+        )
+        first, second = provider.get_dependencies(cand)
+        root = Requirement.from_pipfile_entry("shared", {"extras": ["FAST._X", "fast-x"]})
+
+        expected = ("shared", frozenset({"fast-x"}))
+        assert provider.identify(first) == expected
+        assert provider.identify(second) == expected
+        assert provider.identify(root) == expected
+
     def test_repeated_expansion_reuses_dependencies_but_respects_extras(self):
         from dataclasses import replace
 
@@ -2119,6 +2135,46 @@ class TestFindMatchesPrereleaseStrictExclusion:
         )
         versions = [c.version for c in result]
         assert versions == ["3.0.0a2", "3.0.0a1"]
+
+    @pytest.mark.parametrize(
+        ("spec", "expected"),
+        [
+            # A conflict ruled out the stable version, so there is no match.
+            ("", []),
+            (">=1.0", []),
+            # Here a specifier opts in to prereleases itself.
+            (">=1.0a1", ["2.0rc1"]),
+        ],
+    )
+    def test_rejected_stable_does_not_admit_prereleases(self, spec, expected):
+        stable = _cand(name="alpha", version="1.0")
+        cands = (stable, _cand(name="alpha", version="2.0rc1"))
+        cache = _FakeCache({(_INDEX, "alpha"): cands})
+        provider = _make_provider(cache=cache, index_urls=[_INDEX])
+        identifier = ("alpha", frozenset())
+        reqs = [
+            _make_requirement(name="alpha", spec=spec),
+            _make_requirement(name="alpha", spec=">=0.5"),
+        ]
+        result = provider.find_matches(
+            identifier,
+            requirements={identifier: iter(reqs)},
+            incompatibilities={identifier: iter([stable])},
+        )
+        assert [c.version for c in result] == expected
+
+    def test_rejected_prerelease_leaves_the_other_prereleases(self):
+        newest = _cand(name="alpha", version="2.0rc2")
+        cands = (newest, _cand(name="alpha", version="2.0rc1"))
+        cache = _FakeCache({(_INDEX, "alpha"): cands})
+        provider = _make_provider(cache=cache, index_urls=[_INDEX])
+        identifier = ("alpha", frozenset())
+        result = provider.find_matches(
+            identifier,
+            requirements={identifier: iter([_make_requirement(name="alpha")])},
+            incompatibilities={identifier: iter([newest])},
+        )
+        assert [c.version for c in result] == ["2.0rc1"]
 
 
 class TestFindMatchesRequiresPythonEdgeCases:

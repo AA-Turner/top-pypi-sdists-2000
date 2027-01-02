@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import platform
 import random
 import sys
 from array import array
@@ -11,7 +12,7 @@ from rapidfuzz import fuzz_cpp, fuzz_py, utils_cpp, utils_py
 from rapidfuzz._feature_detector import X86_64_V3, supports
 from rapidfuzz.distance import ScoreAlignment
 
-from .common import requires_double_precision, symmetric_scorer_tester
+from .common import FalseyProcessor, requires_double_precision, symmetric_scorer_tester
 
 # every implementation, the first one is the pure Python reference
 fuzz_modules = [fuzz_py, fuzz_cpp]
@@ -174,6 +175,28 @@ def test_token_float_array():
 @pytest.mark.parametrize("other", ["apple red juice", list(b"apple red juice")])
 def test_mixed_byte_tokens(scorer, other):
     assert scorer(b"red apple", other) == scorer(b"red apple", b"apple red juice")
+
+
+@pytest.mark.parametrize(
+    "scorer",
+    [
+        fuzz.token_sort_ratio,
+        fuzz.token_set_ratio,
+        fuzz.token_ratio,
+        fuzz.partial_token_sort_ratio,
+        fuzz.partial_token_set_ratio,
+        fuzz.partial_token_ratio,
+        fuzz.WRatio,
+    ],
+)
+def test_byte_tokens_split_like_latin1(scorer):
+    # 0x1C-0x1F, 0x85 and 0xA0 separate words as well, which bytes.split() misses
+    for sep in map(chr, range(256)):
+        # PyPy bug: str.split() does not split on 0x1C-0x1F, which breaks the pure Python implementation
+        if platform.python_implementation() == "PyPy" and "\x1c" <= sep <= "\x1f":
+            continue
+        s1 = f"new{sep}york"
+        assert scorer(s1.encode("latin-1"), b"york new") == scorer(s1, "york new")
 
 
 @pytest.mark.parametrize("typecode", ["f", "d"])
@@ -487,6 +510,7 @@ def test_simple_unicode_tests(scorer):
         lambda s: utils_cpp.default_process(s),  # noqa: PLW0108
         utils_py.default_process,
         lambda s: utils_py.default_process(s),  # noqa: PLW0108
+        FalseyProcessor(),
     ],
 )
 @pytest.mark.parametrize("scorer", scorers)

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import IO, Any, cast
 
 from box.exceptions import BoxError
+from box.recursion import limit_recursion
 
 pyyaml_available = True
 ruamel_available = True
@@ -19,6 +20,7 @@ msgpack_available = True
 
 try:
     from ruamel.yaml import YAML, version_info
+    from ruamel.yaml.composer import Composer
 except ImportError:  # pragma: no cover (depends on installed packages)
     ruamel_available = False
 else:
@@ -219,7 +221,8 @@ def _to_yaml(
     return pyyaml_dump()
 
 
-def _ruamel_to_builtin(obj):
+@limit_recursion
+def _ruamel_to_builtin(obj, _parents: dict | None = None):
     """Convert ruamel.yaml numeric and boolean scalar types to plain Python builtins.
 
     ScalarFloat/ScalarInt survive Box.to_dict() and break serializers
@@ -229,11 +232,23 @@ def _ruamel_to_builtin(obj):
     blocks, quoted strings) are left alone so to_yaml keeps their formatting, and
     ScalarBoolean (used for anchored booleans) is not an int subclass, so it is checked
     explicitly rather than falling through to int.
+
+    A YAML alias can point to a container it is in. Such a loop is kept, following it would never end, which
+    crashes the interpreter when this module is compiled.
     """
-    if isinstance(obj, dict):
-        return {_ruamel_to_builtin(k): _ruamel_to_builtin(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_ruamel_to_builtin(v) for v in obj]
+    if isinstance(obj, (dict, list)):
+        parents = {} if _parents is None else _parents
+        if id(obj) in parents:
+            return parents[id(obj)]
+        out: Any = {} if isinstance(obj, dict) else []
+        parents[id(obj)] = out
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                out[_ruamel_to_builtin(k, parents)] = _ruamel_to_builtin(v, parents)
+        else:
+            out.extend([_ruamel_to_builtin(v, parents) for v in obj])
+        del parents[id(obj)]
+        return out
     if type(obj).__module__.startswith("ruamel"):
         from ruamel.yaml.scalarbool import ScalarBoolean
 
@@ -268,6 +283,27 @@ def _from_yaml_with_comments(*args, **kwargs):
     return _ruamel_to_builtin(raw), extract_comments(raw)
 
 
+def _ruamel_loader(ruamel_typ: str, ruamel_attrs: dict):
+    """A YAML() that raises RecursionError for deep data, also with the C parser of ruamel.yaml.clib"""
+    yaml_loader: Any = YAML(typ=ruamel_typ)
+    for attr, value in ruamel_attrs.items():
+        setattr(yaml_loader, attr, value)
+    get_parser = yaml_loader.get_constructor_parser
+
+    def get_safe_parser(stream):
+        constructor, parser = get_parser(stream)
+        if constructor is parser:  # pragma: no cover (depends on installed packages)
+            # The C parser, for "safe". It ends the process for deep data if it composes the document too
+            composer = Composer()
+            composer.loader = constructor
+            constructor.max_depth = getattr(yaml_loader, "max_depth", 0)  # not in older versions
+            constructor.get_single_node = composer.get_single_node
+        return constructor, parser
+
+    yaml_loader.get_constructor_parser = get_safe_parser
+    return yaml_loader
+
+
 def _load_yaml(
     yaml_string: str | None = None,
     filename: str | PathLike | None = None,
@@ -284,10 +320,7 @@ def _load_yaml(
         _exists(filename)
         with open(filename, "r", encoding=encoding, errors=errors) as f:
             if ruamel_available:
-                yaml_loader = YAML(typ=ruamel_typ)
-                for attr, value in ruamel_attrs.items():
-                    setattr(yaml_loader, attr, value)
-                data = yaml_loader.load(stream=f)
+                data = _ruamel_loader(ruamel_typ, ruamel_attrs).load(stream=f)
             elif pyyaml_available:
                 if "Loader" not in kwargs:
                     kwargs["Loader"] = yaml.SafeLoader
@@ -296,10 +329,7 @@ def _load_yaml(
                 raise BoxError(MISSING_PARSER_ERROR)
     elif yaml_string:
         if ruamel_available:
-            yaml_loader = YAML(typ=ruamel_typ)
-            for attr, value in ruamel_attrs.items():
-                setattr(yaml_loader, attr, value)
-            data = yaml_loader.load(stream=yaml_string)
+            data = _ruamel_loader(ruamel_typ, ruamel_attrs).load(stream=yaml_string)
         elif pyyaml_available:
             if "Loader" not in kwargs:
                 kwargs["Loader"] = yaml.SafeLoader

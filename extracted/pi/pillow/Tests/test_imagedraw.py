@@ -12,6 +12,7 @@ from .helper import (
     assert_image_similar_tofile,
     hopper,
     skip_unless_feature,
+    timeout_unless_slower_valgrind,
 )
 
 TYPE_CHECKING = False
@@ -86,6 +87,28 @@ def test_new_color() -> None:
         # Since line() did not draw any pixels, the same palette index was re-used
         assert len(im.palette.colors) == 250
         assert (0, 0, 0) not in im.palette.colors
+
+
+@pytest.mark.parametrize(
+    "fill, expected",
+    (
+        ("#00f", (0, 0, 255, 255)),
+        ((0, 0, 255), (0, 0, 255, 255)),
+        ((0, 0, 255, 128), (0, 0, 255, 128)),
+    ),
+)
+def test_pa(fill: str | tuple[int, ...], expected: tuple[int, ...]) -> None:
+    im = Image.new("PA", (2, 1))
+    draw = ImageDraw.Draw(im)
+
+    draw.point((0, 0), fill)
+    assert im.convert("RGBA").getpixel((0, 0)) == expected
+
+    # A palette index and alpha value can still be used
+    px = im.getpixel((0, 0))
+    assert isinstance(px, tuple)
+    draw.point((1, 0), (px[0], 64))
+    assert im.convert("RGBA").getpixel((1, 0)) == (*expected[:3], 64)
 
 
 def test_mode_mismatch() -> None:
@@ -219,6 +242,20 @@ def test_bitmap() -> None:
 
     # Assert
     assert_image_equal_tofile(im, "Tests/images/imagedraw_bitmap.png")
+
+
+@pytest.mark.parametrize("mode", ("1", "L"))
+def test_bitmap_translucent(mode: str) -> None:
+    # Arrange
+    im = Image.new("RGB", (1, 1))
+    draw = ImageDraw.Draw(im, "RGBA")
+    mask = Image.new(mode, (1, 1), 255)
+
+    # Act
+    draw.bitmap((0, 0), mask, fill=(255, 255, 255, 128))
+
+    # Assert
+    assert im.getpixel((0, 0)) == (128, 128, 128)
 
 
 @pytest.mark.parametrize("mode", ("RGB", "L"))
@@ -459,6 +496,31 @@ def test_line(points: Coords) -> None:
     assert_image_equal_tofile(im, "Tests/images/imagedraw_line.png")
 
 
+@pytest.mark.parametrize(
+    "far, near",
+    (
+        (((0, 0), (2**31 - 1, 2**31 - 1)), ((0, 0), (9, 9))),
+        (((-(2**31), -(2**31)), (2**31 - 1, 2**31 - 1)), ((0, 0), (9, 9))),
+        (((2**31 - 1, 2**31 - 1), (-(2**31), -(2**31))), ((9, 9), (0, 0))),
+        (((-(2**31), 5), (2**31 - 1, 5)), ((0, 5), (9, 5))),
+        (((5, 2**31 - 1), (5, -(2**31))), ((5, 9), (5, 0))),
+    ),
+)
+@timeout_unless_slower_valgrind(1)
+def test_line_far_outside_image(far: Coords, near: Coords) -> None:
+    # Arrange
+    expected = Image.new("RGB", (10, 10))
+    ImageDraw.Draw(expected).line(near, fill="yellow")
+    im = Image.new("RGB", (10, 10))
+    draw = ImageDraw.Draw(im)
+
+    # Act
+    draw.line(far, fill="yellow")
+
+    # Assert
+    assert_image_equal(im, expected)
+
+
 def test_shape1() -> None:
     # Arrange
     im = Image.new("RGB", (100, 100), "white")
@@ -507,9 +569,11 @@ def test_transform() -> None:
     expected = im.copy()
     draw = ImageDraw.Draw(im)
 
-    # Act
     s = ImageDraw.Outline()
     s.line(0, 0)
+    ImageDraw.Draw(expected).shape(s, fill=1)
+
+    # Act
     s.transform((0, 0, 0, 0, 0, 0))
 
     draw.shape(s, fill=1)
@@ -766,6 +830,22 @@ def test_rectangle_zero_width(bbox: Coords) -> None:
 
     # Assert
     assert_image_equal_tofile(im, "Tests/images/imagedraw_rectangle_zero_width.png")
+
+
+@pytest.mark.parametrize("bbox", BBOX)
+@timeout_unless_slower_valgrind(1)
+def test_rectangle_width_larger_than_rectangle(bbox: Coords) -> None:
+    # Arrange
+    im = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(im)
+
+    # Act
+    draw.rectangle(bbox, outline="green", width=2**31 - 1)
+
+    # Assert
+    expected = Image.new("RGB", (W, H))
+    ImageDraw.Draw(expected).rectangle(bbox, fill="green")
+    assert_image_equal(im, expected)
 
 
 @pytest.mark.parametrize("bbox", BBOX)
@@ -1045,6 +1125,31 @@ def test_floodfill_not_negative() -> None:
 
     # Assert
     assert_image_equal_tofile(im, "Tests/images/imagedraw_floodfill_not_negative.png")
+
+
+def test_floodfill_readonly() -> None:
+    # Arrange
+    im = Image.frombuffer("L", (2, 2), bytes(4), "raw", "L", 0, 1)
+    assert im.readonly
+
+    # Act
+    ImageDraw.floodfill(im, (0, 0), 255)
+
+    # Assert
+    assert im.tobytes() == b"\xff" * 4
+
+
+def test_floodfill_rgb_on_rgba() -> None:
+    # Arrange
+    im = Image.new("RGBA", (W, H), "black")
+    xy = int(W / 2), int(H / 2)
+    rgb = (255, 0, 0)
+
+    # Act
+    ImageDraw.floodfill(im, xy, rgb)
+
+    # Assert
+    assert im.getpixel(xy) == rgb + (255,)
 
 
 def create_base_image_draw(
@@ -1737,3 +1842,81 @@ def test_incorrectly_ordered_coordinates(xy: tuple[int, int, int, int]) -> None:
         draw.rectangle(xy)
     with pytest.raises(ValueError):
         draw.rounded_rectangle(xy)
+
+
+def test_dash_line() -> None:
+    # Arrange
+    im = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(im)
+
+    # Act
+    draw.line([(10, 90), (90, 90)], "green", dash=(10, 5))
+    draw.line([(10, 10), (50, 50), (90, 10)], "green", dash=(8, 4))
+
+    # Assert
+    assert_image_equal_tofile(im, "Tests/images/imagedraw_dash_line.png")
+
+
+def test_dash_line_odd() -> None:
+    im = Image.new("1", (2, 1))
+    draw = ImageDraw.Draw(im)
+
+    draw.line((0, 0, 2, 0), fill=1, dash=(1,))
+
+    assert im.get_flattened_data() == (1, 0)
+
+
+def test_dash_polygon() -> None:
+    # Arrange
+    im = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(im)
+
+    # Act
+    draw.polygon(
+        [(10, 10), (90, 10), (10, 90)],
+        outline="green",
+        dash=(10, 5),
+    )
+    draw.polygon(
+        [(20, 20), (60, 20), (20, 60)],
+        fill="red",
+        outline="green",
+        dash=(10, 5),
+    )
+
+    # Assert
+    assert_image_equal_tofile(im, "Tests/images/imagedraw_dash_polygon.png")
+
+
+def test_dash_rectangle() -> None:
+    # Arrange
+    im = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(im)
+
+    # Act
+    draw.rectangle([10, 10, 90, 90], outline="green", dash=(10, 5))
+    draw.rectangle([(30, 30), (70, 70)], fill="red", outline="green", dash=(10, 5))
+
+    # Assert
+    assert_image_equal_tofile(im, "Tests/images/imagedraw_dash_rectangle.png")
+
+
+@pytest.mark.parametrize("dash", ((), (0,), (0, -1), [1]))
+def test_dash_invalid(dash: Sequence[int]) -> None:
+    im = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(im)
+
+    with pytest.raises(
+        ValueError, match="dash must be a non-empty tuple of positive ints"
+    ):
+        draw.line([(10, 50), (90, 50)], dash=dash)  # type: ignore[arg-type]
+
+    with pytest.raises(
+        ValueError, match="dash must be a non-empty tuple of positive ints"
+    ):
+        draw.polygon([(10, 10), (90, 10), (90, 90)], dash=dash)  # type: ignore[arg-type]
+
+    with pytest.raises(
+        ValueError, match="dash must be a non-empty tuple of positive ints"
+    ):
+        draw.rectangle([10, 10, 90, 90], dash=dash)  # type: ignore[arg-type]

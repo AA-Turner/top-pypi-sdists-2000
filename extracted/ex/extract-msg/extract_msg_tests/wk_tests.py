@@ -97,6 +97,14 @@ class WkTests(unittest.TestCase):
                     ).encode(),
                 ),
                 (
+                    "img-ftp",
+                    (
+                        f'<html><body>'
+                        f'<img src="ftp://127.0.0.1:{port}/ssrf-img-ftp">'
+                        f'</body></html>'
+                    ).encode(),
+                ),
+                (
                     "xlink",
                     (
                         f'<html><body>'
@@ -205,6 +213,16 @@ class WkTests(unittest.TestCase):
                         f'<html><head>'
                         f'<link rel="stylesheet" href="data:text/css,@import url(http://127.0.0.1:{port}/ssrf-text-css);body{{color:red}}">'
                         f'<link rel="stylesheet" href="data:text/css;base64,{base64.b64encode(f"@import {_QT}http://127.0.0.1:{port}/ssrf-css-embedded-64{_QT}; b {{color:blue}}".encode()).decode()}">'
+                        f'</head><body>x<b>y</b></body></html>'
+                    )
+                ),
+                # Wkhtmltopdf doesn't seem to recognize this one, but others
+                # might.
+                (
+                    "css-embedded-quote",
+                    (
+                        f'<html><head>'
+                        f'<link rel="stylesheet" href="data:text/css,%40import%20url(http://127.0.0.1:{port}/ssrf-text-css);">'
                         f'</head><body>x<b>y</b></body></html>'
                     )
                 ),

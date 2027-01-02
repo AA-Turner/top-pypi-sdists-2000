@@ -46,19 +46,44 @@ gs_binary: str | bool | None = None
 gs_windows_binary = None
 
 
+def _find_windows_binary() -> str | bool:
+    binaries = ("gswin32c", "gswin64c", "gs")
+    if "NoDefaultCurrentDirectoryInExePath" in os.environ and sys.version_info >= (
+        3,
+        12,
+    ):
+        import shutil
+
+        for binary in binaries:
+            if binary_path := shutil.which(binary):
+                return binary_path
+        return False
+
+    # Only search PATH. shutil.which() and Windows itself would also search the
+    # current directory first, which may contain an untrusted executable.
+    exts = [ext for ext in os.getenv("PATHEXT", ".EXE").split(os.pathsep) if ext]
+    path = os.getenv("PATH")
+    if path is None:
+        path = os.defpath
+    dirs = [d.strip('"') for d in path.split(os.pathsep)]
+    for binary in binaries:
+        for directory in dirs:
+            if not os.path.isabs(directory):
+                # Skip relative entries, which are resolved from the current directory
+                continue
+            for ext in exts:
+                binary_path = os.path.join(directory, binary + ext)
+                if os.path.isfile(binary_path):
+                    return binary_path
+    return False
+
+
 def has_ghostscript() -> bool:
     global gs_binary, gs_windows_binary
     if gs_binary is None:
         if sys.platform.startswith("win"):
             if gs_windows_binary is None:
-                import shutil
-
-                for binary in ("gswin32c", "gswin64c", "gs"):
-                    if shutil.which(binary) is not None:
-                        gs_windows_binary = binary
-                        break
-                else:
-                    gs_windows_binary = False
+                gs_windows_binary = _find_windows_binary()
             gs_binary = gs_windows_binary
         else:
             try:
@@ -102,13 +127,19 @@ def Ghostscript(
     out_fd, outfile = tempfile.mkstemp()
     os.close(out_fd)
 
+    infile = None
     infile_temp = None
     if hasattr(fp, "name") and os.path.exists(fp.name):
-        # Make the path absolute so that a filename beginning with "-" or "@"
-        # can never be interpreted by Ghostscript's argument parser
-        # as an option or an @-file token
-        infile = os.path.abspath(fp.name)
-    else:
+        try:
+            fileno = fp.fileno()
+        except (AttributeError, io.UnsupportedOperation):
+            fileno = None
+        if fileno is not None and os.path.samestat(os.stat(fp.name), os.stat(fileno)):
+            # Make the path absolute so that a filename beginning with "-" or "@"
+            # can never be interpreted by Ghostscript's argument parser
+            # as an option or an @-file token
+            infile = os.path.abspath(fp.name)
+    if not infile:
         in_fd, infile_temp = tempfile.mkstemp()
         os.close(in_fd)
         infile = infile_temp
@@ -199,10 +230,10 @@ class EpsImageFile(ImageFile.ImageFile):
     mode_map = {1: "L", 2: "LAB", 3: "RGB", 4: "CMYK"}
 
     def _open(self) -> None:
-        assert self.fp is not None
-        length, offset = self._find_offset(self.fp)
+        length, offset = self._find_offset()
 
         # go to offset - start of "%!PS"
+        assert self.fp is not None
         self.fp.seek(offset)
 
         self._mode = "RGB"
@@ -385,17 +416,15 @@ class EpsImageFile(ImageFile.ImageFile):
             bounding_box[3] - bounding_box[1],
         )
 
-        self.tile = [
-            ImageFile._Tile("eps", (0, 0, *self.size), offset, (length, bounding_box))
-        ]
+        self.tile = [ImageFile._Tile("eps", None, offset, (length, bounding_box))]
 
-    def _find_offset(self, fp: IO[bytes]) -> tuple[int, int]:
-        s = fp.read(4)
+    def _find_offset(self) -> tuple[int, int]:
+        assert self.fp is not None
+        s = self.fp.read(4)
 
         if s == b"%!PS":
             # for HEAD without binary preview
-            fp.seek(0, io.SEEK_END)
-            length = fp.tell()
+            length = self._get_fp_length()
             offset = 0
         elif i32(s) == 0xC6D3D0C5:
             # FIX for: Some EPS file not handled correctly / issue #302
@@ -403,7 +432,7 @@ class EpsImageFile(ImageFile.ImageFile):
             # or start directly with latin coding
             # more info see:
             # https://web.archive.org/web/20160528181353/http://partners.adobe.com/public/developer/en/ps/5002.EPSF_Spec.pdf
-            s = fp.read(8)
+            s = self.fp.read(8)
             offset = i32(s)
             length = i32(s, 4)
         else:
@@ -474,7 +503,7 @@ def _save(im: Image.Image, fp: IO[bytes], filename: str | bytes, eps: int = 1) -
     if hasattr(fp, "flush"):
         fp.flush()
 
-    ImageFile._save(im, fp, [ImageFile._Tile("eps", (0, 0, *im.size))])
+    ImageFile._save(im, fp, [ImageFile._Tile("eps")])
 
     fp.write(b"\n%%%%EndBinary\n")
     fp.write(b"grestore end\n")

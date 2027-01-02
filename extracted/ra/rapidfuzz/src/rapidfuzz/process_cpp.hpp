@@ -15,6 +15,9 @@
 #include <thread>
 #include <type_traits>
 #include <vector>
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 using namespace std::chrono_literals;
 
 struct RF_ScorerWrapper {
@@ -159,6 +162,21 @@ enum class MatrixType {
     UINT64,
 };
 
+static inline void* matrix_alloc(size_t bytes)
+{
+    bytes = std::max<size_t>(bytes, 1);
+    void* ptr = malloc(bytes);
+#if defined(__linux__) && defined(MADV_HUGEPAGE)
+    constexpr size_t min_huge_bytes = size_t(1) << 22;
+    constexpr uintptr_t page_size = 4096;
+    if (ptr != nullptr && bytes >= min_huge_bytes) {
+        uintptr_t offset = (page_size - reinterpret_cast<uintptr_t>(ptr) % page_size) % page_size;
+        madvise(static_cast<char*>(ptr) + offset, bytes - offset, MADV_HUGEPAGE);
+    }
+#endif
+    return ptr;
+}
+
 struct Matrix {
     MatrixType m_dtype;
     size_t m_rows;
@@ -176,13 +194,16 @@ struct Matrix {
 
     Matrix(MatrixType dtype, size_t rows, size_t cols) : m_dtype(dtype), m_rows(rows), m_cols(cols)
     {
-        m_matrix = malloc(std::max<size_t>(get_dtype_size() * m_rows * m_cols, 1));
+        if (m_cols != 0 && m_rows > static_cast<size_t>(PY_SSIZE_T_MAX) / get_dtype_size() / m_cols)
+            throw std::bad_alloc();
+
+        m_matrix = matrix_alloc(get_dtype_size() * m_rows * m_cols);
         if (m_matrix == nullptr) throw std::bad_alloc();
     }
 
     Matrix(const Matrix& other) : m_dtype(other.m_dtype), m_rows(other.m_rows), m_cols(other.m_cols)
     {
-        m_matrix = malloc(std::max<size_t>(get_dtype_size() * m_rows * m_cols, 1));
+        m_matrix = matrix_alloc(get_dtype_size() * m_rows * m_cols);
         if (m_matrix == nullptr) throw std::bad_alloc();
 
         memcpy(m_matrix, other.m_matrix, get_dtype_size() * m_rows * m_cols);
@@ -238,12 +259,12 @@ struct Matrix {
         case MatrixType::FLOAT64: return "d";
         case MatrixType::INT8: return "b";
         case MatrixType::INT16: return "h";
-        case MatrixType::INT32: return "i";
-        case MatrixType::INT64: return "q";
+        case MatrixType::INT32: return sizeof(long) == 4 ? "l" : "i";
+        case MatrixType::INT64: return sizeof(long) == 8 ? "l" : "q";
         case MatrixType::UINT8: return "B";
         case MatrixType::UINT16: return "H";
-        case MatrixType::UINT32: return "I";
-        case MatrixType::UINT64: return "Q";
+        case MatrixType::UINT32: return sizeof(long) == 4 ? "L" : "I";
+        case MatrixType::UINT64: return sizeof(long) == 8 ? "L" : "Q";
         default: throw std::invalid_argument("invalid dtype");
         }
     }
@@ -595,101 +616,80 @@ struct CdistBlocks {
     int64_t batch_size = 1; /* results of a scorer are written for multiples of this */
 };
 
+static inline int64_t cdist_longest_len(const std::vector<RF_StringWrapper>& strings)
+{
+    int64_t longest = 0;
+    for (const auto& str : strings)
+        if (!str.is_none()) longest = std::max(longest, str.string.length);
+    return longest;
+}
+
 /**
  * @brief groups strings into blocks, which share a scorer
  *
- * order: None elements, then long strings for the 64 bit lane scorer (experimental, see RF_MultiStringInfo,
- * longest first), then strings scored one at a time (the scorer has no simd support for them, or too few
- * remain to fill a long group; longest first), then short strings for the 8/16/32 bit lane scorer from the
- * longest to the shortest. Similar lengths per block fill the vectors and let the scorers skip more choices
- * which can not reach the score_cutoff.
+ * order: None elements, then the other strings from the longest to the shortest (lengths above
+ * multi_string_max_len are only compared in steps of cdist_single_len_step). Similar lengths per block fill
+ * the vectors and let the scorers skip more choices which can not reach the score_cutoff. The scorer decides
+ * which implementation it uses for a block, so it is only asked how many strings of a block it wants to get
+ * at once (RF_MultiStringInfo::multi_count). The remaining strings get a block each.
  */
 static inline CdistBlocks cdist_build_blocks(const std::vector<RF_StringWrapper>& strings,
-                                             const RF_ScorerFlags* scorer_flags)
+                                             const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwargs,
+                                             const RF_InitHints& hints)
 {
-    const RF_MultiStringInfo& info = scorer_flags->multi_string;
-    bool short_multi = (scorer_flags->flags & RF_SCORER_FLAG_MULTI_STRING_INIT) && info.short_max_len > 0 &&
-                       info.short_batch > 0;
-    int64_t short_max_len = short_multi ? info.short_max_len : 0;
-    int64_t short_batch = short_multi ? info.short_batch : 1;
-    int64_t short_block_size = short_batch * std::max<int64_t>(1, cdist_min_block_size / short_batch);
-
-    /* strings longer than short_max_len, which a simd scorer with 64 bit lanes handles */
-    bool long_multi = short_multi && info.long_batch > 0;
-    int64_t long_batch = std::max<int64_t>(info.long_batch, 1);
-    int64_t long_min_count = std::max<int64_t>(info.long_min_count, 1);
-    /* a block holds whole groups of long_batch strings. short_block_size is a multiple, unless the vectors of
-     * the long implementation are wider */
-    int64_t long_simd_block_size = long_batch * std::max<int64_t>(1, short_block_size / long_batch);
-
-    /* counting sort by key: None, long simd strings, single strings, then short simd strings of length
-     * short_max_len down to 0 */
-    constexpr size_t NONE = 0, LONG_SIMD = 1, SINGLE = 2, SHORT_SIMD = 3;
-    size_t key_count = SHORT_SIMD + static_cast<size_t>(short_max_len) + 1;
-    size_t n = strings.size();
-    std::vector<uint32_t> key(n);
-    std::vector<int64_t> start(key_count + 1, 0);
-
-    for (size_t i = 0; i < n; ++i) {
-        size_t k;
-        if (strings[i].is_none())
-            k = NONE;
-        else {
-            int64_t len = strings[i].string.length;
-            if (short_multi && len <= short_max_len)
-                k = SHORT_SIMD + static_cast<size_t>(short_max_len - len);
-            else if (long_multi)
-                k = LONG_SIMD;
-            else
-                k = SINGLE;
-        }
-        key[i] = static_cast<uint32_t>(k);
-        start[k + 1]++;
-    }
-
-    for (size_t k = 0; k < key_count; ++k)
-        start[k + 1] += start[k];
+    const bool multi = (scorer_flags->flags & RF_SCORER_FLAG_MULTI_STRING_INIT) &&
+                       scorer_flags->multi_string.max_batch > 0 && scorer_flags->multi_string.multi_count;
+    const int64_t batch = multi ? scorer_flags->multi_string.max_batch : 1;
+    const int64_t block_size = batch * std::max<int64_t>(1, cdist_min_block_size / batch);
 
     CdistBlocks res;
-    res.none_count = start[NONE + 1];
-    res.batch_size = long_multi ? std::max(short_batch, long_batch) : short_batch;
-    res.order.resize(n);
-    std::vector<int64_t> pos(start.begin(), start.end() - 1);
-    for (size_t i = 0; i < n; ++i)
-        res.order[static_cast<size_t>(pos[key[i]]++)] = static_cast<int64_t>(i);
+    res.batch_size = batch;
 
-    /* long strings are grouped by the amount of 64 bit blocks they need, since a group of strings costs as
-     * much as its longest string */
-    std::stable_sort(res.order.begin() + start[LONG_SIMD], res.order.begin() + start[LONG_SIMD + 1],
-                     [&](int64_t a, int64_t b) {
-                         return (strings[static_cast<size_t>(a)].string.length + 63) / 64 >
-                                (strings[static_cast<size_t>(b)].string.length + 63) / 64;
-                     });
-
-    /* the shortest strings, which do not fill a group of the long implementation are handled as single
-     * strings. They are placed directly before the other single strings */
-    int64_t single_start = start[LONG_SIMD + 1];
-    int64_t long_simd_count = single_start - start[LONG_SIMD];
-    int64_t remainder = long_simd_count % long_batch;
-    if (remainder < long_min_count) single_start -= remainder;
-
-    // sort in multiples of cdist_single_len_step
-    std::stable_sort(res.order.begin() + single_start, res.order.begin() + start[SINGLE + 1],
-                     [&](int64_t a, int64_t b) {
-                         return strings[static_cast<size_t>(a)].string.length / cdist_single_len_step >
-                                strings[static_cast<size_t>(b)].string.length / cdist_single_len_step;
-                     });
-
-    auto add_blocks = [&](int64_t first, int64_t last, int64_t size, bool none) {
-        for (int64_t b = first; b < last; b += size)
-            res.blocks.push_back({b, std::min(b + size, last), none});
+    /* sort key: None first, then by length descending */
+    auto len_key = [&](int64_t i) -> int64_t {
+        const RF_StringWrapper& str = strings[static_cast<size_t>(i)];
+        if (str.is_none()) return -1;
+        int64_t len = str.string.length;
+        return len <= multi_string_max_len ? len : multi_string_max_len + len / cdist_single_len_step;
     };
 
-    add_blocks(start[NONE], start[NONE + 1], cdist_none_block_size, true);
-    add_blocks(start[LONG_SIMD], single_start, long_simd_block_size, false);
-    add_blocks(single_start, start[SINGLE + 1], 1, false);
-    /* cut as one range, so a block can mix two lane widths, which avoids mostly empty blocks */
-    add_blocks(start[SHORT_SIMD], start[key_count], short_block_size, false);
+    size_t n = strings.size();
+    std::vector<int64_t> key(n);
+    res.order.resize(n);
+    for (size_t i = 0; i < n; ++i) {
+        res.order[i] = static_cast<int64_t>(i);
+        key[i] = len_key(static_cast<int64_t>(i));
+        if (key[i] < 0) res.none_count++;
+    }
+    std::stable_sort(res.order.begin(), res.order.end(), [&](int64_t a, int64_t b) {
+        int64_t key_a = key[static_cast<size_t>(a)];
+        int64_t key_b = key[static_cast<size_t>(b)];
+        if (key_a < 0 || key_b < 0) return key_a < 0 && key_b >= 0;
+        return key_a > key_b;
+    });
+
+    for (int64_t b = 0; b < res.none_count; b += cdist_none_block_size)
+        res.blocks.push_back({b, std::min(b + cdist_none_block_size, res.none_count), true});
+
+    int64_t total = static_cast<int64_t>(n);
+    for (int64_t b = res.none_count; b < total; b += block_size) {
+        int64_t end = std::min(b + block_size, total);
+        int64_t grouped = 0;
+        /* a single string is always scored one at a time */
+        if (multi && end - b > 1) {
+            /* lengths above multi_string_max_len are only sorted roughly */
+            int64_t longest_len = 0;
+            for (int64_t i = b; i < end; ++i)
+                longest_len = std::max(longest_len,
+                                       strings[static_cast<size_t>(res.order[static_cast<size_t>(i)])].string.length);
+            grouped = scorer_flags->multi_string.multi_count(kwargs, end - b, longest_len, &hints);
+            grouped = std::max<int64_t>(0, std::min(grouped, end - b));
+        }
+        if (grouped > 1) res.blocks.push_back({b, b + grouped, false});
+        else grouped = 0;
+        for (int64_t i = b + grouped; i < end; ++i)
+            res.blocks.push_back({i, i + 1, false});
+    }
 
     return res;
 }
@@ -722,7 +722,7 @@ struct CdistBlockScorer {
     RF_ScorerWrapper scorer_func;
 
     CdistBlockScorer(RF_Scorer* scorer, const RF_Kwargs* kwargs, const std::vector<RF_StringWrapper>& strings,
-                     const int64_t* indices, int64_t count)
+                     const int64_t* indices, int64_t count, const RF_InitHints& hints)
     {
         std::vector<RF_String> block_strings(static_cast<size_t>(count));
         for (int64_t k = 0; k < count; ++k)
@@ -730,8 +730,9 @@ struct CdistBlockScorer {
 
         RF_ScorerFunc func;
         RF_Error error;
-        ThrowIfFailed(InitScorerFuncTyped<T>(scorer, &func, kwargs, count, block_strings.data(), &error),
-                      error);
+        ThrowIfFailed(
+            InitScorerFuncTyped<T>(scorer, &func, kwargs, count, block_strings.data(), &hints, &error),
+            error);
         scorer_func = RF_ScorerWrapper(func);
     }
 
@@ -854,7 +855,7 @@ template <typename T, typename Sink>
 static void cdist_kernel(const RF_Kwargs* kwargs, RF_Scorer* scorer,
                          const std::vector<RF_StringWrapper>& queries,
                          const std::vector<RF_StringWrapper>* choices, const CdistBlocks& blocks, int workers,
-                         T score_hint, Sink& sink)
+                         T score_hint, const RF_InitHints& hints, Sink& sink, int64_t min_claim = 1)
 {
     const bool triangle = (choices == nullptr);
     int64_t rows = static_cast<int64_t>(queries.size());
@@ -890,6 +891,7 @@ static void cdist_kernel(const RF_Kwargs* kwargs, RF_Scorer* scorer,
                 .count();
         const double max_claim_ns = std::chrono::duration<double, std::nano>(cdist_max_claim_time).count();
         int64_t step = 1;
+        const int64_t step_floor = std::clamp<int64_t>(cols / (4 * workers), 1, std::max<int64_t>(min_claim, 1));
         Clock::time_point claim_start = Clock::now();
         /* the scorer writes results for multiples of the batch size */
         std::vector<T> scores(
@@ -943,6 +945,9 @@ static void cdist_kernel(const RF_Kwargs* kwargs, RF_Scorer* scorer,
                                                        cdist_min_claim_columns);
                 step = std::clamp<int64_t>(static_cast<int64_t>(claim_ns / ns_per_col), min_step,
                                            std::max<int64_t>(step * 4, min_step));
+                /* limited by time to keep interrupt checks frequent */
+                int64_t floor_limit = static_cast<int64_t>(10 * max_claim_ns / ns_per_col);
+                step = std::max(step, std::min(step_floor, floor_limit));
 
                 int64_t previous_end = end;
                 if (stop() || !claim()) {
@@ -974,7 +979,8 @@ static void cdist_kernel(const RF_Kwargs* kwargs, RF_Scorer* scorer,
             }
 
             st.phase.store(CDIST_BUILDING, std::memory_order_relaxed);
-            st.scorer = std::make_unique<CdistBlockScorer<T>>(scorer, kwargs, queries, block_rows, count);
+            st.scorer =
+                std::make_unique<CdistBlockScorer<T>>(scorer, kwargs, queries, block_rows, count, hints);
             st.users.store(1, std::memory_order_relaxed);
             st.phase.store(CDIST_READY, std::memory_order_release);
             run_block(b, stop);
@@ -1035,6 +1041,11 @@ struct CdistMatrixSink {
     T score_cutoff;
     T score_multiplier;
     T worst; /* worst score already multiplied with score_multiplier */
+    /* Write consecutive columns row by row to reduce cache misses.
+     * Requires col_stride == 1 and ascending columns. */
+    bool buffered;
+
+    static constexpr int64_t buffer_columns = 64;
 
     void none_rows(const int64_t* rows, int64_t count, int64_t col_begin, int64_t col_end)
     {
@@ -1049,6 +1060,15 @@ struct CdistMatrixSink {
         const CdistMatrixSink* sink;
         const int64_t* rows;
         int64_t count;
+        std::vector<OutT> buffer; /* [row][column - first_col] */
+        int64_t first_col = 0;
+        int64_t filled = 0;
+
+        Tile(const CdistMatrixSink* sink_, const int64_t* rows_, int64_t count_)
+            : sink(sink_), rows(rows_), count(count_)
+        {
+            if (sink->buffered) buffer.resize(static_cast<size_t>(count * buffer_columns));
+        }
 
         T cutoff() const
         {
@@ -1062,9 +1082,20 @@ struct CdistMatrixSink {
 
         void add(int64_t col, const T* scores, int64_t n)
         {
-            OutT* dst = sink->out + col * sink->col_stride;
+            if (!sink->buffered) {
+                OutT* dst = sink->out + col * sink->col_stride;
+                for (int64_t r = 0; r < n; ++r)
+                    cdist_store(dst + rows[r] * sink->row_stride, scores[r] * sink->score_multiplier);
+                return;
+            }
+
+            if (filled == buffer_columns || (filled != 0 && col != first_col + filled)) flush();
+            if (filled == 0) first_col = col;
+
+            OutT* slot = buffer.data() + filled;
             for (int64_t r = 0; r < n; ++r)
-                cdist_store(dst + rows[r] * sink->row_stride, scores[r] * sink->score_multiplier);
+                cdist_store(slot + r * buffer_columns, scores[r] * sink->score_multiplier);
+            ++filled;
         }
 
         void none_col(int64_t col)
@@ -1075,12 +1106,24 @@ struct CdistMatrixSink {
         }
 
         void finish()
-        {}
+        {
+            flush();
+        }
+
+    private:
+        void flush()
+        {
+            if (filled == 0) return;
+            for (int64_t r = 0; r < count; ++r)
+                std::copy_n(buffer.data() + r * buffer_columns, filled,
+                            sink->out + rows[r] * sink->row_stride + first_col);
+            filled = 0;
+        }
     };
 
     Tile tile(const int64_t* rows, int64_t count, int64_t) const
     {
-        return {this, rows, count};
+        return Tile(this, rows, count);
     }
 };
 
@@ -1108,12 +1151,19 @@ static Matrix cdist_impl(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kw
     const std::vector<RF_StringWrapper>& kernel_rows = transpose ? *choices : queries;
     const std::vector<RF_StringWrapper>* kernel_cols = transpose ? &queries : choices;
 
-    CdistBlocks blocks = cdist_build_blocks(kernel_rows, scorer_flags);
+    RF_InitHints hints =
+        make_init_hints<T>(score_cutoff, cdist_longest_len(kernel_cols ? *kernel_cols : kernel_rows));
+    CdistBlocks blocks = cdist_build_blocks(kernel_rows, scorer_flags, kwargs, hints);
     visit_matrix_data(matrix, [&](auto* out) {
         using OutT = std::remove_pointer_t<decltype(out)>;
-        CdistMatrixSink<OutT, T> sink{out,          transpose ? 1 : cols, transpose ? cols : 1,
-                                      score_cutoff, score_multiplier,     worst_score * score_multiplier};
-        cdist_kernel<T>(kwargs, scorer, kernel_rows, kernel_cols, blocks, workers, score_hint, sink);
+        CdistMatrixSink<OutT, T> sink{out,
+                                      transpose ? 1 : cols,
+                                      transpose ? cols : 1,
+                                      score_cutoff,
+                                      score_multiplier,
+                                      worst_score * score_multiplier,
+                                      !transpose && choices != nullptr};
+        cdist_kernel<T>(kwargs, scorer, kernel_rows, kernel_cols, blocks, workers, score_hint, hints, sink);
 
         /* the triangle only wrote each pair once */
         if (!choices) {
@@ -1427,8 +1477,9 @@ static void topk_impl(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwarg
 
     TopKSink<T, ScoreT> sink(rows, k, score_cutoff, optimal_score, worst_score, exclude_self, score_data,
                              index_data);
-    CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags);
-    cdist_kernel<T>(kwargs, scorer, queries, &choices, blocks, workers, score_hint, sink);
+    RF_InitHints hints = make_init_hints<T>(score_cutoff, cdist_longest_len(choices));
+    CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags, kwargs, hints);
+    cdist_kernel<T>(kwargs, scorer, queries, &choices, blocks, workers, score_hint, hints, sink, k / 64);
 }
 
 template <typename ScoreT>
@@ -1531,8 +1582,9 @@ static void within_impl(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwa
 
     WithinSink<T, ScoreT> sink(score_cutoff, optimal_score, worst_score, exclude_self);
     if (rows != 0 && cols != 0) {
-        CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags);
-        cdist_kernel<T>(kwargs, scorer, queries, choices, blocks, workers, score_hint, sink);
+        RF_InitHints hints = make_init_hints<T>(score_cutoff, cdist_longest_len(choices ? *choices : queries));
+        CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags, kwargs, hints);
+        cdist_kernel<T>(kwargs, scorer, queries, choices, blocks, workers, score_hint, hints, sink);
     }
 
     /* counting sort of the matches by row */
@@ -1596,6 +1648,7 @@ template <typename T>
 struct ExtractTopK {
     std::vector<RF_StringWrapper> query;
     CdistBlocks blocks;
+    RF_InitHints hints;
     bool collect_all;
     std::vector<T> scores;
     std::vector<int64_t> indices;
@@ -1604,16 +1657,17 @@ struct ExtractTopK {
     std::vector<TopKEntry<T>> all_matches;
     int64_t col_offset = 0;
 
-    ExtractTopK(const RF_ScorerFlags* scorer_flags, RF_StringWrapper query_, int64_t k, bool collect_all_,
-                T score_cutoff, T optimal_score, T worst_score)
-        : collect_all(collect_all_),
+    ExtractTopK(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwargs, RF_StringWrapper query_,
+                int64_t k, bool collect_all_, T score_cutoff, T optimal_score, T worst_score)
+        : hints(make_init_hints<T>(score_cutoff)),
+          collect_all(collect_all_),
           scores(static_cast<size_t>(collect_all_ ? 0 : k)),
           indices(static_cast<size_t>(collect_all_ ? 0 : k)),
           sink(1, k, score_cutoff, optimal_score, worst_score, false, scores.data(), indices.data()),
           all_sink(score_cutoff, optimal_score, worst_score, false)
     {
         query.push_back(std::move(query_));
-        blocks = cdist_build_blocks(query, scorer_flags);
+        blocks = cdist_build_blocks(query, scorer_flags, kwargs, hints);
     }
 
     /* compares the query with the next chunk of choices */
@@ -1621,14 +1675,15 @@ struct ExtractTopK {
              int workers, T score_hint)
     {
         if (collect_all) {
-            cdist_kernel<T>(kwargs, scorer, query, &choices, blocks, workers, score_hint, all_sink);
+            cdist_kernel<T>(kwargs, scorer, query, &choices, blocks, workers, score_hint, hints, all_sink);
             for (auto& chunk : all_sink.chunks)
                 for (const auto& match : chunk)
                     all_matches.push_back({match.score, match.col + col_offset});
             all_sink.chunks.clear();
         }
         else {
-            cdist_kernel<T>(kwargs, scorer, query, &choices, blocks, workers, score_hint, sink);
+            cdist_kernel<T>(kwargs, scorer, query, &choices, blocks, workers, score_hint, hints, sink,
+                            sink.k / 64);
             sink.col_offset += static_cast<int64_t>(choices.size());
         }
         col_offset += static_cast<int64_t>(choices.size());
@@ -1802,7 +1857,7 @@ struct BestSink {
                 if (!res.found || sink->is_better(score, res.score)) {
                     res.found = true;
                     res.score = score;
-                    res.cols = std::move(local);
+                    res.cols = std::vector<int64_t>(local.begin(), local.end());
                 }
                 else if (score == res.score) {
                     res.cols.insert(res.cols.end(), local.begin(), local.end());
@@ -1836,8 +1891,9 @@ static void best_impl(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwarg
 
     BestSink<T> sink(rows, score_cutoff, optimal_score, worst_score, exclude_self);
     if (rows != 0 && !choices.empty()) {
-        CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags);
-        cdist_kernel<T>(kwargs, scorer, queries, &choices, blocks, workers, score_hint, sink);
+        RF_InitHints hints = make_init_hints<T>(score_cutoff, cdist_longest_len(choices));
+        CdistBlocks blocks = cdist_build_blocks(queries, scorer_flags, kwargs, hints);
+        cdist_kernel<T>(kwargs, scorer, queries, &choices, blocks, workers, score_hint, hints, sink);
     }
 
     indptr = Matrix(MatrixType::INT64, static_cast<size_t>(rows) + 1, 1);
@@ -1865,14 +1921,14 @@ static void best_impl(const RF_ScorerFlags* scorer_flags, const RF_Kwargs* kwarg
 template <typename T>
 static Matrix cpdist_cpp_impl(const RF_Kwargs* kwargs, RF_Scorer* scorer,
                               const std::vector<RF_StringWrapper>& queries,
-                              const std::vector<RF_StringWrapper>& choices, MatrixType dtype, int workers,
+                              const std::vector<RF_StringWrapper>* choices, MatrixType dtype, int workers,
                               T score_cutoff, T score_hint, T score_multiplier, T worst_score)
 {
     int64_t rows = queries.size();
     int64_t cols = 1;
     Matrix matrix(dtype, static_cast<size_t>(rows), static_cast<size_t>(cols));
 
-    if (queries.empty() || choices.empty()) return matrix;
+    if (queries.empty() || choices->empty()) return matrix;
 
     // TODO: Adjust the batch size based on the query, choices & hardware available
     const int batchSize = 16;
@@ -1880,11 +1936,11 @@ static Matrix cpdist_cpp_impl(const RF_Kwargs* kwargs, RF_Scorer* scorer,
     run_parallel(workers, rows, batchSize, [&](int64_t row, int64_t row_end) {
         for (; row < row_end; ++row) {
             T score;
-            if (choices[row].is_none() || queries[row].is_none())
+            if ((*choices)[row].is_none() || queries[row].is_none())
                 score = worst_score;
             else
                 RF_UncachedScorerWrapper(scorer->uncached_scorer_func)
-                    .call(&queries[row].string, &choices[row].string, kwargs, score_cutoff, score_hint,
+                    .call(&queries[row].string, &(*choices)[row].string, kwargs, score_cutoff, score_hint,
                           &score);
 
             matrix.set(row, 0, score * score_multiplier);

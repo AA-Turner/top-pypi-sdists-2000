@@ -273,10 +273,11 @@ _ONE_OR_MORE = r'+'
 _EOP = r'\Z'
 _PATH_EOP = r'(?:\Z|[{sep}])'
 # Divider between `globstar`. Can match start or end of pattern
-# in addition to slashes.
-_GLOBSTAR_DIV = r'(?:^|\Z|[{sep}]+)'
+# in addition to slashes. A run of slashes is only matched from its start,
+# otherwise it can be split between the `globstar` and the divider in many ways.
+_GLOBSTAR_DIV = r'(?:^|\Z|(?<![{sep}])[{sep}]+)'
 # A non-terminal globstar must stop at a directory boundary.
-_GLOBSTAR_DIV_DIR = r'(?:^|[{sep}]+)'
+_GLOBSTAR_DIV_DIR = r'(?:^|(?<![{sep}])[{sep}]+)'
 # Lookahead to see there is one character.
 _NEED_CHAR_PATH = r'(?=[^{sep}])'
 _NEED_CHAR = r'(?=.)'
@@ -940,7 +941,7 @@ class WcSplit(Generic[AnyStr]):
         self.pathname = bool(flags & PATHNAME)
         self.extend = bool(flags & EXTMATCH)
         self.unix = is_unix_style(flags)
-        self.bslash_abort = not self.unix
+        self.bslash_abort = self.pathname and not self.unix
         self.bad_sequence = -1
 
     def _sequence(self, i: util.StringIter) -> None:
@@ -1472,7 +1473,9 @@ class WcParse(Generic[AnyStr]):
         """
 
         removed = False
-        first = result[-2]
+        # On Windows, an escaped backslash stands for both slashes, but as a range end it is only a backslash
+        result[-2] = first = result[-2][:2]
+        last = last[:2]
         v1 = ord(first[1:2] if len(first) > 1 else first)
         v2 = ord(last[1:2] if len(last) > 1 else last)
         if v2 < v1:
@@ -2616,7 +2619,7 @@ class WcParse(Generic[AnyStr]):
                 self.consume_path_sep(i)
             elif drive is None and root_specified:
                 root_specified = True
-        elif self.pathname and pattern.startswith('/'):
+        elif self.pathname and pattern.startswith(('/', r'\/')):
             root_specified = True
 
         if self.no_abs and root_specified:
@@ -2726,8 +2729,9 @@ class WcParse(Generic[AnyStr]):
         self._close_root(current)
         self.atomic_globstars(current)
 
-        # A trailing `globstar` divider or path separator already matches any trailing separators
-        if self.pathname and current[-1] not in (self.globstar_div, self.sep + _ONE_OR_MORE):
+        # A trailing `globstar` divider, which `need_dir` may follow, or path separator already matches any trailing
+        # separators
+        if self.pathname and current[-1] not in (self.globstar_div, self.need_dir, self.sep + _ONE_OR_MORE):
             current.append(_PATH_TRAIL.format(self.sep))
 
     def _parse(self, p: str) -> str:

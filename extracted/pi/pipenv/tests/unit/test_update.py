@@ -543,6 +543,59 @@ def test_process_package_args_pyproject_resolves_the_whole_request(
     assert requested_packages["packages"] == {"requests": entry}
 
 
+@pytest.mark.parametrize(
+    ("recorded", "index_name", "lock_only", "expected"),
+    [
+        (None, "private", False, "private"),
+        ("private", None, False, "private"),
+        ("private", None, True, "private"),
+        # An explicit default index replaces the recorded one.
+        ("private", "pypi", False, "pypi"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("package", "entry"),
+    [
+        ("requests", {"version": ">=2"}),
+        ("requests[socks]>=2.32", {"version": ">=2.32", "extras": ["socks"]}),
+    ],
+)
+def test_process_package_args_pyproject_resolves_from_the_index(
+    tmp_path, package, entry, recorded, index_name, lock_only, expected
+):
+    """The index comes from --index or from the manifest."""
+    manifest = tmp_path / "pyproject.toml"
+    text = '[project]\nname = "demo"\ndependencies = ["requests>=2"]\n'
+    if recorded:
+        text += f'[tool.pipenv.overrides.packages]\nrequests = {{index = "{recorded}"}}\n'
+    manifest.write_text(text)
+    project = MagicMock()
+    project.sources.get_default_index.return_value = {"name": "pypi"}
+    project.pipfile.get_entry.side_effect = lambda name, category: read_manifest(
+        tomllib.loads(manifest.read_text())
+    )[category].get(name)
+    requested_packages = {"packages": {}}
+
+    _process_package_args(
+        project,
+        RoutineContext.from_cli(lock_only=lock_only),
+        package_args=[package],
+        pipfile_category="packages",
+        index_name=index_name,
+        reverse_deps={},
+        explicitly_requested={"requests": ["default"]},
+        category="default",
+        has_package_args=True,
+        requested_packages=requested_packages,
+        pyproject_targets=[EditTarget("project")],
+        manifest_path=manifest,
+    )
+
+    assert requested_packages["packages"]["requests"] == {**entry, "index": expected}
+    if lock_only:
+        assert manifest.read_text() == text
+
+
 # ---------------------------------------------------------------------------
 # do_update routing – `pipenv update` (no args) must do lock + sync (issue #6672)
 # ---------------------------------------------------------------------------
@@ -931,6 +984,82 @@ def test_get_modified_pipfile_entries_compares_the_index_of_dev_packages(
     modified = get_modified_pipfile_entries(project, ["dev-packages"])
 
     assert ("pkg" in modified["develop"]) is is_modified
+
+
+# ---------------------------------------------------------------------------
+# sections that follow "default"
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "before, pin, is_outdated",
+    [
+        ({"version": "==1.0"}, {"version": "==1.0"}, True),
+        (None, {"version": "==1.0"}, True),
+        ({"version": "==1.0"}, {"version": "==2.0"}, False),
+        # The sections already differed, and "default" did not change.
+        ({"version": "==2.0"}, {"version": "==1.0"}, False),
+        # The same version, but it was not installed in this environment before.
+        (
+            {"version": "==2.0", "markers": "sys_platform == 'win32'"},
+            {"version": "==1.0"},
+            True,
+        ),
+        # Not installed in this environment.
+        (
+            {"version": "==1.0"},
+            {"version": "==1.0", "markers": "sys_platform == 'win32'"},
+            False,
+        ),
+        ({"version": "==1.0"}, {"git": "https://example.com/a.git"}, False),
+    ],
+)
+def test_get_outdated_shared_pins(before, pin, is_outdated):
+    from pipenv.routines.update import _get_outdated_shared_pins
+
+    project = MagicMock()
+    project.lockfile._pylock_marker_environment.return_value = {"sys_platform": "linux"}
+    new = {"version": "==2.0", "markers": "sys_platform == 'linux'"}
+    original = {"Shared-Dep": before} if before else {}
+
+    outdated = _get_outdated_shared_pins(
+        project, {"shared_dep": new}, {"shared.dep": pin}, original
+    )
+
+    assert outdated == ({"shared-dep": new} if is_outdated else {})
+    # A "default" pin for another platform does not replace a usable one.
+    other = {**new, "markers": "sys_platform == 'win32'"}
+    pins = {"shared.dep": pin}
+    assert not _get_outdated_shared_pins(project, {"shared_dep": other}, pins, original)
+
+
+@pytest.mark.parametrize("markers", [None, "sys_platform != 'darwin'"])
+def test_following_section_keeps_its_own_markers(markers):
+    from pipenv.routines.update import _follow_default_pins
+
+    project = MagicMock()
+    project.lockfile._pylock_marker_environment.return_value = {"sys_platform": "linux"}
+    default = {
+        "shared": {
+            "version": "==2.0",
+            "index": "pypi",
+            "markers": "sys_platform == 'linux'",
+        },
+        "helper": {"version": "==2.0"},
+        "tool": {"version": "==2.0", "markers": "sys_platform == 'win32'"},
+    }
+    own = {"markers": markers} if markers else {}
+    others = {
+        # Either pin is for another platform, so they were not resolved together.
+        "helper": {"version": "==1.0", "markers": "sys_platform == 'win32'"},
+        "tool": {"version": "==1.0"},
+    }
+
+    pins = _follow_default_pins(
+        project, default, {"shared": {"version": "==2.0", **own}, **others}
+    )
+
+    assert pins == {"shared": {"version": "==2.0", "index": "pypi", **own}, **others}
 
 
 # ---------------------------------------------------------------------------

@@ -111,12 +111,25 @@ def test_flags() -> None:
     assert ImageCms.Flags.GRIDPOINTS(511) == ImageCms.Flags.GRIDPOINTS(255)
 
 
-def test_name() -> None:
+def test_name_model_only() -> None:
     skip_missing()
     # get profile information for file
     assert (
-        ImageCms.getProfileName(SRGB).strip()
-        == "IEC 61966-2-1 Default RGB Colour Space - sRGB"
+        ImageCms.getProfileName(SRGB)
+        == "IEC 61966-2-1 Default RGB Colour Space - sRGB\n"
+    )
+
+
+def test_name_manufacturer_only() -> None:
+    skip_missing()
+    with open(SRGB, "rb") as f:
+        # Mark DeviceModelDesc as DeviceMfgDesc
+        data = f.read().replace(b"dmdd", b"dmnd")
+    profile = ImageCms.getOpenProfile(BytesIO(data))
+
+    assert (
+        ImageCms.getProfileName(profile)
+        == "IEC 61966-2-1 Default RGB Colour Space - sRGB\n"
     )
 
 
@@ -165,6 +178,9 @@ def test_intent() -> None:
         SRGB, ImageCms.Intent.ABSOLUTE_COLORIMETRIC, ImageCms.Direction.INPUT
     )
     assert support == 1
+
+    for intent in (-1, 4):
+        assert ImageCms.isIntentSupported(SRGB, intent, ImageCms.Direction.INPUT) == -1  # type: ignore[arg-type]
 
 
 def test_profile_object() -> None:
@@ -220,6 +236,50 @@ def test_exceptions() -> None:
         match="'NoneType' object cannot be interpreted as an integer",
     ):
         ImageCms.isIntentSupported(SRGB, None, None)  # type: ignore[arg-type]
+
+
+def test_apply_readonly() -> None:
+    skip_missing()
+    t = ImageCms.buildTransform(
+        SRGB, "Tests/icc/sRGB_v4_ICC_preference.icc", "RGB", "RGB"
+    )
+    source = hopper()
+    im = Image.fromarrow(source, source.mode, source.size)
+    assert im.readonly
+
+    t.apply(hopper(), im)
+    assert not im.readonly
+    assert_image_equal(im, t.apply(hopper()))
+    assert_image_equal(source, hopper())
+
+
+def test_apply_core_readonly() -> None:
+    skip_missing()
+    t = ImageCms.buildTransform(
+        SRGB, "Tests/icc/sRGB_v4_ICC_preference.icc", "RGBA", "RGBA"
+    )
+    data = bytes(4)
+    im = Image.frombuffer("RGBA", (1, 1), data, "raw", "RGBA", 0, 1)
+    assert im.readonly
+
+    with pytest.raises(ValueError, match="image is readonly"):
+        t.transform.apply(Image.new("RGBA", (1, 1), "red").getim(), im.getim())
+    assert data == bytes(4)
+
+
+def test_apply_in_place_readonly(tmp_path: Path) -> None:
+    skip_missing()
+    temp_file = tmp_path / "temp.tif"
+    hopper("RGBA").save(temp_file)
+    t = ImageCms.buildTransform(
+        SRGB, "Tests/icc/sRGB_v4_ICC_preference.icc", "RGBA", "RGBA"
+    )
+
+    with Image.open(temp_file) as im:
+        ImageCms.applyTransform(im, t, inPlace=True)
+        assert im.map is not None  # memory-mapped
+        assert not im.readonly
+        assert_image_equal(im, t.apply(hopper("RGBA")))
 
 
 def test_display_profile() -> None:
@@ -632,7 +692,7 @@ def test_auxiliary_channels_isolated() -> None:
         # format, profile, color-only format, source test image
         ("RGBA", "sRGB", "RGB", hopper("RGBA")),
         ("RGBX", "sRGB", "RGB", hopper("RGBX")),
-        ("LAB", "LAB", "LAB", Image.open("Tests/images/hopper.Lab.tif")),
+        ("LAB", "LAB", "LAB", hopper("LAB")),
     ]
     for src_format in aux_channel_formats:
         for dst_format in aux_channel_formats:

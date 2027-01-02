@@ -1718,9 +1718,10 @@ static const char* const __pyx_f[] = {
 struct __pyx_opt_args_10cpp_common_get_score_cutoff_f64;
 struct __pyx_opt_args_10cpp_common_get_score_cutoff_i64;
 struct __pyx_opt_args_10cpp_common_get_score_cutoff_size_t;
+struct __pyx_opt_args_10cpp_common_InitScorerFuncOrRaise;
 struct __pyx_opt_args_10cpp_common_CreateProcessorContext;
 
-/* "cpp_common.pxd":497
+/* "cpp_common.pxd":506
  *     return c_score_cutoff
  * 
  * cdef inline double get_score_cutoff_f64(score_cutoff, double worst_score, double optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -1732,7 +1733,7 @@ struct __pyx_opt_args_10cpp_common_get_score_cutoff_f64 {
   PyObject *name;
 };
 
-/* "cpp_common.pxd":515
+/* "cpp_common.pxd":524
  *     return c_score_cutoff
  * 
  * cdef inline int64_t get_score_cutoff_i64(score_cutoff, int64_t worst_score, int64_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -1744,7 +1745,7 @@ struct __pyx_opt_args_10cpp_common_get_score_cutoff_i64 {
   PyObject *name;
 };
 
-/* "cpp_common.pxd":531
+/* "cpp_common.pxd":540
  *     return c_score_cutoff
  * 
  * cdef inline size_t get_score_cutoff_size_t(score_cutoff, size_t worst_score, size_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -1756,7 +1757,19 @@ struct __pyx_opt_args_10cpp_common_get_score_cutoff_size_t {
   PyObject *name;
 };
 
-/* "cpp_common.pxd":647
+/* "cpp_common.pxd":642
+ * 
+ * # constructs an RF_ScorerFunc, raising the Python exception when the scorer reports an error
+ * cdef inline bool InitScorerFuncOrRaise(             # <<<<<<<<<<<<<<
+ *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings, const RF_InitHints* hints=NULL
+ * ) except False:
+*/
+struct __pyx_opt_args_10cpp_common_InitScorerFuncOrRaise {
+  int __pyx_n;
+  RF_InitHints const *hints;
+};
+
+/* "cpp_common.pxd":654
  *     return False
  * 
  * cdef inline RF_Preprocessor CreateProcessorContext(RF_Preprocess preprocess, RF_PreprocessRaw preprocess_raw=NULL) except *:             # <<<<<<<<<<<<<<
@@ -2010,73 +2023,8 @@ static CYTHON_INLINE void __Pyx__ExceptionSwap(PyThreadState *tstate, PyObject *
 static CYTHON_INLINE void __Pyx_ExceptionSwap(PyObject **type, PyObject **value, PyObject **tb);
 #endif
 
-/* PyFrozenDict.proto (used by GetItemInt) */
-#if CYTHON_COMPILING_IN_LIMITED_API
-#define __Pyx_PyFrozenDict_TypePtr  ((PyTypeObject*) __pyx_mstate_global->__Pyx_PyFrozenDictType)
-#define __Pyx_PyFrozenDict_New(it)  __Pyx__PyFrozenDict_New(__pyx_mstate_global->__Pyx_PyFrozenDictType, it)
-static CYTHON_INLINE PyObject* __Pyx__PyFrozenDict_New(PyObject* frozendict_type, PyObject* it);
-#define __Pyx_PyFrozenDict_NewEmpty()  __Pyx_PyFrozenDict_New(NULL)
-#define __Pyx_PyFrozenDict_Check(obj)  PyObject_TypeCheck((obj), __Pyx_PyFrozenDict_TypePtr)
-#define __Pyx_PyFrozenDict_CheckExact(obj)  Py_IS_TYPE((obj), __Pyx_PyFrozenDict_TypePtr)
-#define __Pyx_PyAnyDict_Check(obj)   __Pyx__PyAnyDict_Check(obj, __Pyx_PyFrozenDict_TypePtr)
-static CYTHON_INLINE int __Pyx__PyAnyDict_Check(PyObject *obj, PyTypeObject* frozendict_type) {
-    return PyObject_TypeCheck(obj, &PyDict_Type) || PyObject_TypeCheck(obj, frozendict_type);
-}
-#define __Pyx_PyAnyDict_CheckExact(obj)  __Pyx__PyAnyDict_CheckExact(obj, __Pyx_PyFrozenDict_TypePtr)
-static CYTHON_INLINE int __Pyx__PyAnyDict_CheckExact(PyObject *obj, PyTypeObject* frozendict_type) {
-    return Py_IS_TYPE(obj, &PyDict_Type) || Py_IS_TYPE(obj, frozendict_type);
-}
-#elif PY_VERSION_HEX >= 0x030f00a6 ||\
-    (defined(PyFrozenDict_Check) && defined(PyAnyDict_Check) && defined(PyFrozenDict_New))
-#define __Pyx_PyFrozenDict_TypePtr  (&PyFrozenDict_Type)
-#define __Pyx_PyFrozenDict_New(it)  PyFrozenDict_New(it)
-#define __Pyx_PyFrozenDict_NewEmpty()  PyFrozenDict_New(NULL)
-#define __Pyx_PyFrozenDict_Check(obj)  PyFrozenDict_Check(obj)
-#define __Pyx_PyFrozenDict_CheckExact(obj)  PyFrozenDict_CheckExact(obj)
-#define __Pyx_PyAnyDict_Check(obj)  PyAnyDict_Check(obj)
-#define __Pyx_PyAnyDict_CheckExact(obj)  PyAnyDict_CheckExact(obj)
-#else
-#define __Pyx_PyFrozenDict_TypePtr  (&PyDict_Type)
-static CYTHON_INLINE PyObject* __Pyx_PyFrozenDict_New(PyObject* it) {
-    if (!it) {
-        return PyDict_New();
-    } else if (PyDict_Check(it)) {
-        return PyDict_Copy(it);
-    } else {
-        PyObject *dict = PyDict_New();
-        if (!dict) return NULL;
-        PyObject *result = PyNumber_InPlaceOr(dict, it);
-        Py_DECREF(dict);
-        return result;
-    }
-}
-#define __Pyx_PyFrozenDict_NewEmpty()  PyDict_New()
-#define __Pyx_PyFrozenDict_Check(obj)  PyDict_Check(obj)
-#define __Pyx_PyFrozenDict_CheckExact(obj)  PyDict_CheckExact(obj)
-#define __Pyx_PyAnyDict_Check(obj)  PyDict_Check(obj)
-#define __Pyx_PyAnyDict_CheckExact(obj)  PyDict_CheckExact(obj)
-#endif
-
-/* GetItemInt.proto */
-#define __Pyx_GetItemInt(o, i, type, is_signed, to_py_func, wraparound, boundscheck, has_gil, unsafe_shared)\
-    (__Pyx_fits_Py_ssize_t(i, type, is_signed) ?\
-    __Pyx_GetItemInt_Fast(o, (Py_ssize_t)i, wraparound, boundscheck, unsafe_shared) :\
-    __Pyx_GetItemInt_Generic(o, to_py_func(i)))
-#define __Pyx_GetItemInt_List(o, i, type, is_signed, to_py_func, wraparound, boundscheck, has_gil, unsafe_shared)\
-    (__Pyx_fits_Py_ssize_t(i, type, is_signed) ?\
-    __Pyx_GetItemInt_List_Fast(o, (Py_ssize_t)i, wraparound, boundscheck, unsafe_shared) :\
-    (PyErr_SetString(PyExc_IndexError, "list index out of range"), (PyObject*)NULL))
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_List_Fast(PyObject *o, Py_ssize_t i,
-                                                              int wraparound, int boundscheck, int unsafe_shared);
-#define __Pyx_GetItemInt_Tuple(o, i, type, is_signed, to_py_func, wraparound, boundscheck, has_gil, unsafe_shared)\
-    (__Pyx_fits_Py_ssize_t(i, type, is_signed) ?\
-    __Pyx_GetItemInt_Tuple_Fast(o, (Py_ssize_t)i, wraparound, boundscheck, unsafe_shared) :\
-    (PyErr_SetString(PyExc_IndexError, "tuple index out of range"), (PyObject*)NULL))
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_Tuple_Fast(PyObject *o, Py_ssize_t i,
-                                                              int wraparound, int boundscheck, int unsafe_shared);
-static PyObject *__Pyx_GetItemInt_Generic(PyObject *o, PyObject* j);
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_Fast(PyObject *o, Py_ssize_t i,
-                                                     int wraparound, int boundscheck, int unsafe_shared);
+/* PyTypeError_Check.proto */
+#define __Pyx_PyExc_TypeError_Check(obj)  __Pyx_TypeCheck(obj, PyExc_TypeError)
 
 /* IgnoreException.proto (used by GetModuleGlobalName) */
 static CYTHON_INLINE int __Pyx_IgnoreGivenException(PyObject *given_exception, PyObject *ignorable_exception);
@@ -2252,8 +2200,52 @@ static CYTHON_INLINE PyObject* __Pyx____Pyx_PyUnicode_From_int64_t(int64_t value
 static CYTHON_INLINE PyObject* __Pyx_uchar___Pyx_PyUnicode_From_size_t(size_t value, Py_ssize_t width, char padding_char);
 static CYTHON_INLINE PyObject* __Pyx____Pyx_PyUnicode_From_size_t(size_t value, Py_ssize_t width, char padding_char, char format_char);
 
-/* GetAttr3.proto */
-static CYTHON_INLINE PyObject *__Pyx_GetAttr3(PyObject *, PyObject *, PyObject *);
+/* PyFrozenDict.proto (used by dict_iter) */
+#if CYTHON_COMPILING_IN_LIMITED_API
+#define __Pyx_PyFrozenDict_TypePtr  ((PyTypeObject*) __pyx_mstate_global->__Pyx_PyFrozenDictType)
+#define __Pyx_PyFrozenDict_New(it)  __Pyx__PyFrozenDict_New(__pyx_mstate_global->__Pyx_PyFrozenDictType, it)
+static CYTHON_INLINE PyObject* __Pyx__PyFrozenDict_New(PyObject* frozendict_type, PyObject* it);
+#define __Pyx_PyFrozenDict_NewEmpty()  __Pyx_PyFrozenDict_New(NULL)
+#define __Pyx_PyFrozenDict_Check(obj)  PyObject_TypeCheck((obj), __Pyx_PyFrozenDict_TypePtr)
+#define __Pyx_PyFrozenDict_CheckExact(obj)  Py_IS_TYPE((obj), __Pyx_PyFrozenDict_TypePtr)
+#define __Pyx_PyAnyDict_Check(obj)   __Pyx__PyAnyDict_Check(obj, __Pyx_PyFrozenDict_TypePtr)
+static CYTHON_INLINE int __Pyx__PyAnyDict_Check(PyObject *obj, PyTypeObject* frozendict_type) {
+    return PyObject_TypeCheck(obj, &PyDict_Type) || PyObject_TypeCheck(obj, frozendict_type);
+}
+#define __Pyx_PyAnyDict_CheckExact(obj)  __Pyx__PyAnyDict_CheckExact(obj, __Pyx_PyFrozenDict_TypePtr)
+static CYTHON_INLINE int __Pyx__PyAnyDict_CheckExact(PyObject *obj, PyTypeObject* frozendict_type) {
+    return Py_IS_TYPE(obj, &PyDict_Type) || Py_IS_TYPE(obj, frozendict_type);
+}
+#elif PY_VERSION_HEX >= 0x030f00a6 ||\
+    (defined(PyFrozenDict_Check) && defined(PyAnyDict_Check) && defined(PyFrozenDict_New))
+#define __Pyx_PyFrozenDict_TypePtr  (&PyFrozenDict_Type)
+#define __Pyx_PyFrozenDict_New(it)  PyFrozenDict_New(it)
+#define __Pyx_PyFrozenDict_NewEmpty()  PyFrozenDict_New(NULL)
+#define __Pyx_PyFrozenDict_Check(obj)  PyFrozenDict_Check(obj)
+#define __Pyx_PyFrozenDict_CheckExact(obj)  PyFrozenDict_CheckExact(obj)
+#define __Pyx_PyAnyDict_Check(obj)  PyAnyDict_Check(obj)
+#define __Pyx_PyAnyDict_CheckExact(obj)  PyAnyDict_CheckExact(obj)
+#else
+#define __Pyx_PyFrozenDict_TypePtr  (&PyDict_Type)
+static CYTHON_INLINE PyObject* __Pyx_PyFrozenDict_New(PyObject* it) {
+    if (!it) {
+        return PyDict_New();
+    } else if (PyDict_Check(it)) {
+        return PyDict_Copy(it);
+    } else {
+        PyObject *dict = PyDict_New();
+        if (!dict) return NULL;
+        PyObject *result = PyNumber_InPlaceOr(dict, it);
+        Py_DECREF(dict);
+        return result;
+    }
+}
+#define __Pyx_PyFrozenDict_NewEmpty()  PyDict_New()
+#define __Pyx_PyFrozenDict_Check(obj)  PyDict_Check(obj)
+#define __Pyx_PyFrozenDict_CheckExact(obj)  PyDict_CheckExact(obj)
+#define __Pyx_PyAnyDict_Check(obj)  PyDict_Check(obj)
+#define __Pyx_PyAnyDict_CheckExact(obj)  PyDict_CheckExact(obj)
+#endif
 
 /* IterFinish.proto (used by dict_iter_common) */
 static CYTHON_INLINE int __Pyx_IterFinish(void);
@@ -2305,9 +2297,6 @@ static CYTHON_INLINE int __Pyx_ListComp_Append(PyObject* list, PyObject* x);
 #else
 #define __Pyx_ListComp_Append(L,x) PyList_Append(L,x)
 #endif
-
-/* PyTypeError_Check.proto */
-#define __Pyx_PyExc_TypeError_Check(obj)  __Pyx_TypeCheck(obj, PyExc_TypeError)
 
 /* PyObjectDelAttr.proto (used by PyObjectSetAttrStr) */
 #if CYTHON_COMPILING_IN_LIMITED_API && __PYX_LIMITED_VERSION_HEX < 0x030d0000
@@ -2361,6 +2350,9 @@ static CYTHON_INLINE PyObject* __Pyx_PyObject_GetSlice(
         PyObject* obj, Py_ssize_t cstart, Py_ssize_t cstop,
         PyObject** py_start, PyObject** py_stop, PyObject** py_slice,
         int has_cstart, int has_cstop, int wraparound);
+
+/* GetAttr3.proto */
+static CYTHON_INLINE PyObject *__Pyx_GetAttr3(PyObject *, PyObject *, PyObject *);
 
 /* CopyObjectArray.proto (used by TupleOrListFromArrayImpl) */
 #if CYTHON_COMPILING_IN_CPYTHON
@@ -2848,6 +2840,18 @@ static void __Pyx_CppExn2PyErr() {
 /* UnicodeAsUCS4.proto */
 static CYTHON_INLINE Py_UCS4 __Pyx_PyUnicode_AsPy_UCS4(PyObject*);
 
+/* ObjectAsUCS4.proto */
+static Py_UCS4 __Pyx__PyObject_AsPy_UCS4(PyObject*);
+static CYTHON_INLINE Py_UCS4 __Pyx_PyObject_AsPy_UCS4(PyObject *x) {
+    return (likely(PyUnicode_Check(x)) ? __Pyx_PyUnicode_AsPy_UCS4(x) : __Pyx__PyObject_AsPy_UCS4(x));
+}
+
+/* CIntFromPy.proto */
+static CYTHON_INLINE int64_t __Pyx_PyLong_As_int64_t(PyObject *);
+
+/* CIntFromPy.proto */
+static CYTHON_INLINE uint64_t __Pyx_PyLong_As_uint64_t(PyObject *);
+
 /* PyObjectVectorcallKwds.proto (used by PyObjectVectorcallMethodKwds) */
 #if CYTHON_VECTORCALL
 #define __Pyx_Object_VectorcallKwds PyObject_Vectorcall
@@ -2864,21 +2868,6 @@ CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject **kwnames, Py_ssize
 #else
 static PyObject *__Pyx_Object_VectorcallMethodKwds(PyObject *name, PyObject *const *args, size_t nargsf, PyObject *kwnames);
 #endif
-
-/* CIntToPy.proto */
-static CYTHON_INLINE PyObject* __Pyx_PyLong_From_int64_t(int64_t value);
-
-/* CIntFromPy.proto */
-static CYTHON_INLINE int64_t __Pyx_PyLong_As_int64_t(PyObject *);
-
-/* CIntFromPy.proto */
-static CYTHON_INLINE uint64_t __Pyx_PyLong_As_uint64_t(PyObject *);
-
-/* ObjectAsUCS4.proto */
-static Py_UCS4 __Pyx__PyObject_AsPy_UCS4(PyObject*);
-static CYTHON_INLINE Py_UCS4 __Pyx_PyObject_AsPy_UCS4(PyObject *x) {
-    return (likely(PyUnicode_Check(x)) ? __Pyx_PyUnicode_AsPy_UCS4(x) : __Pyx__PyObject_AsPy_UCS4(x));
-}
 
 /* CIntToPy.proto */
 static CYTHON_INLINE PyObject* __Pyx_PyLong_From_long(long value);
@@ -3025,6 +3014,8 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *); /
 static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_KwargsInit, RF_GetScorerFlags, RF_ScorerFuncInit, RF_UncachedScorerFunc); /*proto*/
 static CYTHON_INLINE void __pyx_f_10cpp_common_SetFuncAttrs(PyObject *, PyObject *); /*proto*/
 static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext(RF_Preprocess, struct __pyx_opt_args_10cpp_common_CreateProcessorContext *__pyx_optional_args); /*proto*/
+static CYTHON_INLINE PyObject *__pyx_f_10cpp_common_get_processor_capsule(PyObject *); /*proto*/
+static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context(PyObject *); /*proto*/
 static CYTHON_INLINE void __pyx_f_10cpp_common_SetProcessorAttrs(PyObject *, PyObject *, RF_Preprocessor *); /*proto*/
 static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_signed_ints_to_keys(signed char *, Py_ssize_t, uint64_t *); /*proto*/
 static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_signed_ints_to_keys(short *, Py_ssize_t, uint64_t *); /*proto*/
@@ -3038,8 +3029,8 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_unsigned_ints_to_keys
 static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_unsigned_ints_to_keys(unsigned PY_LONG_LONG *, Py_ssize_t, uint64_t *); /*proto*/
 static CYTHON_INLINE void __pyx_fuse_5__pyx_f_10cpp_common_unsigned_ints_to_keys(wchar_t *, Py_ssize_t, uint64_t *); /*proto*/
 static CYTHON_INLINE void __pyx_fuse_6__pyx_f_10cpp_common_unsigned_ints_to_keys(Py_UCS4 *, Py_ssize_t, uint64_t *); /*proto*/
-static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float *, Py_ssize_t, uint64_t *); /*proto*/
-static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double *, Py_ssize_t, uint64_t *); /*proto*/
+static CYTHON_INLINE bool __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float *, Py_ssize_t, uint64_t *); /*proto*/
+static CYTHON_INLINE bool __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double *, Py_ssize_t, uint64_t *); /*proto*/
 
 /* Module declarations from "rapidfuzz.utils_cpp" */
 static RF_Preprocessor __pyx_v_9rapidfuzz_9utils_cpp_DefaultProcessContext;
@@ -3089,7 +3080,7 @@ namespace {
     __Pyx_CachedCFunction __pyx_umethod_PyDict_Type_values;
     PyObject *__pyx_slice[1];
     PyObject *__pyx_codeobj_tab[2];
-    PyObject *__pyx_string_tab[47];
+    PyObject *__pyx_string_tab[49];
     PyObject *__pyx_number_tab[2];
 /* #### Code section: module_state_contents ### */
 /* PyFrozenDict.module_state_decls */
@@ -3146,46 +3137,48 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_kp_u__4 __pyx_string_tab[4]
 #define __pyx_kp_u__3 __pyx_string_tab[5]
 #define __pyx_kp_u_Got_unexpected_keyword_arguments __pyx_string_tab[6]
-#define __pyx_kp_u_rapidfuzz __pyx_string_tab[7]
-#define __pyx_kp_u_score_cutoff_must_not_be_NaN __pyx_string_tab[8]
-#define __pyx_kp_u_sentence_must_be_a_string __pyx_string_tab[9]
-#define __pyx_kp_u_src_rapidfuzz_utils_cpp_pyx __pyx_string_tab[10]
-#define __pyx_kp_u_unsupported_array_format __pyx_string_tab[11]
-#define __pyx_n_u__5 __pyx_string_tab[12]
-#define __pyx_n_u_RF_OriginalScorer __pyx_string_tab[13]
-#define __pyx_n_u_RF_Preprocess __pyx_string_tab[14]
-#define __pyx_n_u_RF_Scorer __pyx_string_tab[15]
-#define __pyx_n_u_RF_ScorerPy __pyx_string_tab[16]
-#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[17]
-#define __pyx_n_u_annotate __pyx_string_tab[18]
-#define __pyx_n_u_doc __pyx_string_tab[19]
-#define __pyx_n_u_func __pyx_string_tab[20]
-#define __pyx_n_u_main __pyx_string_tab[21]
-#define __pyx_n_u_module __pyx_string_tab[22]
-#define __pyx_n_u_name __pyx_string_tab[23]
-#define __pyx_n_u_qualname __pyx_string_tab[24]
-#define __pyx_n_u_test __pyx_string_tab[25]
-#define __pyx_n_u_is_coroutine __pyx_string_tab[26]
-#define __pyx_n_u_py __pyx_string_tab[27]
-#define __pyx_n_u_array __pyx_string_tab[28]
-#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[29]
-#define __pyx_n_u_cline_in_traceback __pyx_string_tab[30]
-#define __pyx_n_u_default_process __pyx_string_tab[31]
-#define __pyx_n_u_default_process_with_marks __pyx_string_tab[32]
-#define __pyx_n_u_endswith __pyx_string_tab[33]
-#define __pyx_n_u_items __pyx_string_tab[34]
-#define __pyx_n_u_map __pyx_string_tab[35]
-#define __pyx_n_u_numpy_floating __pyx_string_tab[36]
-#define __pyx_n_u_pandas_NA __pyx_string_tab[37]
-#define __pyx_n_u_pop __pyx_string_tab[38]
-#define __pyx_n_u_rapidfuzz_utils_cpp __pyx_string_tab[39]
-#define __pyx_n_u_score_cutoff __pyx_string_tab[40]
-#define __pyx_n_u_sentence __pyx_string_tab[41]
-#define __pyx_n_u_setdefault __pyx_string_tab[42]
-#define __pyx_n_u_utils_py __pyx_string_tab[43]
-#define __pyx_n_u_values __pyx_string_tab[44]
-#define __pyx_kp_b_iso88591_t_Qj_iq_1 __pyx_string_tab[45]
-#define __pyx_kp_b_iso88591_1Ja_q __pyx_string_tab[46]
+#define __pyx_kp_u_len_seq_differs_from_the_number __pyx_string_tab[7]
+#define __pyx_kp_u_rapidfuzz __pyx_string_tab[8]
+#define __pyx_kp_u_score_cutoff_must_not_be_NaN __pyx_string_tab[9]
+#define __pyx_kp_u_sentence_must_be_a_string __pyx_string_tab[10]
+#define __pyx_kp_u_src_rapidfuzz_utils_cpp_pyx __pyx_string_tab[11]
+#define __pyx_kp_u_unsupported_array_format __pyx_string_tab[12]
+#define __pyx_n_u__5 __pyx_string_tab[13]
+#define __pyx_n_u_RF_OriginalProcessor __pyx_string_tab[14]
+#define __pyx_n_u_RF_OriginalScorer __pyx_string_tab[15]
+#define __pyx_n_u_RF_Preprocess __pyx_string_tab[16]
+#define __pyx_n_u_RF_Scorer __pyx_string_tab[17]
+#define __pyx_n_u_RF_ScorerPy __pyx_string_tab[18]
+#define __pyx_n_u_Pyx_PyDict_NextRef __pyx_string_tab[19]
+#define __pyx_n_u_annotate __pyx_string_tab[20]
+#define __pyx_n_u_doc __pyx_string_tab[21]
+#define __pyx_n_u_func __pyx_string_tab[22]
+#define __pyx_n_u_main __pyx_string_tab[23]
+#define __pyx_n_u_module __pyx_string_tab[24]
+#define __pyx_n_u_name __pyx_string_tab[25]
+#define __pyx_n_u_qualname __pyx_string_tab[26]
+#define __pyx_n_u_test __pyx_string_tab[27]
+#define __pyx_n_u_is_coroutine __pyx_string_tab[28]
+#define __pyx_n_u_py __pyx_string_tab[29]
+#define __pyx_n_u_array __pyx_string_tab[30]
+#define __pyx_n_u_asyncio_coroutines __pyx_string_tab[31]
+#define __pyx_n_u_cline_in_traceback __pyx_string_tab[32]
+#define __pyx_n_u_default_process __pyx_string_tab[33]
+#define __pyx_n_u_default_process_with_marks __pyx_string_tab[34]
+#define __pyx_n_u_endswith __pyx_string_tab[35]
+#define __pyx_n_u_items __pyx_string_tab[36]
+#define __pyx_n_u_map __pyx_string_tab[37]
+#define __pyx_n_u_numpy_floating __pyx_string_tab[38]
+#define __pyx_n_u_pandas_NA __pyx_string_tab[39]
+#define __pyx_n_u_pop __pyx_string_tab[40]
+#define __pyx_n_u_rapidfuzz_utils_cpp __pyx_string_tab[41]
+#define __pyx_n_u_score_cutoff __pyx_string_tab[42]
+#define __pyx_n_u_sentence __pyx_string_tab[43]
+#define __pyx_n_u_setdefault __pyx_string_tab[44]
+#define __pyx_n_u_utils_py __pyx_string_tab[45]
+#define __pyx_n_u_values __pyx_string_tab[46]
+#define __pyx_kp_b_iso88591_t_Qj_iq_1 __pyx_string_tab[47]
+#define __pyx_kp_b_iso88591_1Ja_q __pyx_string_tab[48]
 #define __pyx_int_neg_1 __pyx_number_tab[0]
 #define __pyx_int_neg_3 __pyx_number_tab[1]
 /* #### Code section: module_state_clear ### */
@@ -3208,7 +3201,7 @@ static CYTHON_SMALL_CODE int __pyx_m_clear(PyObject *m) {
   Py_CLEAR(clear_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<1; ++i) { Py_CLEAR(clear_module_state->__pyx_slice[i]); }
   for (int i=0; i<2; ++i) { Py_CLEAR(clear_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<47; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<49; ++i) { Py_CLEAR(clear_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<2; ++i) { Py_CLEAR(clear_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_clear_contents ### */
 /* CommonTypesMetaclass.module_state_clear */
@@ -3238,7 +3231,7 @@ static CYTHON_SMALL_CODE int __pyx_m_traverse(PyObject *m, visitproc visit, void
   Py_VISIT(traverse_module_state->__pyx_umethod_PyDict_Type_values.method);
   for (int i=0; i<1; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_slice[i]); }
   for (int i=0; i<2; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_codeobj_tab[i]); }
-  for (int i=0; i<47; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
+  for (int i=0; i<49; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_string_tab[i]); }
   for (int i=0; i<2; ++i) { __Pyx_VISIT_CONST(traverse_module_state->__pyx_number_tab[i]); }
 /* #### Code section: module_state_traverse_contents ### */
 /* CommonTypesMetaclass.module_state_traverse */
@@ -3253,7 +3246,7 @@ return 0;
 #endif
 /* #### Code section: module_code ### */
 
-/* "cpp_common.pxd":265
+/* "cpp_common.pxd":267
  *     void validate_string(object py_str, const char* err) except +
  * 
  * cdef inline bint equals_minus_one(elem) noexcept:             # <<<<<<<<<<<<<<
@@ -3276,7 +3269,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("equals_minus_one", 0);
 
-  /* "cpp_common.pxd":269
+  /* "cpp_common.pxd":271
  *     # noexcept, so the conversion to bint has to happen inside the try block.
  *     cdef bint equal
  *     try:             # <<<<<<<<<<<<<<
@@ -3292,20 +3285,20 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
     __Pyx_XGOTREF(__pyx_t_3);
     /*try:*/ {
 
-      /* "cpp_common.pxd":270
+      /* "cpp_common.pxd":272
  *     cdef bint equal
  *     try:
  *         equal = elem == -1             # <<<<<<<<<<<<<<
  *     except Exception:
  *         return False
 */
-      __pyx_t_4 = __Pyx_PyLong_EqObjC(__pyx_v_elem, __pyx_mstate_global->__pyx_int_neg_1, -1L, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 270, __pyx_L3_error)
+      __pyx_t_4 = __Pyx_PyLong_EqObjC(__pyx_v_elem, __pyx_mstate_global->__pyx_int_neg_1, -1L, 0); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 272, __pyx_L3_error)
       __Pyx_GOTREF(__pyx_t_4);
-      __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_4); if (unlikely((__pyx_t_5 == (int)-1) && PyErr_Occurred())) __PYX_ERR(1, 270, __pyx_L3_error)
+      __pyx_t_5 = __Pyx_PyObject_IsTrue(__pyx_t_4); if (unlikely((__pyx_t_5 == (int)-1) && PyErr_Occurred())) __PYX_ERR(1, 272, __pyx_L3_error)
       __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
       __pyx_v_equal = __pyx_t_5;
 
-      /* "cpp_common.pxd":269
+      /* "cpp_common.pxd":271
  *     # noexcept, so the conversion to bint has to happen inside the try block.
  *     cdef bint equal
  *     try:             # <<<<<<<<<<<<<<
@@ -3320,7 +3313,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
     __pyx_L3_error:;
     __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
 
-    /* "cpp_common.pxd":271
+    /* "cpp_common.pxd":273
  *     try:
  *         equal = elem == -1
  *     except Exception:             # <<<<<<<<<<<<<<
@@ -3331,7 +3324,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
     if (__pyx_t_6) {
       __Pyx_ErrRestore(0,0,0);
 
-      /* "cpp_common.pxd":272
+      /* "cpp_common.pxd":274
  *         equal = elem == -1
  *     except Exception:
  *         return False             # <<<<<<<<<<<<<<
@@ -3346,7 +3339,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
     }
     goto __pyx_L5_except_error;
 
-    /* "cpp_common.pxd":269
+    /* "cpp_common.pxd":271
  *     # noexcept, so the conversion to bint has to happen inside the try block.
  *     cdef bint equal
  *     try:             # <<<<<<<<<<<<<<
@@ -3368,7 +3361,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
     __pyx_L8_try_end:;
   }
 
-  /* "cpp_common.pxd":273
+  /* "cpp_common.pxd":275
  *     except Exception:
  *         return False
  *     return equal             # <<<<<<<<<<<<<<
@@ -3381,7 +3374,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":265
+  /* "cpp_common.pxd":267
  *     void validate_string(object py_str, const char* err) except +
  * 
  * cdef inline bint equals_minus_one(elem) noexcept:             # <<<<<<<<<<<<<<
@@ -3401,7 +3394,7 @@ static CYTHON_INLINE int __pyx_f_10cpp_common_equals_minus_one(PyObject *__pyx_v
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":275
+/* "cpp_common.pxd":277
  *     return equal
  * 
  * cdef inline uint64_t hash_elem(elem) except? 0:             # <<<<<<<<<<<<<<
@@ -3419,17 +3412,17 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
 
-  /* "cpp_common.pxd":277
+  /* "cpp_common.pxd":279
  * cdef inline uint64_t hash_elem(elem) except? 0:
  *     # hash(-1) == hash(-2) in CPython. -1 is never a valid hash, so it is the key of everything == -1
  *     cdef Py_hash_t h = hash(elem)             # <<<<<<<<<<<<<<
  *     if h == -2 and equals_minus_one(elem):
  *         h = -1
 */
-  __pyx_t_1 = PyObject_Hash(__pyx_v_elem); if (unlikely(__pyx_t_1 == ((Py_hash_t)-1))) __PYX_ERR(1, 277, __pyx_L1_error)
+  __pyx_t_1 = PyObject_Hash(__pyx_v_elem); if (unlikely(__pyx_t_1 == ((Py_hash_t)-1))) __PYX_ERR(1, 279, __pyx_L1_error)
   __pyx_v_h = __pyx_t_1;
 
-  /* "cpp_common.pxd":278
+  /* "cpp_common.pxd":280
  *     # hash(-1) == hash(-2) in CPython. -1 is never a valid hash, so it is the key of everything == -1
  *     cdef Py_hash_t h = hash(elem)
  *     if h == -2 and equals_minus_one(elem):             # <<<<<<<<<<<<<<
@@ -3455,7 +3448,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":279
+    /* "cpp_common.pxd":281
  *     cdef Py_hash_t h = hash(elem)
  *     if h == -2 and equals_minus_one(elem):
  *         h = -1             # <<<<<<<<<<<<<<
@@ -3464,7 +3457,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
 */
     __pyx_v_h = -1L;
 
-    /* "cpp_common.pxd":278
+    /* "cpp_common.pxd":280
  *     # hash(-1) == hash(-2) in CPython. -1 is never a valid hash, so it is the key of everything == -1
  *     cdef Py_hash_t h = hash(elem)
  *     if h == -2 and equals_minus_one(elem):             # <<<<<<<<<<<<<<
@@ -3473,7 +3466,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
 */
   }
 
-  /* "cpp_common.pxd":280
+  /* "cpp_common.pxd":282
  *     if h == -2 and equals_minus_one(elem):
  *         h = -1
  *     return <uint64_t>h             # <<<<<<<<<<<<<<
@@ -3486,7 +3479,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":275
+  /* "cpp_common.pxd":277
  *     return equal
  * 
  * cdef inline uint64_t hash_elem(elem) except? 0:             # <<<<<<<<<<<<<<
@@ -3504,7 +3497,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_hash_elem(PyObject *__pyx_v_e
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":305
+/* "cpp_common.pxd":307
  * 
  * # keys of C integers are equal to hash_elem of the Python int
  * cdef inline uint64_t uint64_key(uint64_t x) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3520,7 +3513,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
   int __pyx_t_2;
 
 
-  /* "cpp_common.pxd":307
+  /* "cpp_common.pxd":309
  * cdef inline uint64_t uint64_key(uint64_t x) noexcept nogil:
  *     # CPython: hash(int) == int mod (2**bits - 1), with bits = 61 (64 bit hashes) or 31 (32 bit hashes).
  *     cdef int bits = 61 if sizeof(Py_hash_t) >= 8 else 31             # <<<<<<<<<<<<<<
@@ -3539,7 +3532,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 
   __pyx_v_bits = __pyx_t_1;
 
-  /* "cpp_common.pxd":308
+  /* "cpp_common.pxd":310
  *     # CPython: hash(int) == int mod (2**bits - 1), with bits = 61 (64 bit hashes) or 31 (32 bit hashes).
  *     cdef int bits = 61 if sizeof(Py_hash_t) >= 8 else 31
  *     cdef uint64_t M = (<uint64_t>1 << bits) - 1             # <<<<<<<<<<<<<<
@@ -3548,7 +3541,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
   __pyx_v_M = ((((uint64_t)1) << __pyx_v_bits) - 1);
 
-  /* "cpp_common.pxd":309
+  /* "cpp_common.pxd":311
  *     cdef int bits = 61 if sizeof(Py_hash_t) >= 8 else 31
  *     cdef uint64_t M = (<uint64_t>1 << bits) - 1
  *     x = (x & M) + (x >> bits)             # <<<<<<<<<<<<<<
@@ -3557,7 +3550,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
   __pyx_v_x = ((__pyx_v_x & __pyx_v_M) + (__pyx_v_x >> __pyx_v_bits));
 
-  /* "cpp_common.pxd":310
+  /* "cpp_common.pxd":312
  *     cdef uint64_t M = (<uint64_t>1 << bits) - 1
  *     x = (x & M) + (x >> bits)
  *     if bits < 61:             # <<<<<<<<<<<<<<
@@ -3569,7 +3562,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":311
+    /* "cpp_common.pxd":313
  *     x = (x & M) + (x >> bits)
  *     if bits < 61:
  *         x = (x & M) + (x >> bits)             # <<<<<<<<<<<<<<
@@ -3578,7 +3571,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
     __pyx_v_x = ((__pyx_v_x & __pyx_v_M) + (__pyx_v_x >> __pyx_v_bits));
 
-    /* "cpp_common.pxd":310
+    /* "cpp_common.pxd":312
  *     cdef uint64_t M = (<uint64_t>1 << bits) - 1
  *     x = (x & M) + (x >> bits)
  *     if bits < 61:             # <<<<<<<<<<<<<<
@@ -3587,7 +3580,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
   }
 
-  /* "cpp_common.pxd":312
+  /* "cpp_common.pxd":314
  *     if bits < 61:
  *         x = (x & M) + (x >> bits)
  *     if x >= M:             # <<<<<<<<<<<<<<
@@ -3599,7 +3592,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":313
+    /* "cpp_common.pxd":315
  *         x = (x & M) + (x >> bits)
  *     if x >= M:
  *         x -= M             # <<<<<<<<<<<<<<
@@ -3608,7 +3601,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
     __pyx_v_x = (__pyx_v_x - __pyx_v_M);
 
-    /* "cpp_common.pxd":312
+    /* "cpp_common.pxd":314
  *     if bits < 61:
  *         x = (x & M) + (x >> bits)
  *     if x >= M:             # <<<<<<<<<<<<<<
@@ -3617,7 +3610,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
 */
   }
 
-  /* "cpp_common.pxd":314
+  /* "cpp_common.pxd":316
  *     if x >= M:
  *         x -= M
  *     return x             # <<<<<<<<<<<<<<
@@ -3630,7 +3623,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":305
+  /* "cpp_common.pxd":307
  * 
  * # keys of C integers are equal to hash_elem of the Python int
  * cdef inline uint64_t uint64_key(uint64_t x) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3646,7 +3639,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_uint64_key(uint64_t __pyx_v_x
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":316
+/* "cpp_common.pxd":318
  *     return x
  * 
  * cdef inline uint64_t int64_key(int64_t v) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3659,7 +3652,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   uint64_t __pyx_r;
   int __pyx_t_1;
 
-  /* "cpp_common.pxd":318
+  /* "cpp_common.pxd":320
  * cdef inline uint64_t int64_key(int64_t v) noexcept nogil:
  *     cdef uint64_t h
  *     if v >= 0:             # <<<<<<<<<<<<<<
@@ -3671,7 +3664,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":319
+    /* "cpp_common.pxd":321
  *     cdef uint64_t h
  *     if v >= 0:
  *         return uint64_key(<uint64_t>v)             # <<<<<<<<<<<<<<
@@ -3684,7 +3677,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":318
+    /* "cpp_common.pxd":320
  * cdef inline uint64_t int64_key(int64_t v) noexcept nogil:
  *     cdef uint64_t h
  *     if v >= 0:             # <<<<<<<<<<<<<<
@@ -3693,7 +3686,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
 */
   }
 
-  /* "cpp_common.pxd":321
+  /* "cpp_common.pxd":323
  *         return uint64_key(<uint64_t>v)
  * 
  *     h = uint64_key(0 - <uint64_t>v)             # <<<<<<<<<<<<<<
@@ -3702,7 +3695,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
 */
   __pyx_v_h = __pyx_f_10cpp_common_uint64_key((0 - ((uint64_t)__pyx_v_v)));
 
-  /* "cpp_common.pxd":322
+  /* "cpp_common.pxd":324
  * 
  *     h = uint64_key(0 - <uint64_t>v)
  *     if v == -1:             # <<<<<<<<<<<<<<
@@ -3714,7 +3707,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":323
+    /* "cpp_common.pxd":325
  *     h = uint64_key(0 - <uint64_t>v)
  *     if v == -1:
  *         return UINT64_MAX             # <<<<<<<<<<<<<<
@@ -3727,7 +3720,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":322
+    /* "cpp_common.pxd":324
  * 
  *     h = uint64_key(0 - <uint64_t>v)
  *     if v == -1:             # <<<<<<<<<<<<<<
@@ -3736,7 +3729,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
 */
   }
 
-  /* "cpp_common.pxd":324
+  /* "cpp_common.pxd":326
  *     if v == -1:
  *         return UINT64_MAX
  *     if h == 1:             # <<<<<<<<<<<<<<
@@ -3748,7 +3741,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":325
+    /* "cpp_common.pxd":327
  *         return UINT64_MAX
  *     if h == 1:
  *         return UINT64_MAX - 1             # <<<<<<<<<<<<<<
@@ -3761,7 +3754,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":324
+    /* "cpp_common.pxd":326
  *     if v == -1:
  *         return UINT64_MAX
  *     if h == 1:             # <<<<<<<<<<<<<<
@@ -3770,7 +3763,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
 */
   }
 
-  /* "cpp_common.pxd":326
+  /* "cpp_common.pxd":328
  *     if h == 1:
  *         return UINT64_MAX - 1
  *     return 0 - h             # <<<<<<<<<<<<<<
@@ -3783,7 +3776,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":316
+  /* "cpp_common.pxd":318
  *     return x
  * 
  * cdef inline uint64_t int64_key(int64_t v) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3797,7 +3790,7 @@ static CYTHON_INLINE uint64_t __pyx_f_10cpp_common_int64_key(int64_t __pyx_v_v) 
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":328
+/* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3811,7 +3804,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_signed_ints_to_keys(s
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":330
+  /* "cpp_common.pxd":332
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -3825,7 +3818,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_signed_ints_to_keys(s
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":331
+    /* "cpp_common.pxd":333
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = int64_key(<int64_t>src[i])             # <<<<<<<<<<<<<<
@@ -3836,7 +3829,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_signed_ints_to_keys(s
   }
 
 
-  /* "cpp_common.pxd":328
+  /* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3854,7 +3847,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_signed_ints_to_keys(s
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":330
+  /* "cpp_common.pxd":332
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -3868,7 +3861,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_signed_ints_to_keys(s
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":331
+    /* "cpp_common.pxd":333
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = int64_key(<int64_t>src[i])             # <<<<<<<<<<<<<<
@@ -3879,7 +3872,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_signed_ints_to_keys(s
   }
 
 
-  /* "cpp_common.pxd":328
+  /* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3897,7 +3890,7 @@ static CYTHON_INLINE void __pyx_fuse_2__pyx_f_10cpp_common_signed_ints_to_keys(i
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":330
+  /* "cpp_common.pxd":332
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -3911,7 +3904,7 @@ static CYTHON_INLINE void __pyx_fuse_2__pyx_f_10cpp_common_signed_ints_to_keys(i
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":331
+    /* "cpp_common.pxd":333
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = int64_key(<int64_t>src[i])             # <<<<<<<<<<<<<<
@@ -3922,7 +3915,7 @@ static CYTHON_INLINE void __pyx_fuse_2__pyx_f_10cpp_common_signed_ints_to_keys(i
   }
 
 
-  /* "cpp_common.pxd":328
+  /* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3940,7 +3933,7 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_signed_ints_to_keys(l
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":330
+  /* "cpp_common.pxd":332
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -3954,7 +3947,7 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_signed_ints_to_keys(l
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":331
+    /* "cpp_common.pxd":333
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = int64_key(<int64_t>src[i])             # <<<<<<<<<<<<<<
@@ -3965,7 +3958,7 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_signed_ints_to_keys(l
   }
 
 
-  /* "cpp_common.pxd":328
+  /* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -3983,7 +3976,7 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_signed_ints_to_keys(P
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":330
+  /* "cpp_common.pxd":332
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -3997,7 +3990,7 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_signed_ints_to_keys(P
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":331
+    /* "cpp_common.pxd":333
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = int64_key(<int64_t>src[i])             # <<<<<<<<<<<<<<
@@ -4008,7 +4001,7 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_signed_ints_to_keys(P
   }
 
 
-  /* "cpp_common.pxd":328
+  /* "cpp_common.pxd":330
  *     return 0 - h
  * 
  * cdef inline void signed_ints_to_keys(signed_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4020,7 +4013,7 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_signed_ints_to_keys(P
 
 }
 
-/* "cpp_common.pxd":333
+/* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4034,7 +4027,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4048,18 +4041,18 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4077,7 +4070,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4091,18 +4084,18 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4120,7 +4113,7 @@ static CYTHON_INLINE void __pyx_fuse_2__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4134,18 +4127,18 @@ static CYTHON_INLINE void __pyx_fuse_2__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4163,7 +4156,7 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4177,18 +4170,18 @@ static CYTHON_INLINE void __pyx_fuse_3__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4206,7 +4199,7 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4220,18 +4213,18 @@ static CYTHON_INLINE void __pyx_fuse_4__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4249,7 +4242,7 @@ static CYTHON_INLINE void __pyx_fuse_5__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4263,18 +4256,18 @@ static CYTHON_INLINE void __pyx_fuse_5__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4292,7 +4285,7 @@ static CYTHON_INLINE void __pyx_fuse_6__pyx_f_10cpp_common_unsigned_ints_to_keys
   Py_ssize_t __pyx_t_2;
   Py_ssize_t __pyx_t_3;
 
-  /* "cpp_common.pxd":335
+  /* "cpp_common.pxd":337
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:
  *     cdef Py_ssize_t i
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4306,18 +4299,18 @@ static CYTHON_INLINE void __pyx_fuse_6__pyx_f_10cpp_common_unsigned_ints_to_keys
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":336
+    /* "cpp_common.pxd":338
  *     cdef Py_ssize_t i
  *     for i in range(n):
  *         dst[i] = uint64_key(<uint64_t>src[i])             # <<<<<<<<<<<<<<
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:
 */
     (__pyx_v_dst[__pyx_v_i]) = __pyx_f_10cpp_common_uint64_key(((uint64_t)(__pyx_v_src[__pyx_v_i])));
   }
 
 
-  /* "cpp_common.pxd":333
+  /* "cpp_common.pxd":335
  *         dst[i] = int64_key(<int64_t>src[i])
  * 
  * cdef inline void unsigned_ints_to_keys(unsigned_int_t* src, Py_ssize_t n, uint64_t* dst) noexcept nogil:             # <<<<<<<<<<<<<<
@@ -4329,18 +4322,19 @@ static CYTHON_INLINE void __pyx_fuse_6__pyx_f_10cpp_common_unsigned_ints_to_keys
 
 }
 
-/* "cpp_common.pxd":338
+/* "cpp_common.pxd":340
  *         dst[i] = uint64_key(<uint64_t>src[i])
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:             # <<<<<<<<<<<<<<
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:             # <<<<<<<<<<<<<<
  *     cdef Py_ssize_t i
  *     cdef double v
 */
 
-static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float *__pyx_v_src, Py_ssize_t __pyx_v_n, uint64_t *__pyx_v_dst) {
+static CYTHON_INLINE bool __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float *__pyx_v_src, Py_ssize_t __pyx_v_n, uint64_t *__pyx_v_dst) {
   Py_ssize_t __pyx_v_i;
   double __pyx_v_v;
   Py_hash_t __pyx_v_h;
+  bool __pyx_r;
   __Pyx_RefNannyDeclarations
   Py_ssize_t __pyx_t_1;
   Py_ssize_t __pyx_t_2;
@@ -4354,7 +4348,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float 
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("floats_to_keys[float *]", 0);
 
-  /* "cpp_common.pxd":342
+  /* "cpp_common.pxd":344
  *     cdef double v
  *     cdef Py_hash_t h
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4368,7 +4362,7 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float 
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":343
+    /* "cpp_common.pxd":345
  *     cdef Py_hash_t h
  *     for i in range(n):
  *         v = <double>src[i]             # <<<<<<<<<<<<<<
@@ -4377,20 +4371,20 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float 
 */
     __pyx_v_v = ((double)(__pyx_v_src[__pyx_v_i]));
 
-    /* "cpp_common.pxd":344
+    /* "cpp_common.pxd":346
  *     for i in range(n):
  *         v = <double>src[i]
  *         h = hash(v)             # <<<<<<<<<<<<<<
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1
 */
-    __pyx_t_4 = PyFloat_FromDouble(__pyx_v_v); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 344, __pyx_L1_error)
+    __pyx_t_4 = PyFloat_FromDouble(__pyx_v_v); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 346, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = PyObject_Hash(__pyx_t_4); if (unlikely(__pyx_t_5 == ((Py_hash_t)-1))) __PYX_ERR(1, 344, __pyx_L1_error)
+    __pyx_t_5 = PyObject_Hash(__pyx_t_4); if (unlikely(__pyx_t_5 == ((Py_hash_t)-1))) __PYX_ERR(1, 346, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __pyx_v_h = __pyx_t_5;
 
-    /* "cpp_common.pxd":345
+    /* "cpp_common.pxd":347
  *         v = <double>src[i]
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem             # <<<<<<<<<<<<<<
@@ -4416,16 +4410,16 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float 
     if (__pyx_t_6) {
 
 
-      /* "cpp_common.pxd":346
+      /* "cpp_common.pxd":348
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1             # <<<<<<<<<<<<<<
  *         dst[i] = <uint64_t>h
- * 
+ *     return True
 */
       __pyx_v_h = -1L;
 
-      /* "cpp_common.pxd":345
+      /* "cpp_common.pxd":347
  *         v = <double>src[i]
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem             # <<<<<<<<<<<<<<
@@ -4434,42 +4428,57 @@ static CYTHON_INLINE void __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(float 
 */
     }
 
-    /* "cpp_common.pxd":347
+    /* "cpp_common.pxd":349
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1
  *         dst[i] = <uint64_t>h             # <<<<<<<<<<<<<<
+ *     return True
  * 
- * cdef inline bool hash_array(arr, RF_String* s_proc) except *:
 */
     (__pyx_v_dst[__pyx_v_i]) = ((uint64_t)__pyx_v_h);
   }
 
 
-  /* "cpp_common.pxd":338
+  /* "cpp_common.pxd":350
+ *             h = -1
+ *         dst[i] = <uint64_t>h
+ *     return True             # <<<<<<<<<<<<<<
+ * 
+ * cdef inline bool hash_array(arr, RF_String* s_proc) except *:
+*/
+  {
+
+    __pyx_r = 1;
+  }
+  goto __pyx_L0;
+
+  /* "cpp_common.pxd":340
  *         dst[i] = uint64_key(<uint64_t>src[i])
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:             # <<<<<<<<<<<<<<
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:             # <<<<<<<<<<<<<<
  *     cdef Py_ssize_t i
  *     cdef double v
 */
 
   /* function exit code */
-  goto __pyx_L0;
   __pyx_L1_error:;
   __Pyx_XDECREF(__pyx_t_4);
-  __Pyx_WriteUnraisable("cpp_common.floats_to_keys", __pyx_clineno, __pyx_lineno, __pyx_filename, 1, 0);
+  __Pyx_AddTraceback("cpp_common.floats_to_keys", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __pyx_r = 0;
   __pyx_L0:;
 
 
 
 
   __Pyx_RefNannyFinishContext();
+  return __pyx_r;
 }
 
-static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double *__pyx_v_src, Py_ssize_t __pyx_v_n, uint64_t *__pyx_v_dst) {
+static CYTHON_INLINE bool __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double *__pyx_v_src, Py_ssize_t __pyx_v_n, uint64_t *__pyx_v_dst) {
   Py_ssize_t __pyx_v_i;
   double __pyx_v_v;
   Py_hash_t __pyx_v_h;
+  bool __pyx_r;
   __Pyx_RefNannyDeclarations
   Py_ssize_t __pyx_t_1;
   Py_ssize_t __pyx_t_2;
@@ -4483,7 +4492,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("floats_to_keys[double *]", 0);
 
-  /* "cpp_common.pxd":342
+  /* "cpp_common.pxd":344
  *     cdef double v
  *     cdef Py_hash_t h
  *     for i in range(n):             # <<<<<<<<<<<<<<
@@ -4497,7 +4506,7 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double
   for (__pyx_t_3 = 0; __pyx_t_3 < __pyx_t_2; __pyx_t_3+=1) {
     __pyx_v_i = __pyx_t_3;
 
-    /* "cpp_common.pxd":343
+    /* "cpp_common.pxd":345
  *     cdef Py_hash_t h
  *     for i in range(n):
  *         v = <double>src[i]             # <<<<<<<<<<<<<<
@@ -4506,20 +4515,20 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double
 */
     __pyx_v_v = ((double)(__pyx_v_src[__pyx_v_i]));
 
-    /* "cpp_common.pxd":344
+    /* "cpp_common.pxd":346
  *     for i in range(n):
  *         v = <double>src[i]
  *         h = hash(v)             # <<<<<<<<<<<<<<
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1
 */
-    __pyx_t_4 = PyFloat_FromDouble(__pyx_v_v); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 344, __pyx_L1_error)
+    __pyx_t_4 = PyFloat_FromDouble(__pyx_v_v); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 346, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_4);
-    __pyx_t_5 = PyObject_Hash(__pyx_t_4); if (unlikely(__pyx_t_5 == ((Py_hash_t)-1))) __PYX_ERR(1, 344, __pyx_L1_error)
+    __pyx_t_5 = PyObject_Hash(__pyx_t_4); if (unlikely(__pyx_t_5 == ((Py_hash_t)-1))) __PYX_ERR(1, 346, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
     __pyx_v_h = __pyx_t_5;
 
-    /* "cpp_common.pxd":345
+    /* "cpp_common.pxd":347
  *         v = <double>src[i]
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem             # <<<<<<<<<<<<<<
@@ -4545,16 +4554,16 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double
     if (__pyx_t_6) {
 
 
-      /* "cpp_common.pxd":346
+      /* "cpp_common.pxd":348
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1             # <<<<<<<<<<<<<<
  *         dst[i] = <uint64_t>h
- * 
+ *     return True
 */
       __pyx_v_h = -1L;
 
-      /* "cpp_common.pxd":345
+      /* "cpp_common.pxd":347
  *         v = <double>src[i]
  *         h = hash(v)
  *         if h == -2 and v == -1.0: # see hash_elem             # <<<<<<<<<<<<<<
@@ -4563,40 +4572,54 @@ static CYTHON_INLINE void __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(double
 */
     }
 
-    /* "cpp_common.pxd":347
+    /* "cpp_common.pxd":349
  *         if h == -2 and v == -1.0: # see hash_elem
  *             h = -1
  *         dst[i] = <uint64_t>h             # <<<<<<<<<<<<<<
+ *     return True
  * 
- * cdef inline bool hash_array(arr, RF_String* s_proc) except *:
 */
     (__pyx_v_dst[__pyx_v_i]) = ((uint64_t)__pyx_v_h);
   }
 
 
-  /* "cpp_common.pxd":338
+  /* "cpp_common.pxd":350
+ *             h = -1
+ *         dst[i] = <uint64_t>h
+ *     return True             # <<<<<<<<<<<<<<
+ * 
+ * cdef inline bool hash_array(arr, RF_String* s_proc) except *:
+*/
+  {
+
+    __pyx_r = 1;
+  }
+  goto __pyx_L0;
+
+  /* "cpp_common.pxd":340
  *         dst[i] = uint64_key(<uint64_t>src[i])
  * 
- * cdef inline void floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) noexcept:             # <<<<<<<<<<<<<<
+ * cdef inline bool floats_to_keys(floating_t* src, Py_ssize_t n, uint64_t* dst) except False:             # <<<<<<<<<<<<<<
  *     cdef Py_ssize_t i
  *     cdef double v
 */
 
   /* function exit code */
-  goto __pyx_L0;
   __pyx_L1_error:;
   __Pyx_XDECREF(__pyx_t_4);
-  __Pyx_WriteUnraisable("cpp_common.floats_to_keys", __pyx_clineno, __pyx_lineno, __pyx_filename, 1, 0);
+  __Pyx_AddTraceback("cpp_common.floats_to_keys", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __pyx_r = 0;
   __pyx_L0:;
 
 
 
 
   __Pyx_RefNannyFinishContext();
+  return __pyx_r;
 }
 
-/* "cpp_common.pxd":349
- *         dst[i] = <uint64_t>h
+/* "cpp_common.pxd":352
+ *     return True
  * 
  * cdef inline bool hash_array(arr, RF_String* s_proc) except *:             # <<<<<<<<<<<<<<
  *     # Converts an array.array into hashed keys. Returns False without touching s_proc
@@ -4616,23 +4639,23 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
   PyObject *__pyx_t_4 = NULL;
   int __pyx_t_5;
   int __pyx_t_6;
-  PyObject *__pyx_t_7 = NULL;
+  bool __pyx_t_7;
   PyObject *__pyx_t_8 = NULL;
-  size_t __pyx_t_9;
-  PyObject *__pyx_t_10 = NULL;
-  int __pyx_t_11;
-  char const *__pyx_t_12;
-  PyObject *__pyx_t_13 = NULL;
+  PyObject *__pyx_t_9 = NULL;
+  size_t __pyx_t_10;
+  PyObject *__pyx_t_11 = NULL;
+  int __pyx_t_12;
+  char const *__pyx_t_13;
   PyObject *__pyx_t_14 = NULL;
   PyObject *__pyx_t_15 = NULL;
-  bool __pyx_t_16;
+  PyObject *__pyx_t_16 = NULL;
   void *__pyx_t_17;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("hash_array", 0);
 
-  /* "cpp_common.pxd":359
+  /* "cpp_common.pxd":362
  *     cdef char fmt
  * 
  *     if not PyObject_CheckBuffer(arr):             # <<<<<<<<<<<<<<
@@ -4644,7 +4667,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":360
+    /* "cpp_common.pxd":363
  * 
  *     if not PyObject_CheckBuffer(arr):
  *         return False             # <<<<<<<<<<<<<<
@@ -4657,7 +4680,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":359
+    /* "cpp_common.pxd":362
  *     cdef char fmt
  * 
  *     if not PyObject_CheckBuffer(arr):             # <<<<<<<<<<<<<<
@@ -4666,7 +4689,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
   }
 
-  /* "cpp_common.pxd":365
+  /* "cpp_common.pxd":368
  *     # The protocol signals this by raising BufferError, in which case view is not filled
  *     # and nothing has to be released.
  *     try:             # <<<<<<<<<<<<<<
@@ -4682,17 +4705,17 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     __Pyx_XGOTREF(__pyx_t_4);
     /*try:*/ {
 
-      /* "cpp_common.pxd":366
+      /* "cpp_common.pxd":369
  *     # and nothing has to be released.
  *     try:
  *         PyObject_GetBuffer(arr, &view, PyBUF_FORMAT)             # <<<<<<<<<<<<<<
  *     except BufferError:
  *         return False
 */
-      __pyx_t_5 = PyObject_GetBuffer(__pyx_v_arr, (&__pyx_v_view), PyBUF_FORMAT); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(1, 366, __pyx_L4_error)
+      __pyx_t_5 = PyObject_GetBuffer(__pyx_v_arr, (&__pyx_v_view), PyBUF_FORMAT); if (unlikely(__pyx_t_5 == ((int)-1))) __PYX_ERR(1, 369, __pyx_L4_error)
 
 
-      /* "cpp_common.pxd":365
+      /* "cpp_common.pxd":368
  *     # The protocol signals this by raising BufferError, in which case view is not filled
  *     # and nothing has to be released.
  *     try:             # <<<<<<<<<<<<<<
@@ -4706,7 +4729,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     goto __pyx_L9_try_end;
     __pyx_L4_error:;
 
-    /* "cpp_common.pxd":367
+    /* "cpp_common.pxd":370
  *     try:
  *         PyObject_GetBuffer(arr, &view, PyBUF_FORMAT)
  *     except BufferError:             # <<<<<<<<<<<<<<
@@ -4717,7 +4740,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     if (__pyx_t_5) {
       __Pyx_ErrRestore(0,0,0);
 
-      /* "cpp_common.pxd":368
+      /* "cpp_common.pxd":371
  *         PyObject_GetBuffer(arr, &view, PyBUF_FORMAT)
  *     except BufferError:
  *         return False             # <<<<<<<<<<<<<<
@@ -4732,7 +4755,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     }
     goto __pyx_L6_except_error;
 
-    /* "cpp_common.pxd":365
+    /* "cpp_common.pxd":368
  *     # The protocol signals this by raising BufferError, in which case view is not filled
  *     # and nothing has to be released.
  *     try:             # <<<<<<<<<<<<<<
@@ -4754,7 +4777,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     __pyx_L9_try_end:;
   }
 
-  /* "cpp_common.pxd":370
+  /* "cpp_common.pxd":373
  *         return False
  * 
  *     try:             # <<<<<<<<<<<<<<
@@ -4763,7 +4786,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
   /*try:*/ {
 
-    /* "cpp_common.pxd":371
+    /* "cpp_common.pxd":374
  * 
  *     try:
  *         if view.format == NULL or view.format[0] == 0 or view.format[1] != 0 or view.itemsize <= 0:             # <<<<<<<<<<<<<<
@@ -4809,7 +4832,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":372
+      /* "cpp_common.pxd":375
  *     try:
  *         if view.format == NULL or view.format[0] == 0 or view.format[1] != 0 or view.itemsize <= 0:
  *             return False             # <<<<<<<<<<<<<<
@@ -4822,7 +4845,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
       }
       goto __pyx_L12_return;
 
-      /* "cpp_common.pxd":371
+      /* "cpp_common.pxd":374
  * 
  *     try:
  *         if view.format == NULL or view.format[0] == 0 or view.format[1] != 0 or view.itemsize <= 0:             # <<<<<<<<<<<<<<
@@ -4831,7 +4854,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     }
 
-    /* "cpp_common.pxd":373
+    /* "cpp_common.pxd":376
  *         if view.format == NULL or view.format[0] == 0 or view.format[1] != 0 or view.itemsize <= 0:
  *             return False
  *         fmt = view.format[0]             # <<<<<<<<<<<<<<
@@ -4840,7 +4863,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     __pyx_v_fmt = (__pyx_v_view.format[0]);
 
-    /* "cpp_common.pxd":374
+    /* "cpp_common.pxd":377
  *             return False
  *         fmt = view.format[0]
  *         if fmt not in b"bBuwhHiIlLqQfd":             # <<<<<<<<<<<<<<
@@ -4871,7 +4894,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":375
+      /* "cpp_common.pxd":378
  *         fmt = view.format[0]
  *         if fmt not in b"bBuwhHiIlLqQfd":
  *             return False             # <<<<<<<<<<<<<<
@@ -4884,7 +4907,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
       }
       goto __pyx_L12_return;
 
-      /* "cpp_common.pxd":374
+      /* "cpp_common.pxd":377
  *             return False
  *         fmt = view.format[0]
  *         if fmt not in b"bBuwhHiIlLqQfd":             # <<<<<<<<<<<<<<
@@ -4893,7 +4916,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     }
 
-    /* "cpp_common.pxd":377
+    /* "cpp_common.pxd":380
  *             return False
  * 
  *         n = view.len // view.itemsize             # <<<<<<<<<<<<<<
@@ -4902,15 +4925,15 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     if (unlikely(__pyx_v_view.itemsize == 0)) {
       PyErr_SetString(PyExc_ZeroDivisionError, "integer division or modulo by zero");
-      __PYX_ERR(1, 377, __pyx_L13_error)
+      __PYX_ERR(1, 380, __pyx_L13_error)
     }
     else if (sizeof(Py_ssize_t) == sizeof(long) && (!(((Py_ssize_t)-1) > 0)) && unlikely(__pyx_v_view.itemsize == (Py_ssize_t)-1)  && unlikely(__Pyx_UNARY_NEG_WOULD_OVERFLOW(__pyx_v_view.len))) {
       PyErr_SetString(PyExc_OverflowError, "value too large to perform division");
-      __PYX_ERR(1, 377, __pyx_L13_error)
+      __PYX_ERR(1, 380, __pyx_L13_error)
     }
     __pyx_v_n = __Pyx_div_Py_ssize_t(__pyx_v_view.len, __pyx_v_view.itemsize, 0);
 
-    /* "cpp_common.pxd":378
+    /* "cpp_common.pxd":381
  * 
  *         n = view.len // view.itemsize
  *         s_proc.length = <int64_t>n             # <<<<<<<<<<<<<<
@@ -4919,7 +4942,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     __pyx_v_s_proc->length = ((int64_t)__pyx_v_n);
 
-    /* "cpp_common.pxd":379
+    /* "cpp_common.pxd":382
  *         n = view.len // view.itemsize
  *         s_proc.length = <int64_t>n
  *         s_proc.data = malloc(s_proc.length * sizeof(uint64_t))             # <<<<<<<<<<<<<<
@@ -4928,7 +4951,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     __pyx_v_s_proc->data = malloc((__pyx_v_s_proc->length * (sizeof(uint64_t))));
 
-    /* "cpp_common.pxd":380
+    /* "cpp_common.pxd":383
  *         s_proc.length = <int64_t>n
  *         s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
  *         if s_proc.data == NULL:             # <<<<<<<<<<<<<<
@@ -4940,16 +4963,16 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     if (unlikely(__pyx_t_1)) {
 
 
-      /* "cpp_common.pxd":381
+      /* "cpp_common.pxd":384
  *         s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
  *         if s_proc.data == NULL:
  *             raise MemoryError             # <<<<<<<<<<<<<<
  *         s_proc.kind = RF_StringType.RF_UINT64
  *         dst = <uint64_t*>s_proc.data
 */
-      PyErr_NoMemory(); __PYX_ERR(1, 381, __pyx_L13_error)
+      PyErr_NoMemory(); __PYX_ERR(1, 384, __pyx_L13_error)
 
-      /* "cpp_common.pxd":380
+      /* "cpp_common.pxd":383
  *         s_proc.length = <int64_t>n
  *         s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
  *         if s_proc.data == NULL:             # <<<<<<<<<<<<<<
@@ -4958,7 +4981,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     }
 
-    /* "cpp_common.pxd":382
+    /* "cpp_common.pxd":385
  *         if s_proc.data == NULL:
  *             raise MemoryError
  *         s_proc.kind = RF_StringType.RF_UINT64             # <<<<<<<<<<<<<<
@@ -4967,7 +4990,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     __pyx_v_s_proc->kind = RF_UINT64;
 
-    /* "cpp_common.pxd":383
+    /* "cpp_common.pxd":386
  *             raise MemoryError
  *         s_proc.kind = RF_StringType.RF_UINT64
  *         dst = <uint64_t*>s_proc.data             # <<<<<<<<<<<<<<
@@ -4976,7 +4999,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
     __pyx_v_dst = ((uint64_t *)__pyx_v_s_proc->data);
 
-    /* "cpp_common.pxd":384
+    /* "cpp_common.pxd":387
  *         s_proc.kind = RF_StringType.RF_UINT64
  *         dst = <uint64_t*>s_proc.data
  *         try:             # <<<<<<<<<<<<<<
@@ -4992,7 +5015,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
       __Pyx_XGOTREF(__pyx_t_2);
       /*try:*/ {
 
-        /* "cpp_common.pxd":385
+        /* "cpp_common.pxd":388
  *         dst = <uint64_t*>s_proc.data
  *         try:
  *             if fmt == b'b':             # <<<<<<<<<<<<<<
@@ -5002,7 +5025,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
         switch (__pyx_v_fmt) {
           case 'b':
 
-          /* "cpp_common.pxd":386
+          /* "cpp_common.pxd":389
  *         try:
  *             if fmt == b'b':
  *                 signed_ints_to_keys(<signed char*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5011,7 +5034,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_0__pyx_f_10cpp_common_signed_ints_to_keys(((signed char *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":385
+          /* "cpp_common.pxd":388
  *         dst = <uint64_t*>s_proc.data
  *         try:
  *             if fmt == b'b':             # <<<<<<<<<<<<<<
@@ -5021,7 +5044,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'B':
 
-          /* "cpp_common.pxd":388
+          /* "cpp_common.pxd":391
  *                 signed_ints_to_keys(<signed char*>view.buf, n, dst)
  *             elif fmt == b'B':
  *                 unsigned_ints_to_keys(<unsigned char*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5030,7 +5053,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_0__pyx_f_10cpp_common_unsigned_ints_to_keys(((unsigned char *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":387
+          /* "cpp_common.pxd":390
  *             if fmt == b'b':
  *                 signed_ints_to_keys(<signed char*>view.buf, n, dst)
  *             elif fmt == b'B':             # <<<<<<<<<<<<<<
@@ -5040,7 +5063,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'u':
 
-          /* "cpp_common.pxd":390
+          /* "cpp_common.pxd":393
  *                 unsigned_ints_to_keys(<unsigned char*>view.buf, n, dst)
  *             elif fmt == b'u':
  *                 unsigned_ints_to_keys(<wchar_t*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5049,7 +5072,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_5__pyx_f_10cpp_common_unsigned_ints_to_keys(((wchar_t *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":389
+          /* "cpp_common.pxd":392
  *             elif fmt == b'B':
  *                 unsigned_ints_to_keys(<unsigned char*>view.buf, n, dst)
  *             elif fmt == b'u':             # <<<<<<<<<<<<<<
@@ -5059,7 +5082,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'w':
 
-          /* "cpp_common.pxd":392
+          /* "cpp_common.pxd":395
  *                 unsigned_ints_to_keys(<wchar_t*>view.buf, n, dst)
  *             elif fmt == b'w':
  *                 unsigned_ints_to_keys(<Py_UCS4*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5068,7 +5091,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_6__pyx_f_10cpp_common_unsigned_ints_to_keys(((Py_UCS4 *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":391
+          /* "cpp_common.pxd":394
  *             elif fmt == b'u':
  *                 unsigned_ints_to_keys(<wchar_t*>view.buf, n, dst)
  *             elif fmt == b'w':             # <<<<<<<<<<<<<<
@@ -5078,7 +5101,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'h':
 
-          /* "cpp_common.pxd":394
+          /* "cpp_common.pxd":397
  *                 unsigned_ints_to_keys(<Py_UCS4*>view.buf, n, dst)
  *             elif fmt == b'h':
  *                 signed_ints_to_keys(<short*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5087,7 +5110,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_1__pyx_f_10cpp_common_signed_ints_to_keys(((short *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":393
+          /* "cpp_common.pxd":396
  *             elif fmt == b'w':
  *                 unsigned_ints_to_keys(<Py_UCS4*>view.buf, n, dst)
  *             elif fmt == b'h':             # <<<<<<<<<<<<<<
@@ -5097,7 +5120,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'H':
 
-          /* "cpp_common.pxd":396
+          /* "cpp_common.pxd":399
  *                 signed_ints_to_keys(<short*>view.buf, n, dst)
  *             elif fmt == b'H':
  *                 unsigned_ints_to_keys(<unsigned short*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5106,7 +5129,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_1__pyx_f_10cpp_common_unsigned_ints_to_keys(((unsigned short *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":395
+          /* "cpp_common.pxd":398
  *             elif fmt == b'h':
  *                 signed_ints_to_keys(<short*>view.buf, n, dst)
  *             elif fmt == b'H':             # <<<<<<<<<<<<<<
@@ -5116,7 +5139,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'i':
 
-          /* "cpp_common.pxd":398
+          /* "cpp_common.pxd":401
  *                 unsigned_ints_to_keys(<unsigned short*>view.buf, n, dst)
  *             elif fmt == b'i':
  *                 signed_ints_to_keys(<int*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5125,7 +5148,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_2__pyx_f_10cpp_common_signed_ints_to_keys(((int *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":397
+          /* "cpp_common.pxd":400
  *             elif fmt == b'H':
  *                 unsigned_ints_to_keys(<unsigned short*>view.buf, n, dst)
  *             elif fmt == b'i':             # <<<<<<<<<<<<<<
@@ -5135,7 +5158,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'I':
 
-          /* "cpp_common.pxd":400
+          /* "cpp_common.pxd":403
  *                 signed_ints_to_keys(<int*>view.buf, n, dst)
  *             elif fmt == b'I':
  *                 unsigned_ints_to_keys(<unsigned int*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5144,7 +5167,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_2__pyx_f_10cpp_common_unsigned_ints_to_keys(((unsigned int *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":399
+          /* "cpp_common.pxd":402
  *             elif fmt == b'i':
  *                 signed_ints_to_keys(<int*>view.buf, n, dst)
  *             elif fmt == b'I':             # <<<<<<<<<<<<<<
@@ -5154,7 +5177,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'l':
 
-          /* "cpp_common.pxd":402
+          /* "cpp_common.pxd":405
  *                 unsigned_ints_to_keys(<unsigned int*>view.buf, n, dst)
  *             elif fmt == b'l':
  *                 signed_ints_to_keys(<long*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5163,7 +5186,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_3__pyx_f_10cpp_common_signed_ints_to_keys(((long *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":401
+          /* "cpp_common.pxd":404
  *             elif fmt == b'I':
  *                 unsigned_ints_to_keys(<unsigned int*>view.buf, n, dst)
  *             elif fmt == b'l':             # <<<<<<<<<<<<<<
@@ -5173,7 +5196,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'L':
 
-          /* "cpp_common.pxd":404
+          /* "cpp_common.pxd":407
  *                 signed_ints_to_keys(<long*>view.buf, n, dst)
  *             elif fmt == b'L':
  *                 unsigned_ints_to_keys(<unsigned long*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5182,7 +5205,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_3__pyx_f_10cpp_common_unsigned_ints_to_keys(((unsigned long *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":403
+          /* "cpp_common.pxd":406
  *             elif fmt == b'l':
  *                 signed_ints_to_keys(<long*>view.buf, n, dst)
  *             elif fmt == b'L':             # <<<<<<<<<<<<<<
@@ -5192,7 +5215,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'q':
 
-          /* "cpp_common.pxd":406
+          /* "cpp_common.pxd":409
  *                 unsigned_ints_to_keys(<unsigned long*>view.buf, n, dst)
  *             elif fmt == b'q':
  *                 signed_ints_to_keys(<long long*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5201,7 +5224,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_4__pyx_f_10cpp_common_signed_ints_to_keys(((PY_LONG_LONG *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":405
+          /* "cpp_common.pxd":408
  *             elif fmt == b'L':
  *                 unsigned_ints_to_keys(<unsigned long*>view.buf, n, dst)
  *             elif fmt == b'q':             # <<<<<<<<<<<<<<
@@ -5211,7 +5234,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'Q':
 
-          /* "cpp_common.pxd":408
+          /* "cpp_common.pxd":411
  *                 signed_ints_to_keys(<long long*>view.buf, n, dst)
  *             elif fmt == b'Q':
  *                 unsigned_ints_to_keys(<unsigned long long*>view.buf, n, dst)             # <<<<<<<<<<<<<<
@@ -5220,7 +5243,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
           __pyx_fuse_4__pyx_f_10cpp_common_unsigned_ints_to_keys(((unsigned PY_LONG_LONG *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
 
-          /* "cpp_common.pxd":407
+          /* "cpp_common.pxd":410
  *             elif fmt == b'q':
  *                 signed_ints_to_keys(<long long*>view.buf, n, dst)
  *             elif fmt == b'Q':             # <<<<<<<<<<<<<<
@@ -5230,16 +5253,17 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'f':
 
-          /* "cpp_common.pxd":410
+          /* "cpp_common.pxd":413
  *                 unsigned_ints_to_keys(<unsigned long long*>view.buf, n, dst)
  *             elif fmt == b'f':
  *                 floats_to_keys(<float*>view.buf, n, dst)             # <<<<<<<<<<<<<<
  *             elif fmt == b'd':
  *                 floats_to_keys(<double*>view.buf, n, dst)
 */
-          __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(((float *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
+          __pyx_t_7 = __pyx_fuse_0__pyx_f_10cpp_common_floats_to_keys(((float *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst); if (unlikely(__pyx_t_7 == ((int)0))) __PYX_ERR(1, 413, __pyx_L22_error)
 
-          /* "cpp_common.pxd":409
+
+          /* "cpp_common.pxd":412
  *             elif fmt == b'Q':
  *                 unsigned_ints_to_keys(<unsigned long long*>view.buf, n, dst)
  *             elif fmt == b'f':             # <<<<<<<<<<<<<<
@@ -5249,16 +5273,17 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           case 'd':
 
-          /* "cpp_common.pxd":412
+          /* "cpp_common.pxd":415
  *                 floats_to_keys(<float*>view.buf, n, dst)
  *             elif fmt == b'd':
  *                 floats_to_keys(<double*>view.buf, n, dst)             # <<<<<<<<<<<<<<
  *             else:
  *                 raise ValueError("unsupported array format")
 */
-          __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(((double *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst);
+          __pyx_t_7 = __pyx_fuse_1__pyx_f_10cpp_common_floats_to_keys(((double *)__pyx_v_view.buf), __pyx_v_n, __pyx_v_dst); if (unlikely(__pyx_t_7 == ((int)0))) __PYX_ERR(1, 415, __pyx_L22_error)
 
-          /* "cpp_common.pxd":411
+
+          /* "cpp_common.pxd":414
  *             elif fmt == b'f':
  *                 floats_to_keys(<float*>view.buf, n, dst)
  *             elif fmt == b'd':             # <<<<<<<<<<<<<<
@@ -5268,29 +5293,29 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
           break;
           default:
 
-          /* "cpp_common.pxd":414
+          /* "cpp_common.pxd":417
  *                 floats_to_keys(<double*>view.buf, n, dst)
  *             else:
  *                 raise ValueError("unsupported array format")             # <<<<<<<<<<<<<<
  *         except BaseException:
  *             free(s_proc.data)
 */
-          __pyx_t_8 = NULL;
-          __pyx_t_9 = 1;
+          __pyx_t_9 = NULL;
+          __pyx_t_10 = 1;
           {
-            PyObject *__pyx_callargs[2] = {__pyx_t_8, __pyx_mstate_global->__pyx_kp_u_unsupported_array_format};
-            __pyx_t_7 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
-            __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
-            if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 414, __pyx_L22_error)
-            __Pyx_GOTREF(__pyx_t_7);
+            PyObject *__pyx_callargs[2] = {__pyx_t_9, __pyx_mstate_global->__pyx_kp_u_unsupported_array_format};
+            __pyx_t_8 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_10, (2-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+            __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+            if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 417, __pyx_L22_error)
+            __Pyx_GOTREF(__pyx_t_8);
           }
-          __Pyx_Raise(__pyx_t_7, 0, 0, 0);
-          __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-          __PYX_ERR(1, 414, __pyx_L22_error)
+          __Pyx_Raise(__pyx_t_8, 0, 0, 0);
+          __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+          __PYX_ERR(1, 417, __pyx_L22_error)
           break;
         }
 
-        /* "cpp_common.pxd":384
+        /* "cpp_common.pxd":387
  *         s_proc.kind = RF_StringType.RF_UINT64
  *         dst = <uint64_t*>s_proc.data
  *         try:             # <<<<<<<<<<<<<<
@@ -5303,10 +5328,10 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       goto __pyx_L27_try_end;
       __pyx_L22_error:;
-      __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
       __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
+      __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-      /* "cpp_common.pxd":415
+      /* "cpp_common.pxd":418
  *             else:
  *                 raise ValueError("unsupported array format")
  *         except BaseException:             # <<<<<<<<<<<<<<
@@ -5316,12 +5341,12 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
       __pyx_t_5 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_BaseException))));
       if (__pyx_t_5) {
         __Pyx_AddTraceback("cpp_common.hash_array", __pyx_clineno, __pyx_lineno, __pyx_filename);
-        if (__Pyx_GetException(&__pyx_t_7, &__pyx_t_8, &__pyx_t_10) < 0) __PYX_ERR(1, 415, __pyx_L24_except_error)
-        __Pyx_XGOTREF(__pyx_t_7);
+        if (__Pyx_GetException(&__pyx_t_8, &__pyx_t_9, &__pyx_t_11) < 0) __PYX_ERR(1, 418, __pyx_L24_except_error)
         __Pyx_XGOTREF(__pyx_t_8);
-        __Pyx_XGOTREF(__pyx_t_10);
+        __Pyx_XGOTREF(__pyx_t_9);
+        __Pyx_XGOTREF(__pyx_t_11);
 
-        /* "cpp_common.pxd":416
+        /* "cpp_common.pxd":419
  *                 raise ValueError("unsupported array format")
  *         except BaseException:
  *             free(s_proc.data)             # <<<<<<<<<<<<<<
@@ -5330,7 +5355,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
         free(__pyx_v_s_proc->data);
 
-        /* "cpp_common.pxd":417
+        /* "cpp_common.pxd":420
  *         except BaseException:
  *             free(s_proc.data)
  *             s_proc.data = NULL             # <<<<<<<<<<<<<<
@@ -5339,23 +5364,23 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
         __pyx_v_s_proc->data = NULL;
 
-        /* "cpp_common.pxd":418
+        /* "cpp_common.pxd":421
  *             free(s_proc.data)
  *             s_proc.data = NULL
  *             raise             # <<<<<<<<<<<<<<
  *     finally:
  *         PyBuffer_Release(&view)
 */
-        __Pyx_GIVEREF(__pyx_t_7);
         __Pyx_GIVEREF(__pyx_t_8);
-        __Pyx_XGIVEREF(__pyx_t_10);
-        __Pyx_ErrRestoreWithState(__pyx_t_7, __pyx_t_8, __pyx_t_10);
-        __pyx_t_7 = 0;  __pyx_t_8 = 0;  __pyx_t_10 = 0; 
-        __PYX_ERR(1, 418, __pyx_L24_except_error)
+        __Pyx_GIVEREF(__pyx_t_9);
+        __Pyx_XGIVEREF(__pyx_t_11);
+        __Pyx_ErrRestoreWithState(__pyx_t_8, __pyx_t_9, __pyx_t_11);
+        __pyx_t_8 = 0;  __pyx_t_9 = 0;  __pyx_t_11 = 0; 
+        __PYX_ERR(1, 421, __pyx_L24_except_error)
       }
       goto __pyx_L24_except_error;
 
-      /* "cpp_common.pxd":384
+      /* "cpp_common.pxd":387
  *         s_proc.kind = RF_StringType.RF_UINT64
  *         dst = <uint64_t*>s_proc.data
  *         try:             # <<<<<<<<<<<<<<
@@ -5372,7 +5397,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     }
   }
 
-  /* "cpp_common.pxd":420
+  /* "cpp_common.pxd":423
  *             raise
  *     finally:
  *         PyBuffer_Release(&view)             # <<<<<<<<<<<<<<
@@ -5388,44 +5413,44 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
     /*exception exit:*/{
       __Pyx_PyThreadState_declare
       __Pyx_PyThreadState_assign
-      __pyx_t_2 = 0; __pyx_t_3 = 0; __pyx_t_4 = 0; __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0;
-      __Pyx_XDECREF(__pyx_t_10); __pyx_t_10 = 0;
-      __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
+      __pyx_t_2 = 0; __pyx_t_3 = 0; __pyx_t_4 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0;
+      __Pyx_XDECREF(__pyx_t_11); __pyx_t_11 = 0;
       __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
-       __Pyx_ExceptionSwap(&__pyx_t_13, &__pyx_t_14, &__pyx_t_15);
+      __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+       __Pyx_ExceptionSwap(&__pyx_t_14, &__pyx_t_15, &__pyx_t_16);
       if ( unlikely(__Pyx_GetException(&__pyx_t_2, &__pyx_t_3, &__pyx_t_4) < 0)) __Pyx_ErrFetch(&__pyx_t_2, &__pyx_t_3, &__pyx_t_4);
       __Pyx_XGOTREF(__pyx_t_2);
       __Pyx_XGOTREF(__pyx_t_3);
       __Pyx_XGOTREF(__pyx_t_4);
-      __Pyx_XGOTREF(__pyx_t_13);
       __Pyx_XGOTREF(__pyx_t_14);
       __Pyx_XGOTREF(__pyx_t_15);
-      __pyx_t_5 = __pyx_lineno; __pyx_t_11 = __pyx_clineno; __pyx_t_12 = __pyx_filename;
+      __Pyx_XGOTREF(__pyx_t_16);
+      __pyx_t_5 = __pyx_lineno; __pyx_t_12 = __pyx_clineno; __pyx_t_13 = __pyx_filename;
       {
         PyBuffer_Release((&__pyx_v_view));
       }
-      __Pyx_XGIVEREF(__pyx_t_13);
       __Pyx_XGIVEREF(__pyx_t_14);
       __Pyx_XGIVEREF(__pyx_t_15);
-      __Pyx_ExceptionReset(__pyx_t_13, __pyx_t_14, __pyx_t_15);
+      __Pyx_XGIVEREF(__pyx_t_16);
+      __Pyx_ExceptionReset(__pyx_t_14, __pyx_t_15, __pyx_t_16);
       __Pyx_XGIVEREF(__pyx_t_2);
       __Pyx_XGIVEREF(__pyx_t_3);
       __Pyx_XGIVEREF(__pyx_t_4);
       __Pyx_ErrRestore(__pyx_t_2, __pyx_t_3, __pyx_t_4);
-      __pyx_t_2 = 0; __pyx_t_3 = 0; __pyx_t_4 = 0; __pyx_t_13 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0;
-      __pyx_lineno = __pyx_t_5; __pyx_clineno = __pyx_t_11; __pyx_filename = __pyx_t_12;
+      __pyx_t_2 = 0; __pyx_t_3 = 0; __pyx_t_4 = 0; __pyx_t_14 = 0; __pyx_t_15 = 0; __pyx_t_16 = 0;
+      __pyx_lineno = __pyx_t_5; __pyx_clineno = __pyx_t_12; __pyx_filename = __pyx_t_13;
       goto __pyx_L1_error;
     }
     __pyx_L12_return: {
-      __pyx_t_16 = __pyx_r;
+      __pyx_t_7 = __pyx_r;
       PyBuffer_Release((&__pyx_v_view));
-      __pyx_r = __pyx_t_16;
+      __pyx_r = __pyx_t_7;
       goto __pyx_L0;
     }
     __pyx_L14:;
   }
 
-  /* "cpp_common.pxd":422
+  /* "cpp_common.pxd":425
  *         PyBuffer_Release(&view)
  * 
  *     s_proc.context = s_proc.data             # <<<<<<<<<<<<<<
@@ -5436,7 +5461,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 
   __pyx_v_s_proc->context = __pyx_t_17;
 
-  /* "cpp_common.pxd":423
+  /* "cpp_common.pxd":426
  * 
  *     s_proc.context = s_proc.data
  *     s_proc.release_context = free             # <<<<<<<<<<<<<<
@@ -5445,7 +5470,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 */
   __pyx_v_s_proc->release_context = free;
 
-  /* "cpp_common.pxd":424
+  /* "cpp_common.pxd":427
  *     s_proc.context = s_proc.data
  *     s_proc.release_context = free
  *     return True             # <<<<<<<<<<<<<<
@@ -5458,8 +5483,8 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":349
- *         dst[i] = <uint64_t>h
+  /* "cpp_common.pxd":352
+ *     return True
  * 
  * cdef inline bool hash_array(arr, RF_String* s_proc) except *:             # <<<<<<<<<<<<<<
  *     # Converts an array.array into hashed keys. Returns False without touching s_proc
@@ -5468,9 +5493,9 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
 
   /* function exit code */
   __pyx_L1_error:;
-  __Pyx_XDECREF(__pyx_t_7);
   __Pyx_XDECREF(__pyx_t_8);
-  __Pyx_XDECREF(__pyx_t_10);
+  __Pyx_XDECREF(__pyx_t_9);
+  __Pyx_XDECREF(__pyx_t_11);
   __Pyx_AddTraceback("cpp_common.hash_array", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = -1;
   __pyx_L0:;
@@ -5483,12 +5508,12 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_array(PyObject *__pyx_v_arr,
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":427
+/* "cpp_common.pxd":430
  * 
  * 
  * cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:             # <<<<<<<<<<<<<<
+ *     cdef int64_t i = 0
  *     s_proc.length = <int64_t>len(seq)
- * 
 */
 
 static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_seq, RF_String *__pyx_v_s_proc) {
@@ -5501,34 +5526,43 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
   PyObject *__pyx_t_3 = NULL;
   PyObject *__pyx_t_4 = NULL;
   PyObject *__pyx_t_5 = NULL;
-  int64_t __pyx_t_6;
-  int64_t __pyx_t_7;
-  int64_t __pyx_t_8;
+  PyObject *__pyx_t_6 = NULL;
+  PyObject *(*__pyx_t_7)(PyObject *);
+  PyObject *__pyx_t_8 = NULL;
   PyObject *__pyx_t_9 = NULL;
-  int __pyx_t_10;
-  Py_UCS4 __pyx_t_11;
-  uint64_t __pyx_t_12;
-  int __pyx_t_13;
-  PyObject *__pyx_t_14 = NULL;
-  PyObject *__pyx_t_15 = NULL;
+  size_t __pyx_t_10;
+  int __pyx_t_11;
+  Py_ssize_t __pyx_t_12;
+  Py_UCS4 __pyx_t_13;
+  uint64_t __pyx_t_14;
+  int __pyx_t_15;
   void *__pyx_t_16;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("hash_sequence", 0);
 
-  /* "cpp_common.pxd":428
+  /* "cpp_common.pxd":431
  * 
  * cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:
+ *     cdef int64_t i = 0             # <<<<<<<<<<<<<<
+ *     s_proc.length = <int64_t>len(seq)
+ * 
+*/
+  __pyx_v_i = 0;
+
+  /* "cpp_common.pxd":432
+ * cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:
+ *     cdef int64_t i = 0
  *     s_proc.length = <int64_t>len(seq)             # <<<<<<<<<<<<<<
  * 
  *     s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
 */
-  __pyx_t_1 = PyObject_Length(__pyx_v_seq); if (unlikely(__pyx_t_1 == ((Py_ssize_t)-1))) __PYX_ERR(1, 428, __pyx_L1_error)
+  __pyx_t_1 = PyObject_Length(__pyx_v_seq); if (unlikely(__pyx_t_1 == ((Py_ssize_t)-1))) __PYX_ERR(1, 432, __pyx_L1_error)
   __pyx_v_s_proc->length = ((int64_t)__pyx_t_1);
 
 
-  /* "cpp_common.pxd":430
+  /* "cpp_common.pxd":434
  *     s_proc.length = <int64_t>len(seq)
  * 
  *     s_proc.data = malloc(s_proc.length * sizeof(uint64_t))             # <<<<<<<<<<<<<<
@@ -5537,7 +5571,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 */
   __pyx_v_s_proc->data = malloc((__pyx_v_s_proc->length * (sizeof(uint64_t))));
 
-  /* "cpp_common.pxd":432
+  /* "cpp_common.pxd":436
  *     s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
  * 
  *     if s_proc.data == NULL:             # <<<<<<<<<<<<<<
@@ -5549,16 +5583,16 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
   if (unlikely(__pyx_t_2)) {
 
 
-    /* "cpp_common.pxd":433
+    /* "cpp_common.pxd":437
  * 
  *     if s_proc.data == NULL:
  *         raise MemoryError             # <<<<<<<<<<<<<<
  * 
  *     try:
 */
-    PyErr_NoMemory(); __PYX_ERR(1, 433, __pyx_L1_error)
+    PyErr_NoMemory(); __PYX_ERR(1, 437, __pyx_L1_error)
 
-    /* "cpp_common.pxd":432
+    /* "cpp_common.pxd":436
  *     s_proc.data = malloc(s_proc.length * sizeof(uint64_t))
  * 
  *     if s_proc.data == NULL:             # <<<<<<<<<<<<<<
@@ -5567,12 +5601,12 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 */
   }
 
-  /* "cpp_common.pxd":435
+  /* "cpp_common.pxd":439
  *         raise MemoryError
  * 
  *     try:             # <<<<<<<<<<<<<<
  *         s_proc.kind = RF_StringType.RF_UINT64
- *         for i in range(s_proc.length):
+ *         for elem in seq:
 */
   {
     __Pyx_PyThreadState_declare
@@ -5583,111 +5617,243 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
     __Pyx_XGOTREF(__pyx_t_5);
     /*try:*/ {
 
-      /* "cpp_common.pxd":436
+      /* "cpp_common.pxd":440
  * 
  *     try:
  *         s_proc.kind = RF_StringType.RF_UINT64             # <<<<<<<<<<<<<<
- *         for i in range(s_proc.length):
- *             elem = seq[i]
+ *         for elem in seq:
+ *             if i == s_proc.length:
 */
       __pyx_v_s_proc->kind = RF_UINT64;
 
-      /* "cpp_common.pxd":437
+      /* "cpp_common.pxd":441
  *     try:
  *         s_proc.kind = RF_StringType.RF_UINT64
- *         for i in range(s_proc.length):             # <<<<<<<<<<<<<<
- *             elem = seq[i]
+ *         for elem in seq:             # <<<<<<<<<<<<<<
+ *             if i == s_proc.length:
+ *                 raise TypeError("len(seq) differs from the number of elements")
+*/
+      if (likely(PyList_CheckExact(__pyx_v_seq)) || PyTuple_CheckExact(__pyx_v_seq)) {
+        __pyx_t_6 = __pyx_v_seq; __Pyx_INCREF(__pyx_t_6);
+        __pyx_t_1 = 0;
+        __pyx_t_7 = NULL;
+      } else {
+        __pyx_t_1 = -1; __pyx_t_6 = PyObject_GetIter(__pyx_v_seq); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 441, __pyx_L4_error)
+        __Pyx_GOTREF(__pyx_t_6);
+        __pyx_t_7 = (CYTHON_COMPILING_IN_LIMITED_API) ? PyIter_Next : __Pyx_PyObject_GetIterNextFunc(__pyx_t_6); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 441, __pyx_L4_error)
+      }
+      for (;;) {
+        if (likely(!__pyx_t_7)) {
+          if (likely(PyList_CheckExact(__pyx_t_6))) {
+            {
+              Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_t_6);
+              #if !CYTHON_ASSUME_SAFE_SIZE
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(1, 441, __pyx_L4_error)
+              #endif
+              if (__pyx_t_1 >= __pyx_temp) break;
+            }
+            __pyx_t_8 = __Pyx_PyList_GET_ITEM_REF(__pyx_t_6, __pyx_t_1, __Pyx_ReferenceSharing_OwnStrongReference);
+            ++__pyx_t_1;
+          } else {
+            {
+              Py_ssize_t __pyx_temp = __Pyx_PyTuple_GET_SIZE(__pyx_t_6);
+              #if !CYTHON_ASSUME_SAFE_SIZE
+              if (unlikely((__pyx_temp < 0))) __PYX_ERR(1, 441, __pyx_L4_error)
+              #endif
+              if (__pyx_t_1 >= __pyx_temp) break;
+            }
+            #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
+            __pyx_t_8 = __Pyx_NewRef(PyTuple_GET_ITEM(__pyx_t_6, __pyx_t_1));
+            #else
+            __pyx_t_8 = __Pyx_PySequence_ITEM(__pyx_t_6, __pyx_t_1);
+            #endif
+            ++__pyx_t_1;
+          }
+          if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 441, __pyx_L4_error)
+        } else {
+          __pyx_t_8 = __pyx_t_7(__pyx_t_6);
+          if (unlikely(!__pyx_t_8)) {
+            PyObject* exc_type = PyErr_Occurred();
+            if (exc_type) {
+              if (unlikely(!__Pyx_PyErr_GivenExceptionMatches(exc_type, PyExc_StopIteration))) __PYX_ERR(1, 441, __pyx_L4_error)
+              PyErr_Clear();
+            }
+            break;
+          }
+        }
+        __Pyx_GOTREF(__pyx_t_8);
+        __Pyx_XDECREF_SET(__pyx_v_elem, __pyx_t_8);
+        __pyx_t_8 = 0;
+
+        /* "cpp_common.pxd":442
+ *         s_proc.kind = RF_StringType.RF_UINT64
+ *         for elem in seq:
+ *             if i == s_proc.length:             # <<<<<<<<<<<<<<
+ *                 raise TypeError("len(seq) differs from the number of elements")
  *             # this is required so e.g. a list of char can be compared to a string
 */
+        __pyx_t_2 = (__pyx_v_i == __pyx_v_s_proc->length);
 
-      __pyx_t_6 = __pyx_v_s_proc->length;
-      __pyx_t_7 = __pyx_t_6;
+        if (unlikely(__pyx_t_2)) {
 
-      for (__pyx_t_8 = 0; __pyx_t_8 < __pyx_t_7; __pyx_t_8+=1) {
-        __pyx_v_i = __pyx_t_8;
 
-        /* "cpp_common.pxd":438
- *         s_proc.kind = RF_StringType.RF_UINT64
- *         for i in range(s_proc.length):
- *             elem = seq[i]             # <<<<<<<<<<<<<<
+          /* "cpp_common.pxd":443
+ *         for elem in seq:
+ *             if i == s_proc.length:
+ *                 raise TypeError("len(seq) differs from the number of elements")             # <<<<<<<<<<<<<<
  *             # this is required so e.g. a list of char can be compared to a string
  *             if isinstance(elem, str) and len(elem) == 1:
 */
-        __pyx_t_9 = __Pyx_GetItemInt(__pyx_v_seq, __pyx_v_i, int64_t, 1, __Pyx_PyLong_From_int64_t, 1, 1, 1, __Pyx_ReferenceSharing_FunctionArgument); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 438, __pyx_L4_error)
-        __Pyx_GOTREF(__pyx_t_9);
-        __Pyx_XDECREF_SET(__pyx_v_elem, __pyx_t_9);
-        __pyx_t_9 = 0;
+          __pyx_t_9 = NULL;
+          __pyx_t_10 = 1;
+          {
+            PyObject *__pyx_callargs[2] = {__pyx_t_9, __pyx_mstate_global->__pyx_kp_u_len_seq_differs_from_the_number};
+            __pyx_t_8 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_TypeError)), __pyx_callargs+__pyx_t_10, (2-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+            __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
+            if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 443, __pyx_L4_error)
+            __Pyx_GOTREF(__pyx_t_8);
+          }
+          __Pyx_Raise(__pyx_t_8, 0, 0, 0);
+          __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
+          __PYX_ERR(1, 443, __pyx_L4_error)
 
-        /* "cpp_common.pxd":440
- *             elem = seq[i]
+          /* "cpp_common.pxd":442
+ *         s_proc.kind = RF_StringType.RF_UINT64
+ *         for elem in seq:
+ *             if i == s_proc.length:             # <<<<<<<<<<<<<<
+ *                 raise TypeError("len(seq) differs from the number of elements")
+ *             # this is required so e.g. a list of char can be compared to a string
+*/
+        }
+
+        /* "cpp_common.pxd":445
+ *                 raise TypeError("len(seq) differs from the number of elements")
  *             # this is required so e.g. a list of char can be compared to a string
  *             if isinstance(elem, str) and len(elem) == 1:             # <<<<<<<<<<<<<<
  *                 (<uint64_t*>s_proc.data)[i] = <uint64_t><Py_UCS4>elem
  *             else:
 */
-        __pyx_t_10 = PyUnicode_Check(__pyx_v_elem); 
-        if (__pyx_t_10) {
+        __pyx_t_11 = PyUnicode_Check(__pyx_v_elem); 
+        if (__pyx_t_11) {
 
         } else {
 
-          __pyx_t_2 = __pyx_t_10;
+          __pyx_t_2 = __pyx_t_11;
 
-          goto __pyx_L13_bool_binop_done;
+          goto __pyx_L14_bool_binop_done;
         }
-        __pyx_t_1 = PyObject_Length(__pyx_v_elem); if (unlikely(__pyx_t_1 == ((Py_ssize_t)-1))) __PYX_ERR(1, 440, __pyx_L4_error)
-        __pyx_t_10 = (__pyx_t_1 == 1);
+        __pyx_t_12 = PyObject_Length(__pyx_v_elem); if (unlikely(__pyx_t_12 == ((Py_ssize_t)-1))) __PYX_ERR(1, 445, __pyx_L4_error)
+        __pyx_t_11 = (__pyx_t_12 == 1);
 
 
 
-        __pyx_t_2 = __pyx_t_10;
+        __pyx_t_2 = __pyx_t_11;
 
-        __pyx_L13_bool_binop_done:;
+        __pyx_L14_bool_binop_done:;
         if (__pyx_t_2) {
 
 
-          /* "cpp_common.pxd":441
+          /* "cpp_common.pxd":446
  *             # this is required so e.g. a list of char can be compared to a string
  *             if isinstance(elem, str) and len(elem) == 1:
  *                 (<uint64_t*>s_proc.data)[i] = <uint64_t><Py_UCS4>elem             # <<<<<<<<<<<<<<
  *             else:
  *                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)
 */
-          __pyx_t_11 = __Pyx_PyObject_AsPy_UCS4(__pyx_v_elem); if (unlikely((__pyx_t_11 == (Py_UCS4)-1) && PyErr_Occurred())) __PYX_ERR(1, 441, __pyx_L4_error)
-          (((uint64_t *)__pyx_v_s_proc->data)[__pyx_v_i]) = ((uint64_t)((Py_UCS4)__pyx_t_11));
+          __pyx_t_13 = __Pyx_PyObject_AsPy_UCS4(__pyx_v_elem); if (unlikely((__pyx_t_13 == (Py_UCS4)-1) && PyErr_Occurred())) __PYX_ERR(1, 446, __pyx_L4_error)
+          (((uint64_t *)__pyx_v_s_proc->data)[__pyx_v_i]) = ((uint64_t)((Py_UCS4)__pyx_t_13));
 
 
-          /* "cpp_common.pxd":440
- *             elem = seq[i]
+          /* "cpp_common.pxd":445
+ *                 raise TypeError("len(seq) differs from the number of elements")
  *             # this is required so e.g. a list of char can be compared to a string
  *             if isinstance(elem, str) and len(elem) == 1:             # <<<<<<<<<<<<<<
  *                 (<uint64_t*>s_proc.data)[i] = <uint64_t><Py_UCS4>elem
  *             else:
 */
-          goto __pyx_L12;
+          goto __pyx_L13;
         }
 
-        /* "cpp_common.pxd":443
+        /* "cpp_common.pxd":448
  *                 (<uint64_t*>s_proc.data)[i] = <uint64_t><Py_UCS4>elem
  *             else:
  *                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)             # <<<<<<<<<<<<<<
+ *             i += 1
+ * 
+*/
+        /*else*/ {
+          __pyx_t_14 = __pyx_f_10cpp_common_hash_elem(__pyx_v_elem); if (unlikely(__pyx_t_14 == ((uint64_t)0) && PyErr_Occurred())) __PYX_ERR(1, 448, __pyx_L4_error)
+          (((uint64_t *)__pyx_v_s_proc->data)[__pyx_v_i]) = __pyx_t_14;
+
+        }
+        __pyx_L13:;
+
+        /* "cpp_common.pxd":449
+ *             else:
+ *                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)
+ *             i += 1             # <<<<<<<<<<<<<<
+ * 
+ *         if i != s_proc.length:
+*/
+        __pyx_v_i = (__pyx_v_i + 1);
+
+        /* "cpp_common.pxd":441
+ *     try:
+ *         s_proc.kind = RF_StringType.RF_UINT64
+ *         for elem in seq:             # <<<<<<<<<<<<<<
+ *             if i == s_proc.length:
+ *                 raise TypeError("len(seq) differs from the number of elements")
+*/
+      }
+      __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+
+      /* "cpp_common.pxd":451
+ *             i += 1
+ * 
+ *         if i != s_proc.length:             # <<<<<<<<<<<<<<
+ *             raise TypeError("len(seq) differs from the number of elements")
+ *     except BaseException:
+*/
+      __pyx_t_2 = (__pyx_v_i != __pyx_v_s_proc->length);
+
+      if (unlikely(__pyx_t_2)) {
+
+
+        /* "cpp_common.pxd":452
+ * 
+ *         if i != s_proc.length:
+ *             raise TypeError("len(seq) differs from the number of elements")             # <<<<<<<<<<<<<<
  *     except BaseException:
  *         free(s_proc.data)
 */
-        /*else*/ {
-          __pyx_t_12 = __pyx_f_10cpp_common_hash_elem(__pyx_v_elem); if (unlikely(__pyx_t_12 == ((uint64_t)0) && PyErr_Occurred())) __PYX_ERR(1, 443, __pyx_L4_error)
-          (((uint64_t *)__pyx_v_s_proc->data)[__pyx_v_i]) = __pyx_t_12;
-
+        __pyx_t_8 = NULL;
+        __pyx_t_10 = 1;
+        {
+          PyObject *__pyx_callargs[2] = {__pyx_t_8, __pyx_mstate_global->__pyx_kp_u_len_seq_differs_from_the_number};
+          __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_TypeError)), __pyx_callargs+__pyx_t_10, (2-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+          __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
+          if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 452, __pyx_L4_error)
+          __Pyx_GOTREF(__pyx_t_6);
         }
-        __pyx_L12:;
+        __Pyx_Raise(__pyx_t_6, 0, 0, 0);
+        __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+        __PYX_ERR(1, 452, __pyx_L4_error)
+
+        /* "cpp_common.pxd":451
+ *             i += 1
+ * 
+ *         if i != s_proc.length:             # <<<<<<<<<<<<<<
+ *             raise TypeError("len(seq) differs from the number of elements")
+ *     except BaseException:
+*/
       }
 
-
-      /* "cpp_common.pxd":435
+      /* "cpp_common.pxd":439
  *         raise MemoryError
  * 
  *     try:             # <<<<<<<<<<<<<<
  *         s_proc.kind = RF_StringType.RF_UINT64
- *         for i in range(s_proc.length):
+ *         for elem in seq:
 */
     }
     __Pyx_XDECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -5695,25 +5861,27 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
     __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
     goto __pyx_L9_try_end;
     __pyx_L4_error:;
+    __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
+    __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
     __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
 
-    /* "cpp_common.pxd":444
- *             else:
- *                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)
+    /* "cpp_common.pxd":453
+ *         if i != s_proc.length:
+ *             raise TypeError("len(seq) differs from the number of elements")
  *     except BaseException:             # <<<<<<<<<<<<<<
  *         free(s_proc.data)
  *         s_proc.data = NULL
 */
-    __pyx_t_13 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_BaseException))));
-    if (__pyx_t_13) {
+    __pyx_t_15 = __Pyx_PyErr_ExceptionMatches(((PyObject *)(((PyTypeObject*)PyExc_BaseException))));
+    if (__pyx_t_15) {
       __Pyx_AddTraceback("cpp_common.hash_sequence", __pyx_clineno, __pyx_lineno, __pyx_filename);
-      if (__Pyx_GetException(&__pyx_t_9, &__pyx_t_14, &__pyx_t_15) < 0) __PYX_ERR(1, 444, __pyx_L6_except_error)
+      if (__Pyx_GetException(&__pyx_t_6, &__pyx_t_8, &__pyx_t_9) < 0) __PYX_ERR(1, 453, __pyx_L6_except_error)
+      __Pyx_XGOTREF(__pyx_t_6);
+      __Pyx_XGOTREF(__pyx_t_8);
       __Pyx_XGOTREF(__pyx_t_9);
-      __Pyx_XGOTREF(__pyx_t_14);
-      __Pyx_XGOTREF(__pyx_t_15);
 
-      /* "cpp_common.pxd":445
- *                 (<uint64_t*>s_proc.data)[i] = hash_elem(elem)
+      /* "cpp_common.pxd":454
+ *             raise TypeError("len(seq) differs from the number of elements")
  *     except BaseException:
  *         free(s_proc.data)             # <<<<<<<<<<<<<<
  *         s_proc.data = NULL
@@ -5721,7 +5889,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 */
       free(__pyx_v_s_proc->data);
 
-      /* "cpp_common.pxd":446
+      /* "cpp_common.pxd":455
  *     except BaseException:
  *         free(s_proc.data)
  *         s_proc.data = NULL             # <<<<<<<<<<<<<<
@@ -5730,28 +5898,28 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 */
       __pyx_v_s_proc->data = NULL;
 
-      /* "cpp_common.pxd":447
+      /* "cpp_common.pxd":456
  *         free(s_proc.data)
  *         s_proc.data = NULL
  *         raise             # <<<<<<<<<<<<<<
  * 
  *     s_proc.context = s_proc.data
 */
-      __Pyx_GIVEREF(__pyx_t_9);
-      __Pyx_GIVEREF(__pyx_t_14);
-      __Pyx_XGIVEREF(__pyx_t_15);
-      __Pyx_ErrRestoreWithState(__pyx_t_9, __pyx_t_14, __pyx_t_15);
-      __pyx_t_9 = 0;  __pyx_t_14 = 0;  __pyx_t_15 = 0; 
-      __PYX_ERR(1, 447, __pyx_L6_except_error)
+      __Pyx_GIVEREF(__pyx_t_6);
+      __Pyx_GIVEREF(__pyx_t_8);
+      __Pyx_XGIVEREF(__pyx_t_9);
+      __Pyx_ErrRestoreWithState(__pyx_t_6, __pyx_t_8, __pyx_t_9);
+      __pyx_t_6 = 0;  __pyx_t_8 = 0;  __pyx_t_9 = 0; 
+      __PYX_ERR(1, 456, __pyx_L6_except_error)
     }
     goto __pyx_L6_except_error;
 
-    /* "cpp_common.pxd":435
+    /* "cpp_common.pxd":439
  *         raise MemoryError
  * 
  *     try:             # <<<<<<<<<<<<<<
  *         s_proc.kind = RF_StringType.RF_UINT64
- *         for i in range(s_proc.length):
+ *         for elem in seq:
 */
     __pyx_L6_except_error:;
     __Pyx_XGIVEREF(__pyx_t_3);
@@ -5762,7 +5930,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
     __pyx_L9_try_end:;
   }
 
-  /* "cpp_common.pxd":449
+  /* "cpp_common.pxd":458
  *         raise
  * 
  *     s_proc.context = s_proc.data             # <<<<<<<<<<<<<<
@@ -5773,7 +5941,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 
   __pyx_v_s_proc->context = __pyx_t_16;
 
-  /* "cpp_common.pxd":450
+  /* "cpp_common.pxd":459
  * 
  *     s_proc.context = s_proc.data
  *     s_proc.release_context = free             # <<<<<<<<<<<<<<
@@ -5782,7 +5950,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
 */
   __pyx_v_s_proc->release_context = free;
 
-  /* "cpp_common.pxd":451
+  /* "cpp_common.pxd":460
  *     s_proc.context = s_proc.data
  *     s_proc.release_context = free
  *     return True             # <<<<<<<<<<<<<<
@@ -5795,19 +5963,19 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":427
+  /* "cpp_common.pxd":430
  * 
  * 
  * cdef inline bool hash_sequence(seq, RF_String* s_proc) except False:             # <<<<<<<<<<<<<<
+ *     cdef int64_t i = 0
  *     s_proc.length = <int64_t>len(seq)
- * 
 */
 
   /* function exit code */
   __pyx_L1_error:;
+  __Pyx_XDECREF(__pyx_t_6);
+  __Pyx_XDECREF(__pyx_t_8);
   __Pyx_XDECREF(__pyx_t_9);
-  __Pyx_XDECREF(__pyx_t_14);
-  __Pyx_XDECREF(__pyx_t_15);
   __Pyx_AddTraceback("cpp_common.hash_sequence", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
@@ -5818,7 +5986,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_hash_sequence(PyObject *__pyx_v_s
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":453
+/* "cpp_common.pxd":462
  *     return True
  * 
  * cdef inline bool is_none(s) noexcept:             # <<<<<<<<<<<<<<
@@ -5840,7 +6008,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("is_none", 0);
 
-  /* "cpp_common.pxd":454
+  /* "cpp_common.pxd":463
  * 
  * cdef inline bool is_none(s) noexcept:
  *     if s is None or s is pandas_NA:             # <<<<<<<<<<<<<<
@@ -5856,7 +6024,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
 
     goto __pyx_L4_bool_binop_done;
   }
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_pandas_NA); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 454, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_pandas_NA); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 463, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_2 = (__pyx_v_s == __pyx_t_3);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -5867,7 +6035,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":455
+    /* "cpp_common.pxd":464
  * cdef inline bool is_none(s) noexcept:
  *     if s is None or s is pandas_NA:
  *         return True             # <<<<<<<<<<<<<<
@@ -5880,7 +6048,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":454
+    /* "cpp_common.pxd":463
  * 
  * cdef inline bool is_none(s) noexcept:
  *     if s is None or s is pandas_NA:             # <<<<<<<<<<<<<<
@@ -5889,7 +6057,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
 */
   }
 
-  /* "cpp_common.pxd":457
+  /* "cpp_common.pxd":466
  *         return True
  * 
  *     if isinstance(s, float):             # <<<<<<<<<<<<<<
@@ -5900,19 +6068,19 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":458
+    /* "cpp_common.pxd":467
  * 
  *     if isinstance(s, float):
  *         return isnan(<double>s)             # <<<<<<<<<<<<<<
  * 
  *     return numpy_floating is not None and isinstance(s, numpy_floating) and s != s
 */
-    __pyx_t_4 = __Pyx_PyFloat_AsDouble(__pyx_v_s); if (unlikely((__pyx_t_4 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 458, __pyx_L1_error)
+    __pyx_t_4 = __Pyx_PyFloat_AsDouble(__pyx_v_s); if (unlikely((__pyx_t_4 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 467, __pyx_L1_error)
     try {
       __pyx_t_1 = std::isnan(((double)__pyx_t_4));
     } catch(...) {
       __Pyx_CppExn2PyErr();
-      __PYX_ERR(1, 458, __pyx_L1_error)
+      __PYX_ERR(1, 467, __pyx_L1_error)
     }
 
     {
@@ -5920,7 +6088,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":457
+    /* "cpp_common.pxd":466
  *         return True
  * 
  *     if isinstance(s, float):             # <<<<<<<<<<<<<<
@@ -5929,14 +6097,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
 */
   }
 
-  /* "cpp_common.pxd":460
+  /* "cpp_common.pxd":469
  *         return isnan(<double>s)
  * 
  *     return numpy_floating is not None and isinstance(s, numpy_floating) and s != s             # <<<<<<<<<<<<<<
  * 
  * # todo we will probably want to clean up the various methods of
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_numpy_floating); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 460, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_numpy_floating); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 469, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
   __pyx_t_1 = (__pyx_t_3 != Py_None);
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
@@ -5948,9 +6116,9 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
 
     goto __pyx_L7_bool_binop_done;
   }
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_numpy_floating); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 460, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_numpy_floating); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 469, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_1 = PyObject_IsInstance(__pyx_v_s, __pyx_t_3); if (unlikely(__pyx_t_1 == ((int)-1))) __PYX_ERR(1, 460, __pyx_L1_error)
+  __pyx_t_1 = PyObject_IsInstance(__pyx_v_s, __pyx_t_3); if (unlikely(__pyx_t_1 == ((int)-1))) __PYX_ERR(1, 469, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   if (__pyx_t_1) {
 
@@ -5960,8 +6128,8 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
 
     goto __pyx_L7_bool_binop_done;
   }
-  __pyx_t_3 = __Pyx_PyObject_CompareNe_object_object(__pyx_v_s, __pyx_v_s, Py_NE); __Pyx_XGOTREF(__pyx_t_3); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 460, __pyx_L1_error)
-  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 == ((bool)-1)) && PyErr_Occurred())) __PYX_ERR(1, 460, __pyx_L1_error)
+  __pyx_t_3 = __Pyx_PyObject_CompareNe_object_object(__pyx_v_s, __pyx_v_s, Py_NE); __Pyx_XGOTREF(__pyx_t_3); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 469, __pyx_L1_error)
+  __pyx_t_6 = __Pyx_PyObject_IsTrue(__pyx_t_3); if (unlikely((__pyx_t_6 == ((bool)-1)) && PyErr_Occurred())) __PYX_ERR(1, 469, __pyx_L1_error)
   __pyx_t_5 = __pyx_t_6;
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   __pyx_L7_bool_binop_done:;
@@ -5970,7 +6138,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":453
+  /* "cpp_common.pxd":462
  *     return True
  * 
  * cdef inline bool is_none(s) noexcept:             # <<<<<<<<<<<<<<
@@ -5989,7 +6157,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_is_none(PyObject *__pyx_v_s) {
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":465
+/* "cpp_common.pxd":474
  * # converting strings. This has to be done carefully, since especially with preprocessor functions
  * # the none check is often required before calling the preprocessing functions to keep the current behaviour
  * cdef inline bool conv_sequence_with_none(seq, RF_String* c_seq) except False:             # <<<<<<<<<<<<<<
@@ -6010,7 +6178,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("conv_sequence_with_none", 0);
 
-  /* "cpp_common.pxd":466
+  /* "cpp_common.pxd":475
  * # the none check is often required before calling the preprocessing functions to keep the current behaviour
  * cdef inline bool conv_sequence_with_none(seq, RF_String* c_seq) except False:
  *     if is_valid_string(seq):             # <<<<<<<<<<<<<<
@@ -6021,7 +6189,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
     __pyx_t_1 = is_valid_string(__pyx_v_seq);
   } catch(...) {
     __Pyx_CppExn2PyErr();
-    __PYX_ERR(1, 466, __pyx_L1_error)
+    __PYX_ERR(1, 475, __pyx_L1_error)
   }
   __pyx_t_2 = (__pyx_t_1 != 0);
 
@@ -6029,7 +6197,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":467
+    /* "cpp_common.pxd":476
  * cdef inline bool conv_sequence_with_none(seq, RF_String* c_seq) except False:
  *     if is_valid_string(seq):
  *         c_seq[0] = move(convert_string(seq))             # <<<<<<<<<<<<<<
@@ -6038,7 +6206,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
 */
     (__pyx_v_c_seq[0]) = cython_std::move<RF_String>(convert_string(__pyx_v_seq));
 
-    /* "cpp_common.pxd":466
+    /* "cpp_common.pxd":475
  * # the none check is often required before calling the preprocessing functions to keep the current behaviour
  * cdef inline bool conv_sequence_with_none(seq, RF_String* c_seq) except False:
  *     if is_valid_string(seq):             # <<<<<<<<<<<<<<
@@ -6048,7 +6216,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":468
+  /* "cpp_common.pxd":477
  *     if is_valid_string(seq):
  *         c_seq[0] = move(convert_string(seq))
  *     elif is_none(seq):             # <<<<<<<<<<<<<<
@@ -6060,7 +6228,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":469
+    /* "cpp_common.pxd":478
  *         c_seq[0] = move(convert_string(seq))
  *     elif is_none(seq):
  *         c_seq.length = 0             # <<<<<<<<<<<<<<
@@ -6069,7 +6237,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
 */
     __pyx_v_c_seq->length = 0;
 
-    /* "cpp_common.pxd":470
+    /* "cpp_common.pxd":479
  *     elif is_none(seq):
  *         c_seq.length = 0
  *         c_seq.data = NULL             # <<<<<<<<<<<<<<
@@ -6078,7 +6246,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
 */
     __pyx_v_c_seq->data = NULL;
 
-    /* "cpp_common.pxd":468
+    /* "cpp_common.pxd":477
  *     if is_valid_string(seq):
  *         c_seq[0] = move(convert_string(seq))
  *     elif is_none(seq):             # <<<<<<<<<<<<<<
@@ -6088,16 +6256,16 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":471
+  /* "cpp_common.pxd":480
  *         c_seq.length = 0
  *         c_seq.data = NULL
  *     elif isinstance(seq, array) and hash_array(seq, c_seq):             # <<<<<<<<<<<<<<
  *         pass
  *     else:
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 471, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 480, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_4 = PyObject_IsInstance(__pyx_v_seq, __pyx_t_3); if (unlikely(__pyx_t_4 == ((int)-1))) __PYX_ERR(1, 471, __pyx_L1_error)
+  __pyx_t_4 = PyObject_IsInstance(__pyx_v_seq, __pyx_t_3); if (unlikely(__pyx_t_4 == ((int)-1))) __PYX_ERR(1, 480, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   if (__pyx_t_4) {
 
@@ -6107,7 +6275,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
 
     goto __pyx_L4_bool_binop_done;
   }
-  __pyx_t_5 = __pyx_f_10cpp_common_hash_array(__pyx_v_seq, __pyx_v_c_seq); if (unlikely(__pyx_t_5 == ((bool)-1) && PyErr_Occurred())) __PYX_ERR(1, 471, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_10cpp_common_hash_array(__pyx_v_seq, __pyx_v_c_seq); if (unlikely(__pyx_t_5 == ((bool)-1) && PyErr_Occurred())) __PYX_ERR(1, 480, __pyx_L1_error)
   __pyx_t_4 = (__pyx_t_5 != 0);
 
 
@@ -6120,7 +6288,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":474
+  /* "cpp_common.pxd":483
  *         pass
  *     else:
  *         hash_sequence(seq, c_seq)             # <<<<<<<<<<<<<<
@@ -6128,12 +6296,12 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
  *     return True
 */
   /*else*/ {
-    __pyx_t_5 = __pyx_f_10cpp_common_hash_sequence(__pyx_v_seq, __pyx_v_c_seq); if (unlikely(__pyx_t_5 == ((int)0))) __PYX_ERR(1, 474, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_10cpp_common_hash_sequence(__pyx_v_seq, __pyx_v_c_seq); if (unlikely(__pyx_t_5 == ((int)0))) __PYX_ERR(1, 483, __pyx_L1_error)
 
   }
   __pyx_L3:;
 
-  /* "cpp_common.pxd":476
+  /* "cpp_common.pxd":485
  *         hash_sequence(seq, c_seq)
  * 
  *     return True             # <<<<<<<<<<<<<<
@@ -6146,7 +6314,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":465
+  /* "cpp_common.pxd":474
  * # converting strings. This has to be done carefully, since especially with preprocessor functions
  * # the none check is often required before calling the preprocessing functions to keep the current behaviour
  * cdef inline bool conv_sequence_with_none(seq, RF_String* c_seq) except False:             # <<<<<<<<<<<<<<
@@ -6165,7 +6333,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_conv_sequence_with_none(PyObject 
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":478
+/* "cpp_common.pxd":487
  *     return True
  * 
  * cdef inline RF_String conv_sequence(seq) except *:             # <<<<<<<<<<<<<<
@@ -6187,7 +6355,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("conv_sequence", 0);
 
-  /* "cpp_common.pxd":480
+  /* "cpp_common.pxd":489
  * cdef inline RF_String conv_sequence(seq) except *:
  *     cdef RF_String c_seq
  *     if is_valid_string(seq):             # <<<<<<<<<<<<<<
@@ -6198,7 +6366,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
     __pyx_t_1 = is_valid_string(__pyx_v_seq);
   } catch(...) {
     __Pyx_CppExn2PyErr();
-    __PYX_ERR(1, 480, __pyx_L1_error)
+    __PYX_ERR(1, 489, __pyx_L1_error)
   }
   __pyx_t_2 = (__pyx_t_1 != 0);
 
@@ -6206,7 +6374,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":481
+    /* "cpp_common.pxd":490
  *     cdef RF_String c_seq
  *     if is_valid_string(seq):
  *         c_seq = move(convert_string(seq))             # <<<<<<<<<<<<<<
@@ -6215,7 +6383,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
 */
     __pyx_v_c_seq = cython_std::move<RF_String>(convert_string(__pyx_v_seq));
 
-    /* "cpp_common.pxd":480
+    /* "cpp_common.pxd":489
  * cdef inline RF_String conv_sequence(seq) except *:
  *     cdef RF_String c_seq
  *     if is_valid_string(seq):             # <<<<<<<<<<<<<<
@@ -6225,16 +6393,16 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":482
+  /* "cpp_common.pxd":491
  *     if is_valid_string(seq):
  *         c_seq = move(convert_string(seq))
  *     elif isinstance(seq, array) and hash_array(seq, &c_seq):             # <<<<<<<<<<<<<<
  *         pass
  *     else:
 */
-  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 482, __pyx_L1_error)
+  __Pyx_GetModuleGlobalName(__pyx_t_3, __pyx_mstate_global->__pyx_n_u_array); if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 491, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_3);
-  __pyx_t_4 = PyObject_IsInstance(__pyx_v_seq, __pyx_t_3); if (unlikely(__pyx_t_4 == ((int)-1))) __PYX_ERR(1, 482, __pyx_L1_error)
+  __pyx_t_4 = PyObject_IsInstance(__pyx_v_seq, __pyx_t_3); if (unlikely(__pyx_t_4 == ((int)-1))) __PYX_ERR(1, 491, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
   if (__pyx_t_4) {
 
@@ -6244,7 +6412,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
 
     goto __pyx_L4_bool_binop_done;
   }
-  __pyx_t_5 = __pyx_f_10cpp_common_hash_array(__pyx_v_seq, (&__pyx_v_c_seq)); if (unlikely(__pyx_t_5 == ((bool)-1) && PyErr_Occurred())) __PYX_ERR(1, 482, __pyx_L1_error)
+  __pyx_t_5 = __pyx_f_10cpp_common_hash_array(__pyx_v_seq, (&__pyx_v_c_seq)); if (unlikely(__pyx_t_5 == ((bool)-1) && PyErr_Occurred())) __PYX_ERR(1, 491, __pyx_L1_error)
   __pyx_t_4 = (__pyx_t_5 != 0);
 
 
@@ -6257,7 +6425,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":485
+  /* "cpp_common.pxd":494
  *         pass
  *     else:
  *         hash_sequence(seq, &c_seq)             # <<<<<<<<<<<<<<
@@ -6265,12 +6433,12 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
  *     return move(c_seq)
 */
   /*else*/ {
-    __pyx_t_5 = __pyx_f_10cpp_common_hash_sequence(__pyx_v_seq, (&__pyx_v_c_seq)); if (unlikely(__pyx_t_5 == ((int)0))) __PYX_ERR(1, 485, __pyx_L1_error)
+    __pyx_t_5 = __pyx_f_10cpp_common_hash_sequence(__pyx_v_seq, (&__pyx_v_c_seq)); if (unlikely(__pyx_t_5 == ((int)0))) __PYX_ERR(1, 494, __pyx_L1_error)
 
   }
   __pyx_L3:;
 
-  /* "cpp_common.pxd":487
+  /* "cpp_common.pxd":496
  *         hash_sequence(seq, &c_seq)
  * 
  *     return move(c_seq)             # <<<<<<<<<<<<<<
@@ -6283,7 +6451,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":478
+  /* "cpp_common.pxd":487
  *     return True
  * 
  * cdef inline RF_String conv_sequence(seq) except *:             # <<<<<<<<<<<<<<
@@ -6303,7 +6471,7 @@ static CYTHON_INLINE RF_String __pyx_f_10cpp_common_conv_sequence(PyObject *__py
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":489
+/* "cpp_common.pxd":498
  *     return move(c_seq)
  * 
  * cdef inline double get_fuzz_score_cutoff(score_cutoff) except *:             # <<<<<<<<<<<<<<
@@ -6325,7 +6493,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("get_fuzz_score_cutoff", 0);
 
-  /* "cpp_common.pxd":490
+  /* "cpp_common.pxd":499
  * 
  * cdef inline double get_fuzz_score_cutoff(score_cutoff) except *:
  *     cdef double c_score_cutoff = 0.0             # <<<<<<<<<<<<<<
@@ -6334,7 +6502,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
 */
   __pyx_v_c_score_cutoff = 0.0;
 
-  /* "cpp_common.pxd":491
+  /* "cpp_common.pxd":500
  * cdef inline double get_fuzz_score_cutoff(score_cutoff) except *:
  *     cdef double c_score_cutoff = 0.0
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -6345,17 +6513,17 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":492
+    /* "cpp_common.pxd":501
  *     cdef double c_score_cutoff = 0.0
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff             # <<<<<<<<<<<<<<
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError("score_cutoff must not be NaN")
 */
-    __pyx_t_2 = __Pyx_PyFloat_AsDouble(__pyx_v_score_cutoff); if (unlikely((__pyx_t_2 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 492, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyFloat_AsDouble(__pyx_v_score_cutoff); if (unlikely((__pyx_t_2 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 501, __pyx_L1_error)
     __pyx_v_c_score_cutoff = __pyx_t_2;
 
-    /* "cpp_common.pxd":493
+    /* "cpp_common.pxd":502
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:             # <<<<<<<<<<<<<<
@@ -6367,7 +6535,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
     if (unlikely(__pyx_t_1)) {
 
 
-      /* "cpp_common.pxd":494
+      /* "cpp_common.pxd":503
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError("score_cutoff must not be NaN")             # <<<<<<<<<<<<<<
@@ -6380,14 +6548,14 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
         PyObject *__pyx_callargs[2] = {__pyx_t_4, __pyx_mstate_global->__pyx_kp_u_score_cutoff_must_not_be_NaN};
         __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_5, (2-__pyx_t_5) | (__pyx_t_5*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 494, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 503, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
       }
       __Pyx_Raise(__pyx_t_3, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-      __PYX_ERR(1, 494, __pyx_L1_error)
+      __PYX_ERR(1, 503, __pyx_L1_error)
 
-      /* "cpp_common.pxd":493
+      /* "cpp_common.pxd":502
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:             # <<<<<<<<<<<<<<
@@ -6396,7 +6564,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
 */
     }
 
-    /* "cpp_common.pxd":491
+    /* "cpp_common.pxd":500
  * cdef inline double get_fuzz_score_cutoff(score_cutoff) except *:
  *     cdef double c_score_cutoff = 0.0
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -6405,7 +6573,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
 */
   }
 
-  /* "cpp_common.pxd":495
+  /* "cpp_common.pxd":504
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError("score_cutoff must not be NaN")
  *     return c_score_cutoff             # <<<<<<<<<<<<<<
@@ -6418,7 +6586,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":489
+  /* "cpp_common.pxd":498
  *     return move(c_seq)
  * 
  * cdef inline double get_fuzz_score_cutoff(score_cutoff) except *:             # <<<<<<<<<<<<<<
@@ -6439,7 +6607,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_fuzz_score_cutoff(PyObject 
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":497
+/* "cpp_common.pxd":506
  *     return c_score_cutoff
  * 
  * cdef inline double get_score_cutoff_f64(score_cutoff, double worst_score, double optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -6475,7 +6643,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
     }
   }
 
-  /* "cpp_common.pxd":498
+  /* "cpp_common.pxd":507
  * 
  * cdef inline double get_score_cutoff_f64(score_cutoff, double worst_score, double optimal_score, name="score_cutoff") except *:
  *     cdef double c_score_cutoff = worst_score             # <<<<<<<<<<<<<<
@@ -6484,7 +6652,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
 */
   __pyx_v_c_score_cutoff = __pyx_v_worst_score;
 
-  /* "cpp_common.pxd":500
+  /* "cpp_common.pxd":509
  *     cdef double c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -6495,17 +6663,17 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":501
+    /* "cpp_common.pxd":510
  * 
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff             # <<<<<<<<<<<<<<
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError(f"{name} must not be NaN")
 */
-    __pyx_t_2 = __Pyx_PyFloat_AsDouble(__pyx_v_score_cutoff); if (unlikely((__pyx_t_2 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 501, __pyx_L1_error)
+    __pyx_t_2 = __Pyx_PyFloat_AsDouble(__pyx_v_score_cutoff); if (unlikely((__pyx_t_2 == (double)-1) && PyErr_Occurred())) __PYX_ERR(1, 510, __pyx_L1_error)
     __pyx_v_c_score_cutoff = __pyx_t_2;
 
-    /* "cpp_common.pxd":502
+    /* "cpp_common.pxd":511
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:             # <<<<<<<<<<<<<<
@@ -6517,7 +6685,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
     if (unlikely(__pyx_t_1)) {
 
 
-      /* "cpp_common.pxd":503
+      /* "cpp_common.pxd":512
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError(f"{name} must not be NaN")             # <<<<<<<<<<<<<<
@@ -6525,9 +6693,9 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
  *             # e.g. 0.0 - 100.0
 */
       __pyx_t_4 = NULL;
-      __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 503, __pyx_L1_error)
+      __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 512, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
-      __pyx_t_6 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_must_not_be_NaN); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 503, __pyx_L1_error)
+      __pyx_t_6 = __Pyx_PyUnicode_Concat__Pyx_ReferenceSharing_OwnStrongReferenceInPlace(__pyx_t_5, __pyx_mstate_global->__pyx_kp_u_must_not_be_NaN); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 512, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
       __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
       __pyx_t_7 = 1;
@@ -6536,14 +6704,14 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
         __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_7, (2-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
         __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-        if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 503, __pyx_L1_error)
+        if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 512, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_3);
       }
       __Pyx_Raise(__pyx_t_3, 0, 0, 0);
       __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-      __PYX_ERR(1, 503, __pyx_L1_error)
+      __PYX_ERR(1, 512, __pyx_L1_error)
 
-      /* "cpp_common.pxd":502
+      /* "cpp_common.pxd":511
  *     if score_cutoff is not None:
  *         c_score_cutoff = score_cutoff
  *         if c_score_cutoff != c_score_cutoff:             # <<<<<<<<<<<<<<
@@ -6552,7 +6720,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
 */
     }
 
-    /* "cpp_common.pxd":504
+    /* "cpp_common.pxd":513
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError(f"{name} must not be NaN")
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -6564,7 +6732,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":506
+      /* "cpp_common.pxd":515
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -6590,7 +6758,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":507
+        /* "cpp_common.pxd":516
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:
  *                 raise ValueError("%s has to be in the range of %s - %s" % (name, worst_score, optimal_score))             # <<<<<<<<<<<<<<
@@ -6598,11 +6766,11 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
  *             # e.g. DBL_MAX - 0
 */
         __pyx_t_6 = NULL;
-        __pyx_t_4 = __Pyx_PyObject_FormatSimpleAndDecref(PyObject_Str(__pyx_v_name), __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 507, __pyx_L1_error)
+        __pyx_t_4 = __Pyx_PyObject_FormatSimpleAndDecref(PyObject_Str(__pyx_v_name), __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 516, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_4);
-        __pyx_t_5 = __Pyx_PyUnicode_FromDouble(__pyx_v_worst_score, 'r', 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 507, __pyx_L1_error)
+        __pyx_t_5 = __Pyx_PyUnicode_FromDouble(__pyx_v_worst_score, 'r', 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 516, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
-        __pyx_t_9 = __Pyx_PyUnicode_FromDouble(__pyx_v_optimal_score, 'r', 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 507, __pyx_L1_error)
+        __pyx_t_9 = __Pyx_PyUnicode_FromDouble(__pyx_v_optimal_score, 'r', 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 516, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
         __pyx_t_10[0] = __pyx_t_4;
         __pyx_t_10[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -6618,7 +6786,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
         __pyx_t_12 |= __Pyx_PyUnicode_KIND_04(__pyx_t_10[0]);
         #endif
         __pyx_t_13 = __Pyx_PyUnicode_Join(__pyx_t_10, 5, __pyx_t_11, __pyx_t_12);
-        if (unlikely(!__pyx_t_13)) __PYX_ERR(1, 507, __pyx_L1_error)
+        if (unlikely(!__pyx_t_13)) __PYX_ERR(1, 516, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_13);
         __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
         __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
@@ -6629,14 +6797,14 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
           __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_7, (2-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
           __Pyx_DECREF(__pyx_t_13); __pyx_t_13 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 507, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 516, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_Raise(__pyx_t_3, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __PYX_ERR(1, 507, __pyx_L1_error)
+        __PYX_ERR(1, 516, __pyx_L1_error)
 
-        /* "cpp_common.pxd":506
+        /* "cpp_common.pxd":515
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -6645,7 +6813,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
 */
       }
 
-      /* "cpp_common.pxd":504
+      /* "cpp_common.pxd":513
  *         if c_score_cutoff != c_score_cutoff:
  *             raise ValueError(f"{name} must not be NaN")
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -6655,7 +6823,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
       goto __pyx_L5;
     }
 
-    /* "cpp_common.pxd":510
+    /* "cpp_common.pxd":519
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -6682,7 +6850,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":511
+        /* "cpp_common.pxd":520
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")             # <<<<<<<<<<<<<<
@@ -6690,11 +6858,11 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
  *     return c_score_cutoff
 */
         __pyx_t_13 = NULL;
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 511, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 520, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_9 = __Pyx_PyUnicode_FromDouble(__pyx_v_optimal_score, 'r', 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 511, __pyx_L1_error)
+        __pyx_t_9 = __Pyx_PyUnicode_FromDouble(__pyx_v_optimal_score, 'r', 0); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 520, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_9);
-        __pyx_t_5 = __Pyx_PyUnicode_FromDouble(__pyx_v_worst_score, 'r', 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 511, __pyx_L1_error)
+        __pyx_t_5 = __Pyx_PyUnicode_FromDouble(__pyx_v_worst_score, 'r', 0); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 520, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
         __pyx_t_10[0] = __pyx_t_6;
         __pyx_t_10[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -6710,7 +6878,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
         __pyx_t_12 |= __Pyx_PyUnicode_KIND_04(__pyx_t_10[0]);
         #endif
         __pyx_t_4 = __Pyx_PyUnicode_Join(__pyx_t_10, 5, __pyx_t_11, __pyx_t_12);
-        if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 511, __pyx_L1_error)
+        if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 520, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_4);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
@@ -6721,14 +6889,14 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
           __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_7, (2-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_13); __pyx_t_13 = 0;
           __Pyx_DECREF(__pyx_t_4); __pyx_t_4 = 0;
-          if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 511, __pyx_L1_error)
+          if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 520, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_3);
         }
         __Pyx_Raise(__pyx_t_3, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-        __PYX_ERR(1, 511, __pyx_L1_error)
+        __PYX_ERR(1, 520, __pyx_L1_error)
 
-        /* "cpp_common.pxd":510
+        /* "cpp_common.pxd":519
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -6739,7 +6907,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
     }
     __pyx_L5:;
 
-    /* "cpp_common.pxd":500
+    /* "cpp_common.pxd":509
  *     cdef double c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -6748,7 +6916,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
 */
   }
 
-  /* "cpp_common.pxd":513
+  /* "cpp_common.pxd":522
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")
  * 
  *     return c_score_cutoff             # <<<<<<<<<<<<<<
@@ -6761,7 +6929,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":497
+  /* "cpp_common.pxd":506
  *     return c_score_cutoff
  * 
  * cdef inline double get_score_cutoff_f64(score_cutoff, double worst_score, double optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -6786,7 +6954,7 @@ static CYTHON_INLINE double __pyx_f_10cpp_common_get_score_cutoff_f64(PyObject *
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":515
+/* "cpp_common.pxd":524
  *     return c_score_cutoff
  * 
  * cdef inline int64_t get_score_cutoff_i64(score_cutoff, int64_t worst_score, int64_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -6822,7 +6990,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
     }
   }
 
-  /* "cpp_common.pxd":516
+  /* "cpp_common.pxd":525
  * 
  * cdef inline int64_t get_score_cutoff_i64(score_cutoff, int64_t worst_score, int64_t optimal_score, name="score_cutoff") except *:
  *     cdef int64_t c_score_cutoff = worst_score             # <<<<<<<<<<<<<<
@@ -6831,7 +6999,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
 */
   __pyx_v_c_score_cutoff = __pyx_v_worst_score;
 
-  /* "cpp_common.pxd":518
+  /* "cpp_common.pxd":527
  *     cdef int64_t c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -6842,20 +7010,20 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":519
+    /* "cpp_common.pxd":528
  * 
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)             # <<<<<<<<<<<<<<
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
 */
-    __pyx_t_2 = PyNumber_Index(__pyx_v_score_cutoff); if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 519, __pyx_L1_error)
+    __pyx_t_2 = PyNumber_Index(__pyx_v_score_cutoff); if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 528, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_3 = __Pyx_PyLong_As_int64_t(__pyx_t_2); if (unlikely((__pyx_t_3 == ((int64_t)-1)) && PyErr_Occurred())) __PYX_ERR(1, 519, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyLong_As_int64_t(__pyx_t_2); if (unlikely((__pyx_t_3 == ((int64_t)-1)) && PyErr_Occurred())) __PYX_ERR(1, 528, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_v_c_score_cutoff = __pyx_t_3;
 
-    /* "cpp_common.pxd":520
+    /* "cpp_common.pxd":529
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -6867,7 +7035,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":522
+      /* "cpp_common.pxd":531
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -6893,7 +7061,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":523
+        /* "cpp_common.pxd":532
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:
  *                 raise ValueError(f"{name} has to be in the range of {worst_score} - {optimal_score}")             # <<<<<<<<<<<<<<
@@ -6901,11 +7069,11 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
  *             # e.g. DBL_MAX - 0
 */
         __pyx_t_5 = NULL;
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 523, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 532, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_7 = __Pyx_PyUnicode_From_int64_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 523, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyUnicode_From_int64_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 532, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_8 = __Pyx_PyUnicode_From_int64_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 523, __pyx_L1_error)
+        __pyx_t_8 = __Pyx_PyUnicode_From_int64_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 532, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_8);
         __pyx_t_9[0] = __pyx_t_6;
         __pyx_t_9[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -6921,7 +7089,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
         __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_9[0]);
         #endif
         __pyx_t_12 = __Pyx_PyUnicode_Join(__pyx_t_9, 5, __pyx_t_10, __pyx_t_11);
-        if (unlikely(!__pyx_t_12)) __PYX_ERR(1, 523, __pyx_L1_error)
+        if (unlikely(!__pyx_t_12)) __PYX_ERR(1, 532, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_12);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
@@ -6932,14 +7100,14 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_13, (2-__pyx_t_13) | (__pyx_t_13*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 523, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 532, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(1, 523, __pyx_L1_error)
+        __PYX_ERR(1, 532, __pyx_L1_error)
 
-        /* "cpp_common.pxd":522
+        /* "cpp_common.pxd":531
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -6948,7 +7116,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
 */
       }
 
-      /* "cpp_common.pxd":520
+      /* "cpp_common.pxd":529
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -6958,7 +7126,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
       goto __pyx_L4;
     }
 
-    /* "cpp_common.pxd":526
+    /* "cpp_common.pxd":535
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -6985,7 +7153,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":527
+        /* "cpp_common.pxd":536
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")             # <<<<<<<<<<<<<<
@@ -6993,11 +7161,11 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
  *     return c_score_cutoff
 */
         __pyx_t_12 = NULL;
-        __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 527, __pyx_L1_error)
+        __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 536, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
-        __pyx_t_8 = __Pyx_PyUnicode_From_int64_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 527, __pyx_L1_error)
+        __pyx_t_8 = __Pyx_PyUnicode_From_int64_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 536, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_8);
-        __pyx_t_7 = __Pyx_PyUnicode_From_int64_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 527, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyUnicode_From_int64_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 536, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
         __pyx_t_9[0] = __pyx_t_5;
         __pyx_t_9[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -7013,7 +7181,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
         __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_9[0]);
         #endif
         __pyx_t_6 = __Pyx_PyUnicode_Join(__pyx_t_9, 5, __pyx_t_10, __pyx_t_11);
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 527, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 536, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
         __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
@@ -7024,14 +7192,14 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_13, (2-__pyx_t_13) | (__pyx_t_13*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_12); __pyx_t_12 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 527, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 536, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(1, 527, __pyx_L1_error)
+        __PYX_ERR(1, 536, __pyx_L1_error)
 
-        /* "cpp_common.pxd":526
+        /* "cpp_common.pxd":535
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -7042,7 +7210,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
     }
     __pyx_L4:;
 
-    /* "cpp_common.pxd":518
+    /* "cpp_common.pxd":527
  *     cdef int64_t c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -7051,7 +7219,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
 */
   }
 
-  /* "cpp_common.pxd":529
+  /* "cpp_common.pxd":538
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")
  * 
  *     return c_score_cutoff             # <<<<<<<<<<<<<<
@@ -7064,7 +7232,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":515
+  /* "cpp_common.pxd":524
  *     return c_score_cutoff
  * 
  * cdef inline int64_t get_score_cutoff_i64(score_cutoff, int64_t worst_score, int64_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -7089,7 +7257,7 @@ static CYTHON_INLINE int64_t __pyx_f_10cpp_common_get_score_cutoff_i64(PyObject 
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":531
+/* "cpp_common.pxd":540
  *     return c_score_cutoff
  * 
  * cdef inline size_t get_score_cutoff_size_t(score_cutoff, size_t worst_score, size_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -7125,7 +7293,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
     }
   }
 
-  /* "cpp_common.pxd":532
+  /* "cpp_common.pxd":541
  * 
  * cdef inline size_t get_score_cutoff_size_t(score_cutoff, size_t worst_score, size_t optimal_score, name="score_cutoff") except *:
  *     cdef uint64_t c_score_cutoff = worst_score             # <<<<<<<<<<<<<<
@@ -7134,7 +7302,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 */
   __pyx_v_c_score_cutoff = __pyx_v_worst_score;
 
-  /* "cpp_common.pxd":534
+  /* "cpp_common.pxd":543
  *     cdef uint64_t c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -7145,20 +7313,20 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":535
+    /* "cpp_common.pxd":544
  * 
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)             # <<<<<<<<<<<<<<
  *         if c_score_cutoff > SIZE_MAX:
  *             c_score_cutoff = SIZE_MAX
 */
-    __pyx_t_2 = PyNumber_Index(__pyx_v_score_cutoff); if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 535, __pyx_L1_error)
+    __pyx_t_2 = PyNumber_Index(__pyx_v_score_cutoff); if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 544, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_2);
-    __pyx_t_3 = __Pyx_PyLong_As_uint64_t(__pyx_t_2); if (unlikely((__pyx_t_3 == ((uint64_t)-1)) && PyErr_Occurred())) __PYX_ERR(1, 535, __pyx_L1_error)
+    __pyx_t_3 = __Pyx_PyLong_As_uint64_t(__pyx_t_2); if (unlikely((__pyx_t_3 == ((uint64_t)-1)) && PyErr_Occurred())) __PYX_ERR(1, 544, __pyx_L1_error)
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
     __pyx_v_c_score_cutoff = __pyx_t_3;
 
-    /* "cpp_common.pxd":536
+    /* "cpp_common.pxd":545
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)
  *         if c_score_cutoff > SIZE_MAX:             # <<<<<<<<<<<<<<
@@ -7170,7 +7338,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":537
+      /* "cpp_common.pxd":546
  *         c_score_cutoff = PyNumber_Index(score_cutoff)
  *         if c_score_cutoff > SIZE_MAX:
  *             c_score_cutoff = SIZE_MAX             # <<<<<<<<<<<<<<
@@ -7179,7 +7347,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 */
       __pyx_v_c_score_cutoff = SIZE_MAX;
 
-      /* "cpp_common.pxd":536
+      /* "cpp_common.pxd":545
  *     if score_cutoff is not None:
  *         c_score_cutoff = PyNumber_Index(score_cutoff)
  *         if c_score_cutoff > SIZE_MAX:             # <<<<<<<<<<<<<<
@@ -7188,7 +7356,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 */
     }
 
-    /* "cpp_common.pxd":539
+    /* "cpp_common.pxd":548
  *             c_score_cutoff = SIZE_MAX
  * 
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -7200,7 +7368,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
     if (__pyx_t_1) {
 
 
-      /* "cpp_common.pxd":541
+      /* "cpp_common.pxd":550
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -7226,7 +7394,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":542
+        /* "cpp_common.pxd":551
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:
  *                 raise ValueError(f"{name} has to be in the range of {worst_score} - {optimal_score}")             # <<<<<<<<<<<<<<
@@ -7234,11 +7402,11 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
  *             # e.g. DBL_MAX - 0
 */
         __pyx_t_5 = NULL;
-        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 542, __pyx_L1_error)
+        __pyx_t_6 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 551, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
-        __pyx_t_7 = __Pyx_PyUnicode_From_size_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 542, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyUnicode_From_size_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 551, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
-        __pyx_t_8 = __Pyx_PyUnicode_From_size_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 542, __pyx_L1_error)
+        __pyx_t_8 = __Pyx_PyUnicode_From_size_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 551, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_8);
         __pyx_t_9[0] = __pyx_t_6;
         __pyx_t_9[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -7254,7 +7422,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
         __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_9[0]);
         #endif
         __pyx_t_12 = __Pyx_PyUnicode_Join(__pyx_t_9, 5, __pyx_t_10, __pyx_t_11);
-        if (unlikely(!__pyx_t_12)) __PYX_ERR(1, 542, __pyx_L1_error)
+        if (unlikely(!__pyx_t_12)) __PYX_ERR(1, 551, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_12);
         __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
         __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
@@ -7265,14 +7433,14 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_13, (2-__pyx_t_13) | (__pyx_t_13*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_5); __pyx_t_5 = 0;
           __Pyx_DECREF(__pyx_t_12); __pyx_t_12 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 542, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 551, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(1, 542, __pyx_L1_error)
+        __PYX_ERR(1, 551, __pyx_L1_error)
 
-        /* "cpp_common.pxd":541
+        /* "cpp_common.pxd":550
  *         if optimal_score > worst_score:
  *             # e.g. 0.0 - 100.0
  *             if c_score_cutoff < worst_score or c_score_cutoff > optimal_score:             # <<<<<<<<<<<<<<
@@ -7281,7 +7449,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 */
       }
 
-      /* "cpp_common.pxd":539
+      /* "cpp_common.pxd":548
  *             c_score_cutoff = SIZE_MAX
  * 
  *         if optimal_score > worst_score:             # <<<<<<<<<<<<<<
@@ -7291,7 +7459,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
       goto __pyx_L5;
     }
 
-    /* "cpp_common.pxd":545
+    /* "cpp_common.pxd":554
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -7318,7 +7486,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
       if (unlikely(__pyx_t_1)) {
 
 
-        /* "cpp_common.pxd":546
+        /* "cpp_common.pxd":555
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")             # <<<<<<<<<<<<<<
@@ -7326,11 +7494,11 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
  *     return <size_t>c_score_cutoff
 */
         __pyx_t_12 = NULL;
-        __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 546, __pyx_L1_error)
+        __pyx_t_5 = __Pyx_PyObject_FormatSimple(__pyx_v_name, __pyx_mstate_global->__pyx_empty_unicode); if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 555, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_5);
-        __pyx_t_8 = __Pyx_PyUnicode_From_size_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 546, __pyx_L1_error)
+        __pyx_t_8 = __Pyx_PyUnicode_From_size_t(__pyx_v_optimal_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_8)) __PYX_ERR(1, 555, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_8);
-        __pyx_t_7 = __Pyx_PyUnicode_From_size_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 546, __pyx_L1_error)
+        __pyx_t_7 = __Pyx_PyUnicode_From_size_t(__pyx_v_worst_score, 0, ' ', 'd'); if (unlikely(!__pyx_t_7)) __PYX_ERR(1, 555, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_7);
         __pyx_t_9[0] = __pyx_t_5;
         __pyx_t_9[1] = __pyx_mstate_global->__pyx_kp_u_has_to_be_in_the_range_of;
@@ -7346,7 +7514,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
         __pyx_t_11 |= __Pyx_PyUnicode_KIND_04(__pyx_t_9[0]);
         #endif
         __pyx_t_6 = __Pyx_PyUnicode_Join(__pyx_t_9, 5, __pyx_t_10, __pyx_t_11);
-        if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 546, __pyx_L1_error)
+        if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 555, __pyx_L1_error)
         __Pyx_GOTREF(__pyx_t_6);
         __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
         __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
@@ -7357,14 +7525,14 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
           __pyx_t_2 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_ValueError)), __pyx_callargs+__pyx_t_13, (2-__pyx_t_13) | (__pyx_t_13*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
           __Pyx_XDECREF(__pyx_t_12); __pyx_t_12 = 0;
           __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 546, __pyx_L1_error)
+          if (unlikely(!__pyx_t_2)) __PYX_ERR(1, 555, __pyx_L1_error)
           __Pyx_GOTREF(__pyx_t_2);
         }
         __Pyx_Raise(__pyx_t_2, 0, 0, 0);
         __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
-        __PYX_ERR(1, 546, __pyx_L1_error)
+        __PYX_ERR(1, 555, __pyx_L1_error)
 
-        /* "cpp_common.pxd":545
+        /* "cpp_common.pxd":554
  *         else:
  *             # e.g. DBL_MAX - 0
  *             if c_score_cutoff > worst_score or c_score_cutoff < optimal_score:             # <<<<<<<<<<<<<<
@@ -7375,7 +7543,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
     }
     __pyx_L5:;
 
-    /* "cpp_common.pxd":534
+    /* "cpp_common.pxd":543
  *     cdef uint64_t c_score_cutoff = worst_score
  * 
  *     if score_cutoff is not None:             # <<<<<<<<<<<<<<
@@ -7384,7 +7552,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 */
   }
 
-  /* "cpp_common.pxd":548
+  /* "cpp_common.pxd":557
  *                 raise ValueError(f"{name} has to be in the range of {optimal_score} - {worst_score}")
  * 
  *     return <size_t>c_score_cutoff             # <<<<<<<<<<<<<<
@@ -7397,7 +7565,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":531
+  /* "cpp_common.pxd":540
  *     return c_score_cutoff
  * 
  * cdef inline size_t get_score_cutoff_size_t(score_cutoff, size_t worst_score, size_t optimal_score, name="score_cutoff") except *:             # <<<<<<<<<<<<<<
@@ -7422,7 +7590,7 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":550
+/* "cpp_common.pxd":559
  *     return <size_t>c_score_cutoff
  * 
  * cdef inline bool preprocess_strings(s1, s2, processor, RF_StringWrapper* s1_proc, RF_StringWrapper* s2_proc) except False:             # <<<<<<<<<<<<<<
@@ -7432,18 +7600,16 @@ static CYTHON_INLINE size_t __pyx_f_10cpp_common_get_score_cutoff_size_t(PyObjec
 
 static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__pyx_v_s1, PyObject *__pyx_v_s2, PyObject *__pyx_v_processor, RF_StringWrapper *__pyx_v_s1_proc, RF_StringWrapper *__pyx_v_s2_proc) {
   RF_Preprocessor *__pyx_v_preprocess_context;
-  PyObject *__pyx_v_processor_capsule = NULL;
   bool __pyx_r;
   __Pyx_RefNannyDeclarations
   int __pyx_t_1;
-  int __pyx_t_2;
-  RF_String __pyx_t_3;
-  PyObject *__pyx_t_4 = NULL;
-  void *__pyx_t_5;
-  bool __pyx_t_6;
+  RF_String __pyx_t_2;
+  RF_Preprocessor *__pyx_t_3;
+  bool __pyx_t_4;
+  PyObject *__pyx_t_5 = NULL;
+  PyObject *__pyx_t_6 = NULL;
   PyObject *__pyx_t_7 = NULL;
-  PyObject *__pyx_t_8 = NULL;
-  size_t __pyx_t_9;
+  size_t __pyx_t_8;
   int __pyx_lineno = 0;
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
@@ -7451,110 +7617,73 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
   __Pyx_INCREF(__pyx_v_s1);
   __Pyx_INCREF(__pyx_v_s2);
 
-  /* "cpp_common.pxd":551
+  /* "cpp_common.pxd":560
  * 
  * cdef inline bool preprocess_strings(s1, s2, processor, RF_StringWrapper* s1_proc, RF_StringWrapper* s2_proc) except False:
  *     cdef RF_Preprocessor* preprocess_context = NULL             # <<<<<<<<<<<<<<
  * 
- *     if not processor:
+ *     if processor is None:
 */
   __pyx_v_preprocess_context = NULL;
 
-  /* "cpp_common.pxd":553
+  /* "cpp_common.pxd":562
  *     cdef RF_Preprocessor* preprocess_context = NULL
  * 
- *     if not processor:             # <<<<<<<<<<<<<<
+ *     if processor is None:             # <<<<<<<<<<<<<<
  *         s1_proc[0] = RF_StringWrapper(conv_sequence(s1))
  *         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))
 */
-  __pyx_t_1 = __Pyx_PyObject_IsTrue(__pyx_v_processor); if (unlikely((__pyx_t_1 < 0))) __PYX_ERR(1, 553, __pyx_L1_error)
-  __pyx_t_2 = (!__pyx_t_1);
+  __pyx_t_1 = (__pyx_v_processor == Py_None);
+  if (__pyx_t_1) {
 
 
-  if (__pyx_t_2) {
-
-
-    /* "cpp_common.pxd":554
+    /* "cpp_common.pxd":563
  * 
- *     if not processor:
+ *     if processor is None:
  *         s1_proc[0] = RF_StringWrapper(conv_sequence(s1))             # <<<<<<<<<<<<<<
  *         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))
  *     else:
 */
-    __pyx_t_3 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s1); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 554, __pyx_L1_error)
-    (__pyx_v_s1_proc[0]) = RF_StringWrapper(__pyx_t_3);
+    __pyx_t_2 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s1); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 563, __pyx_L1_error)
+    (__pyx_v_s1_proc[0]) = RF_StringWrapper(__pyx_t_2);
 
 
-    /* "cpp_common.pxd":555
- *     if not processor:
+    /* "cpp_common.pxd":564
+ *     if processor is None:
  *         s1_proc[0] = RF_StringWrapper(conv_sequence(s1))
  *         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))             # <<<<<<<<<<<<<<
  *     else:
- *         processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *         preprocess_context = get_processor_context(processor)
 */
-    __pyx_t_3 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s2); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 555, __pyx_L1_error)
-    (__pyx_v_s2_proc[0]) = RF_StringWrapper(__pyx_t_3);
+    __pyx_t_2 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s2); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 564, __pyx_L1_error)
+    (__pyx_v_s2_proc[0]) = RF_StringWrapper(__pyx_t_2);
 
 
-    /* "cpp_common.pxd":553
+    /* "cpp_common.pxd":562
  *     cdef RF_Preprocessor* preprocess_context = NULL
  * 
- *     if not processor:             # <<<<<<<<<<<<<<
+ *     if processor is None:             # <<<<<<<<<<<<<<
  *         s1_proc[0] = RF_StringWrapper(conv_sequence(s1))
  *         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))
 */
     goto __pyx_L3;
   }
 
-  /* "cpp_common.pxd":557
+  /* "cpp_common.pxd":566
  *         s2_proc[0] = RF_StringWrapper(conv_sequence(s2))
  *     else:
- *         processor_capsule = getattr(processor, '_RF_Preprocess', processor)             # <<<<<<<<<<<<<<
- *         if PyCapsule_IsValid(processor_capsule, NULL):
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
+ *         preprocess_context = get_processor_context(processor)             # <<<<<<<<<<<<<<
+ * 
+ *         if preprocess_context != NULL:
 */
   /*else*/ {
-    __pyx_t_4 = __Pyx_GetAttr3(__pyx_v_processor, __pyx_mstate_global->__pyx_n_u_RF_Preprocess, __pyx_v_processor); if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 557, __pyx_L1_error)
-    __Pyx_GOTREF(__pyx_t_4);
-    __pyx_v_processor_capsule = __pyx_t_4;
-    __pyx_t_4 = 0;
+    __pyx_t_3 = __pyx_f_10cpp_common_get_processor_context(__pyx_v_processor); if (unlikely(__pyx_t_3 == ((void *)NULL) && PyErr_Occurred())) __PYX_ERR(1, 566, __pyx_L1_error)
+    __pyx_v_preprocess_context = __pyx_t_3;
 
-    /* "cpp_common.pxd":558
- *     else:
- *         processor_capsule = getattr(processor, '_RF_Preprocess', processor)
- *         if PyCapsule_IsValid(processor_capsule, NULL):             # <<<<<<<<<<<<<<
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
+    /* "cpp_common.pxd":568
+ *         preprocess_context = get_processor_context(processor)
  * 
-*/
-    __pyx_t_2 = PyCapsule_IsValid(__pyx_v_processor_capsule, NULL);
-
-    if (__pyx_t_2) {
-
-
-      /* "cpp_common.pxd":559
- *         processor_capsule = getattr(processor, '_RF_Preprocess', processor)
- *         if PyCapsule_IsValid(processor_capsule, NULL):
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)             # <<<<<<<<<<<<<<
- * 
- *         if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:
-*/
-      __pyx_t_5 = PyCapsule_GetPointer(__pyx_v_processor_capsule, NULL); if (unlikely(__pyx_t_5 == ((void *)NULL) && PyErr_Occurred())) __PYX_ERR(1, 559, __pyx_L1_error)
-      __pyx_v_preprocess_context = ((RF_Preprocessor *)__pyx_t_5);
-
-
-      /* "cpp_common.pxd":558
- *     else:
- *         processor_capsule = getattr(processor, '_RF_Preprocess', processor)
- *         if PyCapsule_IsValid(processor_capsule, NULL):             # <<<<<<<<<<<<<<
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
- * 
-*/
-    }
-
-    /* "cpp_common.pxd":561
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
- * 
- *         if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:             # <<<<<<<<<<<<<<
+ *         if preprocess_context != NULL:             # <<<<<<<<<<<<<<
  *             preprocess_context.preprocess(s1, &(s1_proc[0].string))
  *             preprocess_context.preprocess(s2, &(s2_proc[0].string))
 */
@@ -7562,52 +7691,38 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
 
     if (__pyx_t_1) {
 
-    } else {
 
-      __pyx_t_2 = __pyx_t_1;
-
-      goto __pyx_L6_bool_binop_done;
-    }
-    __pyx_t_1 = (__pyx_v_preprocess_context->version == PREPROCESSOR_STRUCT_VERSION);
-
-
-    __pyx_t_2 = __pyx_t_1;
-
-    __pyx_L6_bool_binop_done:;
-    if (__pyx_t_2) {
-
-
-      /* "cpp_common.pxd":562
+      /* "cpp_common.pxd":569
  * 
- *         if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:
+ *         if preprocess_context != NULL:
  *             preprocess_context.preprocess(s1, &(s1_proc[0].string))             # <<<<<<<<<<<<<<
  *             preprocess_context.preprocess(s2, &(s2_proc[0].string))
  *         else:
 */
-      __pyx_t_6 = __pyx_v_preprocess_context->preprocess(__pyx_v_s1, (&(__pyx_v_s1_proc[0]).string)); if (unlikely(__pyx_t_6 == ((int)0))) __PYX_ERR(1, 562, __pyx_L1_error)
+      __pyx_t_4 = __pyx_v_preprocess_context->preprocess(__pyx_v_s1, (&(__pyx_v_s1_proc[0]).string)); if (unlikely(__pyx_t_4 == ((int)0))) __PYX_ERR(1, 569, __pyx_L1_error)
 
 
-      /* "cpp_common.pxd":563
- *         if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:
+      /* "cpp_common.pxd":570
+ *         if preprocess_context != NULL:
  *             preprocess_context.preprocess(s1, &(s1_proc[0].string))
  *             preprocess_context.preprocess(s2, &(s2_proc[0].string))             # <<<<<<<<<<<<<<
  *         else:
  *             s1 = processor(s1)
 */
-      __pyx_t_6 = __pyx_v_preprocess_context->preprocess(__pyx_v_s2, (&(__pyx_v_s2_proc[0]).string)); if (unlikely(__pyx_t_6 == ((int)0))) __PYX_ERR(1, 563, __pyx_L1_error)
+      __pyx_t_4 = __pyx_v_preprocess_context->preprocess(__pyx_v_s2, (&(__pyx_v_s2_proc[0]).string)); if (unlikely(__pyx_t_4 == ((int)0))) __PYX_ERR(1, 570, __pyx_L1_error)
 
 
-      /* "cpp_common.pxd":561
- *             preprocess_context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
+      /* "cpp_common.pxd":568
+ *         preprocess_context = get_processor_context(processor)
  * 
- *         if preprocess_context != NULL and preprocess_context.version == PREPROCESSOR_STRUCT_VERSION:             # <<<<<<<<<<<<<<
+ *         if preprocess_context != NULL:             # <<<<<<<<<<<<<<
  *             preprocess_context.preprocess(s1, &(s1_proc[0].string))
  *             preprocess_context.preprocess(s2, &(s2_proc[0].string))
 */
-      goto __pyx_L5;
+      goto __pyx_L4;
     }
 
-    /* "cpp_common.pxd":565
+    /* "cpp_common.pxd":572
  *             preprocess_context.preprocess(s2, &(s2_proc[0].string))
  *         else:
  *             s1 = processor(s1)             # <<<<<<<<<<<<<<
@@ -7615,92 +7730,92 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
  *             s2 = processor(s2)
 */
     /*else*/ {
-      __pyx_t_7 = NULL;
+      __pyx_t_6 = NULL;
       __Pyx_INCREF(__pyx_v_processor);
-      __pyx_t_8 = __pyx_v_processor; 
-      __pyx_t_9 = 1;
+      __pyx_t_7 = __pyx_v_processor; 
+      __pyx_t_8 = 1;
       #if CYTHON_UNPACK_METHODS
-      if (unlikely(PyMethod_Check(__pyx_t_8))) {
-        __pyx_t_7 = PyMethod_GET_SELF(__pyx_t_8);
-        assert(__pyx_t_7);
-        PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_8);
-        __Pyx_INCREF(__pyx_t_7);
+      if (unlikely(PyMethod_Check(__pyx_t_7))) {
+        __pyx_t_6 = PyMethod_GET_SELF(__pyx_t_7);
+        assert(__pyx_t_6);
+        PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_7);
+        __Pyx_INCREF(__pyx_t_6);
         __Pyx_INCREF(__pyx__function);
-        __Pyx_DECREF_SET(__pyx_t_8, __pyx__function);
-        __pyx_t_9 = 0;
+        __Pyx_DECREF_SET(__pyx_t_7, __pyx__function);
+        __pyx_t_8 = 0;
       }
       #endif
       {
-        PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_s1};
-        __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_8, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
-        __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
-        __Pyx_DECREF(__pyx_t_8); __pyx_t_8 = 0;
-        if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 565, __pyx_L1_error)
-        __Pyx_GOTREF(__pyx_t_4);
+        PyObject *__pyx_callargs[2] = {__pyx_t_6, __pyx_v_s1};
+        __pyx_t_5 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_8, (2-__pyx_t_8) | (__pyx_t_8*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
+        __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 572, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_5);
       }
-      __Pyx_DECREF_SET(__pyx_v_s1, __pyx_t_4);
-      __pyx_t_4 = 0;
+      __Pyx_DECREF_SET(__pyx_v_s1, __pyx_t_5);
+      __pyx_t_5 = 0;
 
-      /* "cpp_common.pxd":566
+      /* "cpp_common.pxd":573
  *         else:
  *             s1 = processor(s1)
  *             s1_proc[0] = RF_StringWrapper(conv_sequence(s1), s1)             # <<<<<<<<<<<<<<
  *             s2 = processor(s2)
  *             s2_proc[0] = RF_StringWrapper(conv_sequence(s2), s2)
 */
-      __pyx_t_3 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s1); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 566, __pyx_L1_error)
-      (__pyx_v_s1_proc[0]) = RF_StringWrapper(__pyx_t_3, __pyx_v_s1);
+      __pyx_t_2 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s1); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 573, __pyx_L1_error)
+      (__pyx_v_s1_proc[0]) = RF_StringWrapper(__pyx_t_2, __pyx_v_s1);
 
 
-      /* "cpp_common.pxd":567
+      /* "cpp_common.pxd":574
  *             s1 = processor(s1)
  *             s1_proc[0] = RF_StringWrapper(conv_sequence(s1), s1)
  *             s2 = processor(s2)             # <<<<<<<<<<<<<<
  *             s2_proc[0] = RF_StringWrapper(conv_sequence(s2), s2)
  * 
 */
-      __pyx_t_8 = NULL;
+      __pyx_t_7 = NULL;
       __Pyx_INCREF(__pyx_v_processor);
-      __pyx_t_7 = __pyx_v_processor; 
-      __pyx_t_9 = 1;
+      __pyx_t_6 = __pyx_v_processor; 
+      __pyx_t_8 = 1;
       #if CYTHON_UNPACK_METHODS
-      if (unlikely(PyMethod_Check(__pyx_t_7))) {
-        __pyx_t_8 = PyMethod_GET_SELF(__pyx_t_7);
-        assert(__pyx_t_8);
-        PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_7);
-        __Pyx_INCREF(__pyx_t_8);
+      if (unlikely(PyMethod_Check(__pyx_t_6))) {
+        __pyx_t_7 = PyMethod_GET_SELF(__pyx_t_6);
+        assert(__pyx_t_7);
+        PyObject* __pyx__function = PyMethod_GET_FUNCTION(__pyx_t_6);
+        __Pyx_INCREF(__pyx_t_7);
         __Pyx_INCREF(__pyx__function);
-        __Pyx_DECREF_SET(__pyx_t_7, __pyx__function);
-        __pyx_t_9 = 0;
+        __Pyx_DECREF_SET(__pyx_t_6, __pyx__function);
+        __pyx_t_8 = 0;
       }
       #endif
       {
-        PyObject *__pyx_callargs[2] = {__pyx_t_8, __pyx_v_s2};
-        __pyx_t_4 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_7, __pyx_callargs+__pyx_t_9, (2-__pyx_t_9) | (__pyx_t_9*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
-        __Pyx_XDECREF(__pyx_t_8); __pyx_t_8 = 0;
-        __Pyx_DECREF(__pyx_t_7); __pyx_t_7 = 0;
-        if (unlikely(!__pyx_t_4)) __PYX_ERR(1, 567, __pyx_L1_error)
-        __Pyx_GOTREF(__pyx_t_4);
+        PyObject *__pyx_callargs[2] = {__pyx_t_7, __pyx_v_s2};
+        __pyx_t_5 = __Pyx_PyObject_FastCall((PyObject*)__pyx_t_6, __pyx_callargs+__pyx_t_8, (2-__pyx_t_8) | (__pyx_t_8*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
+        __Pyx_XDECREF(__pyx_t_7); __pyx_t_7 = 0;
+        __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
+        if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 574, __pyx_L1_error)
+        __Pyx_GOTREF(__pyx_t_5);
       }
-      __Pyx_DECREF_SET(__pyx_v_s2, __pyx_t_4);
-      __pyx_t_4 = 0;
+      __Pyx_DECREF_SET(__pyx_v_s2, __pyx_t_5);
+      __pyx_t_5 = 0;
 
-      /* "cpp_common.pxd":568
+      /* "cpp_common.pxd":575
  *             s1_proc[0] = RF_StringWrapper(conv_sequence(s1), s1)
  *             s2 = processor(s2)
  *             s2_proc[0] = RF_StringWrapper(conv_sequence(s2), s2)             # <<<<<<<<<<<<<<
  * 
  *     return True
 */
-      __pyx_t_3 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s2); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 568, __pyx_L1_error)
-      (__pyx_v_s2_proc[0]) = RF_StringWrapper(__pyx_t_3, __pyx_v_s2);
+      __pyx_t_2 = __pyx_f_10cpp_common_conv_sequence(__pyx_v_s2); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 575, __pyx_L1_error)
+      (__pyx_v_s2_proc[0]) = RF_StringWrapper(__pyx_t_2, __pyx_v_s2);
 
     }
-    __pyx_L5:;
+    __pyx_L4:;
   }
   __pyx_L3:;
 
-  /* "cpp_common.pxd":570
+  /* "cpp_common.pxd":577
  *             s2_proc[0] = RF_StringWrapper(conv_sequence(s2), s2)
  * 
  *     return True             # <<<<<<<<<<<<<<
@@ -7713,7 +7828,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":550
+  /* "cpp_common.pxd":559
  *     return <size_t>c_score_cutoff
  * 
  * cdef inline bool preprocess_strings(s1, s2, processor, RF_StringWrapper* s1_proc, RF_StringWrapper* s2_proc) except False:             # <<<<<<<<<<<<<<
@@ -7723,14 +7838,13 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
 
   /* function exit code */
   __pyx_L1_error:;
-  __Pyx_XDECREF(__pyx_t_4);
+  __Pyx_XDECREF(__pyx_t_5);
+  __Pyx_XDECREF(__pyx_t_6);
   __Pyx_XDECREF(__pyx_t_7);
-  __Pyx_XDECREF(__pyx_t_8);
   __Pyx_AddTraceback("cpp_common.preprocess_strings", __pyx_clineno, __pyx_lineno, __pyx_filename);
   __pyx_r = 0;
   __pyx_L0:;
 
-  __Pyx_XDECREF(__pyx_v_processor_capsule);
   __Pyx_XDECREF(__pyx_v_s1);
   __Pyx_XDECREF(__pyx_v_s2);
 
@@ -7738,7 +7852,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_preprocess_strings(PyObject *__py
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":572
+/* "cpp_common.pxd":579
  *     return True
  * 
  * cdef inline bool CheckKwargs(dict kwargs, tuple allowed) except False:             # <<<<<<<<<<<<<<
@@ -7766,7 +7880,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("CheckKwargs", 0);
 
-  /* "cpp_common.pxd":573
+  /* "cpp_common.pxd":580
  * 
  * cdef inline bool CheckKwargs(dict kwargs, tuple allowed) except False:
  *     unexpected = [key for key in kwargs if key not in allowed]             # <<<<<<<<<<<<<<
@@ -7774,14 +7888,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
  *         raise TypeError("Got unexpected keyword arguments: ", ", ".join(map(str, unexpected)))
 */
   { /* enter inner scope */
-    __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 573, __pyx_L5_error)
+    __pyx_t_1 = PyList_New(0); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 580, __pyx_L5_error)
     __Pyx_GOTREF(__pyx_t_1);
     __pyx_t_3 = 0;
     if (unlikely(__pyx_v_kwargs == Py_None)) {
       PyErr_SetString(PyExc_TypeError, "\047NoneType\047 object is not iterable");
-      __PYX_ERR(1, 573, __pyx_L5_error)
+      __PYX_ERR(1, 580, __pyx_L5_error)
     }
-    __pyx_t_6 = __Pyx_dict_iterator(__pyx_v_kwargs, 1, ((PyObject *)NULL), (&__pyx_t_4), (&__pyx_t_5)); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 573, __pyx_L5_error)
+    __pyx_t_6 = __Pyx_dict_iterator(__pyx_v_kwargs, 1, ((PyObject *)NULL), (&__pyx_t_4), (&__pyx_t_5)); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 580, __pyx_L5_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_XDECREF(__pyx_t_2);
     __pyx_t_2 = __pyx_t_6;
@@ -7789,14 +7903,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
     while (1) {
       __pyx_t_7 = __Pyx_dict_iter_next(__pyx_t_2, __pyx_t_4, &__pyx_t_3, &__pyx_t_6, NULL, NULL, __pyx_t_5);
       if (unlikely(__pyx_t_7 == 0)) break;
-      if (unlikely(__pyx_t_7 == -1)) __PYX_ERR(1, 573, __pyx_L5_error)
+      if (unlikely(__pyx_t_7 == -1)) __PYX_ERR(1, 580, __pyx_L5_error)
       __Pyx_GOTREF(__pyx_t_6);
       __Pyx_XDECREF_SET(__pyx_7genexpr__pyx_v_key, __pyx_t_6);
       __pyx_t_6 = 0;
-      __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_7genexpr__pyx_v_key, __pyx_v_allowed, Py_NE)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(1, 573, __pyx_L5_error)
+      __pyx_t_8 = (__Pyx_PySequence_ContainsTF(__pyx_7genexpr__pyx_v_key, __pyx_v_allowed, Py_NE)); if (unlikely((__pyx_t_8 < 0))) __PYX_ERR(1, 580, __pyx_L5_error)
       if (__pyx_t_8) {
 
-        if (unlikely(__Pyx_ListComp_Append(__pyx_t_1, __pyx_7genexpr__pyx_v_key))) __PYX_ERR(1, 573, __pyx_L5_error)
+        if (unlikely(__Pyx_ListComp_Append(__pyx_t_1, __pyx_7genexpr__pyx_v_key))) __PYX_ERR(1, 580, __pyx_L5_error)
       }
     }
     __Pyx_DECREF(__pyx_t_2); __pyx_t_2 = 0;
@@ -7810,7 +7924,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
   __pyx_v_unexpected = ((PyObject*)__pyx_t_1);
   __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":574
+  /* "cpp_common.pxd":581
  * cdef inline bool CheckKwargs(dict kwargs, tuple allowed) except False:
  *     unexpected = [key for key in kwargs if key not in allowed]
  *     if unexpected:             # <<<<<<<<<<<<<<
@@ -7819,14 +7933,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
 */
   {
     Py_ssize_t __pyx_temp = __Pyx_PyList_GET_SIZE(__pyx_v_unexpected);
-    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(1, 574, __pyx_L1_error)
+    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(1, 581, __pyx_L1_error)
     __pyx_t_8 = (__pyx_temp != 0);
   }
 
   if (unlikely(__pyx_t_8)) {
 
 
-    /* "cpp_common.pxd":575
+    /* "cpp_common.pxd":582
  *     unexpected = [key for key in kwargs if key not in allowed]
  *     if unexpected:
  *         raise TypeError("Got unexpected keyword arguments: ", ", ".join(map(str, unexpected)))             # <<<<<<<<<<<<<<
@@ -7840,10 +7954,10 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
       PyObject *__pyx_callargs[3] = {__pyx_t_9, ((PyObject *)(&PyUnicode_Type)), __pyx_v_unexpected};
       __pyx_t_6 = __Pyx_PyObject_FastCall((PyObject*)__pyx_builtin_map, __pyx_callargs+__pyx_t_10, (3-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_9); __pyx_t_9 = 0;
-      if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 575, __pyx_L1_error)
+      if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 582, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_6);
     }
-    __pyx_t_9 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__2, __pyx_t_6); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 575, __pyx_L1_error)
+    __pyx_t_9 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__2, __pyx_t_6); if (unlikely(!__pyx_t_9)) __PYX_ERR(1, 582, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_9);
     __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
     __pyx_t_10 = 1;
@@ -7852,14 +7966,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
       __pyx_t_1 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_TypeError)), __pyx_callargs+__pyx_t_10, (3-__pyx_t_10) | (__pyx_t_10*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
       __Pyx_DECREF(__pyx_t_9); __pyx_t_9 = 0;
-      if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 575, __pyx_L1_error)
+      if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 582, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_1);
     }
     __Pyx_Raise(__pyx_t_1, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
-    __PYX_ERR(1, 575, __pyx_L1_error)
+    __PYX_ERR(1, 582, __pyx_L1_error)
 
-    /* "cpp_common.pxd":574
+    /* "cpp_common.pxd":581
  * cdef inline bool CheckKwargs(dict kwargs, tuple allowed) except False:
  *     unexpected = [key for key in kwargs if key not in allowed]
  *     if unexpected:             # <<<<<<<<<<<<<<
@@ -7868,7 +7982,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
 */
   }
 
-  /* "cpp_common.pxd":576
+  /* "cpp_common.pxd":583
  *     if unexpected:
  *         raise TypeError("Got unexpected keyword arguments: ", ", ".join(map(str, unexpected)))
  *     return True             # <<<<<<<<<<<<<<
@@ -7881,7 +7995,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":572
+  /* "cpp_common.pxd":579
  *     return True
  * 
  * cdef inline bool CheckKwargs(dict kwargs, tuple allowed) except False:             # <<<<<<<<<<<<<<
@@ -7905,7 +8019,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_CheckKwargs(PyObject *__pyx_v_kwa
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":578
+/* "cpp_common.pxd":585
  *     return True
  * 
  * cdef inline bool InitKwargs(const RF_Scorer* scorer, RF_Kwargs* kwargs, dict scorer_kwargs) except False:             # <<<<<<<<<<<<<<
@@ -7928,7 +8042,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("InitKwargs", 0);
 
-  /* "cpp_common.pxd":579
+  /* "cpp_common.pxd":586
  * 
  * cdef inline bool InitKwargs(const RF_Scorer* scorer, RF_Kwargs* kwargs, dict scorer_kwargs) except False:
  *     if scorer.kwargs_init != NULL:             # <<<<<<<<<<<<<<
@@ -7940,20 +8054,20 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":580
+    /* "cpp_common.pxd":587
  * cdef inline bool InitKwargs(const RF_Scorer* scorer, RF_Kwargs* kwargs, dict scorer_kwargs) except False:
  *     if scorer.kwargs_init != NULL:
  *         return scorer.kwargs_init(kwargs, scorer_kwargs)             # <<<<<<<<<<<<<<
  * 
  *     if scorer_kwargs:
 */
-    __pyx_t_2 = __pyx_v_scorer->kwargs_init(__pyx_v_kwargs, __pyx_v_scorer_kwargs); if (unlikely(__pyx_t_2 == ((int)0))) __PYX_ERR(1, 580, __pyx_L1_error)
+    __pyx_t_2 = __pyx_v_scorer->kwargs_init(__pyx_v_kwargs, __pyx_v_scorer_kwargs); if (unlikely(__pyx_t_2 == ((int)0))) __PYX_ERR(1, 587, __pyx_L1_error)
     {
       __pyx_r = __pyx_t_2;
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":579
+    /* "cpp_common.pxd":586
  * 
  * cdef inline bool InitKwargs(const RF_Scorer* scorer, RF_Kwargs* kwargs, dict scorer_kwargs) except False:
  *     if scorer.kwargs_init != NULL:             # <<<<<<<<<<<<<<
@@ -7962,7 +8076,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
 */
   }
 
-  /* "cpp_common.pxd":582
+  /* "cpp_common.pxd":589
  *         return scorer.kwargs_init(kwargs, scorer_kwargs)
  * 
  *     if scorer_kwargs:             # <<<<<<<<<<<<<<
@@ -7973,14 +8087,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
   else
   {
     Py_ssize_t __pyx_temp = __Pyx_PyDict_GET_SIZE(__pyx_v_scorer_kwargs);
-    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(1, 582, __pyx_L1_error)
+    if (unlikely(((!CYTHON_ASSUME_SAFE_SIZE) && __pyx_temp < 0))) __PYX_ERR(1, 589, __pyx_L1_error)
     __pyx_t_1 = (__pyx_temp != 0);
   }
 
   if (unlikely(__pyx_t_1)) {
 
 
-    /* "cpp_common.pxd":583
+    /* "cpp_common.pxd":590
  * 
  *     if scorer_kwargs:
  *         raise TypeError("Got unexpected keyword arguments: ", ", ".join(map(str, scorer_kwargs)))             # <<<<<<<<<<<<<<
@@ -7994,10 +8108,10 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
       PyObject *__pyx_callargs[3] = {__pyx_t_6, ((PyObject *)(&PyUnicode_Type)), __pyx_v_scorer_kwargs};
       __pyx_t_5 = __Pyx_PyObject_FastCall((PyObject*)__pyx_builtin_map, __pyx_callargs+__pyx_t_7, (3-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 583, __pyx_L1_error)
+      if (unlikely(!__pyx_t_5)) __PYX_ERR(1, 590, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_5);
     }
-    __pyx_t_6 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__2, __pyx_t_5); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 583, __pyx_L1_error)
+    __pyx_t_6 = PyUnicode_Join(__pyx_mstate_global->__pyx_kp_u__2, __pyx_t_5); if (unlikely(!__pyx_t_6)) __PYX_ERR(1, 590, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_6);
     __Pyx_DECREF(__pyx_t_5); __pyx_t_5 = 0;
     __pyx_t_7 = 1;
@@ -8006,14 +8120,14 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
       __pyx_t_3 = __Pyx_PyObject_FastCall((PyObject*)(((PyTypeObject*)PyExc_TypeError)), __pyx_callargs+__pyx_t_7, (3-__pyx_t_7) | (__pyx_t_7*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
       __Pyx_XDECREF(__pyx_t_4); __pyx_t_4 = 0;
       __Pyx_DECREF(__pyx_t_6); __pyx_t_6 = 0;
-      if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 583, __pyx_L1_error)
+      if (unlikely(!__pyx_t_3)) __PYX_ERR(1, 590, __pyx_L1_error)
       __Pyx_GOTREF(__pyx_t_3);
     }
     __Pyx_Raise(__pyx_t_3, 0, 0, 0);
     __Pyx_DECREF(__pyx_t_3); __pyx_t_3 = 0;
-    __PYX_ERR(1, 583, __pyx_L1_error)
+    __PYX_ERR(1, 590, __pyx_L1_error)
 
-    /* "cpp_common.pxd":582
+    /* "cpp_common.pxd":589
  *         return scorer.kwargs_init(kwargs, scorer_kwargs)
  * 
  *     if scorer_kwargs:             # <<<<<<<<<<<<<<
@@ -8022,7 +8136,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
 */
   }
 
-  /* "cpp_common.pxd":585
+  /* "cpp_common.pxd":592
  *         raise TypeError("Got unexpected keyword arguments: ", ", ".join(map(str, scorer_kwargs)))
  * 
  *     kwargs.context = NULL             # <<<<<<<<<<<<<<
@@ -8031,7 +8145,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
 */
   __pyx_v_kwargs->context = NULL;
 
-  /* "cpp_common.pxd":586
+  /* "cpp_common.pxd":593
  * 
  *     kwargs.context = NULL
  *     kwargs.release_context = NULL             # <<<<<<<<<<<<<<
@@ -8040,7 +8154,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
 */
   __pyx_v_kwargs->release_context = NULL;
 
-  /* "cpp_common.pxd":587
+  /* "cpp_common.pxd":594
  *     kwargs.context = NULL
  *     kwargs.release_context = NULL
  *     return True             # <<<<<<<<<<<<<<
@@ -8053,7 +8167,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":578
+  /* "cpp_common.pxd":585
  *     return True
  * 
  * cdef inline bool InitKwargs(const RF_Scorer* scorer, RF_Kwargs* kwargs, dict scorer_kwargs) except False:             # <<<<<<<<<<<<<<
@@ -8075,7 +8189,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitKwargs(RF_Scorer const *__pyx
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":589
+/* "cpp_common.pxd":596
  *     return True
  * 
  * cdef inline RF_Scorer CreateScorerContext(RF_KwargsInit kwargs_init, RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) noexcept:             # <<<<<<<<<<<<<<
@@ -8087,7 +8201,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
   RF_Scorer __pyx_v_context;
   RF_Scorer __pyx_r;
 
-  /* "cpp_common.pxd":592
+  /* "cpp_common.pxd":599
  *     cdef RF_Scorer context
  *     # scorer_flags is only used by scorers without get_scorer_flags
  *     memset(&context, 0, sizeof(RF_Scorer))             # <<<<<<<<<<<<<<
@@ -8096,7 +8210,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   (void)(memset((&__pyx_v_context), 0, (sizeof(RF_Scorer))));
 
-  /* "cpp_common.pxd":593
+  /* "cpp_common.pxd":600
  *     # scorer_flags is only used by scorers without get_scorer_flags
  *     memset(&context, 0, sizeof(RF_Scorer))
  *     context.version = SCORER_STRUCT_VERSION             # <<<<<<<<<<<<<<
@@ -8105,7 +8219,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   __pyx_v_context.version = SCORER_STRUCT_VERSION;
 
-  /* "cpp_common.pxd":594
+  /* "cpp_common.pxd":601
  *     memset(&context, 0, sizeof(RF_Scorer))
  *     context.version = SCORER_STRUCT_VERSION
  *     context.kwargs_init = kwargs_init             # <<<<<<<<<<<<<<
@@ -8114,7 +8228,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   __pyx_v_context.kwargs_init = __pyx_v_kwargs_init;
 
-  /* "cpp_common.pxd":595
+  /* "cpp_common.pxd":602
  *     context.version = SCORER_STRUCT_VERSION
  *     context.kwargs_init = kwargs_init
  *     context.get_scorer_flags = get_scorer_flags             # <<<<<<<<<<<<<<
@@ -8123,7 +8237,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   __pyx_v_context.get_scorer_flags = __pyx_v_get_scorer_flags;
 
-  /* "cpp_common.pxd":596
+  /* "cpp_common.pxd":603
  *     context.kwargs_init = kwargs_init
  *     context.get_scorer_flags = get_scorer_flags
  *     context.scorer_func_init = scorer_func_init             # <<<<<<<<<<<<<<
@@ -8132,7 +8246,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   __pyx_v_context.scorer_func_init = __pyx_v_scorer_func_init;
 
-  /* "cpp_common.pxd":597
+  /* "cpp_common.pxd":604
  *     context.get_scorer_flags = get_scorer_flags
  *     context.scorer_func_init = scorer_func_init
  *     context.uncached_scorer_func = uncached_scorer_func             # <<<<<<<<<<<<<<
@@ -8141,7 +8255,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
 */
   __pyx_v_context.uncached_scorer_func = __pyx_v_uncached_scorer_func;
 
-  /* "cpp_common.pxd":598
+  /* "cpp_common.pxd":605
  *     context.scorer_func_init = scorer_func_init
  *     context.uncached_scorer_func = uncached_scorer_func
  *     return context             # <<<<<<<<<<<<<<
@@ -8154,7 +8268,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":589
+  /* "cpp_common.pxd":596
  *     return True
  * 
  * cdef inline RF_Scorer CreateScorerContext(RF_KwargsInit kwargs_init, RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) noexcept:             # <<<<<<<<<<<<<<
@@ -8169,7 +8283,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContext(RF_Kwarg
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":602
+/* "cpp_common.pxd":609
  * # scorer without keyword arguments, so its flags are fixed: get_scorer_flags is evaluated once to fill scorer_flags.
  * # Flags that depend on the hardware (SIMD support) are detected at this point as well
  * cdef inline RF_Scorer CreateScorerContextFixedFlags(RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) except *:             # <<<<<<<<<<<<<<
@@ -8185,7 +8299,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContextFixedFlag
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
 
-  /* "cpp_common.pxd":603
+  /* "cpp_common.pxd":610
  * # Flags that depend on the hardware (SIMD support) are detected at this point as well
  * cdef inline RF_Scorer CreateScorerContextFixedFlags(RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) except *:
  *     cdef RF_Scorer context = CreateScorerContext(NULL, NULL, scorer_func_init, uncached_scorer_func)             # <<<<<<<<<<<<<<
@@ -8194,17 +8308,17 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContextFixedFlag
 */
   __pyx_v_context = __pyx_f_10cpp_common_CreateScorerContext(NULL, NULL, __pyx_v_scorer_func_init, __pyx_v_uncached_scorer_func);
 
-  /* "cpp_common.pxd":604
+  /* "cpp_common.pxd":611
  * cdef inline RF_Scorer CreateScorerContextFixedFlags(RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) except *:
  *     cdef RF_Scorer context = CreateScorerContext(NULL, NULL, scorer_func_init, uncached_scorer_func)
  *     get_scorer_flags(NULL, &context.scorer_flags)             # <<<<<<<<<<<<<<
  *     return context
  * 
 */
-  __pyx_t_1 = __pyx_v_get_scorer_flags(NULL, (&__pyx_v_context.scorer_flags)); if (unlikely(__pyx_t_1 == ((int)0))) __PYX_ERR(1, 604, __pyx_L1_error)
+  __pyx_t_1 = __pyx_v_get_scorer_flags(NULL, (&__pyx_v_context.scorer_flags)); if (unlikely(__pyx_t_1 == ((int)0))) __PYX_ERR(1, 611, __pyx_L1_error)
 
 
-  /* "cpp_common.pxd":605
+  /* "cpp_common.pxd":612
  *     cdef RF_Scorer context = CreateScorerContext(NULL, NULL, scorer_func_init, uncached_scorer_func)
  *     get_scorer_flags(NULL, &context.scorer_flags)
  *     return context             # <<<<<<<<<<<<<<
@@ -8217,7 +8331,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContextFixedFlag
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":602
+  /* "cpp_common.pxd":609
  * # scorer without keyword arguments, so its flags are fixed: get_scorer_flags is evaluated once to fill scorer_flags.
  * # Flags that depend on the hardware (SIMD support) are detected at this point as well
  * cdef inline RF_Scorer CreateScorerContextFixedFlags(RF_GetScorerFlags get_scorer_flags, RF_ScorerFuncInit scorer_func_init, RF_UncachedScorerFunc uncached_scorer_func) except *:             # <<<<<<<<<<<<<<
@@ -8235,7 +8349,7 @@ static CYTHON_INLINE RF_Scorer __pyx_f_10cpp_common_CreateScorerContextFixedFlag
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":607
+/* "cpp_common.pxd":614
  *     return context
  * 
  * cdef inline void SetFuncAttrs(cpp_func, py_func) except *:             # <<<<<<<<<<<<<<
@@ -8255,55 +8369,55 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetFuncAttrs(PyObject *__pyx_v_cp
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("SetFuncAttrs", 0);
 
-  /* "cpp_common.pxd":608
+  /* "cpp_common.pxd":615
  * 
  * cdef inline void SetFuncAttrs(cpp_func, py_func) except *:
  *     cpp_func.__name__ = py_func.__name__             # <<<<<<<<<<<<<<
  *     cpp_func.__qualname__ = py_func.__qualname__
  *     cpp_func.__doc__ = py_func.__doc__
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 608, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_name); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 615, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_name, __pyx_t_1) < (0)) __PYX_ERR(1, 608, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_name, __pyx_t_1) < (0)) __PYX_ERR(1, 615, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":609
+  /* "cpp_common.pxd":616
  * cdef inline void SetFuncAttrs(cpp_func, py_func) except *:
  *     cpp_func.__name__ = py_func.__name__
  *     cpp_func.__qualname__ = py_func.__qualname__             # <<<<<<<<<<<<<<
  *     cpp_func.__doc__ = py_func.__doc__
  *     # Report the public module (e.g. rapidfuzz.distance.Levenshtein instead of the private
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_qualname); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 609, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_qualname); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 616, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_qualname, __pyx_t_1) < (0)) __PYX_ERR(1, 609, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_qualname, __pyx_t_1) < (0)) __PYX_ERR(1, 616, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":610
+  /* "cpp_common.pxd":617
  *     cpp_func.__name__ = py_func.__name__
  *     cpp_func.__qualname__ = py_func.__qualname__
  *     cpp_func.__doc__ = py_func.__doc__             # <<<<<<<<<<<<<<
  *     # Report the public module (e.g. rapidfuzz.distance.Levenshtein instead of the private
  *     # rapidfuzz.distance.metrics_cpp_x86_64_v3), so the function can be pickled by reference:
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_doc); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 610, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_doc); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 617, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_doc, __pyx_t_1) < (0)) __PYX_ERR(1, 610, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_doc, __pyx_t_1) < (0)) __PYX_ERR(1, 617, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":614
+  /* "cpp_common.pxd":621
  *     # rapidfuzz.distance.metrics_cpp_x86_64_v3), so the function can be pickled by reference:
  *     # the public module re-exports the function under its qualified name
  *     module = py_func.__module__             # <<<<<<<<<<<<<<
  *     if module.endswith("_py"):
  *         module = module[:-3]
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_module); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 614, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_module); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 621, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_module = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":615
+  /* "cpp_common.pxd":622
  *     # the public module re-exports the function under its qualified name
  *     module = py_func.__module__
  *     if module.endswith("_py"):             # <<<<<<<<<<<<<<
@@ -8317,27 +8431,27 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetFuncAttrs(PyObject *__pyx_v_cp
     PyObject *__pyx_callargs[2] = {__pyx_t_2, __pyx_mstate_global->__pyx_n_u_py};
     __pyx_t_1 = __Pyx_PyObject_FastCallMethod((PyObject*)__pyx_mstate_global->__pyx_n_u_endswith, __pyx_callargs+__pyx_t_3, (2-__pyx_t_3) | (1*__Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET));
     __Pyx_XDECREF(__pyx_t_2); __pyx_t_2 = 0;
-    if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 615, __pyx_L1_error)
+    if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 622, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
   }
-  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(1, 615, __pyx_L1_error)
+  __pyx_t_4 = __Pyx_PyObject_IsTrue(__pyx_t_1); if (unlikely((__pyx_t_4 < 0))) __PYX_ERR(1, 622, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
   if (__pyx_t_4) {
 
 
-    /* "cpp_common.pxd":616
+    /* "cpp_common.pxd":623
  *     module = py_func.__module__
  *     if module.endswith("_py"):
  *         module = module[:-3]             # <<<<<<<<<<<<<<
  *     cpp_func.__module__ = module
  * 
 */
-    __pyx_t_1 = __Pyx_PyObject_GetSlice(__pyx_v_module, 0, -3L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[0], 0, 1, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 616, __pyx_L1_error)
+    __pyx_t_1 = __Pyx_PyObject_GetSlice(__pyx_v_module, 0, -3L, NULL, NULL, &__pyx_mstate_global->__pyx_slice[0], 0, 1, 1); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 623, __pyx_L1_error)
     __Pyx_GOTREF(__pyx_t_1);
     __Pyx_DECREF_SET(__pyx_v_module, __pyx_t_1);
     __pyx_t_1 = 0;
 
-    /* "cpp_common.pxd":615
+    /* "cpp_common.pxd":622
  *     # the public module re-exports the function under its qualified name
  *     module = py_func.__module__
  *     if module.endswith("_py"):             # <<<<<<<<<<<<<<
@@ -8346,16 +8460,16 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetFuncAttrs(PyObject *__pyx_v_cp
 */
   }
 
-  /* "cpp_common.pxd":617
+  /* "cpp_common.pxd":624
  *     if module.endswith("_py"):
  *         module = module[:-3]
  *     cpp_func.__module__ = module             # <<<<<<<<<<<<<<
  * 
  * cdef inline void SetScorerAttrs(cpp_func, py_func, RF_Scorer* context) except *:
 */
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_module, __pyx_v_module) < (0)) __PYX_ERR(1, 617, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_module, __pyx_v_module) < (0)) __PYX_ERR(1, 624, __pyx_L1_error)
 
-  /* "cpp_common.pxd":607
+  /* "cpp_common.pxd":614
  *     return context
  * 
  * cdef inline void SetFuncAttrs(cpp_func, py_func) except *:             # <<<<<<<<<<<<<<
@@ -8375,7 +8489,7 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetFuncAttrs(PyObject *__pyx_v_cp
   __Pyx_RefNannyFinishContext();
 }
 
-/* "cpp_common.pxd":619
+/* "cpp_common.pxd":626
  *     cpp_func.__module__ = module
  * 
  * cdef inline void SetScorerAttrs(cpp_func, py_func, RF_Scorer* context) except *:             # <<<<<<<<<<<<<<
@@ -8391,49 +8505,49 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetScorerAttrs(PyObject *__pyx_v_
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("SetScorerAttrs", 0);
 
-  /* "cpp_common.pxd":620
+  /* "cpp_common.pxd":627
  * 
  * cdef inline void SetScorerAttrs(cpp_func, py_func, RF_Scorer* context) except *:
  *     SetFuncAttrs(cpp_func, py_func)             # <<<<<<<<<<<<<<
  *     cpp_func._RF_Scorer = PyCapsule_New(context, NULL, NULL)
  *     cpp_func._RF_ScorerPy = py_func._RF_ScorerPy
 */
-  __pyx_f_10cpp_common_SetFuncAttrs(__pyx_v_cpp_func, __pyx_v_py_func); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 620, __pyx_L1_error)
+  __pyx_f_10cpp_common_SetFuncAttrs(__pyx_v_cpp_func, __pyx_v_py_func); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 627, __pyx_L1_error)
 
-  /* "cpp_common.pxd":621
+  /* "cpp_common.pxd":628
  * cdef inline void SetScorerAttrs(cpp_func, py_func, RF_Scorer* context) except *:
  *     SetFuncAttrs(cpp_func, py_func)
  *     cpp_func._RF_Scorer = PyCapsule_New(context, NULL, NULL)             # <<<<<<<<<<<<<<
  *     cpp_func._RF_ScorerPy = py_func._RF_ScorerPy
  * 
 */
-  __pyx_t_1 = PyCapsule_New(__pyx_v_context, NULL, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 621, __pyx_L1_error)
+  __pyx_t_1 = PyCapsule_New(__pyx_v_context, NULL, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 628, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_Scorer, __pyx_t_1) < (0)) __PYX_ERR(1, 621, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_Scorer, __pyx_t_1) < (0)) __PYX_ERR(1, 628, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":622
+  /* "cpp_common.pxd":629
  *     SetFuncAttrs(cpp_func, py_func)
  *     cpp_func._RF_Scorer = PyCapsule_New(context, NULL, NULL)
  *     cpp_func._RF_ScorerPy = py_func._RF_ScorerPy             # <<<<<<<<<<<<<<
  * 
  *     # used to detect the function hasn't been wrapped afterwards
 */
-  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_RF_ScorerPy); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 622, __pyx_L1_error)
+  __pyx_t_1 = __Pyx_PyObject_GetAttrStr(__pyx_v_py_func, __pyx_mstate_global->__pyx_n_u_RF_ScorerPy); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 629, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_ScorerPy, __pyx_t_1) < (0)) __PYX_ERR(1, 622, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_ScorerPy, __pyx_t_1) < (0)) __PYX_ERR(1, 629, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":625
+  /* "cpp_common.pxd":632
  * 
  *     # used to detect the function hasn't been wrapped afterwards
  *     cpp_func._RF_OriginalScorer = cpp_func             # <<<<<<<<<<<<<<
  * 
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:
 */
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_OriginalScorer, __pyx_v_cpp_func) < (0)) __PYX_ERR(1, 625, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_OriginalScorer, __pyx_v_cpp_func) < (0)) __PYX_ERR(1, 632, __pyx_L1_error)
 
-  /* "cpp_common.pxd":619
+  /* "cpp_common.pxd":626
  *     cpp_func.__module__ = module
  * 
  * cdef inline void SetScorerAttrs(cpp_func, py_func, RF_Scorer* context) except *:             # <<<<<<<<<<<<<<
@@ -8451,7 +8565,7 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetScorerAttrs(PyObject *__pyx_v_
   __Pyx_RefNannyFinishContext();
 }
 
-/* "cpp_common.pxd":627
+/* "cpp_common.pxd":634
  *     cpp_func._RF_OriginalScorer = cpp_func
  * 
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:             # <<<<<<<<<<<<<<
@@ -8468,7 +8582,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
 
-  /* "cpp_common.pxd":628
+  /* "cpp_common.pxd":635
  * 
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:
  *     if scorer.get_scorer_flags != NULL:             # <<<<<<<<<<<<<<
@@ -8480,20 +8594,20 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":629
+    /* "cpp_common.pxd":636
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:
  *     if scorer.get_scorer_flags != NULL:
  *         return scorer.get_scorer_flags(kwargs, flags)             # <<<<<<<<<<<<<<
  * 
  *     flags[0] = scorer.scorer_flags
 */
-    __pyx_t_2 = __pyx_v_scorer->get_scorer_flags(__pyx_v_kwargs, __pyx_v_flags); if (unlikely(__pyx_t_2 == ((int)0))) __PYX_ERR(1, 629, __pyx_L1_error)
+    __pyx_t_2 = __pyx_v_scorer->get_scorer_flags(__pyx_v_kwargs, __pyx_v_flags); if (unlikely(__pyx_t_2 == ((int)0))) __PYX_ERR(1, 636, __pyx_L1_error)
     {
       __pyx_r = __pyx_t_2;
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":628
+    /* "cpp_common.pxd":635
  * 
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:
  *     if scorer.get_scorer_flags != NULL:             # <<<<<<<<<<<<<<
@@ -8502,7 +8616,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
 */
   }
 
-  /* "cpp_common.pxd":631
+  /* "cpp_common.pxd":638
  *         return scorer.get_scorer_flags(kwargs, flags)
  * 
  *     flags[0] = scorer.scorer_flags             # <<<<<<<<<<<<<<
@@ -8514,7 +8628,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
   (__pyx_v_flags[0]) = __pyx_t_3;
 
 
-  /* "cpp_common.pxd":632
+  /* "cpp_common.pxd":639
  * 
  *     flags[0] = scorer.scorer_flags
  *     return True             # <<<<<<<<<<<<<<
@@ -8527,7 +8641,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":627
+  /* "cpp_common.pxd":634
  *     cpp_func._RF_OriginalScorer = cpp_func
  * 
  * cdef inline bool GetScorerFlags(const RF_Scorer* scorer, const RF_Kwargs* kwargs, RF_ScorerFlags* flags) except False:             # <<<<<<<<<<<<<<
@@ -8544,34 +8658,48 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_GetScorerFlags(RF_Scorer const *_
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":635
+/* "cpp_common.pxd":642
  * 
  * # constructs an RF_ScorerFunc, raising the Python exception when the scorer reports an error
  * cdef inline bool InitScorerFuncOrRaise(             # <<<<<<<<<<<<<<
- *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings
+ *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings, const RF_InitHints* hints=NULL
  * ) except False:
 */
 
-static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer const *__pyx_v_scorer, RF_ScorerFlags const *__pyx_v_flags, RF_ScorerFunc *__pyx_v_func, RF_Kwargs const *__pyx_v_kwargs, int64_t __pyx_v_count, RF_String const *__pyx_v_strings) {
+static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer const *__pyx_v_scorer, RF_ScorerFlags const *__pyx_v_flags, RF_ScorerFunc *__pyx_v_func, RF_Kwargs const *__pyx_v_kwargs, int64_t __pyx_v_count, RF_String const *__pyx_v_strings, struct __pyx_opt_args_10cpp_common_InitScorerFuncOrRaise *__pyx_optional_args) {
+
+  /* "cpp_common.pxd":643
+ * # constructs an RF_ScorerFunc, raising the Python exception when the scorer reports an error
+ * cdef inline bool InitScorerFuncOrRaise(
+ *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings, const RF_InitHints* hints=NULL             # <<<<<<<<<<<<<<
+ * ) except False:
+ *     cdef RF_Error error
+*/
+  RF_InitHints const *__pyx_v_hints = ((RF_InitHints const *)NULL);
   RF_Error __pyx_v_error;
   bool __pyx_r;
   int __pyx_t_1;
+  if (__pyx_optional_args) {
+    if (__pyx_optional_args->__pyx_n > 0) {
+      __pyx_v_hints = __pyx_optional_args->hints;
+    }
+  }
 
-  /* "cpp_common.pxd":639
+  /* "cpp_common.pxd":646
  * ) except False:
  *     cdef RF_Error error
- *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, &error):             # <<<<<<<<<<<<<<
+ *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, hints, &error):             # <<<<<<<<<<<<<<
  *         return True
  * 
 */
-  __pyx_t_1 = (InitScorerFunc(__pyx_v_scorer, __pyx_v_flags, __pyx_v_func, __pyx_v_kwargs, __pyx_v_count, __pyx_v_strings, (&__pyx_v_error)) != 0);
+  __pyx_t_1 = (InitScorerFunc(__pyx_v_scorer, __pyx_v_flags, __pyx_v_func, __pyx_v_kwargs, __pyx_v_count, __pyx_v_strings, __pyx_v_hints, (&__pyx_v_error)) != 0);
 
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":640
+    /* "cpp_common.pxd":647
  *     cdef RF_Error error
- *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, &error):
+ *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, hints, &error):
  *         return True             # <<<<<<<<<<<<<<
  * 
  *     error.raise_error(&error)
@@ -8582,16 +8710,16 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":639
+    /* "cpp_common.pxd":646
  * ) except False:
  *     cdef RF_Error error
- *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, &error):             # <<<<<<<<<<<<<<
+ *     if InitScorerFunc(scorer, flags, func, kwargs, count, strings, hints, &error):             # <<<<<<<<<<<<<<
  *         return True
  * 
 */
   }
 
-  /* "cpp_common.pxd":642
+  /* "cpp_common.pxd":649
  *         return True
  * 
  *     error.raise_error(&error)             # <<<<<<<<<<<<<<
@@ -8600,7 +8728,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
 */
   __pyx_v_error.raise_error((&__pyx_v_error));
 
-  /* "cpp_common.pxd":643
+  /* "cpp_common.pxd":650
  * 
  *     error.raise_error(&error)
  *     if error.release_context != NULL:             # <<<<<<<<<<<<<<
@@ -8612,7 +8740,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":644
+    /* "cpp_common.pxd":651
  *     error.raise_error(&error)
  *     if error.release_context != NULL:
  *         error.release_context(error.context)             # <<<<<<<<<<<<<<
@@ -8621,7 +8749,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
 */
     __pyx_v_error.release_context(__pyx_v_error.context);
 
-    /* "cpp_common.pxd":643
+    /* "cpp_common.pxd":650
  * 
  *     error.raise_error(&error)
  *     if error.release_context != NULL:             # <<<<<<<<<<<<<<
@@ -8630,7 +8758,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
 */
   }
 
-  /* "cpp_common.pxd":645
+  /* "cpp_common.pxd":652
  *     if error.release_context != NULL:
  *         error.release_context(error.context)
  *     return False             # <<<<<<<<<<<<<<
@@ -8643,11 +8771,11 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":635
+  /* "cpp_common.pxd":642
  * 
  * # constructs an RF_ScorerFunc, raising the Python exception when the scorer reports an error
  * cdef inline bool InitScorerFuncOrRaise(             # <<<<<<<<<<<<<<
- *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings
+ *     const RF_Scorer* scorer, const RF_ScorerFlags* flags, RF_ScorerFunc* func, const RF_Kwargs* kwargs, int64_t count, const RF_String* strings, const RF_InitHints* hints=NULL
  * ) except False:
 */
 
@@ -8658,7 +8786,7 @@ static CYTHON_INLINE bool __pyx_f_10cpp_common_InitScorerFuncOrRaise(RF_Scorer c
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":647
+/* "cpp_common.pxd":654
  *     return False
  * 
  * cdef inline RF_Preprocessor CreateProcessorContext(RF_Preprocess preprocess, RF_PreprocessRaw preprocess_raw=NULL) except *:             # <<<<<<<<<<<<<<
@@ -8676,7 +8804,7 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
     }
   }
 
-  /* "cpp_common.pxd":649
+  /* "cpp_common.pxd":656
  * cdef inline RF_Preprocessor CreateProcessorContext(RF_Preprocess preprocess, RF_PreprocessRaw preprocess_raw=NULL) except *:
  *     cdef RF_Preprocessor context
  *     context.version = PREPROCESSOR_STRUCT_VERSION             # <<<<<<<<<<<<<<
@@ -8685,7 +8813,7 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
 */
   __pyx_v_context.version = PREPROCESSOR_STRUCT_VERSION;
 
-  /* "cpp_common.pxd":650
+  /* "cpp_common.pxd":657
  *     cdef RF_Preprocessor context
  *     context.version = PREPROCESSOR_STRUCT_VERSION
  *     context.preprocess = preprocess             # <<<<<<<<<<<<<<
@@ -8694,7 +8822,7 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
 */
   __pyx_v_context.preprocess = __pyx_v_preprocess;
 
-  /* "cpp_common.pxd":651
+  /* "cpp_common.pxd":658
  *     context.version = PREPROCESSOR_STRUCT_VERSION
  *     context.preprocess = preprocess
  *     context.preprocess_raw = preprocess_raw             # <<<<<<<<<<<<<<
@@ -8703,12 +8831,12 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
 */
   __pyx_v_context.preprocess_raw = __pyx_v_preprocess_raw;
 
-  /* "cpp_common.pxd":652
+  /* "cpp_common.pxd":659
  *     context.preprocess = preprocess
  *     context.preprocess_raw = preprocess_raw
  *     return context             # <<<<<<<<<<<<<<
  * 
- * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:
+ * cdef inline get_processor_capsule(processor):
 */
   {
 
@@ -8716,7 +8844,7 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":647
+  /* "cpp_common.pxd":654
  *     return False
  * 
  * cdef inline RF_Preprocessor CreateProcessorContext(RF_Preprocess preprocess, RF_PreprocessRaw preprocess_raw=NULL) except *:             # <<<<<<<<<<<<<<
@@ -8731,12 +8859,110 @@ static CYTHON_INLINE RF_Preprocessor __pyx_f_10cpp_common_CreateProcessorContext
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":654
+/* "cpp_common.pxd":661
  *     return context
+ * 
+ * cdef inline get_processor_capsule(processor):             # <<<<<<<<<<<<<<
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:
+ *         return processor
+*/
+
+static CYTHON_INLINE PyObject *__pyx_f_10cpp_common_get_processor_capsule(PyObject *__pyx_v_processor) {
+  PyObject *__pyx_r = NULL;
+  __Pyx_RefNannyDeclarations
+  PyObject *__pyx_t_1 = NULL;
+  int __pyx_t_2;
+  int __pyx_lineno = 0;
+  const char *__pyx_filename = NULL;
+  int __pyx_clineno = 0;
+  __Pyx_RefNannySetupContext("get_processor_capsule", 0);
+
+  /* "cpp_common.pxd":662
+ * 
+ * cdef inline get_processor_capsule(processor):
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:             # <<<<<<<<<<<<<<
+ *         return processor
+ *     return getattr(processor, '_RF_Preprocess', processor)
+*/
+  __pyx_t_1 = __Pyx_GetAttr3(__pyx_v_processor, __pyx_mstate_global->__pyx_n_u_RF_OriginalProcessor, Py_None); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 662, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  __pyx_t_2 = (__pyx_t_1 != __pyx_v_processor);
+  __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
+  if (__pyx_t_2) {
+
+
+    /* "cpp_common.pxd":663
+ * cdef inline get_processor_capsule(processor):
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:
+ *         return processor             # <<<<<<<<<<<<<<
+ *     return getattr(processor, '_RF_Preprocess', processor)
+ * 
+*/
+    {
+      PyObject *__pyx_temp;
+      {
+        __pyx_temp = __pyx_r;
+        __Pyx_INCREF(__pyx_v_processor);
+        __pyx_r = __pyx_v_processor;
+      }
+      __Pyx_XDECREF(__pyx_temp);
+    }
+    goto __pyx_L0;
+
+    /* "cpp_common.pxd":662
+ * 
+ * cdef inline get_processor_capsule(processor):
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:             # <<<<<<<<<<<<<<
+ *         return processor
+ *     return getattr(processor, '_RF_Preprocess', processor)
+*/
+  }
+
+  /* "cpp_common.pxd":664
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:
+ *         return processor
+ *     return getattr(processor, '_RF_Preprocess', processor)             # <<<<<<<<<<<<<<
+ * 
+ * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:
+*/
+  __pyx_t_1 = __Pyx_GetAttr3(__pyx_v_processor, __pyx_mstate_global->__pyx_n_u_RF_Preprocess, __pyx_v_processor); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 664, __pyx_L1_error)
+  __Pyx_GOTREF(__pyx_t_1);
+  {
+    PyObject *__pyx_temp;
+    {
+      __pyx_temp = __pyx_r;
+      __pyx_r = __pyx_t_1;
+    }
+    __Pyx_XDECREF(__pyx_temp);
+  }
+  __pyx_t_1 = 0;
+  goto __pyx_L0;
+
+  /* "cpp_common.pxd":661
+ *     return context
+ * 
+ * cdef inline get_processor_capsule(processor):             # <<<<<<<<<<<<<<
+ *     if getattr(processor, '_RF_OriginalProcessor', None) is not processor:
+ *         return processor
+*/
+
+  /* function exit code */
+  __pyx_L1_error:;
+  __Pyx_XDECREF(__pyx_t_1);
+  __Pyx_AddTraceback("cpp_common.get_processor_capsule", __pyx_clineno, __pyx_lineno, __pyx_filename);
+  __pyx_r = 0;
+  __pyx_L0:;
+  __Pyx_XGIVEREF(__pyx_r);
+  __Pyx_RefNannyFinishContext();
+  return __pyx_r;
+}
+
+/* "cpp_common.pxd":666
+ *     return getattr(processor, '_RF_Preprocess', processor)
  * 
  * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:             # <<<<<<<<<<<<<<
  *     cdef RF_Preprocessor* context = NULL
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *     processor_capsule = get_processor_capsule(processor)
 */
 
 static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context(PyObject *__pyx_v_processor) {
@@ -8753,30 +8979,30 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("get_processor_context", 0);
 
-  /* "cpp_common.pxd":655
+  /* "cpp_common.pxd":667
  * 
  * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:
  *     cdef RF_Preprocessor* context = NULL             # <<<<<<<<<<<<<<
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *     processor_capsule = get_processor_capsule(processor)
  *     if PyCapsule_IsValid(processor_capsule, NULL):
 */
   __pyx_v_context = NULL;
 
-  /* "cpp_common.pxd":656
+  /* "cpp_common.pxd":668
  * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:
  *     cdef RF_Preprocessor* context = NULL
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)             # <<<<<<<<<<<<<<
+ *     processor_capsule = get_processor_capsule(processor)             # <<<<<<<<<<<<<<
  *     if PyCapsule_IsValid(processor_capsule, NULL):
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
 */
-  __pyx_t_1 = __Pyx_GetAttr3(__pyx_v_processor, __pyx_mstate_global->__pyx_n_u_RF_Preprocess, __pyx_v_processor); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 656, __pyx_L1_error)
+  __pyx_t_1 = __pyx_f_10cpp_common_get_processor_capsule(__pyx_v_processor); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 668, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
   __pyx_v_processor_capsule = __pyx_t_1;
   __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":657
+  /* "cpp_common.pxd":669
  *     cdef RF_Preprocessor* context = NULL
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *     processor_capsule = get_processor_capsule(processor)
  *     if PyCapsule_IsValid(processor_capsule, NULL):             # <<<<<<<<<<<<<<
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
  * 
@@ -8786,27 +9012,27 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":658
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+    /* "cpp_common.pxd":670
+ *     processor_capsule = get_processor_capsule(processor)
  *     if PyCapsule_IsValid(processor_capsule, NULL):
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)             # <<<<<<<<<<<<<<
  * 
  *     if context != NULL and context.version == PREPROCESSOR_STRUCT_VERSION:
 */
-    __pyx_t_3 = PyCapsule_GetPointer(__pyx_v_processor_capsule, NULL); if (unlikely(__pyx_t_3 == ((void *)NULL) && PyErr_Occurred())) __PYX_ERR(1, 658, __pyx_L1_error)
+    __pyx_t_3 = PyCapsule_GetPointer(__pyx_v_processor_capsule, NULL); if (unlikely(__pyx_t_3 == ((void *)NULL) && PyErr_Occurred())) __PYX_ERR(1, 670, __pyx_L1_error)
     __pyx_v_context = ((RF_Preprocessor *)__pyx_t_3);
 
 
-    /* "cpp_common.pxd":657
+    /* "cpp_common.pxd":669
  *     cdef RF_Preprocessor* context = NULL
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *     processor_capsule = get_processor_capsule(processor)
  *     if PyCapsule_IsValid(processor_capsule, NULL):             # <<<<<<<<<<<<<<
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
  * 
 */
   }
 
-  /* "cpp_common.pxd":660
+  /* "cpp_common.pxd":672
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
  * 
  *     if context != NULL and context.version == PREPROCESSOR_STRUCT_VERSION:             # <<<<<<<<<<<<<<
@@ -8832,7 +9058,7 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
   if (__pyx_t_2) {
 
 
-    /* "cpp_common.pxd":661
+    /* "cpp_common.pxd":673
  * 
  *     if context != NULL and context.version == PREPROCESSOR_STRUCT_VERSION:
  *         return context             # <<<<<<<<<<<<<<
@@ -8845,7 +9071,7 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":660
+    /* "cpp_common.pxd":672
  *         context = <RF_Preprocessor*>PyCapsule_GetPointer(processor_capsule, NULL)
  * 
  *     if context != NULL and context.version == PREPROCESSOR_STRUCT_VERSION:             # <<<<<<<<<<<<<<
@@ -8854,7 +9080,7 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
 */
   }
 
-  /* "cpp_common.pxd":662
+  /* "cpp_common.pxd":674
  *     if context != NULL and context.version == PREPROCESSOR_STRUCT_VERSION:
  *         return context
  *     return NULL             # <<<<<<<<<<<<<<
@@ -8867,12 +9093,12 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":654
- *     return context
+  /* "cpp_common.pxd":666
+ *     return getattr(processor, '_RF_Preprocess', processor)
  * 
  * cdef inline RF_Preprocessor* get_processor_context(processor) except? NULL:             # <<<<<<<<<<<<<<
  *     cdef RF_Preprocessor* context = NULL
- *     processor_capsule = getattr(processor, '_RF_Preprocess', processor)
+ *     processor_capsule = get_processor_capsule(processor)
 */
 
   /* function exit code */
@@ -8888,7 +9114,7 @@ static CYTHON_INLINE RF_Preprocessor *__pyx_f_10cpp_common_get_processor_context
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":664
+/* "cpp_common.pxd":676
  *     return NULL
  * 
  * cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) noexcept:             # <<<<<<<<<<<<<<
@@ -8900,7 +9126,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
   RF_PreprocessRaw __pyx_r;
   int __pyx_t_1;
 
-  /* "cpp_common.pxd":665
+  /* "cpp_common.pxd":677
  * 
  * cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) noexcept:
  *     if context != NULL:             # <<<<<<<<<<<<<<
@@ -8912,7 +9138,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
   if (__pyx_t_1) {
 
 
-    /* "cpp_common.pxd":666
+    /* "cpp_common.pxd":678
  * cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) noexcept:
  *     if context != NULL:
  *         return context.preprocess_raw             # <<<<<<<<<<<<<<
@@ -8925,7 +9151,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
     }
     goto __pyx_L0;
 
-    /* "cpp_common.pxd":665
+    /* "cpp_common.pxd":677
  * 
  * cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) noexcept:
  *     if context != NULL:             # <<<<<<<<<<<<<<
@@ -8934,7 +9160,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
 */
   }
 
-  /* "cpp_common.pxd":667
+  /* "cpp_common.pxd":679
  *     if context != NULL:
  *         return context.preprocess_raw
  *     return NULL             # <<<<<<<<<<<<<<
@@ -8947,7 +9173,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
   }
   goto __pyx_L0;
 
-  /* "cpp_common.pxd":664
+  /* "cpp_common.pxd":676
  *     return NULL
  * 
  * cdef inline RF_PreprocessRaw get_processor_raw(const RF_Preprocessor* context) noexcept:             # <<<<<<<<<<<<<<
@@ -8961,7 +9187,7 @@ static CYTHON_INLINE RF_PreprocessRaw __pyx_f_10cpp_common_get_processor_raw(RF_
   return __pyx_r;
 }
 
-/* "cpp_common.pxd":669
+/* "cpp_common.pxd":681
  *     return NULL
  * 
  * cdef inline void SetProcessorAttrs(cpp_func, py_func, RF_Preprocessor* context) except *:             # <<<<<<<<<<<<<<
@@ -8977,25 +9203,35 @@ static CYTHON_INLINE void __pyx_f_10cpp_common_SetProcessorAttrs(PyObject *__pyx
   int __pyx_clineno = 0;
   __Pyx_RefNannySetupContext("SetProcessorAttrs", 0);
 
-  /* "cpp_common.pxd":670
+  /* "cpp_common.pxd":682
  * 
  * cdef inline void SetProcessorAttrs(cpp_func, py_func, RF_Preprocessor* context) except *:
  *     SetFuncAttrs(cpp_func, py_func)             # <<<<<<<<<<<<<<
  *     cpp_func._RF_Preprocess = PyCapsule_New(context, NULL, NULL)
+ * 
 */
-  __pyx_f_10cpp_common_SetFuncAttrs(__pyx_v_cpp_func, __pyx_v_py_func); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 670, __pyx_L1_error)
+  __pyx_f_10cpp_common_SetFuncAttrs(__pyx_v_cpp_func, __pyx_v_py_func); if (unlikely(PyErr_Occurred())) __PYX_ERR(1, 682, __pyx_L1_error)
 
-  /* "cpp_common.pxd":671
+  /* "cpp_common.pxd":683
  * cdef inline void SetProcessorAttrs(cpp_func, py_func, RF_Preprocessor* context) except *:
  *     SetFuncAttrs(cpp_func, py_func)
  *     cpp_func._RF_Preprocess = PyCapsule_New(context, NULL, NULL)             # <<<<<<<<<<<<<<
+ * 
+ *     cpp_func._RF_OriginalProcessor = cpp_func
 */
-  __pyx_t_1 = PyCapsule_New(__pyx_v_context, NULL, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 671, __pyx_L1_error)
+  __pyx_t_1 = PyCapsule_New(__pyx_v_context, NULL, NULL); if (unlikely(!__pyx_t_1)) __PYX_ERR(1, 683, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_1);
-  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_Preprocess, __pyx_t_1) < (0)) __PYX_ERR(1, 671, __pyx_L1_error)
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_Preprocess, __pyx_t_1) < (0)) __PYX_ERR(1, 683, __pyx_L1_error)
   __Pyx_DECREF(__pyx_t_1); __pyx_t_1 = 0;
 
-  /* "cpp_common.pxd":669
+  /* "cpp_common.pxd":685
+ *     cpp_func._RF_Preprocess = PyCapsule_New(context, NULL, NULL)
+ * 
+ *     cpp_func._RF_OriginalProcessor = cpp_func             # <<<<<<<<<<<<<<
+*/
+  if (__Pyx_PyObject_SetAttrStr(__pyx_v_cpp_func, __pyx_mstate_global->__pyx_n_u_RF_OriginalProcessor, __pyx_v_cpp_func) < (0)) __PYX_ERR(1, 685, __pyx_L1_error)
+
+  /* "cpp_common.pxd":681
  *     return NULL
  * 
  * cdef inline void SetProcessorAttrs(cpp_func, py_func, RF_Preprocessor* context) except *:             # <<<<<<<<<<<<<<
@@ -10392,7 +10628,7 @@ static int __Pyx_InitCachedBuiltins(__pyx_mstatetype *__pyx_mstate) {
   const char *__pyx_filename = NULL;
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
-  __pyx_builtin_map = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_map); if (!__pyx_builtin_map) __PYX_ERR(1, 575, __pyx_L1_error)
+  __pyx_builtin_map = __Pyx_GetBuiltinName(__pyx_mstate->__pyx_n_u_map); if (!__pyx_builtin_map) __PYX_ERR(1, 582, __pyx_L1_error)
 
   /* Cached unbound methods */
   __pyx_mstate->__pyx_umethod_PyDict_Type_items.type = (PyObject*)&PyDict_Type;
@@ -10415,14 +10651,14 @@ static int __Pyx_InitCachedConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   __Pyx_RefNannySetupContext("__Pyx_InitCachedConstants", 0);
 
-  /* "cpp_common.pxd":616
+  /* "cpp_common.pxd":623
  *     module = py_func.__module__
  *     if module.endswith("_py"):
  *         module = module[:-3]             # <<<<<<<<<<<<<<
  *     cpp_func.__module__ = module
  * 
 */
-  __pyx_mstate_global->__pyx_slice[0] = PySlice_New(Py_None, __pyx_mstate_global->__pyx_int_neg_3, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_slice[0])) __PYX_ERR(1, 616, __pyx_L1_error)
+  __pyx_mstate_global->__pyx_slice[0] = PySlice_New(Py_None, __pyx_mstate_global->__pyx_int_neg_3, Py_None); if (unlikely(!__pyx_mstate_global->__pyx_slice[0])) __PYX_ERR(1, 623, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_mstate_global->__pyx_slice[0]);
   __Pyx_GIVEREF(__pyx_mstate_global->__pyx_slice[0]);
   #if CYTHON_IMMORTAL_CONSTANTS
@@ -10462,32 +10698,32 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   int __pyx_clineno = 0;
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
-    const struct { const unsigned int length: 6; } str_length_index[] = {{3},{27},{16},{2},{1},{1},{34},{10},{28},{25},{27},{24},{0},{18},{14},{10},{12},{20},{12},{7},{8},{8},{10},{8},{12},{8},{13},{3},{5},{18},{18},{15},{26},{8},{5},{3},{14},{9},{3},{19},{12},{8},{10},{8},{6}};
+    const struct { const unsigned int length: 6; } str_length_index[] = {{3},{27},{16},{2},{1},{1},{34},{44},{10},{28},{25},{27},{24},{0},{21},{18},{14},{10},{12},{20},{12},{7},{8},{8},{10},{8},{12},{8},{13},{3},{5},{18},{18},{15},{26},{8},{5},{3},{14},{9},{3},{19},{12},{8},{10},{8},{6}};
     const struct { const unsigned int length: 6; } bytes_length_index[] = {{34},{21}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 0
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (389 bytes) */
-static const char cstring[] = "x\332]Q\261N\0341\020\325I\221\202\204\224&\037\020\323F\344\020-\rBBDJq\\\310\007X\203w\274gnw\354\363\214\303\231\212\222r\313+)\371\234\224|N\354=8\020\226\2547\363\346y\346\311\243~(\265\000V\342\3255*GJ\026\250\"P\213\312[\245\372\304\242\310K-\316`v\250\246\247?K\226\010\327\001\215`\243\226\230o}l\024\3046\365H\302\047\345yp\215MwwS6>\2426I\274\265\037{q\021#\031\334\362\205\003\305\022\035\265\034\315\321\256\305Q\022\327\2616!LC^\047\342\024\202\217u0\304\010YY\037{\020}u\241/\243k\035A\367\247\316\214\225\231G\014\321\033d\256\331\033\277\215\346Y\353y^\227{\356\214\350\031\256\345\n\255\326@\305#\010\352r\032o*\330D#\366\340hD\337\244n\024\020\364#\256\022t\257\261 K\001W\\\373\350\213\177B\035\362h\0278\223q~\272+\260\351j\271\264\225\010\006\257\301,\033\264\220:\321/\326?\244\372\326\311\242\030\211\313\362\177\r\327\314\t\366\334C\240\324\207\254m\347\241tn\003P\003\254gg\301\207\267\205\354~\363\375f^7\301(/\323\266\262\220\377B\227\220\357\047\317\237>\337\313\303\311\360{\270y\234<\357}yp\303jS\330\375\177\373\337\237\016\236\216\253\342\353p<\374\332\300H~\333\254\036\047\377\001\205a\352\354";
-    PyObject *data = __Pyx_DecompressString(cstring, 389, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (420 bytes) */
+static const char cstring[] = "x\332]Q\301n\0231\020U$$\220*q\341\003\030n\200 U\257\275 $\004\022\207\020\312\007X\023\35781\361\332\316\314\230f{\352\261\307=\346\330c?\247\307~\016\336M\233V]i\365<o\236\236\337x\3403\300\n\0054\301\202\300G\320\025\001c\\\022$\007\320\026Q\210I\207\346\014g\237`\372\345G\255J\244m&\253\324\300\232\272\363\304\r /KKQ\345\024\002\305\367B\233\017\320x\347\210\005\034\247v4\216\245]\020\017\316\024hT3f\337\270rq1\025\233\230\214-\232\234{~\257T)EK{\276r\010\242\354\343R\330\036\037,\216\213\372 \306\346<\315\335\266D)9\047\036B\"3v\340\022\267\250\346\354\273\371\305~\351#\2069\047K\"\211\237\222\177\206 #3g\312{\305P=\362\373\323\2743f\336m\353\377\315[53\332\352\0319c0\326\340\250d\352\327$;\200+q\304\026}\03415%\214\202\210\355\210\233\202\341\341\254$Z\301\327Q\022\247:T$\223\273q\006\224.Z\237\246\207\206\3300\264\253\2552ZZ\240]7\344\260\0045\367\321\237\225\346\334\353\252\006\341u}\324F\206\312+\265\322b\256\333\311\235q!au^f\214\r\212\231}\315)?n\351\360\304O\327\365\260\036!\275\277m/\313\335?\014\205\344rr\367\342\345\245^\235\366\277\373\277\327\223\273W\257\257|\277\331U\366\350\366\350\343\315\273\233\223A\361\246?\351\177\356p$\337\3566\327\223\377W\013\003r";
+    PyObject *data = __Pyx_DecompressString(cstring, 420, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (603 bytes) */
-static const char bytes[] = " -  has to be in the range of  must not be NaN, .?Got unexpected keyword arguments: rapidfuzz.score_cutoff must not be NaNsentence must be a stringsrc/rapidfuzz/utils_cpp.pyxunsupported array format_RF_OriginalScorer_RF_Preprocess_RF_Scorer_RF_ScorerPy__Pyx_PyDict_NextRef__annotate____doc____func____main____module____name____qualname____test___is_coroutine_pyarrayasyncio.coroutinescline_in_tracebackdefault_processdefault_process_with_marksendswithitemsmapnumpy_floatingpandas_NApoprapidfuzz.utils_cppscore_cutoffsentencesetdefaultutils_pyvalues\200\001\330\004\007\200t\210:\220Q\220j\240\001\330\010\016\210i\220q\230\001\330\004\013\320\013*\250!\2501\200\001\330\004\023\2201\220J\230a\330\004\013\320\013\037\230q\240\001";
+    #else /* compression: none (668 bytes) */
+static const char bytes[] = " -  has to be in the range of  must not be NaN, .?Got unexpected keyword arguments: len(seq) differs from the number of elementsrapidfuzz.score_cutoff must not be NaNsentence must be a stringsrc/rapidfuzz/utils_cpp.pyxunsupported array format_RF_OriginalProcessor_RF_OriginalScorer_RF_Preprocess_RF_Scorer_RF_ScorerPy__Pyx_PyDict_NextRef__annotate____doc____func____main____module____name____qualname____test___is_coroutine_pyarrayasyncio.coroutinescline_in_tracebackdefault_processdefault_process_with_marksendswithitemsmapnumpy_floatingpandas_NApoprapidfuzz.utils_cppscore_cutoffsentencesetdefaultutils_pyvalues\200\001\330\004\007\200t\210:\220Q\220j\240\001\330\010\016\210i\220q\230\001\330\004\013\320\013*\250!\2501\200\001\330\004\023\2201\220J\230a\330\004\013\320\013\037\230q\240\001";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
     #endif
     PyObject **stringtab = __pyx_mstate->__pyx_string_tab;
     Py_ssize_t pos = 0;
-    for (int i = 0; i < 45; i++) {
+    for (int i = 0; i < 47; i++) {
       Py_ssize_t bytes_length = str_length_index[i].length;
       PyObject *string = PyUnicode_DecodeUTF8(bytes + pos, bytes_length, NULL);
-      if (likely(string) && i >= 12) PyUnicode_InternInPlace(&string);
+      if (likely(string) && i >= 13) PyUnicode_InternInPlace(&string);
       if (unlikely(!string)) {
         Py_XDECREF(data);
         __PYX_ERR(0, 1, __pyx_L1_error)
@@ -10495,8 +10731,8 @@ static const char bytes[] = " -  has to be in the range of  must not be NaN, .?G
       stringtab[i] = string;
       pos += bytes_length;
     }
-    for (int i = 45; i < 47; i++) {
-      Py_ssize_t bytes_length = bytes_length_index[i-45].length;
+    for (int i = 47; i < 49; i++) {
+      Py_ssize_t bytes_length = bytes_length_index[i-47].length;
       PyObject *string = PyBytes_FromStringAndSize(bytes + pos, bytes_length);
       stringtab[i] = string;
       pos += bytes_length;
@@ -10506,14 +10742,14 @@ static const char bytes[] = " -  has to be in the range of  must not be NaN, .?G
       }
     }
     Py_XDECREF(data);
-    for (Py_ssize_t i = 0; i < 47; i++) {
+    for (Py_ssize_t i = 0; i < 49; i++) {
       if (unlikely(PyObject_Hash(stringtab[i]) == -1)) {
         __PYX_ERR(0, 1, __pyx_L1_error)
       }
     }
     #if CYTHON_IMMORTAL_CONSTANTS
     {
-      PyObject **table = stringtab + 45;
+      PyObject **table = stringtab + 47;
       for (Py_ssize_t i=0; i<2; ++i) {
         #if PY_VERSION_HEX >= 0x030F0000
         PyUnstable_SetImmortal(table[i]);
@@ -11532,174 +11768,6 @@ static CYTHON_INLINE void __Pyx_ExceptionSwap(PyObject **type, PyObject **value,
 }
 #endif
 
-/* PyFrozenDict (used by GetItemInt) */
-#if CYTHON_COMPILING_IN_LIMITED_API
-static CYTHON_INLINE PyObject* __Pyx__PyFrozenDict_New(PyObject* frozendict_type, PyObject* it) {
-    return PyObject_CallFunctionObjArgs(frozendict_type, it, NULL);
-}
-#endif
-
-/* GettItemInt_wraparound (used by GetItemInt) */
-#if CYTHON_USE_TYPE_SLOTS && !CYTHON_COMPILING_IN_PYPY
-static int __Pyx_GetItemInt_wraparound(PyObject *o, PySequenceMethods *sm, Py_ssize_t *i) {
-    assert(*i < 0);
-    if (likely(sm->sq_length)) {
-        Py_ssize_t l = sm->sq_length(o);
-        if (likely(l >= 0)) {
-            *i += l;
-        } else {
-            if (!PyErr_ExceptionMatches(PyExc_OverflowError))
-                return -1;
-            PyErr_Clear();
-        }
-    }
-    return 0;
-}
-#endif
-
-/* GetItemInt */
-static PyObject *__Pyx_GetItemInt_Generic(PyObject *o, PyObject* j) {
-    PyObject *r;
-    if (unlikely(!j)) return NULL;
-    r = PyObject_GetItem(o, j);
-    Py_DECREF(j);
-    return r;
-}
-static PyObject *__Pyx_GetItemInt_Generic_size(PyObject *o, Py_ssize_t i) {
-    return __Pyx_GetItemInt_Generic(o, PyLong_FromSsize_t(i));
-}
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_List_Fast(PyObject *o, Py_ssize_t i,
-                                                              int wraparound, int boundscheck, int unsafe_shared) {
-    CYTHON_MAYBE_UNUSED_VAR(unsafe_shared);
-#if CYTHON_AVOID_BORROWED_REFS
-    CYTHON_UNUSED_VAR(boundscheck);
-    Py_ssize_t wrapped_i = i;
-    if (wraparound & unlikely(i < 0)) {
-        Py_ssize_t size = __Pyx_PyList_GET_SIZE(o);
-        #if !CYTHON_ASSUME_SAFE_SIZE
-        if (unlikely(size < 0)) return NULL;
-        #endif
-        wrapped_i += size;
-    }
-    return __Pyx_PyList_GetItemRef(o, wrapped_i);
-#elif CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
-    Py_ssize_t wrapped_i = i;
-    Py_ssize_t size = (wraparound | boundscheck) ? PyList_GET_SIZE(o) : -1;
-    if (wraparound & unlikely(i < 0)) {
-        wrapped_i += size;
-    }
-    if ((!boundscheck) || likely(__Pyx_is_valid_index(wrapped_i, size))) {
-        return __Pyx_PyList_GET_ITEM_REF(o, wrapped_i, unsafe_shared);
-    }
-    return __Pyx_GetItemInt_Generic_size(o, i);
-#else
-    (void)wraparound;
-    (void)boundscheck;
-    return PySequence_GetItem(o, i);
-#endif
-}
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_Tuple_Fast(PyObject *o, Py_ssize_t i,
-                                                              int wraparound, int boundscheck, int unsafe_shared) {
-    CYTHON_MAYBE_UNUSED_VAR(unsafe_shared);
-#if CYTHON_AVOID_BORROWED_REFS
-    CYTHON_UNUSED_VAR(boundscheck);
-    Py_ssize_t wrapped_i = i;
-    if (wraparound & unlikely(i < 0)) {
-        Py_ssize_t size = __Pyx_PyTuple_GET_SIZE(o);
-        #if !CYTHON_ASSUME_SAFE_SIZE
-        if (unlikely(size < 0)) return NULL;
-        #endif
-        wrapped_i += size;
-    }
-    #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_COMPILING_IN_LIMITED_API
-    return PySequence_ITEM(o, wrapped_i);
-    #else
-    if (unlikely(wrapped_i < 0)) {
-        PyErr_SetString(PyExc_IndexError, "tuple index out of range");
-        return NULL;
-    }
-    return PySequence_GetItem(o, wrapped_i);
-    #endif
-#elif CYTHON_ASSUME_SAFE_SIZE && CYTHON_ASSUME_SAFE_MACROS
-    Py_ssize_t wrapped_i = i;
-    Py_ssize_t size = (wraparound | boundscheck) ? PyTuple_GET_SIZE(o) : -1;
-    if (wraparound & unlikely(i < 0)) {
-        wrapped_i += size;
-    }
-    if ((!boundscheck) || likely(__Pyx_is_valid_index(wrapped_i, size))) {
-        return __Pyx_NewRef(__Pyx_PyTuple_GET_ITEM(o, wrapped_i));
-    }
-    return __Pyx_GetItemInt_Generic_size(o, i);
-#else
-    (void)wraparound;
-    (void)boundscheck;
-    return PySequence_GetItem(o, i);
-#endif
-}
-#if CYTHON_USE_TYPE_SLOTS && !CYTHON_COMPILING_IN_PYPY
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_Fast_mapping(PyObject *o, binaryfunc getitem, Py_ssize_t i) {
-    PyObject *r, *key = PyLong_FromSsize_t(i);
-    if (unlikely(!key)) return NULL;
-    r = getitem(o, key);
-    Py_DECREF(key);
-    return r;
-}
-#endif
-static CYTHON_INLINE PyObject *__Pyx_GetItemInt_Fast(PyObject *o, Py_ssize_t i,
-                                                     int wraparound, int boundscheck, int unsafe_shared) {
-    CYTHON_MAYBE_UNUSED_VAR(unsafe_shared);
-#if CYTHON_ASSUME_SAFE_SIZE
-    if (PyList_CheckExact(o)) {
-        return __Pyx_GetItemInt_List_Fast(o, i, wraparound, boundscheck, unsafe_shared);
-    } else
-    #if CYTHON_ASSUME_SAFE_MACROS && !CYTHON_AVOID_BORROWED_REFS
-    if (PyTuple_CheckExact(o)) {
-        return __Pyx_GetItemInt_Tuple_Fast(o, i, wraparound, boundscheck, unsafe_shared);
-    } else
-    #endif
-#else
-    if ((!wraparound || i >= 0) & PyList_CheckExact(o)) {
-        return boundscheck ? __Pyx_PyList_GetItemRef(o, i) : __Pyx_PyList_GET_ITEM_REF(o, i, unsafe_shared);
-    } else
-#endif
-#if CYTHON_USE_TYPE_SLOTS && !CYTHON_COMPILING_IN_PYPY
-    if (PyDict_CheckExact(o)) {
-        return __Pyx_GetItemInt_Fast_mapping(o, PyDict_Type.tp_as_mapping->mp_subscript, i);
-    #if defined(PyFrozenDict_CheckExact)
-    } else if (PyFrozenDict_CheckExact(o)) {
-        return __Pyx_GetItemInt_Fast_mapping(o, PyFrozenDict_Type.tp_as_mapping->mp_subscript, i);
-    #endif
-    } else
-    {
-        PyTypeObject *obj_type = Py_TYPE(o);
-        int seq_or_mapping = __Pyx_PyType_GetFlags(obj_type) & (Py_TPFLAGS_SEQUENCE|Py_TPFLAGS_MAPPING);
-        if (seq_or_mapping != Py_TPFLAGS_SEQUENCE) {
-            PyMappingMethods *mm = obj_type->tp_as_mapping;
-            if (mm && mm->mp_subscript)
-                return __Pyx_GetItemInt_Fast_mapping(o, mm->mp_subscript, i);
-        }
-        PySequenceMethods *sm = obj_type->tp_as_sequence;
-        if (likely(sm && sm->sq_item)) {
-            if (wraparound && (i < 0) && unlikely(__Pyx_GetItemInt_wraparound(o, sm, &i) == -1))
-                return NULL;
-            return sm->sq_item(o, i);
-        }
-        if (seq_or_mapping == Py_TPFLAGS_SEQUENCE) {
-            PyMappingMethods *mm = obj_type->tp_as_mapping;
-            if (likely(mm && mm->mp_subscript))
-                return __Pyx_GetItemInt_Fast_mapping(o, mm->mp_subscript, i);
-        }
-    }
-#else
-    if (!PyMapping_Check(o)) {
-        return PySequence_GetItem(o, i);
-    }
-#endif
-    (void)wraparound;
-    (void)boundscheck;
-    return __Pyx_GetItemInt_Generic_size(o, i);
-}
-
 /* IgnoreException (used by GetModuleGlobalName) */
 static CYTHON_INLINE int __Pyx_IgnoreGivenException(PyObject *given_exception, PyObject *ignorable_exception) {
     if (PyErr_GivenExceptionMatches(given_exception ? given_exception : PyErr_Occurred(), ignorable_exception)) {
@@ -12678,37 +12746,12 @@ static CYTHON_INLINE PyObject* __Pyx____Pyx_PyUnicode_From_size_t(size_t value, 
     return __Pyx_PyUnicode_BuildFromAscii(ulength, dpos, (int) length, prepend_sign, padding_char);
 }
 
-/* GetAttr3 */
-#if __PYX_LIMITED_VERSION_HEX < 0x030d0000
-static PyObject *__Pyx_GetAttr3Default(PyObject *d) {
-    __Pyx_PyThreadState_declare
-    __Pyx_PyThreadState_assign
-    if (unlikely(!__Pyx_PyErr_ExceptionMatches(PyExc_AttributeError)))
-        return NULL;
-    __Pyx_PyErr_Clear();
-    Py_INCREF(d);
-    return d;
+/* PyFrozenDict (used by dict_iter) */
+#if CYTHON_COMPILING_IN_LIMITED_API
+static CYTHON_INLINE PyObject* __Pyx__PyFrozenDict_New(PyObject* frozendict_type, PyObject* it) {
+    return PyObject_CallFunctionObjArgs(frozendict_type, it, NULL);
 }
 #endif
-static CYTHON_INLINE PyObject *__Pyx_GetAttr3(PyObject *o, PyObject *n, PyObject *d) {
-    PyObject *r;
-#if __PYX_LIMITED_VERSION_HEX >= 0x030d0000
-    int res = PyObject_GetOptionalAttr(o, n, &r);
-    return (res != 0) ? r : __Pyx_NewRef(d);
-#else
-  #if CYTHON_USE_TYPE_SLOTS
-    if (likely(PyUnicode_Check(n))) {
-        r = __Pyx_PyObject_GetAttrStrNoError(o, n);
-        if (unlikely(!r) && likely(!PyErr_Occurred())) {
-            r = __Pyx_NewRef(d);
-        }
-        return r;
-    }
-  #endif
-    r = PyObject_GetAttr(o, n);
-    return (likely(r)) ? r : __Pyx_GetAttr3Default(d);
-#endif
-}
 
 /* IterFinish (used by dict_iter_common) */
 static CYTHON_INLINE int __Pyx_IterFinish(void) {
@@ -13160,6 +13203,38 @@ static CYTHON_INLINE PyObject* __Pyx_PyObject_GetSlice(PyObject* obj,
     }
 bad:
     return NULL;
+}
+
+/* GetAttr3 */
+#if __PYX_LIMITED_VERSION_HEX < 0x030d0000
+static PyObject *__Pyx_GetAttr3Default(PyObject *d) {
+    __Pyx_PyThreadState_declare
+    __Pyx_PyThreadState_assign
+    if (unlikely(!__Pyx_PyErr_ExceptionMatches(PyExc_AttributeError)))
+        return NULL;
+    __Pyx_PyErr_Clear();
+    Py_INCREF(d);
+    return d;
+}
+#endif
+static CYTHON_INLINE PyObject *__Pyx_GetAttr3(PyObject *o, PyObject *n, PyObject *d) {
+    PyObject *r;
+#if __PYX_LIMITED_VERSION_HEX >= 0x030d0000
+    int res = PyObject_GetOptionalAttr(o, n, &r);
+    return (res != 0) ? r : __Pyx_NewRef(d);
+#else
+  #if CYTHON_USE_TYPE_SLOTS
+    if (likely(PyUnicode_Check(n))) {
+        r = __Pyx_PyObject_GetAttrStrNoError(o, n);
+        if (unlikely(!r) && likely(!PyErr_Occurred())) {
+            r = __Pyx_NewRef(d);
+        }
+        return r;
+    }
+  #endif
+    r = PyObject_GetAttr(o, n);
+    return (likely(r)) ? r : __Pyx_GetAttr3Default(d);
+#endif
 }
 
 /* CopyObjectArray (used by TupleOrListFromArrayImpl) */
@@ -16042,6 +16117,23 @@ bad:
 }
 #endif
 
+/* UnicodeAsUCS4 */
+static void __Pyx_PyUnicode_AsPy_UCS4_error(Py_ssize_t length) {
+    if (likely(length >= 0)) {
+        PyErr_Format(PyExc_ValueError,
+                     "only single character unicode strings can be converted to Py_UCS4, "
+                     "got length %" CYTHON_FORMAT_SSIZE_T "d", length);
+    }
+}
+static CYTHON_INLINE Py_UCS4 __Pyx_PyUnicode_AsPy_UCS4(PyObject* x) {
+    Py_ssize_t length = __Pyx_PyUnicode_GET_LENGTH(x);
+    if (unlikely(length != 1)) {
+        __Pyx_PyUnicode_AsPy_UCS4_error(length);
+        return (Py_UCS4)-1;
+    }
+    return __Pyx_PyUnicode_READ_CHAR(x, 0);
+}
+
 /* CIntFromPyVerify */
 #define __PYX_VERIFY_RETURN_INT(target_type, func_type, func_value)\
     __PYX__VERIFY_RETURN_INT(target_type, func_type, func_value, 0)
@@ -16064,148 +16156,25 @@ bad:
         return (target_type) value;\
     }
 
-/* UnicodeAsUCS4 */
-static void __Pyx_PyUnicode_AsPy_UCS4_error(Py_ssize_t length) {
-    if (likely(length >= 0)) {
-        PyErr_Format(PyExc_ValueError,
-                     "only single character unicode strings can be converted to Py_UCS4, "
-                     "got length %" CYTHON_FORMAT_SSIZE_T "d", length);
-    }
+/* ObjectAsUCS4 */
+static void __Pyx__PyObject_AsPy_UCS4_raise_error(long ival) {
+   if (ival < 0) {
+       if (!PyErr_Occurred())
+           PyErr_SetString(PyExc_OverflowError,
+                           "cannot convert negative value to Py_UCS4");
+   } else {
+       PyErr_SetString(PyExc_OverflowError,
+                       "value too large to convert to Py_UCS4");
+   }
 }
-static CYTHON_INLINE Py_UCS4 __Pyx_PyUnicode_AsPy_UCS4(PyObject* x) {
-    Py_ssize_t length = __Pyx_PyUnicode_GET_LENGTH(x);
-    if (unlikely(length != 1)) {
-        __Pyx_PyUnicode_AsPy_UCS4_error(length);
-        return (Py_UCS4)-1;
-    }
-    return __Pyx_PyUnicode_READ_CHAR(x, 0);
-}
-
-/* PyObjectVectorcallKwds (used by PyObjectVectorcallMethodKwds) */
-#if CYTHON_VECTORCALL
-CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject *kwnames, Py_ssize_t i) {
-    PyObject *key = __Pyx_PyTuple_GET_ITEM(kwnames, i);
-#if !CYTHON_ASSUME_SAFE_MACROS
-    if (unlikely(!key)) return -1;
-#endif
-    if (unlikely(!PyUnicode_Check(key))) {
-        PyErr_SetString(PyExc_TypeError, "keywords must be strings");
-        return -1;
-    }
-    return 0;
-}
-#else
-CYTHON_UNUSED static PyObject *__Pyx_MakeKwargDict(PyObject **keys, PyObject **values, Py_ssize_t n) {
-    PyObject *out = PyDict_New();
-    if (unlikely(!out)) return NULL;
-    for (Py_ssize_t i=0; i<n; ++i) {
-        if (unlikely(PyDict_SetItem(out, keys[i], values[i]) < 0)) {
-            Py_DECREF(out);
-            return NULL;
-        }
-    }
-    return out;
-}
-CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject **kwnames, Py_ssize_t i) {
-    PyObject *key = kwnames[i];
-    if (unlikely(!PyUnicode_Check(key))) {
-        PyErr_SetString(PyExc_TypeError, "keywords must be strings");
-        return -1;
-    }
-    return 0;
-}
-#endif
-
-/* PyObjectVectorcallMethodKwds (used by CIntToPy) */
-#if !CYTHON_VECTORCALL
-static PyObject *__Pyx_Object_VectorcallMethodKwds(PyObject *name, PyObject *const *args, size_t nargsf, PyObject *kwnames) {
-    PyObject *result;
-    PyObject *obj = PyObject_GetAttr(args[0], name);
-    if (unlikely(!obj))
-        return NULL;
-    result = __Pyx_Object_VectorcallKwds(obj, args+1, nargsf-1, kwnames);
-    Py_DECREF(obj);
-    return result;
-}
-#endif
-
-/* CIntToPy */
-static CYTHON_INLINE PyObject* __Pyx_PyLong_From_int64_t(int64_t value) {
-#ifdef __Pyx_HAS_GCC_DIAGNOSTIC
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wconversion"
-#endif
-    const int64_t neg_one = (int64_t) -1, const_zero = (int64_t) 0;
-#ifdef __Pyx_HAS_GCC_DIAGNOSTIC
-#pragma GCC diagnostic pop
-#endif
-    const int is_unsigned = neg_one > const_zero;
-    if (is_unsigned) {
-        if (sizeof(int64_t) < sizeof(long)) {
-            return PyLong_FromLong((long) value);
-        } else if (sizeof(int64_t) <= sizeof(unsigned long)) {
-            return PyLong_FromUnsignedLong((unsigned long) value);
-#if !CYTHON_COMPILING_IN_PYPY
-        } else if (sizeof(int64_t) <= sizeof(unsigned PY_LONG_LONG)) {
-            return PyLong_FromUnsignedLongLong((unsigned PY_LONG_LONG) value);
-#endif
-        }
-    } else {
-        if (sizeof(int64_t) <= sizeof(long)) {
-            return PyLong_FromLong((long) value);
-        } else if (sizeof(int64_t) <= sizeof(PY_LONG_LONG)) {
-            return PyLong_FromLongLong((PY_LONG_LONG) value);
-        }
-    }
-    {
-        unsigned char *bytes = (unsigned char *)&value;
-#if !CYTHON_COMPILING_IN_LIMITED_API && PY_VERSION_HEX >= 0x030d00A4
-        if (is_unsigned) {
-            return PyLong_FromUnsignedNativeBytes(bytes, sizeof(value), -1);
-        } else {
-            return PyLong_FromNativeBytes(bytes, sizeof(value), -1);
-        }
-#elif !CYTHON_COMPILING_IN_LIMITED_API && PY_VERSION_HEX < 0x030d0000
-        int one = 1; int little = (int)*(unsigned char *)&one;
-        return _PyLong_FromByteArray(bytes, sizeof(int64_t),
-                                     little, !is_unsigned);
-#else
-        int one = 1; int little = (int)*(unsigned char *)&one;
-        PyObject *result = NULL, *kwds = NULL;
-        PyObject *py_bytes = NULL, *order_str = NULL, *from_bytes_str = NULL;;
-        py_bytes = PyBytes_FromStringAndSize((char*)bytes, sizeof(int64_t));
-        if (!py_bytes) goto limited_bad;
-        from_bytes_str = PyUnicode_FromStringAndSize("from_bytes", 10);
-        if (!from_bytes_str) goto limited_bad;
-        order_str = PyUnicode_FromString(little ? "little" : "big");
-        if (!order_str) goto limited_bad;
-        {
-            PyObject *args[] = { (PyObject*)&PyLong_Type, py_bytes, order_str, Py_True };
-            if (!is_unsigned) {
-                PyObject *signed_str = PyUnicode_FromStringAndSize("signed", 6);
-                if (!signed_str) goto limited_bad;
-#if CYTHON_VECTORCALL
-                kwds = PyTuple_Pack(1, signed_str);
-#else
-                {
-                    PyObject *keys[] = {signed_str};
-                    PyObject *values[] = {Py_True};
-                    kwds = __Pyx_MakeKwargDict(keys, values, 1);
-                }
-#endif
-                Py_DECREF(signed_str);
-                if (unlikely(!kwds)) goto limited_bad;
-            }
-            result = __Pyx_Object_VectorcallMethodKwds(from_bytes_str, args, 3 | __Pyx_PY_VECTORCALL_ARGUMENTS_OFFSET, kwds);
-        }
-        limited_bad:
-        Py_XDECREF(kwds);
-        Py_XDECREF(order_str);
-        Py_XDECREF(py_bytes);
-        Py_XDECREF(from_bytes_str);
-        return result;
-#endif
-    }
+static Py_UCS4 __Pyx__PyObject_AsPy_UCS4(PyObject* x) {
+   long ival;
+   ival = __Pyx_PyLong_As_long(x);
+   if (unlikely(!__Pyx_is_valid_index(ival, 1114111 + 1))) {
+       __Pyx__PyObject_AsPy_UCS4_raise_error(ival);
+       return (Py_UCS4)-1;
+   }
+   return (Py_UCS4)ival;
 }
 
 /* CIntFromPy */
@@ -16810,26 +16779,53 @@ static CYTHON_INLINE uint64_t __Pyx_PyLong_As_uint64_t(PyObject *x) {
     }
 }
 
-/* ObjectAsUCS4 */
-static void __Pyx__PyObject_AsPy_UCS4_raise_error(long ival) {
-   if (ival < 0) {
-       if (!PyErr_Occurred())
-           PyErr_SetString(PyExc_OverflowError,
-                           "cannot convert negative value to Py_UCS4");
-   } else {
-       PyErr_SetString(PyExc_OverflowError,
-                       "value too large to convert to Py_UCS4");
-   }
+/* PyObjectVectorcallKwds (used by PyObjectVectorcallMethodKwds) */
+#if CYTHON_VECTORCALL
+CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject *kwnames, Py_ssize_t i) {
+    PyObject *key = __Pyx_PyTuple_GET_ITEM(kwnames, i);
+#if !CYTHON_ASSUME_SAFE_MACROS
+    if (unlikely(!key)) return -1;
+#endif
+    if (unlikely(!PyUnicode_Check(key))) {
+        PyErr_SetString(PyExc_TypeError, "keywords must be strings");
+        return -1;
+    }
+    return 0;
 }
-static Py_UCS4 __Pyx__PyObject_AsPy_UCS4(PyObject* x) {
-   long ival;
-   ival = __Pyx_PyLong_As_long(x);
-   if (unlikely(!__Pyx_is_valid_index(ival, 1114111 + 1))) {
-       __Pyx__PyObject_AsPy_UCS4_raise_error(ival);
-       return (Py_UCS4)-1;
-   }
-   return (Py_UCS4)ival;
+#else
+CYTHON_UNUSED static PyObject *__Pyx_MakeKwargDict(PyObject **keys, PyObject **values, Py_ssize_t n) {
+    PyObject *out = PyDict_New();
+    if (unlikely(!out)) return NULL;
+    for (Py_ssize_t i=0; i<n; ++i) {
+        if (unlikely(PyDict_SetItem(out, keys[i], values[i]) < 0)) {
+            Py_DECREF(out);
+            return NULL;
+        }
+    }
+    return out;
 }
+CYTHON_UNUSED static int __Pyx_CheckVectorcallKwarg(PyObject **kwnames, Py_ssize_t i) {
+    PyObject *key = kwnames[i];
+    if (unlikely(!PyUnicode_Check(key))) {
+        PyErr_SetString(PyExc_TypeError, "keywords must be strings");
+        return -1;
+    }
+    return 0;
+}
+#endif
+
+/* PyObjectVectorcallMethodKwds (used by CIntToPy) */
+#if !CYTHON_VECTORCALL
+static PyObject *__Pyx_Object_VectorcallMethodKwds(PyObject *name, PyObject *const *args, size_t nargsf, PyObject *kwnames) {
+    PyObject *result;
+    PyObject *obj = PyObject_GetAttr(args[0], name);
+    if (unlikely(!obj))
+        return NULL;
+    result = __Pyx_Object_VectorcallKwds(obj, args+1, nargsf-1, kwnames);
+    Py_DECREF(obj);
+    return result;
+}
+#endif
 
 /* CIntToPy */
 static CYTHON_INLINE PyObject* __Pyx_PyLong_From_long(long value) {
